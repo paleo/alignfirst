@@ -18,11 +18,11 @@ When the user asks to create a PR:
    - Leave the full unit suite and the integration suites of `pi-background`, `workspace` and `aligndev` to the CI.
    - The CI lacks the three suites below. Run one only when the branch changes the code it covers:
 
-     | Changed code | Check |
-     | --- | --- |
-     | `scripts/`, `skills/aligndev-openclaw-setup/` or `packages/aligndev/src/config.ts` | `npm run test:deployment-templates` |
-     | `packages/service-openclaw-plugin` or an OpenClaw channel mock package | `npm run test:integration --workspace @alignfirst/service-openclaw-plugin` |
-     | `aligndev-openclaw-tests/` | `npm test --prefix aligndev-openclaw-tests` |
+     | Changed code                                                                       | Check                                                                      |
+     | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+     | `scripts/`, `skills/aligndev-openclaw-setup/` or `packages/aligndev/src/config.ts` | `npm run test:deployment-templates`                                        |
+     | `packages/service-openclaw-plugin` or an OpenClaw channel mock package             | `npm run test:integration --workspace @alignfirst/service-openclaw-plugin` |
+     | `aligndev-openclaw-tests/`                                                         | `npm test --prefix aligndev-openclaw-tests`                                |
 2. **Ensure a changeset exists** when the branch touches `packages/`. Check for at least one changeset file in `.changeset/` (excluding `README.md`); if none exists, create one following [writing-a-changeset.md](writing-a-changeset.md), and include it in the commit.
 3. **Commit and push.** Commit any uncommitted changes, including files modified by `lint:fix`. Then push the branch.
 4. **Generate the PR description.** Use `alignfirst` to find the ticket directory. If a description file (`*-description.md`) already exists **and** is the last file in the directory (no further work was done after it), use its content directly. Otherwise, run `npx -y alignfirst guide description` and follow it. Use the description body as the PR description and the suggested commit message as the PR title.

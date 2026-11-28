@@ -1,7 +1,7 @@
 # AlignDev for OpenClaw
 
 Maintainer's map of AlignDev for OpenClaw: the product and its OpenClaw packaging. This
-document is the entry point for working *on* the product in this repository. For creation and
+document is the entry point for working _on_ the product in this repository. For creation and
 deployment, use the [`aligndev-openclaw-setup`](../../skills/aligndev-openclaw-setup/SKILL.md) skill.
 
 The [`@alignfirst/service-openclaw-plugin`](../../packages/service-openclaw-plugin/README.md) package supplies the product's OpenClaw capabilities. OpenClaw displays it as **AlignFirst Service**, with plugin ID `alignfirst-service`. Its root entry point registers feature modules; the first, `src/thread-handoff/`, owns the `thread_handoff` tool, delivery hook, recovery service and `openclaw thread-handoff` maintenance commands. Additional assistant capabilities can register through the same plugin.

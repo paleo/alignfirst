@@ -40,7 +40,7 @@ npm audit signatures
 
 Each package must report a verified registry signature and a verified attestation. The attestation links the tarball to the `main` commit and the workflow run that built it.
 
-The command reports *invalid* signatures; it exits 0 when a package has no attestation at all. To check that one exists, read it directly:
+The command reports _invalid_ signatures; it exits 0 when a package has no attestation at all. To check that one exists, read it directly:
 
 ```bash
 npm view <package>@<version> dist.attestations.provenance.predicateType

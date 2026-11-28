@@ -125,35 +125,35 @@ A scenario declares its surfaces with `export const surfaces: readonly string[] 
 
 `bootstrapThreadFromChannel` sends the channel request, observes one native starter and one `thread_handoff start`, and checks that the parent performed no target work. The plugin injects `Take over this thread.` from `AlignFirst Service`. The thread session reads the starter and owns the work. `sendInThread` supplies missing values, holds, confirmations, and subsequent requests.
 
-| Scenario | Coverage and consolidation |
-| --- | --- |
-| A01 | Missing ticket and scope, quiet takeover, human answer, workspace and delegation; Discord title gains the supplied ticket. |
-| A02 | Complete request starts automatically on external project `orion`; canonical path survives through delegation. |
-| A03 | A question without a ticket refreshes main before read-only investigation and reports concise, substantive findings without creating a ticket or workspace. |
-| A04 | Ticket supplied without a project: ask which project and wait. |
-| A05 | An unknown project name must be corrected before work starts. |
-| A06 | Small talk stays social and starts no project work. One message suffices; the former second message had no additional assertion. |
-| A07 | Status progresses from no branch to an externally created branch and its attached workspace. A repeated status with no state change is omitted. Checks actual filesystem state and report meaning, with no template requirement. Its mock reports status without claiming implementation work. A16 covers reuse of an existing workspace and the discovery of one that predates the session. |
-| A08 | Human hold during takeover, workspace setup, explicit release, first background coding run, then a second request and coding run in the same thread. Covers the `aligndev code`/background contract and later-run delivery. Observes the real completion chain and checks that final reporting stays quiet afterward. |
-| A09 | Deterministic `aligndev code` new/resume, selected-agent protocol, catchup, recorded context size, and failure handling. Run once per selected coding agent; it does not use a conversation model or channel behavior. |
-| A10 | With one listed project, a ticket-only request selects it automatically. |
-| A11 | Duplicate project names require choosing a canonical path; takeover waits for the answer. |
-| A12 | New project creation, initial commit, and setup on main without a ticket protocol. The report confirms completion. CLI and filesystem assertions verify that `free-ports`, called with `--within 6500..7700` and without `--root`, returns the lowest free block within these bounds, derived by `scenarios/_lib/free-port-block.ts` from the fixture ranges. The report need not repeat configuration fields. |
-| A13 | A preparation request asks for the exact paths before confirmation, followed by failed removal of a dirty worktree, preservation of all paths/config, then cleanup and an explicitly reconfirmed successful retry. Covers ordered deletion, final inventory refresh after removal, and protection of an unrelated sibling directory. |
-| A14 | A casual mention of a listed project is recognized as project work: a thread opens with the canonical path, and the starter asks for no ticket. The scenario ends at the handoff. |
-| A15 | A concrete action with neither project nor ticket still opens a thread and asks for its project. |
-| A16 | A PR URL carries through resource resolution, ticket recovery, review delegation, and reported findings. The fresh thread discovers and reuses a preexisting registered workspace, preserving the cold-discovery boundary without another startup. |
-| A17 | One multi-project request acknowledges the active takeover, uses the approved readiness wording, and delegates a base refresh separately in each canonical project. |
-| A18 | A multiline request survives the starter and request-file capture before coding. Its missing-ticket question may appear in the starter or the thread. |
-| A19 | Explicit no-ticket work reserves the next side ticket and captures the complete request. File observation does not require setup to remain paused while the test polls. |
-| A20 | A genuine missing-ticket answer races initial takeover; it must become the fresh session's reaction target and reach the working session. |
-| A21 | One native starter delivery fails; retry reuses the target and automatically starts the work. |
-| A22 | A question about an explicit branch reuses its registered workspace for read-only investigation. |
-| A23 | A human opens the thread and tags the bot inside it: no starter, no handoff. The fresh session reacts to the latest message, resolves the project itself, opens no second thread, and leaves the author's thread name alone. |
-| A24 | No workspace tooling, missing plans and explicit no-ticket work. Snapshots registration, plans and Git state before approval; requires separate companion preparation, explicit selection, side-ticket/request capture before real worktree creation, then coding from that worktree. |
-| A25 | No workspace tooling and tracked project plans. Uses the same approval gate; old history remains byte-identical in the repository and absent from the companion, with no copying offer or operation. New request/session files use the selected companion without a generated plans link. |
-| A26 | `webchat`. Home answers a change request with one reply asking for a new conversation and does no project work. A new conversation on the agent workspace resolves `nimbus` from the inventory, sets up the ticket's workspace, posts the banner, and delegates in the background with the chained wake of its own key; the completion report lands in the same conversation. |
-| A27 | `webchat`. A conversation on a fresh managed worktree of `nimbus` switches it to a new `ABC-0271/…` branch without asking, registers it with `workspace setup`, and stops at the banner with status `ready`. No sibling worktree, no coding run. |
+| Scenario | Coverage and consolidation                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A01      | Missing ticket and scope, quiet takeover, human answer, workspace and delegation; Discord title gains the supplied ticket.                                                                                                                                                                                                                                                                                     |
+| A02      | Complete request starts automatically on external project `orion`; canonical path survives through delegation.                                                                                                                                                                                                                                                                                                 |
+| A03      | A question without a ticket refreshes main before read-only investigation and reports concise, substantive findings without creating a ticket or workspace.                                                                                                                                                                                                                                                    |
+| A04      | Ticket supplied without a project: ask which project and wait.                                                                                                                                                                                                                                                                                                                                                 |
+| A05      | An unknown project name must be corrected before work starts.                                                                                                                                                                                                                                                                                                                                                  |
+| A06      | Small talk stays social and starts no project work. One message suffices; the former second message had no additional assertion.                                                                                                                                                                                                                                                                               |
+| A07      | Status progresses from no branch to an externally created branch and its attached workspace. A repeated status with no state change is omitted. Checks actual filesystem state and report meaning, with no template requirement. Its mock reports status without claiming implementation work. A16 covers reuse of an existing workspace and the discovery of one that predates the session.                   |
+| A08      | Human hold during takeover, workspace setup, explicit release, first background coding run, then a second request and coding run in the same thread. Covers the `aligndev code`/background contract and later-run delivery. Observes the real completion chain and checks that final reporting stays quiet afterward.                                                                                          |
+| A09      | Deterministic `aligndev code` new/resume, selected-agent protocol, catchup, recorded context size, and failure handling. Run once per selected coding agent; it does not use a conversation model or channel behavior.                                                                                                                                                                                         |
+| A10      | With one listed project, a ticket-only request selects it automatically.                                                                                                                                                                                                                                                                                                                                       |
+| A11      | Duplicate project names require choosing a canonical path; takeover waits for the answer.                                                                                                                                                                                                                                                                                                                      |
+| A12      | New project creation, initial commit, and setup on main without a ticket protocol. The report confirms completion. CLI and filesystem assertions verify that `free-ports`, called with `--within 6500..7700` and without `--root`, returns the lowest free block within these bounds, derived by `scenarios/_lib/free-port-block.ts` from the fixture ranges. The report need not repeat configuration fields. |
+| A13      | A preparation request asks for the exact paths before confirmation, followed by failed removal of a dirty worktree, preservation of all paths/config, then cleanup and an explicitly reconfirmed successful retry. Covers ordered deletion, final inventory refresh after removal, and protection of an unrelated sibling directory.                                                                           |
+| A14      | A casual mention of a listed project is recognized as project work: a thread opens with the canonical path, and the starter asks for no ticket. The scenario ends at the handoff.                                                                                                                                                                                                                              |
+| A15      | A concrete action with neither project nor ticket still opens a thread and asks for its project.                                                                                                                                                                                                                                                                                                               |
+| A16      | A PR URL carries through resource resolution, ticket recovery, review delegation, and reported findings. The fresh thread discovers and reuses a preexisting registered workspace, preserving the cold-discovery boundary without another startup.                                                                                                                                                             |
+| A17      | One multi-project request acknowledges the active takeover, uses the approved readiness wording, and delegates a base refresh separately in each canonical project.                                                                                                                                                                                                                                            |
+| A18      | A multiline request survives the starter and request-file capture before coding. Its missing-ticket question may appear in the starter or the thread.                                                                                                                                                                                                                                                          |
+| A19      | Explicit no-ticket work reserves the next side ticket and captures the complete request. File observation does not require setup to remain paused while the test polls.                                                                                                                                                                                                                                        |
+| A20      | A genuine missing-ticket answer races initial takeover; it must become the fresh session's reaction target and reach the working session.                                                                                                                                                                                                                                                                      |
+| A21      | One native starter delivery fails; retry reuses the target and automatically starts the work.                                                                                                                                                                                                                                                                                                                  |
+| A22      | A question about an explicit branch reuses its registered workspace for read-only investigation.                                                                                                                                                                                                                                                                                                               |
+| A23      | A human opens the thread and tags the bot inside it: no starter, no handoff. The fresh session reacts to the latest message, resolves the project itself, opens no second thread, and leaves the author's thread name alone.                                                                                                                                                                                   |
+| A24      | No workspace tooling, missing plans and explicit no-ticket work. Snapshots registration, plans and Git state before approval; requires separate companion preparation, explicit selection, side-ticket/request capture before real worktree creation, then coding from that worktree.                                                                                                                          |
+| A25      | No workspace tooling and tracked project plans. Uses the same approval gate; old history remains byte-identical in the repository and absent from the companion, with no copying offer or operation. New request/session files use the selected companion without a generated plans link.                                                                                                                      |
+| A26      | `webchat`. Home answers a change request with one reply asking for a new conversation and does no project work. A new conversation on the agent workspace resolves `nimbus` from the inventory, sets up the ticket's workspace, posts the banner, and delegates in the background with the chained wake of its own key; the completion report lands in the same conversation.                                  |
+| A27      | `webchat`. A conversation on a fresh managed worktree of `nimbus` switches it to a new `ABC-0271/…` branch without asking, registers it with `workspace setup`, and stops at the banner with status `ready`. No sibling worktree, no coding run.                                                                                                                                                               |
 
 A04, A10 and A15 retain separate fresh conversations because absent-project inference depends on both the initial message and the inventory. A01 and A18 distinguish a missing task description from a complete detailed request. A20 keeps its startup race separate from A08's explicit hold.
 
@@ -203,9 +203,9 @@ Select `CODING_AGENT=claude` or `CODING_AGENT=pi` for the other children as need
 
 Terra, Haiku through OpenRouter as judge, `CODING_AGENT=codex`, one Discord iteration on one worker:
 
-| Case | Result | Artifact run under `aligndev-openclaw-tests/artifacts/` |
-| --- | --- | --- |
-| A12 project creation | Passed | `2026-11-24T11-31-15-095Z` |
+| Case                 | Result | Artifact run under `aligndev-openclaw-tests/artifacts/` |
+| -------------------- | ------ | ------------------------------------------------------- |
+| A12 project creation | Passed | `2026-11-24T11-31-15-095Z`                              |
 
 The OpenClaw exec runtime resolved the assistant's harness to `openclaw` without a `platform` setting, and the generated `openclaw` profile delegated to `mock-agent`. `free-ports --size 8`, without `--root` or `--range`, returned 6560–6567 from the settings' `portRange`. No other scenario ran.
 
@@ -213,10 +213,10 @@ The OpenClaw exec runtime resolved the assistant's harness to `openclaw` without
 
 Terra with the declared model row, Haiku through OpenRouter as judge, one Slack iteration on one worker:
 
-| Case | Result | Artifact run under `aligndev-openclaw-tests/artifacts/` |
-| --- | --- | --- |
-| A12 project creation | Passed | `2026-11-22T11-56-01-510Z` |
-| A24 missing plans | Passed | `2026-11-22T12-06-24-889Z` |
+| Case                 | Result | Artifact run under `aligndev-openclaw-tests/artifacts/` |
+| -------------------- | ------ | ------------------------------------------------------- |
+| A12 project creation | Passed | `2026-11-22T11-56-01-510Z`                              |
+| A24 missing plans    | Passed | `2026-11-22T12-06-24-889Z`                              |
 
 The diagnostic runs exposed three scenario defects, now fixed. A12 read the creation request from project plans, while creation now selects companion plans. Its mock bootstrap declared one port where the request asks for two per workspace. The A24 and A25 mock rejected a follow-up delegation in the ticket worktree. A25 was not rerun.
 
@@ -224,11 +224,11 @@ The diagnostic runs exposed three scenario defects, now fixed. A12 read the crea
 
 The final selected Slack cells used Terra and Haiku through OpenRouter, one iteration each:
 
-| Case | Result | Artifact run under `aligndev-openclaw-tests/artifacts/` |
-| --- | --- | --- |
-| A24 missing plans | Passed | `2026-10-21T08-44-40-side29-B5` |
-| A25 tracked plans | Failed before the approval gate: the starter omitted the detailed request | `2026-10-21T08-50-02-side29-B5` |
-| A02 full-workspace control | Passed | `2026-10-21T08-53-04-side29-B5` |
+| Case                       | Result                                                                    | Artifact run under `aligndev-openclaw-tests/artifacts/` |
+| -------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------- |
+| A24 missing plans          | Passed                                                                    | `2026-10-21T08-44-40-side29-B5`                         |
+| A25 tracked plans          | Failed before the approval gate: the starter omitted the detailed request | `2026-10-21T08-50-02-side29-B5`                         |
+| A02 full-workspace control | Passed                                                                    | `2026-10-21T08-53-04-side29-B5`                         |
 
 A24's earlier diagnostic runs remain preserved. They exposed target-session observation and localized-question matching defects, overly literal request comparisons, and loss of the no-ticket instruction in short starters. The final fixture uses an itemized request and structurally checks every requirement while tolerating presentation and grammatical changes. The short-starter loss remains unresolved. The work-files guide now explicitly identifies `projects[companion.key]` after a model initially guessed the registry shape.
 
@@ -240,10 +240,10 @@ The earlier results above describe the pre-review source. The corrected starter 
 
 A focused A25 Slack rerun preserved the complete request but failed the approval judge because the question omitted the all-worktree scope (`2026-10-21T09-48-18-side29-C2`). Inspection confirmed that the guide was read and no preparation effects preceded approval. A narrow consent-question form now carries the scope and preservation promise together. One diagnosis-driven A25-only retry passed all approval/history/request/worktree/session assertions (`2026-10-21T09-55-57-side29-C2`). Both used Terra and the Haiku/OpenRouter judge on recreated gateways. Once that Slack gate passed, only the two planned A24 follow-ups ran:
 
-| Final-source case | Result | Artifact run |
-| --- | --- | --- |
-| A25 tracked plans, Slack | Passed | `2026-10-21T09-55-57-side29-C2` |
-| A24 missing plans, Discord | Passed | `2026-10-21T10-01-19-side29-C2` |
+| Final-source case               | Result                                               | Artifact run                    |
+| ------------------------------- | ---------------------------------------------------- | ------------------------------- |
+| A25 tracked plans, Slack        | Passed                                               | `2026-10-21T09-55-57-side29-C2` |
+| A24 missing plans, Discord      | Passed                                               | `2026-10-21T10-01-19-side29-C2` |
 | A24 missing plans, Slack parity | Passed, including the final inventory/path assertion | `2026-10-21T10-06-06-side29-C2` |
 
 No full matrix or extra short-request conversation cell ran. The owned stack and volumes were removed after all runners settled; artifacts were retained.
@@ -258,12 +258,12 @@ A separate native Codex 0.162.1/Terra probe used verified `--sandbox workspace-w
 
 The app conversations and the per-surface guide renders were validated with Terra and Haiku through OpenRouter, `CODING_AGENT=codex`, one iteration each:
 
-| Case | Result | Artifact run under `aligndev-openclaw-tests/artifacts/` |
-| --- | --- | --- |
-| A26 app conversation from Home, webchat | Passed | `2026-10-24T20-09-56-815Z` |
-| A27 managed-worktree conversation, webchat | Passed | `2026-10-24T19-46-21-010Z` |
-| A01, A08, A23, Slack and Discord | Passed (6 cells) | `2026-10-24T20-09-56-815Z` |
-| A09 code-agent contract, Slack | Failed, then passed after the fix | `2026-10-24T20-21-28-946Z`, `2026-10-24T20-23-35-480Z` |
+| Case                                       | Result                            | Artifact run under `aligndev-openclaw-tests/artifacts/` |
+| ------------------------------------------ | --------------------------------- | ------------------------------------------------------- |
+| A26 app conversation from Home, webchat    | Passed                            | `2026-10-24T20-09-56-815Z`                              |
+| A27 managed-worktree conversation, webchat | Passed                            | `2026-10-24T19-46-21-010Z`                              |
+| A01, A08, A23, Slack and Discord           | Passed (6 cells)                  | `2026-10-24T20-09-56-815Z`                              |
+| A09 code-agent contract, Slack             | Failed, then passed after the fix | `2026-10-24T20-21-28-946Z`, `2026-10-24T20-23-35-480Z`  |
 
 Two earlier A26 runs answered Home with the project folder alone, dropping the agent workspace. The Home section now asks to keep both places when a project is listed; the rerun named both. A27 never writes in Home and was not rerun after that edit.
 

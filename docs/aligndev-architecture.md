@@ -17,18 +17,18 @@ read_when:
 
 ## Source Structure
 
-| Path | Responsibility |
-| --- | --- |
-| `src/cli.ts` | Entry point: dispatches commands and loads settings; creates command-scoped model discovery. |
-| `src/assistant-harness.ts` | The assistant's harness, resolved at each invocation, and the guide platform derived from it. |
-| `src/config.ts` | `~/.alignfirst/aligndev.settings.json`: tolerant settings, reference validation, effective selection and child environment. |
-| `src/code/` | `aligndev code`: arguments, prompt, run, session file, adapters, models, quota. |
-| `src/code/harness-environment.ts` | Each coding agent's markers and session variables, read by detection and by the child environment. |
-| `src/guide/` | `aligndev guide [--channel <surface>]`: topics by context and the template renderer. |
-| `src/guide/global-instructions.ts` | The dispatcher's global section, built from `~/.alignfirst/ASSISTANTS.md`. |
-| `src/project/` | `aligndev project`: discovery, status, port claims and free-port lookup; AlignFirst report parsing and work-files gate calls. |
-| `@alignfirst/workspace/git` | Shared Git inventory/path helpers; lifecycle commands belong to AlignFirst. |
-| `templates/guide/` | The dispatcher, the playbook and the guides, rendered per platform and surface. |
+| Path                               | Responsibility                                                                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `src/cli.ts`                       | Entry point: dispatches commands and loads settings; creates command-scoped model discovery.                                  |
+| `src/assistant-harness.ts`         | The assistant's harness, resolved at each invocation, and the guide platform derived from it.                                 |
+| `src/config.ts`                    | `~/.alignfirst/aligndev.settings.json`: tolerant settings, reference validation, effective selection and child environment.   |
+| `src/code/`                        | `aligndev code`: arguments, prompt, run, session file, adapters, models, quota.                                               |
+| `src/code/harness-environment.ts`  | Each coding agent's markers and session variables, read by detection and by the child environment.                            |
+| `src/guide/`                       | `aligndev guide [--channel <surface>]`: topics by context and the template renderer.                                          |
+| `src/guide/global-instructions.ts` | The dispatcher's global section, built from `~/.alignfirst/ASSISTANTS.md`.                                                    |
+| `src/project/`                     | `aligndev project`: discovery, status, port claims and free-port lookup; AlignFirst report parsing and work-files gate calls. |
+| `@alignfirst/workspace/git`        | Shared Git inventory/path helpers; lifecycle commands belong to AlignFirst.                                                   |
+| `templates/guide/`                 | The dispatcher, the playbook and the guides, rendered per platform and surface.                                               |
 
 Templates use `{{ALIGNDEV}}`, `{{ALIGNFIRST}}` placeholders for rendered command forms. `src/command-form.ts` resolves invocation once through `@alignfirst/docmap/invocation`, separating launcher (`direct`, `packageRunner`, `projectScript`) from actual runtime (`node`, `bun`). Explicit runner evidence wins over lockfiles; a project script requires manifest, entry-point and immediate-parent agreement. User-agent metadata alone does not prove either a script or a runtime.
 
@@ -40,10 +40,10 @@ A render has a platform and a surface under `openclaw` (`--channel slack|discord
 
 The dispatcher ends with a global section, built from `<home>/.alignfirst/ASSISTANTS.md`, where `<home>` is the home that `loadConfig` uses. The path is fixed. No other render carries the section, `guide code` and the entry topics included:
 
-| Platform | File has content | File is absent or blank |
-| --- | --- | --- |
-| `codingAgent` | Section with the block | Section without the block |
-| `openclaw` | Section with the block, naming the operator as the only writer | No section |
+| Platform      | File has content                                               | File is absent or blank   |
+| ------------- | -------------------------------------------------------------- | ------------------------- |
+| `codingAgent` | Section with the block                                         | Section without the block |
+| `openclaw`    | Section with the block, naming the operator as the only writer | No section                |
 
 The block is `<assistant-instructions scope="global" file="…">`, with the file's absolute path. The content is inserted verbatim, trailing whitespace trimmed, outside block and placeholder rendering: a `{{ALIGNDEV}}` written by the user stays literal. A file holding only whitespace counts as blank. A read error other than a missing file fails `aligndev guide` with `Cannot read <path>: <reason>` and exit code 1.
 

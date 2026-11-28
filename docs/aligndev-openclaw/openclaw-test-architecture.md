@@ -14,13 +14,13 @@ Four generic packages drive automated regression tests against an OpenClaw works
 `openclaw-test` is the entry point. The AlignDev consumer additionally loads the
 `@alignfirst/service-openclaw-plugin` gateway plugin; it is not imposed on generic harness consumers.
 
-| Package | Role |
-| --- | --- |
-| `@alignfirst/openclaw-test` | Bus, scenario driver, judge, Compose stack, two-Dockerfile pair, CLI (`init` / `env` / `run`). |
-| `@alignfirst/openclaw-channel-mock-core` | Shared channel library — bus client, action handlers, plugin/setup factories, account helpers. Not consumed directly. |
-| `@alignfirst/openclaw-discord-mock` | Thin wrapper. Registers as channel `discord-mock`, `surface: "discord"`, `autoThread: false`. |
-| `@alignfirst/openclaw-slack-mock` | Thin wrapper. Registers as channel `slack-mock`, `surface: "slack"`, `autoThread: true`. |
-| `@alignfirst/service-openclaw-plugin` | An assistant's OpenClaw capabilities, registered as `alignfirst-service`. Thread handoff converts confirmed native starter delivery into a reply run on the canonical thread session. |
+| Package                                  | Role                                                                                                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@alignfirst/openclaw-test`              | Bus, scenario driver, judge, Compose stack, two-Dockerfile pair, CLI (`init` / `env` / `run`).                                                                                        |
+| `@alignfirst/openclaw-channel-mock-core` | Shared channel library — bus client, action handlers, plugin/setup factories, account helpers. Not consumed directly.                                                                 |
+| `@alignfirst/openclaw-discord-mock`      | Thin wrapper. Registers as channel `discord-mock`, `surface: "discord"`, `autoThread: false`.                                                                                         |
+| `@alignfirst/openclaw-slack-mock`        | Thin wrapper. Registers as channel `slack-mock`, `surface: "slack"`, `autoThread: true`.                                                                                              |
+| `@alignfirst/service-openclaw-plugin`    | An assistant's OpenClaw capabilities, registered as `alignfirst-service`. Thread handoff converts confirmed native starter delivery into a reply run on the canonical thread session. |
 
 The two wrappers exist side-by-side in one gateway and share a single bus. The runner picks which channel(s) to drive per scenario; `accountId = channelId` keeps per-channel bus state segregated.
 
@@ -116,7 +116,7 @@ The runner binds a single in-flight `ConversationRegistry` per scenario; scenari
 
 ## Per-scenario isolation
 
-Cross-cell hygiene is enforced at the container level (see "Per-cell hygiene" below); within one cell, the only isolation between tasks is the `conversationId` — minted fresh per task as `${scenarioId}-${channel}-${shortRand}` and exposed as `ctx.conversationId`. Scenarios must use `ctx.conversationId` everywhere they currently hard-code a value; metadata that needs to identify the project (e.g. a workspace playbook keying off project name) belongs in the inbound *text*, not in the conversation id.
+Cross-cell hygiene is enforced at the container level (see "Per-cell hygiene" below); within one cell, the only isolation between tasks is the `conversationId` — minted fresh per task as `${scenarioId}-${channel}-${shortRand}` and exposed as `ctx.conversationId`. Scenarios must use `ctx.conversationId` everywhere they currently hard-code a value; metadata that needs to identify the project (e.g. a workspace playbook keying off project name) belongs in the inbound _text_, not in the conversation id.
 
 The mock-cli `release()` quiet-drain is no longer load-bearing across cells (the host destroys the gateway container between them); it remains as a small belt-and-braces for the post-`markScenarioAsEnded` window inside one cell.
 

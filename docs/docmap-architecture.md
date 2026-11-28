@@ -16,14 +16,14 @@ Docmap is a CLI tool that turns a `docs/` directory of YAML-frontmatted Markdown
 
 The TypeScript modules in `packages/docmap/src/`, compiled to `packages/docmap/dist/` via `tsc`:
 
-| Module | Responsibility |
-| --- | --- |
-| `src/parser.ts` | YAML frontmatter extraction (`extractMetadata`) and stripping (`stripFrontmatter`). |
-| `src/formatter.ts` | Directory reading, listing/formatting, name validation, `--check`, and file resolution (`readDocFile`, direct path then fuzzy basename search; returns `undefined` when nothing resolves). |
-| `src/search.ts` | Ranked `--search`: text folding, tiered scoring, ordering, result cap. |
-| `src/locales/` | Per-language stopwords, prefix-stem rules, and irregular-plural pairs behind the `SearchLocale` contract (`en`, `fr`); an ordered registry in `index.ts`. |
-| `src/cli.ts` | Argument parsing, flow orchestration, invocation adaptation, and help/guide rendering (the `--guide` body is read from `templates/guide.md`). |
-| `src/invocation.ts` | Dependency-free `@alignfirst/docmap/invocation` export: launcher/runtime evidence, verified scripts and structured command rendering for first-party CLIs. |
+| Module              | Responsibility                                                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/parser.ts`     | YAML frontmatter extraction (`extractMetadata`) and stripping (`stripFrontmatter`).                                                                                                        |
+| `src/formatter.ts`  | Directory reading, listing/formatting, name validation, `--check`, and file resolution (`readDocFile`, direct path then fuzzy basename search; returns `undefined` when nothing resolves). |
+| `src/search.ts`     | Ranked `--search`: text folding, tiered scoring, ordering, result cap.                                                                                                                     |
+| `src/locales/`      | Per-language stopwords, prefix-stem rules, and irregular-plural pairs behind the `SearchLocale` contract (`en`, `fr`); an ordered registry in `index.ts`.                                  |
+| `src/cli.ts`        | Argument parsing, flow orchestration, invocation adaptation, and help/guide rendering (the `--guide` body is read from `templates/guide.md`).                                              |
+| `src/invocation.ts` | Dependency-free `@alignfirst/docmap/invocation` export: launcher/runtime evidence, verified scripts and structured command rendering for first-party CLIs.                                 |
 
 Entry point: `packages/docmap/bin/docmap.mjs` → imports `packages/docmap/dist/cli.js` → calls `main()` → returns an exit code.
 
@@ -83,7 +83,7 @@ Listing output is Markdown:
 
 - **Flat listing** (`formatDirectory`) — `# Title`, optional `## Sub-directories` tree, then file bullets.
 - **Recursive listing** (`formatRecursive`) — Heading level increases with depth (`#`, `##`, `###`…).
-- **File bullets** — `` - `docs/path/file.md` — Title `` with optional `**Summary:**` and `**Read when:**` lines below.
+- **File bullets** — ``- `docs/path/file.md` — Title`` with optional `**Summary:**` and `**Read when:**` lines below.
 
 Warnings (⚠) appear inline for name issues or frontmatter errors.
 
@@ -98,11 +98,11 @@ Warnings (⚠) appear inline for name issues or frontmatter errors.
 
 ## Development
 
-| Command | Purpose |
-| --- | --- |
+| Command                               | Purpose                               |
+| ------------------------------------- | ------------------------------------- |
 | `npm -w @alignfirst/docmap run build` | Compile TypeScript (`src/` → `dist/`) |
-| `npm -w @alignfirst/docmap test` | Run tests with Vitest |
-| `npm run lint` | Biome linter (root) |
+| `npm -w @alignfirst/docmap test`      | Run tests with Vitest                 |
+| `npm run lint`                        | Biome linter (root)                   |
 
 Tests live in `packages/docmap/test/docmap.test.ts` and use fixture directories under `packages/docmap/test/fixtures/` (basic, errors, empty, nested, bad-names, classify, no-frontmatter, large, listable, search). Each fixture is a self-contained `docs/`-like tree passed via `--root`. The `large` fixture (≥20 `.md` files) exercises the top-level listing kept above the recursive-default threshold.
 

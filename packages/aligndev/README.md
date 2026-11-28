@@ -131,21 +131,28 @@ For multiple accounts and independent quota sources:
   "code": {
     "profiles": {
       "claude-personal": {
-        "harness": "claude", "configDir": null, "defaultAgentProfile": "codex-personal",
+        "harness": "claude",
+        "configDir": null,
+        "defaultAgentProfile": "codex-personal",
         "unset": ["ANTHROPIC_API_KEY"]
       },
       "claude-work": {
-        "harness": "claude", "configDir": "~/.claude-work", "defaultModel": "opus",
+        "harness": "claude",
+        "configDir": "~/.claude-work",
+        "defaultModel": "opus",
         "unset": ["ANTHROPIC_API_KEY"]
       },
       "codex-personal": { "harness": "codex", "defaultModel": "sol" },
       "pi-codex": {
-        "harness": "pi", "defaultModel": "sol",
+        "harness": "pi",
+        "defaultModel": "sol",
         "modelAliases": { "sol": "openai/sol" },
         "quota": { "source": "codex" }
       },
       "pi-anthropic": {
-        "harness": "pi", "configDir": "~/.pi/anthropic", "defaultModel": "opus",
+        "harness": "pi",
+        "configDir": "~/.pi/anthropic",
+        "defaultModel": "opus",
         "modelAliases": { "opus": "anthropic/opus" },
         "quota": { "source": "claude" },
         "disabled": true
@@ -196,12 +203,12 @@ A coding-agent profile accepts:
 - `efforts` — a nonempty list replaces the harness's built-in effort levels and bounds what AlignDev passes. An empty list adds no override. Entries are free strings, so a level AlignDev does not know can be listed.
 - `defaultEffort` — pins new sessions to one of the accepted levels. Without it, a session launched without `--effort` runs at the native default, which AlignDev does not read.
 
-  | Harness | Built-in levels | Native argument |
-  | --- | --- | --- |
-  | `claude` | `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
-  | `codex` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` | `-c model_reasoning_effort="<level>"` |
-  | `pi` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--thinking <level>` |
-  | `agy` | `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
+  | Harness  | Built-in levels                                           | Native argument                       |
+  | -------- | --------------------------------------------------------- | ------------------------------------- |
+  | `claude` | `low`, `medium`, `high`, `xhigh`, `max`                   | `--effort <level>`                    |
+  | `codex`  | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`          | `-c model_reasoning_effort="<level>"` |
+  | `pi`     | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--thinking <level>`                  |
+  | `agy`    | `low`, `medium`, `high`, `xhigh`, `max`                   | `--effort <level>`                    |
 
   The level reaches the native CLI unchanged. AlignDev checks no level against the model: Claude falls back to a supported level, Pi clamps it, Codex passes it through, and Antigravity fails the run on a model and effort that conflict.
 - `skipPermissions` — defaults to false. Claude uses `--permission-mode auto`, or `--dangerously-skip-permissions`; Codex uses `--sandbox workspace-write`, or `--dangerously-bypass-approvals-and-sandbox`; Antigravity uses its auto mode, or `--dangerously-skip-permissions` (see "Antigravity permissions" in `npx -y alignfirst setup guide coding-agent-assistant`). Pi ignores this setting.

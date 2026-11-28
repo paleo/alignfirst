@@ -27,17 +27,17 @@ npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
 
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
 
-| Workflow | Command | Result |
-| --- | --- | --- |
-| Specification | `/alspec <request>` | Discuss and write a technical specification. |
-| Planning | `/alplan` | Turn a specification into one or more implementation plans. |
-| Align and do | `/al <request>` | Discuss and implement a small change, then write a summary. |
-| Description | `/aldescription` | Summarize the work and propose a commit message. |
-| Review | `/alreview` | Review the current branch against its base. |
-| Merge | `/almerge` | Resolve merge or rebase conflicts. |
-| Catch up | `/alcatchup` | Load the current ticket history and continue. |
-| Catch up and AAD | `/alcatchupaad <request>` | Load ticket history, then start AAD. |
-| Catch up and spec | `/alcatchupspec <request>` | Load ticket history, then start specification. |
+| Workflow          | Command                    | Result                                                      |
+| ----------------- | -------------------------- | ----------------------------------------------------------- |
+| Specification     | `/alspec <request>`        | Discuss and write a technical specification.                |
+| Planning          | `/alplan`                  | Turn a specification into one or more implementation plans. |
+| Align and do      | `/al <request>`            | Discuss and implement a small change, then write a summary. |
+| Description       | `/aldescription`           | Summarize the work and propose a commit message.            |
+| Review            | `/alreview`                | Review the current branch against its base.                 |
+| Merge             | `/almerge`                 | Resolve merge or rebase conflicts.                          |
+| Catch up          | `/alcatchup`               | Load the current ticket history and continue.               |
+| Catch up and AAD  | `/alcatchupaad <request>`  | Load ticket history, then start AAD.                        |
+| Catch up and spec | `/alcatchupspec <request>` | Load ticket history, then start specification.              |
 
 To implement a plan, start a fresh agent context and ask it to execute the plan file.
 

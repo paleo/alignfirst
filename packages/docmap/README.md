@@ -52,11 +52,11 @@ read_when:
 ...
 ```
 
-| Field | Required | Description |
-| --- | --- | --- |
-| `title` | No | Display name shown in listings. Falls back to the first `# heading` in the document body when absent. |
-| `summary` | No | Short description. Omit if the title is self-explanatory. |
-| `read_when` | No | When to consult this document. Omit if the scope is obvious. |
+| Field       | Required | Description                                                                                           |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `title`     | No       | Display name shown in listings. Falls back to the first `# heading` in the document body when absent. |
+| `summary`   | No       | Short description. Omit if the title is self-explanatory.                                             |
+| `read_when` | No       | When to consult this document. Omit if the scope is obvious.                                          |
 
 ## CLI
 

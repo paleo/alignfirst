@@ -42,11 +42,11 @@ Companion-registry writers publish a complete ownership token atomically and wai
 
 The logical items are `alignfirst`, `.alignfirst-instructions`, `assistantInstructionsFile`, `workspaceRuntime`, `docs`, `.plans` and `_aligndev`. Ordinary settings are project/companion/auto; `_aligndev` accepts companion/auto only. An explicit item overrides the registration's optional `defaultLocation`; otherwise the built-in default is auto. A profile-only registration cannot set placement. The retired `DEVELOPERS.md` item has no selection semantics.
 
-| Selection | Location |
-| --- | --- |
-| project | Project copy, present or absent |
-| companion | Companion copy, present or absent |
-| auto | Existing companion copy, else existing project copy, else companion creation destination |
+| Selection | Location                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------- |
+| project   | Project copy, present or absent                                                          |
+| companion | Companion copy, present or absent                                                        |
+| auto      | Existing companion copy, else existing project copy, else companion creation destination |
 
 Without a companion every item uses the current project root. Discovery uses the current Git worktree root even from nested cwd; non-Git project settings use caller cwd and never search arbitrary parents.
 
