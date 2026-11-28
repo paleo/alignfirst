@@ -10,7 +10,8 @@ const record = join(dir, `${process.pid}.json`);
 writeFileSync(`${record}.tmp`, JSON.stringify({ pid: process.pid, identity, role }));
 renameSync(`${record}.tmp`, record);
 if (role === "leaf") {
-  if (mode !== "cooperative") process.on("SIGTERM", () => {});
+  if (mode === "lingering") process.on("SIGTERM", () => setTimeout(() => process.exit(0), 100));
+  else if (mode !== "cooperative") process.on("SIGTERM", () => {});
   setInterval(() => {}, 1_000);
 } else {
   const create = (name, detached = false, stdio = "inherit") =>

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 const GRACE_MS = 5_000;
 const REAP_MS = 2_000;
+const POLL_MS = 50;
 const VANISHED_CODES = ["ENOENT", "ESRCH"];
 // Under hidepid, other users' processes are unreadable; the scan skips them, as ps does.
 const HIDDEN_CODES = [...VANISHED_CODES, "EPERM", "EACCES"];
@@ -113,9 +114,7 @@ async function terminate(
   await refreshTargets(managed, targets, groups);
   signalTargets(targets, "SIGTERM");
   await untilExitOrDeadline(managed.exited, deadline);
-  await refreshTargets(managed, targets, groups);
-  if (targets.size > 0 && Date.now() < deadline) await delay(deadline - Date.now());
-  await refreshTargets(managed, targets, groups);
+  await untilTargetsGoneOrDeadline(managed, targets, groups, deadline);
   signalTargets(targets, "SIGKILL");
   await within(managed.exited, REAP_MS, "direct-child reaping");
   await within(managed.closed, REAP_MS, "pipe cleanup");
@@ -124,6 +123,20 @@ async function terminate(
   await refreshTargets(managed, targets, groups);
   if (targets.size > 0) {
     throw new Error(`Subagent cleanup could not confirm exit: ${[...targets.keys()].join(", ")}`);
+  }
+}
+
+// Descendants may outlive the leader by a few milliseconds; polling spares them the full grace.
+async function untilTargetsGoneOrDeadline(
+  managed: ManagedProcess,
+  targets: Map<number, Target>,
+  groups: Set<number>,
+  deadline: number,
+): Promise<void> {
+  await refreshTargets(managed, targets, groups);
+  while (targets.size > 0 && Date.now() < deadline) {
+    await delay(Math.min(POLL_MS, deadline - Date.now()));
+    await refreshTargets(managed, targets, groups);
   }
 }
 

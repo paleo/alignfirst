@@ -151,7 +151,6 @@ describe("public background actions", () => {
   it("reserves eight live slots synchronously across concurrent launches and shares stop cleanup", async () => {
     const h = await host();
     try {
-      // A shell that becomes the sleeper leaves no descendant to wait out the stop grace.
       const pending = Array.from({ length: 9 }, () =>
         h.call({ action: "start", command: "exec sleep 60" }),
       );

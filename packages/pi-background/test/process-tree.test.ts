@@ -15,6 +15,8 @@ vi.mock("node:fs", async (original) => {
 
 const TEST_GRACE_MS = 300;
 const LATE_GRACE_MS = 1_000;
+// The lingering leaf exits 100 ms after TERM, well within this grace.
+const LINGERING_GRACE_MS = 3_000;
 const fixture = fileURLToPath(new URL("./fixtures/tree.mjs", import.meta.url));
 
 type ProcessTree = typeof backgroundCopy;
@@ -69,6 +71,28 @@ describe.each(copies)("$name process tree", ({ tree: { launchManaged, psTarget }
       },
       8_000,
     );
+
+    it.concurrent("returns once a descendant outliving the leader exits", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "pi-process-tree-lingering-"));
+      const managed = launchManaged({
+        command: process.execPath,
+        args: [fixture, dir, "lingering"],
+        cwd: dir,
+        stdout: () => {},
+        stderr: () => {},
+        inputError: () => {},
+      });
+      try {
+        expect(await managed.spawned).toBeUndefined();
+        await waitFor(() => records(dir).length >= 2);
+        const start = Date.now();
+        await managed.stop(Date.now() + LINGERING_GRACE_MS);
+        expect(Date.now() - start).toBeLessThan(LINGERING_GRACE_MS / 2);
+        expect(records(dir).filter(isLive)).toEqual([]);
+      } finally {
+        await release(dir, managed);
+      }
+    });
 
     it.concurrent("cleans actual Pi print-mode bash and its separately grouped grandchild", async () => {
       const dir = mkdtempSync(join(tmpdir(), "pi-process-tree-host-"));
