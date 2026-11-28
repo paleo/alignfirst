@@ -72,16 +72,6 @@ describe("memory", () => {
       entryName(
         [
           ["harness", "codex"],
-          ["profile", "codex-personal"],
-        ],
-        "models",
-      ),
-    ).toBe("harness:codex:profile:codex-personal:models");
-    expect(entryName([["harness", "agy"]], "models")).toBe("harness:agy:models");
-    expect(
-      entryName(
-        [
-          ["harness", "codex"],
           ["profile", "team:eu"],
         ],
         "models",

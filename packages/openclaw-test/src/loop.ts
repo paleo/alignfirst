@@ -2,11 +2,11 @@ import type { ChildProcess } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CellResult, cellLeafName, readCellResult } from "./cell-result.js";
-import { judgeCostUsd } from "./cost.js";
 import type { SelectedModel } from "./models.js";
 import { printSummary, printTotalCost } from "./summary.js";
 import { spawnHostProcess } from "./host-process.js";
 import { WEBCHAT_SURFACE } from "./webchat.js";
+import { ConfigError } from "./config-error.js";
 
 // A top-level `surfaces` export, in any form, and the one form the host can read without running it.
 const SURFACES_EXPORT = /^export\s+(?:(?:const|let|var)\s+surfaces\b|\{[^}]*\bsurfaces\b)/m;
@@ -16,12 +16,13 @@ const STRING_LITERAL = /^(?:"([^"\\]*)"|'([^'\\]*)')$/;
 
 /** Ids of the `channels` of `openclaw.json`, plus the reserved `webchat` surface. */
 export function expandChannelSelection(raw: string, openclawConfigPath: string): string[] {
-  if (!raw) throw new Error("run: --channel expects a non-empty value");
+  if (!raw) throw new ConfigError("run: --channel expects a non-empty value");
   const cfg = JSON.parse(readFileSync(openclawConfigPath, "utf8")) as {
     channels?: Record<string, unknown>;
   };
   const configured = Object.keys(cfg.channels ?? {});
-  if (configured.length === 0) throw new Error(`no channels declared in ${openclawConfigPath}`);
+  if (configured.length === 0)
+    throw new ConfigError(`no channels declared in ${openclawConfigPath}`);
   const allowed = [...configured, WEBCHAT_SURFACE];
   if (raw === "all") return [...allowed].sort();
   const ids = raw
@@ -29,11 +30,13 @@ export function expandChannelSelection(raw: string, openclawConfigPath: string):
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   if (ids.length === 0) {
-    throw new Error(`run: --channel expects a non-empty list, got ${JSON.stringify(raw)}`);
+    throw new ConfigError(`run: --channel expects a non-empty list, got ${JSON.stringify(raw)}`);
   }
   const unknown = ids.filter((c) => !allowed.includes(c));
   if (unknown.length > 0) {
-    throw new Error(`unknown channel(s): ${unknown.join(", ")} — allowed: ${allowed.join(", ")}`);
+    throw new ConfigError(
+      `unknown channel(s): ${unknown.join(", ")} — allowed: ${allowed.join(", ")}`,
+    );
   }
   return [...new Set(ids)];
 }
@@ -76,8 +79,8 @@ function parseSurfacesExport(path: string, source: string): string[] | undefined
   return surfaces;
 }
 
-function invalidSurfacesError(path: string): Error {
-  return new Error(
+function invalidSurfacesError(path: string): ConfigError {
+  return new ConfigError(
     `${path}: declare surfaces as an array of string literals, for example: export const surfaces: readonly string[] = ["webchat"];`,
   );
 }
@@ -286,7 +289,7 @@ function selectScenarioChannels(selection: CellSelection): Map<string, string[]>
     );
     if (channels.length === 0) {
       const supported = surfaces ? surfaces.join(", ") : `every channel except ${WEBCHAT_SURFACE}`;
-      throw new Error(
+      throw new ConfigError(
         `scenario ${scenario} supports ${supported}; selected channels: ${selection.channels.join(", ")}`,
       );
     }
@@ -460,9 +463,11 @@ async function spawnTracked(
 
 function formatCellDone(workerIndex: number, leaf: string, r: CellResult): string {
   const verdict = r.verdict === "pass" ? "PASS" : "FAIL";
-  const judgeCost = r.judgeUsages.reduce((sum, u) => sum + judgeCostUsd(u), 0);
-  const cost = r.agentCostUsd + judgeCost;
-  return `[w${workerIndex}] ${leaf} ${verdict} (${Math.round(r.durationMs / 1000)}s, $${cost.toFixed(4)})`;
+  const cost =
+    r.judgeUsd === undefined
+      ? `$${r.agentCostUsd.toFixed(4)} plus judge`
+      : `$${(r.agentCostUsd + r.judgeUsd).toFixed(4)}`;
+  return `[w${workerIndex}] ${leaf} ${verdict} (${Math.round(r.durationMs / 1000)}s, ${cost})`;
 }
 
 function synthesizeFailedResult(params: {

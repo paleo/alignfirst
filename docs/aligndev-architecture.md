@@ -183,19 +183,6 @@ A list is fresh when its `cliVersion` and `configDir` match and its `updated_at`
 
 `aligndev code models [--profile <name>] [--refresh]` (`src/code/models-cli.ts`) covers the enabled coding-agent profiles, or the effective built-in profile without any. It reads no project report, its report runs no native command, and its `--help` reads no settings. `--refresh` runs the version and catalog commands of each profile with a pattern, outside the process cache, and shows a changed model with both values. A failing profile keeps its row and writes the launch diagnostic of `describeModelFailure` (`src/code/model-failure.ts`) to stderr; the command then exits 1. So does a pattern without a single match in a refreshed list. A fixed selector is shown as written. With an unavailable memory, `--refresh` exits 1 without any native command. A memory that fails during the command is reported the same way.
 
-## Manual Offline Profile Smoke
-
-The named **manual** check runs direct CLI integration against built `alignfirst` and `aligndev` entry points. Prerequisites are installed workspace dependencies, the repository's Node 26 runtime, Git on PATH, and a POSIX host with executable symlink support. From the repository root:
-
-```sh
-npm run build
-npm run test:coding-profiles
-```
-
-The command runs [`scripts/coding-profiles-smoke.mjs`](../scripts/coding-profiles-smoke.mjs). It checks profile selection (registry, `code.fallbackProfile`, the assistant's profile and its `defaultAgentProfile`, `ALIGNDEV_ASSISTANT_HARNESS=openclaw`), the launcher variables kept from the agent, real CLI reports, linked worktrees, companion placement, resume identity, historical-null resume and independent quota routing. Stale settings, retired keys included, must warn only on stderr while help, guide, JSON reports and a launch succeed; invalid recognized fields must still fail. Reads preserve the settings bytes. Disposable homes, projects and native CLI shims keep it offline and isolate settings, synthetic identities and process cleanup. Native agents, credentials and providers are not required.
-
-This is CLI integration, not OpenClaw deployment, Docker, conversation or provider acceptance. Run it deliberately; it is outside root `npm test`, CI, release smoke and all test matrices.
-
 ## Unified workspaces
 
 `alignfirst workspace` owns creation, adoption, preparation, inventory and cleanup. AlignDev has no second lifecycle engine or command aliases. The assistant runs standard preparation directly, in the foreground, and keeps coding delegation separate. It uses the same commands for configured and manifest-free projects. The latter are protocol-ready, with no dependency installation, build, port allocation or service startup.

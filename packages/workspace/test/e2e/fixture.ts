@@ -17,18 +17,18 @@ import type { WorkspacesRegistry } from "../../src/workspaces.js";
 import type { DevServerEntry } from "../../src/dev-servers-registry.js";
 import type { StartupOwners } from "../../src/startup-registry.js";
 
-export const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 export const alignfirstBin = join(packageRoot, "..", "alignfirst", "bin", "alignfirst.mjs");
 export const cliExecutable = process.env.WORKSPACE_CLI_EXECUTABLE ?? process.execPath;
 if (!existsSync(cliExecutable)) throw new Error(`Missing workspace CLI runtime: ${cliExecutable}`);
-const probe = spawnSync(
-  cliExecutable,
-  ["-p", "JSON.stringify({bun:process.versions.bun,executable:process.execPath})"],
-  { encoding: "utf8" },
-);
-if (probe.status !== 0) throw new Error(`Workspace CLI runtime failed: ${probe.stderr}`);
-export const cliRuntime: { bun?: string; executable: string } = JSON.parse(probe.stdout);
-export const DEV_PORTS = { first: 47100, last: 47109, excluded: 47101 };
+/** One 10-port block per e2e file, so files allocate and probe disjoint ports in parallel. */
+export const PORT_BLOCKS = {
+  setup: 0,
+  externalIdentity: 1,
+  interruption: 2,
+  devCallbacks: 3,
+  teardown: 4,
+} as const;
 const fixtures = new Set<FixtureRepo>();
 
 export interface FixtureRepo {
@@ -38,9 +38,11 @@ export interface FixtureRepo {
 }
 
 export interface FixtureOptions {
-  portless?: boolean;
+  /** Index into the port blocks starting at 47100; see {@link PORT_BLOCKS}. */
+  portBlock: number;
+  /** Adds the command service whose events record as `legacyStart`/`legacyStop`. */
+  legacyService?: boolean;
   fallbackSeeding?: boolean;
-  oldConfig?: boolean;
   sharedDirs?: string[];
   companionRuntime?: boolean;
   companionRecipe?: boolean;
@@ -48,7 +50,7 @@ export interface FixtureOptions {
 
 /** Disposable Git, home and project-owned scripts. No consumer wrapper or local dependencies. */
 export function createFixtureRepo(
-  options: FixtureOptions = {},
+  options: FixtureOptions,
   register?: (fixture: FixtureRepo) => void,
 ): FixtureRepo {
   const root = mkdtempSync(join(tmpdir(), "workspace-e2e-"));
@@ -67,12 +69,9 @@ export function createFixtureRepo(
     writeFileSync(join(repo, "workspace.template"), "committed-template\n");
   writeFileSync(
     join(repo, ".gitignore"),
-    `${["/.plans", "/.local", "/.local-wt/", ...(options.sharedDirs ?? []).map((dir) => `/${dir}`), "workspace.local", "required.local", "ports.env", "ports.txt", "setup-runs.log", "finalized.txt", "finalize-context.json", "*-runs.jsonl", "finalize-pids.jsonl", "finalize-owners.jsonl"].join("\n")}\n`,
+    `${["/.plans", "/.local", "/.local-wt/", ...(options.sharedDirs ?? []).map((dir) => `/${dir}`), "workspace.local", "ports.env", "ports.txt", "finalized.txt", "finalize-context.json", "*-runs.jsonl", "finalize-pids.jsonl", "finalize-owners.jsonl"].join("\n")}\n`,
   );
-  writeFileSync(
-    join(repo, "alignfirst.json"),
-    JSON.stringify({ schemaVersion: 1, ...manifest, ...(options.oldConfig ? { ports: {} } : {}) }),
-  );
+  writeFileSync(join(repo, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, ...manifest }));
   if (options.companionRuntime || options.companionRecipe) {
     const companion = join(root, "companion");
     mkdirSync(join(companion, ".plans"), { recursive: true });
@@ -109,6 +108,11 @@ function fixtureManifest(options: FixtureOptions): WorkspaceManifest {
   const command = (phase: string): Command => ({
     run: [cliExecutable, "scripts/lifecycle.mjs", phase],
   });
+  // Without recording, a callback is a no-op: let the shell exit before a runtime starts.
+  const callback = (phase: string): Command => ({
+    run: `[ -n "$E2E_CALLBACK_LIFECYCLE$E2E_CALLBACK_RECORD" ] || exit 0; exec ${shellQuote(cliExecutable)} scripts/lifecycle.mjs ${phase}`,
+  });
+  const firstPort = 47_100 + 10 * options.portBlock;
   return {
     workspace: {
       sharedDirs: options.sharedDirs,
@@ -119,11 +123,6 @@ function fixtureManifest(options: FixtureOptions): WorkspaceManifest {
               source: { kind: "mainWorktree", fallback: "workspace.template" },
               patch: { command: command("workspacePatch") },
             },
-            {
-              path: "required.local",
-              source: { kind: "content", content: "" },
-              patch: { command: command("seedCheck") },
-            },
           ]
         : [],
       finalize: [{ name: "step-one", ...command("finalize") }],
@@ -131,50 +130,51 @@ function fixtureManifest(options: FixtureOptions): WorkspaceManifest {
       // biome-ignore lint/suspicious/noTemplateCurlyInString: Manifest interpolation syntax.
       summary: "Workspace ${{ name }}: ${{ status }} (${{ branch }}).",
     },
-    devServer: options.portless
-      ? undefined
-      : {
-          ports: {
-            first: DEV_PORTS.first,
-            last: DEV_PORTS.last,
-            exclude: [DEV_PORTS.excluded],
-            declare: ["web", "api"],
-          },
-          runFiles: [
-            {
-              path: "ports.env",
-              source: { kind: "content", content: "# ports\n" },
-              // biome-ignore lint/suspicious/noTemplateCurlyInString: Manifest interpolation syntax.
-              patch: { env: { WEB_PORT: "${{ ports.web }}", API_PORT: "${{ ports.api }}" } },
-            },
-            {
-              path: "ports.txt",
-              source: { kind: "content", content: { command: command("portsContent") } },
-            },
-          ],
-          runFilesInputs: ["E2E_HOST"],
-          setup: [{ name: "infrastructure", ...command("devSetup") }],
-          servers: [
-            ...["docker", "cache", "legacy"].map((name) => ({
-              kind: "command" as const,
-              name,
-              start: command(`start:${name}`),
-              stop: command(`stop:${name}`),
-            })),
-            {
-              kind: "spawn",
-              name: "ready",
-              exec: { run: [cliExecutable, "scripts/ready-server.mjs"] },
-              ready: { log: "FIXTURE_READY" },
-            },
-          ],
+    devServer: {
+      ports: {
+        first: firstPort,
+        last: firstPort + 9,
+        exclude: [firstPort + 1],
+        declare: ["web", "api"],
+      },
+      runFiles: [
+        {
+          path: "ports.env",
+          source: { kind: "content", content: "# ports\n" },
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: Manifest interpolation syntax.
+          patch: { env: { WEB_PORT: "${{ ports.web }}", API_PORT: "${{ ports.api }}" } },
         },
+        {
+          path: "ports.txt",
+          source: { kind: "content", content: { command: command("portsContent") } },
+        },
+      ],
+      setup: [{ name: "infrastructure", ...command("devSetup") }],
+      servers: [
+        ...["docker", "cache", ...(options.legacyService ? ["legacy"] : [])].map((name) => ({
+          kind: "command" as const,
+          name,
+          start: callback(`start:${name}`),
+          stop: callback(`stop:${name}`),
+        })),
+        {
+          kind: "spawn",
+          name: "ready",
+          exec: { run: [cliExecutable, "scripts/ready-server.mjs"] },
+          ready: { log: "FIXTURE_READY" },
+        },
+      ],
+    },
   };
 }
 
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
 function lifecycleSource(): string {
-  return `import { spawn, execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+  return `import { spawn } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const ctx = JSON.parse(process.env.ALIGNFIRST_WORKSPACE_CONTEXT);
 const action = process.argv[2];
@@ -196,7 +196,6 @@ if (action === "finalize" || action === "trackFinalizer") {
 if (action === "trackFinalizer") process.exit(0);
 if (action === "finalize") {
   await barrier("E2E_FINALIZE_BARRIER");
-  await new Promise((resolve) => setTimeout(resolve, Number(process.env.E2E_FINALIZE_DELAY_MS ?? 0)));
   if (process.env.E2E_FINALIZE_FAIL === "1") throw new Error("e2e boom");
   writeFileSync(join(ctx.currentWorktree, "finalized.txt"), "finalized\\n");
   const { name, currentWorktree, mainWorktree, isMainWorktree, branch } = ctx;
@@ -204,31 +203,22 @@ if (action === "finalize") {
 } else if (action === "workspacePatch") {
   const input = readFileSync(0, "utf8");
   process.stdout.write(input.trim().split("\\n").filter((line) => !line.startsWith("worktree=")).concat("worktree=" + (ctx.isMainWorktree ? "main" : "linked")).join("\\n") + "\\n");
-} else if (action === "seedCheck") {
-  if (process.env.E2E_SEED_FAIL === "1") throw new Error("missing.template");
-  process.stdout.write(readFileSync(0, "utf8"));
 } else if (action === "portsContent") {
-  process.stdout.write("web=" + (process.env.E2E_HOST ?? "localhost") + ":" + ctx.ports.web + "\\n");
+  process.stdout.write("web=localhost:" + ctx.ports.web + "\\n");
 } else if (action === "devSetup") {
   if (process.env.E2E_SETUP_GRANDCHILD_FILE !== undefined) {
-    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    const child = spawn("sleep", ["600"], { stdio: "ignore" });
     writeFileSync(process.env.E2E_SETUP_GRANDCHILD_FILE, String(child.pid));
   }
   await barrier("E2E_DEV_SETUP_BARRIER");
   if (process.env.E2E_DEV_EXIT === "1") process.exit(3);
-  if (process.env.E2E_DEV_SETUP_FAIL === "1") throw new Error("e2e dev boom.");
-  appendFileSync(join(ctx.currentWorktree, "setup-runs.log"), "force=" + ctx.force + "\\n");
 } else if (action === "purge") {
   appendFileSync(join(ctx.mainWorktree, "purge-runs.jsonl"), JSON.stringify({ name: ctx.name, worktree: ctx.currentWorktree, mainWorktree: ctx.mainWorktree, runtimeDir: ctx.runtimeDir, verbose: ctx.verbose }) + "\\n");
   if (process.env.E2E_PURGE_FAIL === "1") throw new Error("e2e purge boom");
-  if (process.env.E2E_PURGE_RECREATE_WORKTREE === "1") mkdirSync(ctx.currentWorktree, { recursive: true });
-  if (process.env.E2E_PURGE_LOCK_WORKTREE === "1") execFileSync("git", ["worktree", "lock", ctx.currentWorktree], { cwd: ctx.mainWorktree });
 } else {
   const [event, label] = action.split(":");
-  if (process.env.E2E_CALLBACK_LIFECYCLE !== "1" && process.env.E2E_CALLBACK_RECORD !== "1") process.exit(0);
   const legacy = label === "legacy";
   appendFileSync(join(ctx.mainWorktree, "callback-runs.jsonl"), JSON.stringify({ event: legacy ? (event === "start" ? "legacyStart" : "legacyStop") : event, name: ctx.name, cwd: ctx.currentWorktree, ports: ctx.ports, ...(legacy ? {} : { label }) }) + "\\n");
-  if (event === "start" && process.env.E2E_CALLBACK_START_FAIL === label) throw new Error("e2e callback start boom");
   if (event === "stop" && process.env.E2E_CALLBACK_STOP_FAIL === "1") throw new Error("e2e callback stop boom");
 }
 `;
@@ -245,7 +235,6 @@ while (process.env.E2E_READY_BARRIER !== undefined && !existsSync(process.env.E2
   if (Date.now() > deadline) throw new Error("e2e readiness barrier timed out");
   await new Promise((resolve) => setTimeout(resolve, 25));
 }
-if (process.env.E2E_RESIST_TERM === "1") process.on("SIGTERM", () => {});
 console.log("FIXTURE_READY");
 setInterval(() => {}, 1000);
 `;

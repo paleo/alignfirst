@@ -40,9 +40,9 @@
     "build": "tsc -p tsconfig.build.json",
     "clear": "rimraf dist/*",
     "lint": "biome check",
-    "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "test:openclaw-integration": "vitest run --config vitest.integration.config.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
   },
   "peerDependencies": {
     "openclaw": ">=2026.9.3 <2026.11.0"

@@ -45,6 +45,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clear": "rimraf dist/*",
     "lint": "biome check",
+    "test:openclaw": "vitest run --config vitest.openclaw.config.ts",
     "test": "vitest run"
   },
   "peerDependencies": {
@@ -52,10 +53,10 @@
   },
   "dependencies": {
     "@alignfirst/docmap": "~0.13.0",
-    "@anthropic-ai/sdk": "~1.3.0",
     "@alignfirst/openclaw-channel-mock-core": "0.11.3",
     "@alignfirst/openclaw-discord-mock": "0.6.7",
     "@alignfirst/openclaw-slack-mock": "0.6.7",
+    "@anthropic-ai/sdk": "~1.3.0",
     "openai": "~7.47.0"
   },
   "devDependencies": {

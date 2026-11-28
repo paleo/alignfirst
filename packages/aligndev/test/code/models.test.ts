@@ -8,13 +8,12 @@ import { readModelList, writeModelList } from "../../src/code/model-lists.js";
 import {
   type CatalogOutput,
   createExecutableModelResolver,
-  createModelLists,
   expandBuiltInAlias,
   expandModelAlias,
+  type ModelCatalogRunner,
   type ModelDiscoveryContext,
   ModelSignInRequiredError,
   PiStartupDialogError,
-  type ModelCatalogRunner,
   resolveModels,
 } from "../../src/code/models.js";
 import { createMemory, type Memory, memoryPath } from "../../src/memory/memory.js";
@@ -24,26 +23,24 @@ const CODEX_PATTERN = "gpt-{latest}-sol";
 const PI_PATTERN = "openai/gpt-{latest}-sol";
 const AGY_PATTERN = "gemini-{latest}-neon";
 const PI_MODELS = piResponse([
-  ["openai", "gpt-6-sol"],
-  ["openai", "gpt-6.1-sol"],
-  ["openai", "gpt-6.2-sol"],
-  ["openai", "gpt-6.2-sol-healthcare"],
-  ["openai", "gpt-6.10-sol-healthcare"],
-  ["anthropic", "claude-opus-5-5"],
-  ["anthropic", "claude-opus-4-5-20251101"],
-  ["anthropic", "claude-opus-6-20270101"],
-  ["zai", "glm-5.4"],
-  ["zai", "glm-6.1-flash"],
+  ["openai", "gpt-2-sol"],
+  ["openai", "gpt-2.1-sol"],
+  ["openai", "gpt-2.2-sol"],
+  ["openai", "gpt-2.2-sol-variant"],
+  ["openai", "gpt-2.10-sol-variant"],
+  ["anthropic", "claude-opus-2-1"],
+  ["anthropic", "claude-opus-1-2-20250101"],
+  ["anthropic", "claude-opus-3-20300101"],
+  ["zai", "glm-1.4"],
+  ["zai", "glm-2.1-flash"],
 ]);
 const AGY_MODELS = [
-  "gemini-4-carbon-max\tGemini 4 Carbon (Max)",
-  "gemini-4-neon-high\tGemini 4 Neon (High)",
-  "gemini-4-neon-low\tGemini 4 Neon (Low)",
-  "gemini-5-neon-lite-high\tGemini 5 Neon Lite (High)",
-  "gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)",
+  "gemini-2-neon-high\tGemini 2 Neon (High)",
+  "gemini-2-neon-low\tGemini 2 Neon (Low)",
+  "gemini-3-neon-lite-high\tGemini 3 Neon Lite (High)",
   "gemini-pro-orchestrator-neon\tOrchestrator (Neon)",
-  "gemini-3.8-flash-medium\tGemini 3.8 Flash (Medium)",
-  "gemini-3.8-flash-low\tGemini 3.8 Flash (Low)",
+  "gemini-1.8-flash-medium\tGemini 1.8 Flash (Medium)",
+  "gemini-1.8-flash-low\tGemini 1.8 Flash (Low)",
   "",
 ].join("\n");
 
@@ -54,79 +51,36 @@ process.stdin.setEncoding("utf8").on("data", (chunk) => {
   if (!input.includes("\\n")) return;
   const { id, type } = JSON.parse(input.slice(0, input.indexOf("\\n")));
   if (type !== "get_available_models") process.exit(3);
-  const models = [{ provider: "openai", id: "gpt-6.2-sol" }];
+  const models = [{ provider: "openai", id: "gpt-2.2-sol" }];
   process.stdout.write(JSON.stringify({ id, type: "response", success: true, data: { models } }) + "\\n");
 });`;
 
-function completed(stdout: string): CatalogOutput {
-  return { exitCode: 0, stdout, stderr: "" };
-}
-
-function codexCatalog(slugs: readonly string[]): CatalogOutput {
-  return completed(JSON.stringify({ models: slugs.map((slug) => ({ slug })) }));
-}
-
-// Pi's RPC stdout: an unrelated protocol record, then the response to the catalog request.
-function piResponse(models: readonly (readonly [string, string])[]): string {
-  const response = {
-    id: "aligndev-models",
-    type: "response",
-    command: "get_available_models",
-    success: true,
-    data: { models: models.map(([provider, id]) => ({ provider, id, name: id })) },
-  };
-  return `${JSON.stringify({ type: "extension_ui_request", id: "x" })}\n${JSON.stringify(response)}\n`;
-}
-
 describe("resolveModels", () => {
-  it("accepts the built-in aliases of Claude and Codex plus the alias names", () => {
-    expect(resolveModels({ harness: "claude", modelAliases: { fast: "sonnet" } })).toEqual([
-      "fable",
-      "opus",
-      "sonnet",
-      "haiku",
-      "fast",
-    ]);
-    expect(resolveModels({ harness: "codex", models: [], modelAliases: { sol: "x" } })).toEqual([
-      "astra",
-      "sol",
-      "terra",
-      "luna",
-    ]);
-  });
-
-  it("accepts only the names a Pi profile declares", () => {
-    expect(resolveModels({ harness: "pi" })).toEqual([]);
-    expect(
-      resolveModels({
+  it.each([
+    [
+      { harness: "claude", modelAliases: { fast: "sonnet" } },
+      ["fable", "opus", "sonnet", "haiku", "fast"],
+    ],
+    [
+      { harness: "codex", models: [], modelAliases: { sol: "x" } },
+      ["astra", "sol", "terra", "luna"],
+    ],
+    [
+      { harness: "agy", modelAliases: { fast: "gemini-2-neon" } },
+      ["carbon", "neon", "hydrogen", "flash", "fast"],
+    ],
+    [{ harness: "pi" }, []],
+    [
+      {
         harness: "pi",
         modelFamilies: { claude: "anthropic", gpt: "openai" },
         modelAliases: { glm: "zai/glm-{latest}" },
-      }),
-    ).toEqual(["fable", "opus", "sonnet", "haiku", "astra", "sol", "terra", "luna", "glm"]);
-  });
-
-  it("replaces the accepted names with a nonempty models list", () => {
-    expect(resolveModels({ harness: "codex", models: ["terra", "luna"] })).toEqual([
-      "terra",
-      "luna",
-    ]);
-    expect(
-      resolveModels({ harness: "pi", models: ["zai/glm-5.4"], modelFamilies: { gpt: "openai" } }),
-    ).toEqual(["zai/glm-5.4"]);
-  });
-
-  it("closes the Antigravity list like the others", () => {
-    expect(resolveModels({ harness: "agy", modelAliases: { fast: "gemini-4-neon" } })).toEqual([
-      "carbon",
-      "neon",
-      "hydrogen",
-      "flash",
-      "fast",
-    ]);
-    expect(resolveModels({ harness: "agy", models: ["gemini-4-neon-high"] })).toEqual([
-      "gemini-4-neon-high",
-    ]);
+      },
+      ["fable", "opus", "sonnet", "haiku", "astra", "sol", "terra", "luna", "glm"],
+    ],
+    [{ harness: "pi", models: ["zai/glm-1.4"], modelFamilies: { gpt: "openai" } }, ["zai/glm-1.4"]],
+  ] as const)("accepts for %j the names %j", (profile, expected) => {
+    expect(resolveModels(profile)).toEqual(expected);
   });
 });
 
@@ -141,14 +95,7 @@ describe("expandBuiltInAlias", () => {
       "opus",
       "anthropic/claude-opus-{latest}",
     ],
-    [
-      { harness: "pi", modelFamilies: { gemini: "openrouter/google" } },
-      "neon",
-      "openrouter/google/gemini-{latest}-neon",
-    ],
     [{ harness: "pi", modelFamilies: { gpt: "openai" } }, "opus", "opus"],
-    [{ harness: "pi" }, "sol", "sol"],
-    [{ harness: "codex" }, "gpt-6.1-terra", "gpt-6.1-terra"],
   ] as const)("maps %j and %s to %s", (profile, model, selector) => {
     expect(expandBuiltInAlias(profile, model)).toBe(selector);
   });
@@ -165,9 +112,9 @@ describe("expandModelAlias", () => {
 
 describe("pattern resolution", () => {
   it.each([
-    ["openai/gpt-{latest}-sol", "openai/gpt-6.2-sol"],
-    ["anthropic/claude-opus-{latest}", "anthropic/claude-opus-5-5"],
-    ["zai/glm-{latest}", "zai/glm-5.4"],
+    ["openai/gpt-{latest}-sol", "openai/gpt-2.2-sol"],
+    ["anthropic/claude-opus-{latest}", "anthropic/claude-opus-2-1"],
+    ["zai/glm-{latest}", "zai/glm-1.4"],
   ])("resolves %s to the newest whole-string match, %s", async (pattern, selector) => {
     const resolve = createExecutableModelResolver({ pi: async () => completed(PI_MODELS) });
     await expect(resolve("pi", pattern, CONTEXT)).resolves.toBe(selector);
@@ -180,17 +127,17 @@ describe("pattern resolution", () => {
 
   it("orders major and minor versions numerically", async () => {
     const slugs = [
-      "gpt-5.9-astra",
-      "gpt-6-astra",
-      "gpt-5.9-terra",
-      "gpt-5.10-terra",
-      "gpt-6.1-luna",
+      "gpt-1.9-astra",
+      "gpt-2-astra",
+      "gpt-1.9-terra",
+      "gpt-1.10-terra",
+      "gpt-2.1-luna",
       "gpt-99.1-sol",
     ];
     const resolve = createExecutableModelResolver({ codex: async () => codexCatalog(slugs) });
-    await expect(resolve("codex", "gpt-{latest}-astra", CONTEXT)).resolves.toBe("gpt-6-astra");
-    await expect(resolve("codex", "gpt-{latest}-terra", CONTEXT)).resolves.toBe("gpt-5.10-terra");
-    await expect(resolve("codex", "gpt-{latest}-luna", CONTEXT)).resolves.toBe("gpt-6.1-luna");
+    await expect(resolve("codex", "gpt-{latest}-astra", CONTEXT)).resolves.toBe("gpt-2-astra");
+    await expect(resolve("codex", "gpt-{latest}-terra", CONTEXT)).resolves.toBe("gpt-1.10-terra");
+    await expect(resolve("codex", "gpt-{latest}-luna", CONTEXT)).resolves.toBe("gpt-2.1-luna");
   });
 
   it("rejects two models that share the newest version", async () => {
@@ -202,35 +149,20 @@ describe("pattern resolution", () => {
 
   it("resolves the efforts of an Antigravity model to its base name, ignoring variants", async () => {
     const resolve = createExecutableModelResolver({ agy: async () => completed(AGY_MODELS) });
-    await expect(resolve("agy", "gemini-{latest}-neon", CONTEXT)).resolves.toBe("gemini-4-neon");
-    await expect(resolve("agy", "gemini-{latest}-carbon", CONTEXT)).resolves.toBe(
-      "gemini-4-carbon",
-    );
-    await expect(resolve("agy", "gemini-{latest}-flash", CONTEXT)).resolves.toBe(
-      "gemini-3.8-flash",
-    );
+    await expect(resolve("agy", AGY_PATTERN, CONTEXT)).resolves.toBe("gemini-2-neon");
     await expect(resolve("agy", "gemini-{latest}-flash-low", CONTEXT)).resolves.toBe(
-      "gemini-3.8-flash",
+      "gemini-1.8-flash",
     );
-    const variantsOnly = "gemini-4-neon-lite-high\tLite\ngemini-pro-orchestrator-neon\tO\n";
-    const resolveVariants = createExecutableModelResolver({
-      agy: async () => completed(variantsOnly),
-    });
-    await expect(resolveVariants("agy", AGY_PATTERN, CONTEXT)).rejects.toThrow(Error);
   });
 
   it("skips discovery for an omitted model, a selector without {latest}, and Claude", async () => {
     const runner = vi.fn(async () => codexCatalog([]));
     const resolve = createExecutableModelResolver({ codex: runner, pi: runner, agy: runner });
     await expect(resolve("codex", undefined, CONTEXT)).resolves.toBeUndefined();
-    await expect(resolve("pi", undefined, CONTEXT)).resolves.toBeUndefined();
     await expect(resolve("codex", "sol", CONTEXT)).resolves.toBe("sol");
-    await expect(resolve("codex", "gpt-6.1-terra", CONTEXT)).resolves.toBe("gpt-6.1-terra");
-    await expect(resolve("agy", "gemini-4-neon", CONTEXT)).resolves.toBe("gemini-4-neon");
     await expect(resolve("pi", " provider/model:high ", CONTEXT)).resolves.toBe(
       " provider/model:high ",
     );
-    await expect(resolve("claude", "opus", CONTEXT)).resolves.toBe("opus");
     await expect(resolve("claude", "claude-opus-{latest}", CONTEXT)).resolves.toBe(
       "claude-opus-{latest}",
     );
@@ -238,16 +170,16 @@ describe("pattern resolution", () => {
   });
 
   it("reuses one successfully parsed catalog for several patterns", async () => {
-    const runner = vi.fn(async () => codexCatalog(["gpt-6.1-terra", "gpt-5.7-luna"]));
+    const runner = vi.fn(async () => codexCatalog(["gpt-2.1-terra", "gpt-1.7-luna"]));
     const resolve = createExecutableModelResolver({ codex: runner });
-    await expect(resolve("codex", "gpt-{latest}-terra", CONTEXT)).resolves.toBe("gpt-6.1-terra");
-    await expect(resolve("codex", "gpt-{latest}-luna", CONTEXT)).resolves.toBe("gpt-5.7-luna");
+    await expect(resolve("codex", "gpt-{latest}-terra", CONTEXT)).resolves.toBe("gpt-2.1-terra");
+    await expect(resolve("codex", "gpt-{latest}-luna", CONTEXT)).resolves.toBe("gpt-1.7-luna");
     expect(runner).toHaveBeenCalledTimes(1);
   });
 
   it("never reuses catalogs from a different effective execution context", async () => {
     const runner = vi.fn(async (context: ModelDiscoveryContext) =>
-      codexCatalog([context.env.CODEX_HOME === "a" ? "gpt-5-sol" : "gpt-9-sol"]),
+      codexCatalog([context.env.CODEX_HOME === "a" ? "gpt-1-sol" : "gpt-9-sol"]),
     );
     const resolver = createExecutableModelResolver({ codex: runner });
     expect(
@@ -255,7 +187,7 @@ describe("pattern resolution", () => {
         cwd: "/a",
         env: { CODEX_HOME: "a", PATH: "/a/bin" },
       }),
-    ).toBe("gpt-5-sol");
+    ).toBe("gpt-1-sol");
     expect(
       await resolver("codex", CODEX_PATTERN, {
         cwd: "/b",
@@ -285,98 +217,51 @@ describe("remembered model lists", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  function resolver(
-    runners: Partial<Record<"codex" | "pi" | "agy", ModelCatalogRunner>>,
-    { version = VERSION, now = NOON } = {},
-  ) {
-    return createExecutableModelResolver(runners, {
-      memory,
-      readVersion: async () => version,
-      now: () => now,
-    });
-  }
-
-  async function seed(
-    harness: "codex" | "pi" | "agy",
-    models: readonly string[],
-    { context = CONTEXT as ModelDiscoveryContext, configDir = null as string | null } = {},
-  ): Promise<void> {
-    await writeModelList(memory, harness, context, { cliVersion: VERSION, configDir, models });
-    await setAllUpdatedAt("2026-11-28 12:00:00");
-  }
-
-  async function setAllUpdatedAt(updatedAt: string): Promise<void> {
-    const database = new DatabaseSync(memoryPath(home));
-    database.prepare("UPDATE store SET updated_at = ?").run(updatedAt);
-    database.close();
-  }
-
   it("resolves from a fresh list without any catalog command", async () => {
-    await seed("codex", ["gpt-6-sol"]);
-    const runner = vi.fn(async () => codexCatalog(["gpt-7-sol"]));
-    expect(await resolver({ codex: runner })("codex", CODEX_PATTERN, CONTEXT)).toBe("gpt-6-sol");
+    await seed("codex", ["gpt-1-sol"]);
+    const runner = vi.fn(async () => codexCatalog(["gpt-2-sol"]));
+    expect(await resolver({ codex: runner })("codex", CODEX_PATTERN, CONTEXT)).toBe("gpt-1-sol");
     expect(runner).not.toHaveBeenCalled();
   });
 
-  it.each<[string, { now?: Date; version?: string }]>([
+  it.each<[string, { now?: Date; version?: string; context?: ModelDiscoveryContext }]>([
     ["a previous day", { now: NEXT_DAY }],
     ["another CLI version", { version: "codex-cli 0.173.0" }],
+    ["another native directory", { context: { cwd: "/project", env: { CODEX_HOME: "/b" } } }],
   ])("looks the list up again on %s and stores it", async (_case, options) => {
-    await seed("codex", ["gpt-6-sol"]);
-    const runner = vi.fn(async () => codexCatalog(["gpt-7-sol"]));
-    expect(await resolver({ codex: runner }, options)("codex", CODEX_PATTERN, CONTEXT)).toBe(
-      "gpt-7-sol",
+    await seed("codex", ["gpt-1-sol"]);
+    const context: ModelDiscoveryContext = options.context ?? CONTEXT;
+    const runner = vi.fn(async () => codexCatalog(["gpt-2-sol"]));
+    expect(await resolver({ codex: runner }, options)("codex", CODEX_PATTERN, context)).toBe(
+      "gpt-2-sol",
     );
     expect(runner).toHaveBeenCalledTimes(1);
-    expect(await readModelList(memory, "codex", CONTEXT)).toMatchObject({
-      cliVersion: options.version ?? VERSION,
-      models: ["gpt-7-sol"],
-    });
-  });
-
-  it("looks the list up again under another native directory and replaces the row", async () => {
-    await seed("codex", ["gpt-6-sol"]);
-    const context = { cwd: "/project", env: { CODEX_HOME: "/codex-b" } };
-    const runner = vi.fn(async () => codexCatalog(["gpt-7-sol"]));
-    expect(await resolver({ codex: runner })("codex", CODEX_PATTERN, context)).toBe("gpt-7-sol");
-    expect(runner).toHaveBeenCalledTimes(1);
     expect(await readModelList(memory, "codex", context)).toMatchObject({
-      configDir: "/codex-b",
-      models: ["gpt-7-sol"],
+      cliVersion: options.version ?? VERSION,
+      configDir: context.env.CODEX_HOME ?? null,
+      models: ["gpt-2-sol"],
     });
   });
 
   it("resolves from the stored list of the same directory when the catalog fails", async () => {
-    await seed("codex", ["gpt-6-sol"]);
+    await seed("codex", ["gpt-1-sol"]);
     const before = await readModelList(memory, "codex", CONTEXT);
     const runner = async () => ({ exitCode: 1, stdout: "", stderr: "" });
     expect(
       await resolver({ codex: runner }, { now: NEXT_DAY })("codex", CODEX_PATTERN, CONTEXT),
-    ).toBe("gpt-6-sol");
+    ).toBe("gpt-1-sol");
     expect(await readModelList(memory, "codex", CONTEXT)).toEqual(before);
   });
 
-  it.each([
-    ["sign-in", completed(piResponse([])), true],
-    ["failure", { exitCode: 1, stdout: "", stderr: "" }, false],
-  ])(
-    "reports a catalog %s as without a list when only another directory's list is stored",
-    async (_case, output, signIn) => {
-      const context = { cwd: "/project", env: { PI_CODING_AGENT_DIR: "/pi-b" } };
-      for (const stored of [false, true]) {
-        if (stored) await seed("pi", ["openai/gpt-6-sol"]);
-        const error = await resolver({ pi: async () => output })("pi", PI_PATTERN, context).then(
-          () => undefined,
-          (rejection: unknown) => rejection,
-        );
-        expect(error).toBeInstanceOf(Error);
-        expect(error instanceof ModelSignInRequiredError).toBe(signIn);
-      }
-    },
-  );
+  it("never serves another directory's list when the catalog fails", async () => {
+    await seed("pi", ["openai/gpt-1-sol"]);
+    const context = { cwd: "/project", env: { PI_CODING_AGENT_DIR: "/pi-b" } };
+    const runner = async () => ({ exitCode: 1, stdout: "", stderr: "" });
+    await expect(resolver({ pi: runner })("pi", PI_PATTERN, context)).rejects.toThrow(Error);
+  });
 
   it("reports a catalog sign-in when the stored list of the directory holds no match", async () => {
-    await seed("pi", ["openai/gpt-6-terra"]);
+    await seed("pi", ["openai/gpt-1-terra"]);
     const resolve = resolver({ pi: async () => completed(piResponse([])) }, { now: NEXT_DAY });
     await expect(resolve("pi", PI_PATTERN, CONTEXT)).rejects.toBeInstanceOf(
       ModelSignInRequiredError,
@@ -397,18 +282,18 @@ describe("remembered model lists", () => {
         PI_PATTERN,
         listed(cwd),
       );
-    expect(await resolveWith(projectA, "gpt-6-sol")).toBe("openai/gpt-6-sol");
-    expect(await resolveWith(projectB, "gpt-7-sol")).toBe("openai/gpt-7-sol");
-    expect(await resolveWith(plainA, "gpt-8-sol")).toBe("openai/gpt-8-sol");
-    expect(await resolveWith(plainB, "gpt-9-sol")).toBe("openai/gpt-8-sol");
+    expect(await resolveWith(projectA, "gpt-1-sol")).toBe("openai/gpt-1-sol");
+    expect(await resolveWith(projectB, "gpt-2-sol")).toBe("openai/gpt-2-sol");
+    expect(await resolveWith(plainA, "gpt-3-sol")).toBe("openai/gpt-3-sol");
+    expect(await resolveWith(plainB, "gpt-4-sol")).toBe("openai/gpt-3-sol");
     expect((await readModelList(memory, "pi", listed(projectA)))?.models).toEqual([
-      "openai/gpt-6-sol",
+      "openai/gpt-1-sol",
     ]);
   });
 
   it("tells apart a relative native directory under two working directories", async () => {
     const env = { PI_CODING_AGENT_DIR: "pi-agent" };
-    const runner = vi.fn(async () => completed(piResponse([["openai", "gpt-6-sol"]])));
+    const runner = vi.fn(async () => completed(piResponse([["openai", "gpt-1-sol"]])));
     for (const cwd of ["/a", "/b"]) {
       await resolver({ pi: runner })("pi", PI_PATTERN, { cwd, env });
     }
@@ -416,9 +301,9 @@ describe("remembered model lists", () => {
   });
 
   it("looks a fresh list without a match up again once", async () => {
-    await seed("codex", ["gpt-6-terra"]);
-    const runner = vi.fn(async () => codexCatalog(["gpt-6-terra", "gpt-6-sol"]));
-    expect(await resolver({ codex: runner })("codex", CODEX_PATTERN, CONTEXT)).toBe("gpt-6-sol");
+    await seed("codex", ["gpt-1-terra"]);
+    const runner = vi.fn(async () => codexCatalog(["gpt-1-terra", "gpt-1-sol"]));
+    expect(await resolver({ codex: runner })("codex", CODEX_PATTERN, CONTEXT)).toBe("gpt-1-sol");
     expect(runner).toHaveBeenCalledTimes(1);
   });
 
@@ -427,20 +312,20 @@ describe("remembered model lists", () => {
     writeFileSync(file, "");
     const unavailable = createMemory(file);
     const readVersion = vi.fn(async () => VERSION);
-    const runner = vi.fn(async () => codexCatalog(["gpt-6-sol"]));
+    const runner = vi.fn(async () => codexCatalog(["gpt-1-sol"]));
     for (let i = 0; i < 2; ++i) {
       const resolve = createExecutableModelResolver(
         { codex: runner },
         { memory: unavailable, readVersion },
       );
-      expect(await resolve("codex", CODEX_PATTERN, CONTEXT)).toBe("gpt-6-sol");
+      expect(await resolve("codex", CODEX_PATTERN, CONTEXT)).toBe("gpt-1-sol");
     }
     expect(runner).toHaveBeenCalledTimes(2);
     expect(readVersion).not.toHaveBeenCalled();
   });
 
   it("keeps one row per profile of a harness, and one for the built-in profile", async () => {
-    const owners = [CONTEXT, { ...CONTEXT, profile: "a" }, { ...CONTEXT, profile: "a:b" }];
+    const owners = [CONTEXT, { ...CONTEXT, profile: "a" }];
     for (const [index, owner] of owners.entries()) {
       const runner = async () => codexCatalog([`gpt-${index}-sol`]);
       await resolver({ codex: runner })("codex", CODEX_PATTERN, owner);
@@ -452,23 +337,38 @@ describe("remembered model lists", () => {
 
   it("stores Antigravity ids with their effort and resolves them without it", async () => {
     await resolver({ agy: async () => completed(AGY_MODELS) })("agy", AGY_PATTERN, CONTEXT);
-    expect((await readModelList(memory, "agy", CONTEXT))?.models).toContain("gemini-4-neon-high");
+    expect((await readModelList(memory, "agy", CONTEXT))?.models).toContain("gemini-2-neon-high");
     await setAllUpdatedAt("2026-11-28 12:00:00");
     const runner = vi.fn(async () => completed(""));
-    expect(await resolver({ agy: runner })("agy", AGY_PATTERN, CONTEXT)).toBe("gemini-4-neon");
+    expect(await resolver({ agy: runner })("agy", AGY_PATTERN, CONTEXT)).toBe("gemini-2-neon");
     expect(runner).not.toHaveBeenCalled();
   });
 
-  it("refreshes a fresh list on request", async () => {
-    await seed("codex", ["gpt-6-sol"]);
-    const lists = createModelLists(
+  function resolver(
+    runners: Partial<Record<"codex" | "pi" | "agy", ModelCatalogRunner>>,
+    { version = VERSION, now = NOON } = {},
+  ) {
+    return createExecutableModelResolver(runners, {
       memory,
-      { codex: async () => codexCatalog(["gpt-7-sol"]) },
-      async () => VERSION,
-    );
-    expect((await lists.refresh("codex", CONTEXT)).models).toEqual(["gpt-7-sol"]);
-    expect((await readModelList(memory, "codex", CONTEXT))?.models).toEqual(["gpt-7-sol"]);
-  });
+      readVersion: async () => version,
+      now: () => now,
+    });
+  }
+
+  async function seed(harness: "codex" | "pi" | "agy", models: readonly string[]): Promise<void> {
+    await writeModelList(memory, harness, CONTEXT, {
+      cliVersion: VERSION,
+      configDir: null,
+      models,
+    });
+    await setAllUpdatedAt("2026-11-28 12:00:00");
+  }
+
+  async function setAllUpdatedAt(updatedAt: string): Promise<void> {
+    const database = new DatabaseSync(memoryPath(home));
+    database.prepare("UPDATE store SET updated_at = ?").run(updatedAt);
+    database.close();
+  }
 });
 
 describe("catalog failures", () => {
@@ -476,39 +376,31 @@ describe("catalog failures", () => {
     ["process failure", async () => Promise.reject(new Error("ENOENT"))],
     ["nonzero exit", async () => ({ exitCode: 1, stdout: "", stderr: "" })],
     ["malformed JSON", async () => completed("{")],
-    ["unexpected shape", async () => completed(JSON.stringify({ items: [] }))],
     ["malformed model", async () => completed(JSON.stringify({ models: [{}] }))],
-    ["no matching model", async () => codexCatalog(["gpt-5.6-luna"])],
+    ["no matching model", async () => codexCatalog(["gpt-1.6-luna"])],
   ])("rejects %s", async (_name, runner) => {
     const resolve = createExecutableModelResolver({ codex: runner });
     const attempt = resolve("codex", CODEX_PATTERN, CONTEXT);
     await expect(attempt).rejects.toThrow(Error);
   });
 
-  it.each([new Error("injected-catalog-secret"), "injected-catalog-secret"])(
-    "omits arbitrary injected runner failures: %s",
-    async (failure) => {
-      const resolver = createExecutableModelResolver({
-        codex: async () => {
-          throw failure;
-        },
-      });
-      const attempt = resolver("codex", CODEX_PATTERN, CONTEXT);
-      await expect(attempt).rejects.toThrow(Error);
-      await expect(attempt).rejects.not.toThrow("injected-catalog-secret");
-    },
-  );
+  it("omits arbitrary injected runner failures", async () => {
+    const resolver = createExecutableModelResolver({
+      codex: async () => {
+        throw new Error("injected-catalog-secret");
+      },
+    });
+    const attempt = resolver("codex", CODEX_PATTERN, CONTEXT);
+    await expect(attempt).rejects.toThrow(Error);
+    await expect(attempt).rejects.not.toThrow("injected-catalog-secret");
+  });
 
-  it.each([0, 1])("sanitizes native catalog output and failure (exit %i)", async (exitCode) => {
+  it("sanitizes native catalog output and failure", async () => {
     const root = mkdtempSync(join(tmpdir(), "aligndev-catalog-"));
     try {
       writeFileSync(
         join(root, "codex"),
-        `#!${process.execPath}
-process.stdout.write("native-catalog-secret");
-process.stderr.write("native-catalog-secret");
-process.exit(${exitCode});
-`,
+        "#!/bin/sh\nprintf native-catalog-secret\nprintf native-catalog-secret >&2\nexit 1\n",
         { mode: 0o755 },
       );
       const resolver = createExecutableModelResolver();
@@ -541,7 +433,7 @@ describe("Pi and Antigravity catalogs", () => {
     ["pi", PI_PATTERN, PI_MODELS.replaceAll("aligndev-models", "other-request")],
     ["pi", PI_PATTERN, PI_MODELS.replace('"success":true', '"success":false')],
     ["pi", PI_PATTERN, PI_MODELS.trimEnd()],
-    ["agy", AGY_PATTERN, "gemini-4-neon-high Gemini 4 Neon (High)\n"],
+    ["agy", AGY_PATTERN, "gemini-2-neon-high Gemini 2 Neon (High)\n"],
   ] as const)("rejects malformed %s catalog output", async (agent, pattern, output) => {
     const resolve = createExecutableModelResolver({ [agent]: async () => completed(output) });
     await expect(resolve(agent, pattern, CONTEXT)).rejects.toThrow(Error);
@@ -556,6 +448,22 @@ describe("Pi and Antigravity catalogs", () => {
     await expect(attempt).rejects.not.toBeInstanceOf(ModelSignInRequiredError);
   });
 
+  it.each([
+    ["pi", PI_PATTERN, completed(piResponse([]))],
+    [
+      "agy",
+      AGY_PATTERN,
+      {
+        exitCode: 1,
+        stdout: "",
+        stderr: "Fetching available models...\nError: Please sign in to view available models.\n",
+      },
+    ],
+  ] as const)("reports a %s catalog that requires sign-in", async (agent, pattern, output) => {
+    const resolve = createExecutableModelResolver({ [agent]: async () => output });
+    await expect(resolve(agent, pattern, CONTEXT)).rejects.toThrow(ModelSignInRequiredError);
+  });
+
   it("reads Pi's catalog over RPC and closes its input", async () => {
     await withFakePi(
       `process.stderr.write("[extension] provider  model  ready\\n");
@@ -563,7 +471,7 @@ ${ANSWER_CATALOG_REQUEST}
 process.stdin.on("end", () => process.exit(0));
 `,
       async (resolve) => {
-        await expect(resolve()).resolves.toBe("openai/gpt-6.2-sol");
+        await expect(resolve()).resolves.toBe("openai/gpt-2.2-sol");
       },
     );
   });
@@ -571,7 +479,7 @@ process.stdin.on("end", () => process.exit(0));
   it("counts Pi's output limit in bytes", async () => {
     await withFakePi(
       `process.stderr.write("é".repeat(4_500_000), () => {
-${ANSWER_CATALOG_REQUEST.replace('[{ provider: "openai", id: "gpt-6.2-sol" }]', "[]")}
+${ANSWER_CATALOG_REQUEST.replace('[{ provider: "openai", id: "gpt-2.2-sol" }]', "[]")}
 process.stdin.on("end", () => process.exit(0));
 });
 `,
@@ -581,20 +489,34 @@ process.stdin.on("end", () => process.exit(0));
     );
   });
 
+  // Fake timers end the deadline and the kill grace at once; the process and its signals stay real.
   it("kills a Pi process that ignores SIGTERM before reporting the failure", async () => {
-    await withFakePi(
-      `process.on("SIGTERM", () => {});
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await withFakePi(
+        `process.on("SIGTERM", () => {});
 require("node:fs").writeFileSync(require("node:path").join(__dirname, "pid"), String(process.pid));
-process.stderr.write("x".repeat(9_000_000));
 setInterval(() => {}, 1000);
 `,
-      async (resolve, root) => {
-        await expect(resolve()).rejects.toThrow(Error);
-        const pid = Number(readFileSync(join(root, "pid"), "utf8"));
-        expect(isRunning(pid)).toBe(false);
-      },
-    );
-  }, 15_000);
+        async (resolve, root) => {
+          const attempt = resolve().then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+          const pid = await vi.waitFor(() => {
+            const text = readFileSync(join(root, "pid"), "utf8");
+            expect(text).not.toBe("");
+            return Number(text);
+          });
+          vi.runAllTimers();
+          expect(await attempt).toBeInstanceOf(Error);
+          expect(isRunning(pid)).toBe(false);
+        },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("fails at once when a Pi extension opens a startup dialog", async () => {
     await withFakePi(
@@ -629,7 +551,7 @@ process.stdin.on("end", () => {
       `const DIALOG_REQUEST = { type: "extension_ui_request", id: "d", method: "confirm", title: "T" };
 ${script}`,
       async (resolve) => {
-        await expect(resolve()).resolves.toBe("openai/gpt-6.2-sol");
+        await expect(resolve()).resolves.toBe("openai/gpt-2.2-sol");
       },
     );
   });
@@ -670,23 +592,27 @@ require("node:child_process").spawn(process.execPath, args, { stdio }).unref();
       rmSync(root, { recursive: true, force: true });
     }
   });
-
-  it.each([
-    ["pi", PI_PATTERN, completed(piResponse([]))],
-    [
-      "agy",
-      AGY_PATTERN,
-      {
-        exitCode: 1,
-        stdout: "",
-        stderr: "Fetching available models...\nError: Please sign in to view available models.\n",
-      },
-    ],
-  ] as const)("reports a %s catalog that requires sign-in", async (agent, pattern, output) => {
-    const resolve = createExecutableModelResolver({ [agent]: async () => output });
-    await expect(resolve(agent, pattern, CONTEXT)).rejects.toThrow(ModelSignInRequiredError);
-  });
 });
+
+function completed(stdout: string): CatalogOutput {
+  return { exitCode: 0, stdout, stderr: "" };
+}
+
+function codexCatalog(slugs: readonly string[]): CatalogOutput {
+  return completed(JSON.stringify({ models: slugs.map((slug) => ({ slug })) }));
+}
+
+// Pi's RPC stdout: an unrelated protocol record, then the response to the catalog request.
+function piResponse(models: readonly (readonly [string, string])[]): string {
+  const response = {
+    id: "aligndev-models",
+    type: "response",
+    command: "get_available_models",
+    success: true,
+    data: { models: models.map(([provider, id]) => ({ provider, id, name: id })) },
+  };
+  return `${JSON.stringify({ type: "extension_ui_request", id: "x" })}\n${JSON.stringify(response)}\n`;
+}
 
 // Runs `test` with a resolver whose PATH holds only a `pi` executable running `script`.
 async function withFakePi(

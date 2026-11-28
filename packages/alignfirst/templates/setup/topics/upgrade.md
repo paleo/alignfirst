@@ -232,7 +232,7 @@ Before:
 {
   "code": {
     "profiles": {
-      "solo": { "harness": "pi", "defaultModel": "openai/gpt-6.2-sol" }
+      "solo": { "harness": "pi", "defaultModel": "openai/gpt-<version>-sol" }
     }
   }
 }
@@ -275,7 +275,7 @@ Before:
 {
   "code": {
     "profiles": {
-      "gemini": { "harness": "agy", "defaultModel": "gemini-4-neon" }
+      "gemini": { "harness": "agy", "defaultModel": "gemini-<version>-neon" }
     }
   }
 }
