@@ -16,7 +16,7 @@ A new OpenClaw release also follows [Upgrading OpenClaw](../aligndev-openclaw/up
 - The root and the workspaces of `packages/*` share `package-lock.json`.
 - The OpenClaw harness, `aligndev-openclaw-tests/`, has its own manifest and lock file. Its `file:vendor/*.tgz` dependencies stay local tarballs, rebuilt from this checkout.
 - The fixture application, `aligndev-openclaw-tests/projects-fixture/template/`, uses pnpm, at the version of its `packageManager`.
-- Versions written outside the manifests: the three `npm:@openclaw/<plugin>@<version>` installs of `aligndev-openclaw-tests/Dockerfile`, the Pi host of `scripts/release-smoke.mjs` and `scripts/pi-live-acceptance.mjs`, and the `allowScripts` entries of the two npm manifests.
+- Versions written outside the manifests: the three `npm:@openclaw/<plugin>@<version>` installs of `aligndev-openclaw-tests/Dockerfile`, the OpenClaw of `scripts/cli-runtimes.mjs`, the Pi host of `scripts/pi-live-acceptance.mjs` and the `PI_HOST_VERSION` of `scripts/release-smoke.mjs`, the Zod version named in `packages/openclaw-channel-mock-core/README.md`, and the `allowScripts` entries of the two npm manifests.
 
 ## Procedure
 
@@ -54,7 +54,7 @@ Rules:
 - Update the versions written outside the manifests, listed in [Dependency surfaces](#dependency-surfaces). Search the code for others: `npm-check-updates` does not see them.
 - Keep a dependency used by several packages at the same version everywhere. `npm-check-updates` skips peer dependencies: align their ranges by hand.
 - Keep the internal dependencies, such as `@alignfirst/openclaw-channel-mock-core`, at the versions of the local packages. Never bump this repository's package versions by hand: Changesets does it.
-- Move OpenClaw in every place at once: the exact pin of the harness, its Dockerfile plugin installs, and the `~` development ranges of the packages. The official plugins require the OpenClaw version they ship with. The `peerDependencies` of `service-openclaw-plugin` and `openclaw-channel-mock-core` cap the month: move the cap when a release starts a new month.
+- Move OpenClaw in every place at once: the exact pin of the harness, its Dockerfile plugin installs, the development dependencies of the packages, and `scripts/cli-runtimes.mjs`. The official plugins require the OpenClaw version they ship with. The `peerDependencies` of `service-openclaw-plugin` and `openclaw-channel-mock-core` cap the month: move the cap when a release starts a new month.
 - Move the `@earendil-works/pi-*` packages and the Pi host of the scripts together, at one exact version. Their peer ranges stay `*`.
 - Leave the Node and npm versions unchanged: `.nvmrc`, `engines`, `packageManager`, the Docker and CI images, and the npm 12.2.0 of the release workflow.
 - Fix what breaks, in code, configuration or types. Read the migration guide of each new major version.
@@ -68,10 +68,13 @@ Rules:
 - When a new Biome version checks more files, as 2.6 did with Markdown and YAML, keep the checks on. Exclude only the files that tools write, with negated globs in `files.includes`.
 - Turn on `"markdown": { "parser": { "frontmatter": true } }` in `biome.json`. Without it, `npm run lint:fix` breaks the YAML front matter of changesets and docs.
 - Run `npx biome migrate --write` after a Biome upgrade, then `npm run lint:fix`, and review the result. Biome reformats the code samples of Markdown files, and reflows tags that are not valid HTML, such as `<correct_example>` in LLM prompts.
+- The Markdown formatter is off for `packages/*/templates/**/*.md`, through an override of `biome.json`. These guide templates carry `{{#section}}` markers that the formatter indents or surrounds with blank lines, which changes the rendered guides. The linter still checks them.
+- `nursery.noFloatingPromises` is off for now, waiting for a Biome fix. With Biome 2.6.9 on 658 files, the rule raises the peak memory of `biome check .` from 148 MB to 730 MB and its time from 0.45 s to 1.5 s. At each upgrade, measure both runs with `/usr/bin/time -v`, and set the rule back to `"error"` once its cost is reasonable.
 
 ## Pinned packages
 
 - `@types/node`: `26.x`. It follows the Node version of `.nvmrc`.
+- `openclaw`: `2026.10.9`, exact in every place, which also keeps npm off the `extended-stable` line. OpenClaw 2026.11 retires `agents.defaults.heartbeat` in favor of editable automations, and requires a migration of the plugin policy for Skill Workshop: the gateway refuses the configuration of the plugin integration tests, and the harness configuration sets the same key. The deployment seed and the `aligndev code` completion wake rely on the heartbeat, so the move belongs to a dedicated [OpenClaw upgrade](../aligndev-openclaw/upgrading-openclaw.md).
 - `zod` in `openclaw-channel-mock-core`: the exact Zod version of the OpenClaw host, as development and peer dependency, even when a newer Zod exists. See its [compatibility contract](../../packages/openclaw-channel-mock-core/README.md).
 
 ## Resetting `node_modules` and the lock file

@@ -41,7 +41,14 @@ try {
   writeFileSync(
     join(artifacts, "outcomes.json"),
     JSON.stringify(
-      { model, pi: "1.4.0", node: process.version, platform: process.platform, outcomes, traces },
+      {
+        model,
+        pi: installedPiVersion(),
+        node: process.version,
+        platform: process.platform,
+        outcomes,
+        traces,
+      },
       undefined,
       2,
     ),
@@ -503,4 +510,9 @@ async function waitFor(check) {
       throw new Error("Live acceptance watchdog expired; missing required observation");
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+}
+
+function installedPiVersion() {
+  const manifest = join(root, "node_modules/@earendil-works/pi-coding-agent/package.json");
+  return JSON.parse(readFileSync(manifest, "utf8")).version;
 }

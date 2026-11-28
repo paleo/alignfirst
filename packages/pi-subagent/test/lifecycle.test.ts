@@ -15,7 +15,7 @@ import provider from "./fixtures/provider.js";
 const fixture = fileURLToPath(new URL("./fixtures/pi.mjs", import.meta.url));
 
 describe.skipIf(process.platform !== "linux")("actual SDK extension lifecycle", () => {
-  it("awaits synchronous-child cleanup during extension reload", async () => {
+  it("keeps the synchronous child through a refused reload, then reloads once aborted", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "pi-subagent-reload-"));
     vi.stubEnv("PI_CODING_AGENT_DIR", join(cwd, "config"));
     vi.stubEnv("PI_OFFLINE", "1");
@@ -72,21 +72,19 @@ describe.skipIf(process.platform !== "linux")("actual SDK extension lifecycle", 
       );
       if (file === undefined) throw new Error("Waiting child not registered.");
       pid = Number(file.slice("capture-".length, -".json".length));
-      const fields = processFields(pid);
-      identity = fields?.[19];
-      expect(identity).toBeDefined();
-      await session.reload();
-      expect(processFields(pid)?.[19] === identity && processFields(pid)?.[0] !== "Z").toBe(false);
+      const childIdentity = processFields(pid)?.[19];
+      if (childIdentity === undefined) throw new Error("Waiting child has no start time.");
+      identity = childIdentity;
+      // Pi refuses to reload while a response, and so a delegation, runs.
+      await expect(session.reload()).rejects.toThrow();
+      expect(isAlive(pid, identity)).toBe(true);
       await session.abort();
       await pending;
       expect(promptError).toBeUndefined();
+      expect(isAlive(pid, identity)).toBe(false);
+      await session.reload();
     } finally {
-      if (
-        pid !== undefined &&
-        identity !== undefined &&
-        processFields(pid)?.[19] === identity &&
-        processFields(pid)?.[0] !== "Z"
-      ) {
+      if (pid !== undefined && identity !== undefined && isAlive(pid, identity)) {
         process.kill(pid, "SIGKILL");
       }
       await session.abort();
@@ -97,6 +95,11 @@ describe.skipIf(process.platform !== "linux")("actual SDK extension lifecycle", 
     }
   }, 15_000);
 });
+
+function isAlive(pid: number, identity: string): boolean {
+  const fields = processFields(pid);
+  return fields?.[19] === identity && fields[0] !== "Z";
+}
 
 function processFields(pid: number): string[] | undefined {
   try {

@@ -11,9 +11,9 @@ read_when:
 
 Two independently installable MIT packages extend Pi without requiring AlignFirst, AlignDev, git or each other:
 
-| Package | Source | Responsibility |
-| --- | --- | --- |
-| [`@alignfirst/pi-subagent`](../packages/pi-subagent/README.md) | `packages/pi-subagent/src/` | Synchronous isolated Pi children through `subagent`, with a bundled worker, optional profiles, parallel and chain modes. |
+| Package                                                            | Source                        | Responsibility                                                                                                                                             |
+| ------------------------------------------------------------------ | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@alignfirst/pi-subagent`](../packages/pi-subagent/README.md)     | `packages/pi-subagent/src/`   | Synchronous isolated Pi children through `subagent`, with a bundled worker, optional profiles, parallel and chain modes.                                   |
 | [`@alignfirst/pi-background`](../packages/pi-background/README.md) | `packages/pi-background/src/` | Arbitrary attached shell commands through `background`, prompt startup acknowledgement, bounded output, status/cancellation and native follow-up requests. |
 
 Each package declares only root `index.js` in `pi.extensions`. That published file forwards the default factory from compiled `dist/index.js`, keeping Pi's compact npm-source labels free of `:dist`. Imported Pi libraries and TypeBox are host peers, not bundled runtime copies. Public schemas, output bounds, examples and provenance are maintained in the linked READMEs. `packages/pi-subagent/src/run.ts` defines its parameters/results; `packages/pi-background/src/background-tool.ts` defines its action union/results. Neither package installs profiles or skills. Disable an existing local `subagent` implementation explicitly before loading its packaged replacement; keep user profiles.
@@ -42,7 +42,7 @@ Once submitted, a message is **Pi-owned**. Native follow-ups can survive interru
 
 ## Supported and tested baseline
 
-Both packages require **Node.js 22.19.0 or later**. Ordinary unit suites pass on **Linux / Node 26.13.0 / Pi 1.4.0**. Integration, packed-smoke, CLI-runtime and live acceptance were excluded from this upgrade. Earlier Pi 1.3.0 deterministic package/host tests ran on **Linux**, **Node 26.8.1**, **Node 24.22.0** and **Node 22.23.3**, with local scripted providers. The exact Node 22.19.0 floor has not been exercised. macOS and Windows through WSL are supported targets awaiting platform acceptance; native Windows is refused before launch. Host peer ranges of `*` follow Pi packaging rules and do not certify future versions.
+Both packages require **Node.js 22.19.0 or later**. Ordinary unit suites, the `pi-background` integration suite and the packed release smoke pass on **Linux / Node 26.13.1 / Pi 1.7.0**. CLI-runtime and live acceptance were excluded from this upgrade. Earlier Pi 1.3.0 deterministic package/host tests ran on **Linux**, **Node 26.8.1**, **Node 24.22.0** and **Node 22.23.3**, with local scripted providers. The exact Node 22.19.0 floor has not been exercised. macOS and Windows through WSL are supported targets awaiting platform acceptance; native Windows is refused before launch. Host peer ranges of `*` follow Pi packaging rules and do not certify future versions.
 
 The historical deterministic matrices cover public tools, bounded results, ownership races, real descendants, headless subagents, native idle/busy delivery and lifecycle replacement. Earlier release smoke installed each packed extension independently and together against Pi 1.3.0. Cross-product tests launch the real AlignDev CLI through a packed background extension, with controlled child streams and companion-backed worktrees.
 

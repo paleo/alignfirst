@@ -12,7 +12,7 @@ If an existing local extension already registers `subagent`, disable it explicit
 pi install npm:@alignfirst/pi-subagent
 ```
 
-Reload Pi after changing extensions. `/reload` cancels running subagents. No other extension package is required.
+Reload Pi after changing extensions. Pi refuses `/reload` while a response, and so a subagent, runs. No other extension package is required.
 
 The sole Pi extension entry, root `index.js`, forwards the default factory from compiled `dist/index.js`. Pi displays the npm package label without `:dist`. Loading starts no process or timer.
 
@@ -21,15 +21,25 @@ The sole Pi extension entry, root `index.js`, forwards the default factory from 
 Use exactly one mode. An omitted `agent` selects the bundled `worker`.
 
 ```json
-{"task":"Inspect the parser and report its edge cases."}
+{ "task": "Inspect the parser and report its edge cases." }
 ```
 
 ```json
-{"tasks":[{"task":"Review validation."},{"task":"Review error handling.","model":"provider/model-id","thinking":"low"}]}
+{
+  "tasks": [
+    { "task": "Review validation." },
+    { "task": "Review error handling.", "model": "provider/model-id", "thinking": "low" }
+  ]
+}
 ```
 
 ```json
-{"chain":[{"task":"Identify the smallest fix."},{"task":"Implement this proposal: {previous}"}]}
+{
+  "chain": [
+    { "task": "Identify the smallest fix." },
+    { "task": "Implement this proposal: {previous}" }
+  ]
+}
 ```
 
 - Single accepts `task`, optional `agent` and `cwd`.
@@ -53,6 +63,7 @@ description: Review a proposed change
 tools: [read, grep, find, ls]
 model: provider/model-id
 ---
+
 Review the assignment. Report concrete findings and remaining uncertainty.
 ```
 
@@ -60,11 +71,11 @@ Review the assignment. Report concrete findings and remaining uncertainty.
 
 Profiles are discovered once per call:
 
-| `agentScope` | Sources, in override order |
-| --- | --- |
-| `user` (default) | Bundled worker, then `<agent-dir>/agents/*.md` |
-| `project` | Bundled worker, then the nearest parent-project `.pi/agents/*.md` |
-| `both` | Bundled worker, then user, then project profiles |
+| `agentScope`     | Sources, in override order                                        |
+| ---------------- | ----------------------------------------------------------------- |
+| `user` (default) | Bundled worker, then `<agent-dir>/agents/*.md`                    |
+| `project`        | Bundled worker, then the nearest parent-project `.pi/agents/*.md` |
+| `both`           | Bundled worker, then user, then project profiles                  |
 
 `<agent-dir>` follows Pi's configured agent directory (`PI_CODING_AGENT_DIR`, normally `~/.pi/agent`). Project scope requires the parent context's established project trust, including in headless mode. Review the project and establish trust with `/trust` first. Pi auto-trusts a folder containing only `.pi/agents` because it does not recognize that directory as a protected resource. In that case this extension additionally requires a saved positive trust decision; implicit startup trust is insufficient. Host-gated resources are checked at session startup, so creating a settings file during a turn cannot manufacture approval. There is no model-controlled confirmation bypass or interactive child prompt. Duplicate names within one source and malformed requested profiles fail with their file path.
 

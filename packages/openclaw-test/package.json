@@ -52,17 +52,17 @@
   },
   "dependencies": {
     "@alignfirst/docmap": "~0.13.0",
-    "@anthropic-ai/sdk": "~1.3.0",
+    "@anthropic-ai/sdk": "~1.14.0",
     "@alignfirst/openclaw-channel-mock-core": "0.11.3",
     "@alignfirst/openclaw-discord-mock": "0.6.7",
     "@alignfirst/openclaw-slack-mock": "0.6.7",
-    "openai": "~7.47.0"
+    "openai": "~7.65.0"
   },
   "devDependencies": {
-    "@types/node": "~26.6.6",
-    "openclaw": "~2026.10.9",
-    "rimraf": "~6.1.3",
+    "@types/node": "~26.6.11",
+    "openclaw": "2026.10.9",
+    "rimraf": "~6.1.4",
     "typescript": "~7.0.2",
-    "vitest": "~5.0.5"
+    "vitest": "~5.1.2"
   }
 }

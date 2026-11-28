@@ -59,7 +59,7 @@ for (const custom of [false, true]) {
     withFixture(custom, (fixture) => {
       for (const [name, text] of Object.entries({
         "settings.json": "{}",
-        "models.json": "{}",
+        "models.json": JSON.stringify({ providers: {} }),
         "mcp.json": "{}",
         "trust.json": "{}",
         "AGENTS.md": "Fixture managed instructions",
