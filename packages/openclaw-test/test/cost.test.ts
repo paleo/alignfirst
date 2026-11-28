@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ConfigError } from "../src/config-error.js";
 import { judgeCostUsd } from "../src/cost.js";
 import { readJudgePrices } from "../src/judge-settings.js";
 
@@ -17,5 +18,11 @@ describe("judgeCostUsd", () => {
       outputTokens: 500_000,
     };
     expect(judgeCostUsd(usage, prices)).toBe(expected);
+  });
+});
+
+describe("readJudgePrices", () => {
+  it.each(["0,10", "-1"])("rejects the malformed price %s", (raw) => {
+    expect(() => readJudgePrices(() => raw)).toThrow(ConfigError);
   });
 });
