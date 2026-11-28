@@ -9,7 +9,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { main as runMain, type MainOptions } from "../../src/cli.js";
@@ -25,7 +26,14 @@ import {
 import type { CodingAgent } from "../../src/code/coding-agent.js";
 import { resolveEfforts } from "../../src/code/efforts.js";
 import { readMachineId } from "../../src/code/machine-id.js";
-import { CLAUDE_DEFAULT_MODELS, resolveModels } from "../../src/code/models.js";
+import { readModelList, writeModelList } from "../../src/code/model-lists.js";
+import {
+  createModelLists,
+  type ExecutableModelResolver,
+  type ModelCatalogRunner,
+  ModelSignInRequiredError,
+  resolveModels,
+} from "../../src/code/models.js";
 import {
   appendTranscript,
   applyCompletion,
@@ -39,7 +47,8 @@ import {
 import type { CodeConfig } from "../../src/config.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
 import type { ItemLocation, ItemName, ProjectReport } from "../../src/project/layout.js";
-import { makeSink, writeConfig } from "../helpers.js";
+import { createMemory, type Memory, memoryPath } from "../../src/memory/memory.js";
+import { makeSink, writeConfig, writeSettings } from "../helpers.js";
 import {
   addInitialCommit,
   addWorktree,
@@ -119,6 +128,18 @@ describe("coding-agent selection", () => {
     ).toBe(1);
   });
 
+  it("prints the help of the models command without an agent", async () => {
+    const home = makeHome();
+    expect(
+      await main({
+        argv: ["node", "aligndev", "code", "models", "--help"],
+        env: {},
+        home,
+        stdout: makeSink(),
+      }),
+    ).toBe(0);
+  });
+
   it("allows help without model discovery", async () => {
     const modelResolver = async () => {
       throw new Error("help must not discover models");
@@ -140,6 +161,8 @@ describe("parseCodeArgs", () => {
     [["--help"], { kind: "help" }],
     [["-h"], { kind: "help" }],
     [["quota"], { kind: "quota" }],
+    [["models"], { kind: "models", refresh: false }],
+    [["models", "--profile", "p", "--refresh"], { kind: "models", profile: "p", refresh: true }],
     [
       ["status", ".plans/1/_aligndev/run.md"],
       {
@@ -193,6 +216,7 @@ describe("parseCodeArgs", () => {
     [["status", "run.md", "--quiet"]],
     [["status", "--message", "go"]],
     [["quota", "extra"]],
+    [["models", "codex"]],
   ])("rejects %j", (tokens) => {
     expect(() => parseCodeArgs(tokens, "aligndev")).toThrow(Error);
   });
@@ -204,9 +228,7 @@ describe("validateSessionArgs", () => {
   function validate(
     tokens: string[],
     agent: CodingAgent = "claude",
-    models: readonly string[] | undefined = agent === "claude"
-      ? CLAUDE_DEFAULT_MODELS
-      : resolveModels(agent, undefined, undefined),
+    models: readonly string[] = resolveModels({ harness: agent }),
   ): string | undefined {
     return validateSessionArgs(parse(tokens), models, resolveEfforts(agent, undefined));
   }
@@ -219,6 +241,7 @@ describe("validateSessionArgs", () => {
     [["new", "-m", "go", "--model", ""], "pi"],
     [["new", "-m", "go", "--model", " \t "], "pi"],
     [["new", "-m", "go", "--model", "terra"], "pi", ["provider/model"]],
+    [["new", "-m", "go", "--model", "provider/model"], "pi"],
     [["new", "-m", "go", "--effort", "minimal"]],
     [["resume", "s", "-m", "m", "--effort", "minimal"]],
     [["new"]],
@@ -242,7 +265,7 @@ describe("validateSessionArgs", () => {
     [["new", "-m", "go", "--model", "opus"]],
     [["resume", "s", "-m", "m", "--model", "haiku"]],
     [["new", "-m", "go", "--model", "sonnet"], "claude", CUSTOM],
-    [["new", "-m", "go", "--model", " provider/model:high "], "pi"],
+    [["new", "-m", "go", "--model", " provider/model:high "], "pi", [" provider/model:high "]],
     [["new", "-m", "go", "--effort", "high"]],
     [["new", "--catchup", "--ticket", "29"]],
     [["new", "--protocol", "plan", "--ticket", "AB-123_x.4"]],
@@ -529,6 +552,133 @@ describe("quota", () => {
       }),
     ).toBe(1);
     expect(stderr.text()).toContain("limits unavailable");
+  });
+});
+
+describe("models", () => {
+  let home: string;
+  let memory: Memory;
+
+  beforeEach(() => {
+    home = makeHome();
+    writeSettings(home, {
+      code: {
+        profiles: {
+          work: { harness: "codex", modelAliases: { fast: "gpt-1.2-luna-fast" } },
+          gemini: { harness: "agy" },
+        },
+      },
+    });
+    memory = createMemory(home);
+  });
+
+  afterEach(() => memory.close());
+
+  async function seed(harness: "codex" | "agy", profile: string, models: string[]): Promise<void> {
+    await writeModelList(
+      memory,
+      harness,
+      { cwd: home, env: {}, profile },
+      { cliVersion: "1.0.0", configDir: null, models },
+    );
+  }
+
+  async function storedModels(harness: "codex" | "agy", profile: string) {
+    return (await readModelList(memory, harness, { cwd: home, env: {}, profile }))?.models;
+  }
+
+  async function runModels(
+    tokens: string[],
+    runners: Partial<Record<"codex" | "agy", ModelCatalogRunner>>,
+    lists = createModelLists(memory, runners, async () => "1.0.0"),
+  ) {
+    const stdout = makeSink();
+    const stderr = makeSink();
+    const code = await main({
+      argv: ["node", "aligndev", "code", "models", ...tokens],
+      env: {},
+      home,
+      stdout,
+      stderr,
+      modelLists: lists,
+    });
+    return { code, stdout: stdout.text(), stderr: stderr.text() };
+  }
+
+  function catalogs(codex: string[], agyExitCode = 0) {
+    const codexRunner = vi.fn(async () => ({
+      exitCode: 0,
+      stdout: JSON.stringify({ models: codex.map((slug) => ({ slug })) }),
+      stderr: "",
+    }));
+    const agyRunner = vi.fn(async () => ({
+      exitCode: agyExitCode,
+      stdout: "gemini-1-neon-high\tNeon\n",
+      stderr: "native-agy-secret\n",
+    }));
+    return { codex: codexRunner, agy: agyRunner };
+  }
+
+  it("reports the model of each name from the remembered lists without a native command", async () => {
+    await seed("codex", "work", ["gpt-1.2-sol", "gpt-1.1-sol", "gpt-1.2-luna"]);
+    await seed("agy", "gemini", ["gemini-1-neon-high"]);
+    const runners = catalogs([]);
+    const result = await runModels([], runners);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toMatch(/sol: gpt-1\.2-sol\b/);
+    expect(result.stdout).toMatch(/luna: gpt-1\.2-luna\b/);
+    expect(result.stdout).toMatch(/fast: gpt-1\.2-luna-fast\b/);
+    expect(result.stdout).toMatch(/neon: gemini-1-neon\b/);
+    expect(runners.codex).not.toHaveBeenCalled();
+    expect(runners.agy).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the other profiles when one fails, and keeps the failing profile's list", async () => {
+    await seed("agy", "gemini", ["gemini-1-neon-high"]);
+    const runners = catalogs(["gpt-2-sol"], 1);
+    const result = await runModels(["--refresh"], runners);
+    expect(result.code).toBe(1);
+    // The remembered list is fresh: only the refresh runs its catalog.
+    expect(runners.agy).toHaveBeenCalledOnce();
+    expect(result.stdout + result.stderr).not.toContain("native-agy-secret");
+    expect(await storedModels("codex", "work")).toEqual(["gpt-2-sol"]);
+    expect(await storedModels("agy", "gemini")).toEqual(["gemini-1-neon-high"]);
+  });
+
+  it("fails a refresh that leaves a pattern without a single match, and stores the list", async () => {
+    const result = await runModels(["--refresh", "--profile", "work"], catalogs(["gpt-2-sol"]));
+    expect(result.code).toBe(1);
+    expect(await storedModels("codex", "work")).toEqual(["gpt-2-sol"]);
+  });
+
+  it.each<[string, (home: string) => Memory]>([
+    ["cannot be opened", (home) => createMemory(join(home, "file"))],
+    [
+      "fails at the first read",
+      (home) => {
+        mkdirSync(dirname(memoryPath(home)), { recursive: true });
+        const database = new DatabaseSync(memoryPath(home));
+        database.exec("PRAGMA user_version = 1");
+        database.close();
+        return createMemory(home);
+      },
+    ],
+  ])("refuses to refresh with a memory that %s", async (_name, open) => {
+    writeFileSync(join(home, "file"), "");
+    const broken = open(home);
+    try {
+      const runners = catalogs(["gpt-2-sol"]);
+      const result = await runModels(
+        ["--refresh"],
+        runners,
+        createModelLists(broken, runners, async () => "1.0.0"),
+      );
+      expect(result.code).toBe(1);
+      expect(runners.codex).not.toHaveBeenCalled();
+      expect(runners.agy).not.toHaveBeenCalled();
+    } finally {
+      broken.close();
+    }
   });
 });
 
@@ -865,6 +1015,21 @@ describe("launches", () => {
     });
   });
 
+  it("hands a catalog sign-in over to the login instructions with exit 2", async () => {
+    const result = await launch(["new", "-m", "go"], {
+      modelResolver: async () => {
+        throw new ModelSignInRequiredError("secret-catalog-text");
+      },
+    });
+    expect(result.code).toBe(2);
+    expect(result.stdout + result.stderr).not.toContain("secret-catalog-text");
+    expect(readCompletion(newest().path).frontmatter).toMatchObject({
+      status: "failed",
+      exitReason: "auth_required",
+    });
+    expect(readFileSync(newest().path, "utf8")).not.toContain("secret-catalog-text");
+  });
+
   describe("model selection", () => {
     let fake: FakeAgent;
     beforeEach(() => {
@@ -1082,6 +1247,7 @@ ${printJsonLines(
 
     it("starts quietly with native selectors and resumes the exact session with inherited models", async () => {
       const selected = "provider/model:high";
+      writeConfig(home, { code: { harness: "pi", models: [selected] } });
       const env = { PATH: fake.path };
       const first = await launch(["new", "-m", "go", "--model", selected, "--quiet"], { env });
       expect(first.code, first.stderr).toBe(0);
@@ -1109,6 +1275,30 @@ ${printJsonLines(
       expect(newest().frontmatter.model).toBe(selected);
     });
 
+    it("hands the resolver the selector of the chosen name", async () => {
+      writeConfig(home, {
+        code: {
+          harness: "pi",
+          modelFamilies: { gpt: "openai" },
+          modelAliases: { sol: "openai/gpt-1.2-sol-healthcare", small: "luna" },
+        },
+      });
+      const modelResolver = vi.fn<ExecutableModelResolver>(async () => undefined);
+      for (const model of ["terra", "sol", "small"]) {
+        const result = await launch(["new", "-m", "go", "--model", model], {
+          env: { PATH: fake.path },
+          modelResolver,
+        });
+        expect(result.code, result.stderr).toBe(0);
+      }
+      expect(modelResolver.mock.calls.map(([, selector]) => selector)).toEqual([
+        "openai/gpt-{latest}-terra",
+        "openai/gpt-1.2-sol-healthcare",
+        "openai/gpt-{latest}-luna",
+      ]);
+    });
+
+    // An undeclared profile runs Pi's own default.
     it("prepares a missing companion only on launch", async () => {
       const companion = join(base, "companion");
       const stub = writeAlignfirstStub(base, project, {

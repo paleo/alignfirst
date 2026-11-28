@@ -137,6 +137,16 @@ describe("settings shape", () => {
   it.each([
     [profileConfig({}), "harness"],
     [profileConfig({ harness: "other" }), "harness"],
+    [profileConfig({ harness: "pi", modelFamilies: { glm: "zai" } }), "unknown family"],
+    [profileConfig({ harness: "pi", modelFamilies: { gpt: "openai/{latest}" } }), "family prefix"],
+    [profileConfig({ harness: "codex", modelFamilies: { gpt: "openai" } }), "family outside pi"],
+    [
+      profileConfig({ harness: "pi", modelAliases: { x: "zai/glm-{latest}-{latest}" } }),
+      "two placeholders",
+    ],
+    [profileConfig({ harness: "pi", models: ["zai/glm-{latest}-{latest}"] }), "two placeholders"],
+    [profileConfig({ harness: "pi", defaultModel: "zai/{latest}-{latest}" }), "two placeholders"],
+    [profileConfig({ harness: "claude", models: ["claude-opus-{latest}"] }), "claude placeholder"],
     [profileConfig({ harness: "pi", env: { "bad-name": "x" } }), "env"],
     [profileConfig({ harness: "pi", env: { X: "a\0b" } }), "NUL"],
     [profileConfig({ harness: "pi", env: { X: "x" }, unset: ["X"] }), "overlaps"],
@@ -513,7 +523,7 @@ describe("profile resolution", () => {
         profiles: {
           claude: { harness: "claude", default: true, defaultModel: "opus" },
           codex: { harness: "codex", default: true, defaultModel: "sol" },
-          pi: { harness: "pi", default: true, defaultModel: "openai/sol" },
+          pi: { harness: "pi", default: true, defaultModel: "openai/sol", models: ["openai/sol"] },
         },
       },
     });
@@ -584,13 +594,33 @@ describe("profile resolution", () => {
       }),
     );
     expect(() => resolveCodeConfig(loadConfig(home, "alignfirst"), {})).toThrow(Error);
+  });
+
+  it("accepts a Pi defaultModel only among the names the profile declares", () => {
+    const home = makeHome(profileConfig({ harness: "pi", defaultModel: "sol", models: [] }));
+    expect(() => resolveCodeConfig(loadConfig(home, "alignfirst"), {})).toThrow(Error);
     writeConfig(
       home,
-      profileConfig({ harness: "pi", defaultModel: " provider/model:high ", models: [] }),
+      profileConfig({ harness: "pi", defaultModel: "sol", modelFamilies: { gpt: "openai" } }),
     );
-    expect(resolveCodeConfig(loadConfig(home, "alignfirst"), {}).defaultModel).toBe(
-      " provider/model:high ",
+    expect(resolveCodeConfig(loadConfig(home, "alignfirst"), {})).toMatchObject({
+      defaultModel: "sol",
+      modelFamilies: { gpt: "openai" },
+    });
+  });
+
+  it.each([
+    [{}, false],
+    [{ models: ["native-model-high"] }, true],
+    [{ modelAliases: { high: "native-model-high" } }, false],
+    [{ modelAliases: { "native-model-high": "gemini-{latest}-neon" } }, true],
+  ])("accepts an Antigravity defaultModel only among its accepted names %j", (extra, accepted) => {
+    const home = makeHome(
+      profileConfig({ harness: "agy", defaultModel: "native-model-high", ...extra }),
     );
+    const resolve = () => resolveCodeConfig(loadConfig(home, "alignfirst"), {});
+    if (accepted) expect(resolve().defaultModel).toBe("native-model-high");
+    else expect(resolve).toThrow(Error);
   });
 
   it("rejects a defaultEffort outside the harness's built-in levels", () => {

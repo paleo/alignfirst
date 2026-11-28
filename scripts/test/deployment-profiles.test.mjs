@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -108,6 +109,7 @@ const rejections = [
     { skipPermissions: "yes" },
     { models: "sol" },
     { modelAliases: { custom: 3 } },
+    { modelFamilies: { gpt: "openai" } },
     { efforts: "high" },
     { defaultEffort: " " },
     { env: { CUSTOM: 3 } },
@@ -131,6 +133,11 @@ const rejections = [
     { harness: "codex", configDir: "~/native/other", env: { CODEX_HOME: "/elsewhere" } },
     { harness: "pi", configDir: "~/native/pi", unset: ["PI_CODING_AGENT_DIR"] },
     { harness: "pi", configDir: "~/native/pi", env: { HOME: "/elsewhere" } },
+    ...[{ glm: "zai" }, { gpt: " " }, ["gpt"]].map((modelFamilies) => ({
+      harness: "pi",
+      configDir: "~/native/pi",
+      modelFamilies,
+    })),
     {
       harness: "pi",
       configDir: "~/native/pi",
@@ -399,6 +406,7 @@ test("inventory deduplicates shared stores and includes custom, mixed-agent and 
       harness: "pi",
       configDir: "~/native/pi",
       defaultModel: "openai/fixture-model",
+      models: ["openai/fixture-model"],
       quota: { source: "claude", configDir: "~/native/claude-quota" },
     };
     fixture.settings.code.profiles.other = {
@@ -474,7 +482,10 @@ test("inventory rejects unsafe settings and native trees", () => {
       });
       saveSettings(fixture);
     };
-    apply((context) => writePiSettings(context, { extensions: ["../../operator-extension.mjs"] }));
+    apply((context) => {
+      writePiSettings(context, { extensions: ["../../operator-extension.mjs"] });
+      context.code.profiles.pi.modelFamilies = { gpt: "openai" };
+    });
     readInventory(fixture);
     for (const [label, change] of rejections) {
       apply(change);
@@ -542,6 +553,15 @@ test("inventory ignores disabled profiles but still validates their shape", () =
   });
 });
 
+test("inventory accepts the Pi settings deployed before model declarations", () => {
+  withFixture("pi", "slack", {}, (fixture) => {
+    const selected = selectedProfile(fixture.settings);
+    delete fixture.settings.code.profiles[selected].models;
+    saveSettings(fixture);
+    assert.deepEqual(readInventory(fixture).profiles, [selected]);
+  });
+});
+
 test("inventory rejects duplicate invalid harnesses without leaking values or injecting lines", () => {
   withFixture("codex", "slack", {}, (fixture) => {
     const original = structuredClone(fixture.settings);
@@ -597,6 +617,43 @@ test("seed rejects a mismatched overlay before writing instructions or installed
     assert(!existsSync(join(fixture.home, ".claude")));
   });
 });
+
+for (const state of ["deployed", "absent", "backed up by an interrupted seed"]) {
+  test(`seed leaves the settings ${state} when the real CLI rejects the candidate`, () => {
+    withFixture("pi", "slack", {}, (fixture) => {
+      if (state !== "absent") installSettings(fixture);
+      const before = state === "absent" ? undefined : readFileSync(fixture.deployedSettings);
+      const selected = selectedProfile(fixture.settings);
+      // The inventory accepts an undeclared default; only the CLI rejects it.
+      fixture.settings.code.profiles[selected].models = ["fixture/another-model"];
+      if (state === "backed up by an interrupted seed") {
+        // That seed stopped during its check: its candidate is installed beside the backup.
+        renameSync(fixture.deployedSettings, `${fixture.deployedSettings}.previous`);
+        writeFileSync(fixture.deployedSettings, JSON.stringify(fixture.settings));
+        fixture.settings.code.profiles[selected].models = ["fixture/a-third-model"];
+      }
+      saveSettings(fixture);
+      const result = spawnSync(
+        "bash",
+        [
+          "-euc",
+          'source "$1"; DIR="$2"; load_modules; load_deployment_profiles; install_aligndev_config',
+          "fixture",
+          seedFunctions(fixture),
+          fixture.infra,
+        ],
+        options(fixture),
+      );
+      assert.notEqual(result.status, 0);
+      assert.equal(readFileSync(join(fixture.home, "guide-calls"), "utf8"), `${selected}\n`);
+      assert.deepEqual(
+        readdirSync(dirname(fixture.deployedSettings)),
+        before === undefined ? [] : ["aligndev.settings.json"],
+      );
+      if (before !== undefined) assert.deepEqual(readFileSync(fixture.deployedSettings), before);
+    });
+  });
+}
 
 test("inventory ignores stale settings without leaking values or rewriting input", () => {
   withFixture("codex", "slack", {}, (fixture) => {

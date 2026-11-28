@@ -56,6 +56,7 @@ describe("OpenClaw settings", () => {
     { default: true },
     { configDir: null },
     { models: [] },
+    { modelFamilies: { gpt: "openai" } },
     { defaultEffort: "high" },
     { env: {} },
     { quota: { source: "none" } },

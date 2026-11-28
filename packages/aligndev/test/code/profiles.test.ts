@@ -417,6 +417,7 @@ describe("effective profiles through CLI launch and resume", () => {
         CLAUDE_CONFIG_DIR: nativeA,
         CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "0",
       }),
+      profile: "a",
     });
     expect(observed()).toMatchObject({
       store: nativeA,
