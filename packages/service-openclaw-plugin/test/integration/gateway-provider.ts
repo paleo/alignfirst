@@ -15,6 +15,7 @@ type Snapshot = ReturnType<ReturnType<typeof createBus>["state"]["getSnapshot"]>
 
 /** Scripted behaviour of one conversation. */
 export interface ConversationOptions {
+  answerFinalizer?: boolean;
   nativeExecCompletion?: boolean;
   duplicateStart?: boolean;
   starterInThreadCreate?: boolean;
@@ -135,15 +136,16 @@ export function createProviderScript(
       }
       // Keep IDs alphanumeric and within OpenClaw's 40-character wire limit.
       const id = `${state.instance}${++state.sequence}`;
-      // Tests that must not finalize assert it on the bus.
-      if (!Array.isArray(body.tools)) return { id, content: FINALIZER_ANSWER };
+      const snapshot = bus.state.getSnapshot();
+      if (!Array.isArray(body.tools)) {
+        const { options } = registeredConversation(state, snapshot, JSON.stringify(body.messages));
+        if (options.answerFinalizer) return { id, content: FINALIZER_ANSWER };
+        throw new Error("Unexpected isolated finalizer request");
+      }
       // The local OpenAI wire messages are checked through their call/result identities below.
       const messages = body.messages as Message[];
-      const snapshot = bus.state.getSnapshot();
       const { prefix, ...current } = readCurrentFlow(messages, state);
-      const conversationId = resolveConversationId(snapshot, prefix);
-      const options = state.conversations.get(conversationId);
-      if (!options) throw new Error(`Unregistered conversation: ${conversationId}`);
+      const { conversationId, options } = registeredConversation(state, snapshot, prefix);
       return replyToTurn({ id, surface, options, snapshot, conversationId, ...current });
     },
   };
@@ -240,6 +242,17 @@ function replyToTurn(turn: Turn): ProviderReply {
 /** Case-insensitive: some prompts carry the conversation only in a lowercased session key. */
 export function mentionsConversation(text: string, conversationId: string): boolean {
   return text.toLowerCase().includes(conversationId.toLowerCase());
+}
+
+function registeredConversation(
+  state: ScriptState,
+  snapshot: Snapshot,
+  prompt: string,
+): { conversationId: string; options: ConversationOptions } {
+  const conversationId = resolveConversationId(snapshot, prompt);
+  const options = state.conversations.get(conversationId);
+  if (!options) throw new Error(`Unregistered conversation: ${conversationId}`);
+  return { conversationId, options };
 }
 
 function resolveConversationId(snapshot: Snapshot, prompt: string): string {

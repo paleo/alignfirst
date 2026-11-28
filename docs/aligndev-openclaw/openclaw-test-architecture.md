@@ -215,7 +215,7 @@ Facts established on ticket 80 about the limits of the mocks and the runner. Eac
 - **No gateway restart inside a cell.** The runner recreates the stack per cell, so persistence across a restart belongs to the deterministic suite, with SIGKILL, preserved WAL/SHM files and a real process restart.
 - **Attachment-only app replies.** The webchat driver reads a reply's text blocks. A reply that carries only an image is invisible to `waitForReply` and `expectNoReply`.
 - **No Chromium in the image.** The `browser` tool loads and fails at use time.
-- **Cost is partial.** The `openai` provider carries no pricing in `openclaw.json`, so Terra's agent cost always reads `$0`; only the judge cost is real, once its prices are set.
+- **Cost is partial.** No provider carries pricing in `openclaw.json`, so the agent cost always reads `$0`; only the judge cost is real, once its prices are set.
 - **The 30-second mock run hides harm.** Sonnet ran ninety-six `alcode` executions in one day in the foreground with a 60-second timeout. Against a real coding agent those runs would be killed; against the mock they pass.
 
 ## Harness defect or product defect
@@ -317,7 +317,7 @@ Trajectory capture is default-on (disable with `OPENCLAW_TRAJECTORY=0` on the ga
 
 `judgeLLM` calls its provider directly from the runner — no bus traffic, no gateway involvement. It
 is not an OpenClaw agent. Its model comes from the required `OPENCLAW_TEST_JUDGE_MODEL`, which the
-Compose stack forwards from the host; the judge fails before any request without it. LiteLLM-style `anthropic/` and `openrouter/` references are
+Compose stack forwards from the host. `run` checks every judge variable and key before it starts a stack, and the runner reads the prices before the scenario. LiteLLM-style `anthropic/` and `openrouter/` references are
 supported. `OPENCLAW_TEST_JUDGE_EFFORT` optionally sets the reasoning effort.
 
 Prefer structural assertions over `judgeLLM`; reserve the judge for free-form content claims.

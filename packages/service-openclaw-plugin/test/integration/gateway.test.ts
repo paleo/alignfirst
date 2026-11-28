@@ -160,7 +160,10 @@ describe("OpenClaw external-plugin gateway", () => {
     );
 
     it("ends a mentioning Slack channel turn silently on its starter", async () => {
-      const project = openProject("slack", "Silent-slack", { silenceAfterClaim: true });
+      const project = openProject("slack", "Silent-slack", {
+        answerFinalizer: true,
+        silenceAfterClaim: true,
+      });
       const text = `${BOT_MENTION} start a task.`;
       const inbound = await injectMessage(project, text);
       await waitForHandoffSettlement(project, inbound.message.id, text);
@@ -176,6 +179,7 @@ describe("OpenClaw external-plugin gateway", () => {
 
     it("posts the isolated finalizer into a Discord thread created with its starter", async () => {
       const project = openProject("discord", "Finalizer-discord", {
+        answerFinalizer: true,
         starterInThreadCreate: true,
       });
       await injectMessage(project, `${BOT_MENTION} start a task.`);

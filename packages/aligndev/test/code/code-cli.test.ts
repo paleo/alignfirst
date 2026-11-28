@@ -46,7 +46,6 @@ import {
 } from "../../src/code/session-file.js";
 import type { CodeConfig } from "../../src/config.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
-import type { ItemLocation, ItemName, ProjectReport } from "../../src/project/layout.js";
 import { createMemory, type Memory, memoryPath } from "../../src/memory/memory.js";
 import { makeSink, writeConfig, writeSettings } from "../helpers.js";
 import {
@@ -58,6 +57,7 @@ import {
 } from "../project/fixtures.js";
 import {
   type AlignfirstStub,
+  buildReport,
   type FakeAgent,
   installFakeAgent,
   printJsonLines,
@@ -734,12 +734,13 @@ describe("buildRunConfig", () => {
     skipPermissions: false,
     unset: [],
   };
+  const COMPANION = { dir: "/companions/proj", items: {} };
 
   function build(overrides: Partial<RunInput>): RunConfig {
     return buildRunConfig({
       args: parse(["new", "--message", "go"]),
       code: CODE,
-      report: reportWithCompanion([]),
+      report: buildReport("/proj", { companion: COMPANION }),
       ticket: undefined,
       cwd: "/proj",
       sessionFilePath: "/proj/.plans/_aligndev/s.md",
@@ -761,8 +762,8 @@ describe("buildRunConfig", () => {
   });
 
   it("adds the companion as a writable directory, whatever it holds", () => {
-    for (const items of [[], ["_aligndev"], [".plans"]] satisfies ItemName[][]) {
-      const report = reportWithCompanion(items);
+    for (const items of [{}, { _aligndev: "companion" }, { ".plans": "companion" }] as const) {
+      const report = buildReport("/proj", { companion: { ...COMPANION, items } });
       expect(build({ report }).additionalDirectories).toEqual(["/companions/proj"]);
     }
   });
@@ -779,68 +780,15 @@ describe("buildRunConfig", () => {
   });
 
   it("adds no directory without a companion, or with skipPermissions", () => {
-    const report = { ...reportWithCompanion([]), companion: null };
+    const report = buildReport("/proj");
     expect(build({ report }).additionalDirectories).toEqual([]);
     const skipped = build({
       code: { ...CODE, skipPermissions: true },
-      report: reportWithCompanion([".plans"]),
+      report: buildReport("/proj", { companion: COMPANION }),
     });
     expect(skipped.additionalDirectories).toEqual([]);
   });
 });
-
-// A report whose companion `/companions/proj` holds the given items.
-function reportWithCompanion(items: ItemName[]): ProjectReport {
-  const location = (name: string, item: ItemName): ItemLocation =>
-    items.includes(item)
-      ? { path: `/companions/proj/${name}`, in: "companion", exists: true }
-      : { path: `/proj/${name}`, in: "project", exists: true };
-  return {
-    source: "project",
-    workspace: {
-      location: { path: "/proj/alignfirst.json", in: "project", exists: false },
-      registryDir: "/proj/.local-wt/workspace-registry",
-      runtimeDir: "/proj/.local-wt",
-      schemaVersion: null,
-      portRange: null,
-      hasDevServer: false,
-    },
-    config: null,
-    companion: {
-      dir: "/companions/proj",
-      exists: true,
-      defaultLocation: "auto",
-      items: {
-        alignfirst: "auto",
-        ".alignfirst-instructions": "auto",
-        assistantInstructionsFile: "auto",
-        workspaceRuntime: "auto",
-        docs: "auto",
-        ".plans": "auto",
-        _aligndev: "auto",
-      },
-    },
-    selectionOrigins: {
-      alignfirst: "builtin",
-      ".alignfirst-instructions": "builtin",
-      assistantInstructionsFile: "builtin",
-      workspaceRuntime: "builtin",
-      docs: "builtin",
-      ".plans": "builtin",
-      _aligndev: "builtin",
-    },
-    aligndev: null,
-    locations: {
-      alignfirst: location("alignfirst.json", "alignfirst"),
-      ".alignfirst-instructions": location(".alignfirst-instructions", ".alignfirst-instructions"),
-      assistantInstructionsFile: location("DEVELOPERS.md", "assistantInstructionsFile"),
-      workspaceRuntime: location(".local-wt", "workspaceRuntime"),
-      docs: location("docs", "docs"),
-      ".plans": location(".plans", ".plans"),
-      _aligndev: location(".plans", "_aligndev"),
-    },
-  };
-}
 
 describe("checkLaunchGuards", () => {
   const MACHINE = "this-machine";

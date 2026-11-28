@@ -185,16 +185,19 @@ it("gives up when work files keep changing", async () => {
   expect(Number(git(fixture.clone, "rev-list", "--count", "@{u}..HEAD"))).toBeGreaterThanOrEqual(1);
 });
 
-it("rejects an invalid retry budget before any work-file effect", async () => {
-  const fixture = await makeSyncFixture();
-  const head = git(fixture.clone, "rev-parse", "HEAD");
-  write(fixture.clone, "note.md", "not published\n");
-  const result = await runMain(["sync"], {
-    cwd: fixture.product,
-    env: { ALIGNFIRST_SYNC_RETRY_MS: "-1" },
-  });
-  expect(result.code).toBe(1);
-  expect(git(fixture.clone, "rev-parse", "HEAD")).toBe(head);
-  expect(git(fixture.remote, "rev-parse", "HEAD")).toBe(head);
-  expect(readFileSync(join(fixture.clone, "note.md"), "utf8")).toBe("not published\n");
-});
+it.each(["-1", "NaN"])(
+  "rejects the retry budget %s before any work-file effect",
+  async (budget) => {
+    const fixture = await makeSyncFixture();
+    const head = git(fixture.clone, "rev-parse", "HEAD");
+    write(fixture.clone, "note.md", "not published\n");
+    const result = await runMain(["sync"], {
+      cwd: fixture.product,
+      env: { ALIGNFIRST_SYNC_RETRY_MS: budget },
+    });
+    expect(result.code).toBe(1);
+    expect(git(fixture.clone, "rev-parse", "HEAD")).toBe(head);
+    expect(git(fixture.remote, "rev-parse", "HEAD")).toBe(head);
+    expect(readFileSync(join(fixture.clone, "note.md"), "utf8")).toBe("not published\n");
+  },
+);

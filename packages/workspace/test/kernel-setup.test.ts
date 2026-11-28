@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WorkspaceError } from "../src/errors.js";
 import type { GitignoredFileEntry, GitignoredFileSource } from "../src/file-entries.js";
 import { readWorkspaceInventory } from "../src/inventory.js";
-import type { FinalizeContext } from "../src/workspace.js";
+import type { FinalizeContext, SummaryContext } from "../src/workspace.js";
 import { updateWorkspaces } from "../src/workspaces.js";
 import {
   addWorktree,
@@ -75,7 +75,15 @@ describe("same-basename linked worktrees", () => {
       expect(realpathSync(join(worktree, ".local-wt/workspace-registry"))).toBe(registryDir(fx));
     }
     expect(readFileSync(join(fx.repo, "workspace.local"), "utf8")).toBe("customized-main\n");
+    const summaries: SummaryContext[] = [];
+    fx.config.formatSummary = (ctx) => {
+      summaries.push(ctx);
+      return "";
+    };
     await runKernel(fx, ["status", two.name]);
+    expect(summaries).toMatchObject([
+      { name: two.name, currentWorktree: fx.second, branch: "external-two", status: "ready" },
+    ]);
     await expect(runKernel(fx, ["status", join(fx.root, "unknown/same")])).rejects.toThrow(
       WorkspaceError,
     );

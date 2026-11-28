@@ -14,7 +14,7 @@ import {
   failPurges,
   git,
   type KernelFixture,
-  MANIFEST_RECIPE as MANIFEST,
+  MANIFEST_RECIPE,
   registryDir,
   removeKernelFixtures,
   requiredEntry,
@@ -61,7 +61,7 @@ describe("remove", () => {
     git(fx.repo, "config", "status.showUntrackedFiles", "no");
     const worktrees = git(fx.repo, "worktree", "list", "--porcelain");
     const refs = git(fx.repo, "show-ref");
-    await expect(runKernel(fx, ["remove", linked])).rejects.toThrow();
+    await expect(runKernel(fx, ["remove", linked])).rejects.toThrow(WorkspaceError);
     expect(readFileSync(join(linked, "valuable.txt"), "utf8")).toBe("preserve after purge\n");
     expect(git(fx.repo, "worktree", "list", "--porcelain")).toBe(worktrees);
     expect(git(fx.repo, "show-ref")).toBe(refs);
@@ -89,11 +89,11 @@ describe("remove", () => {
     expect(requiredEntry(fx, linked).entry.cleanupPending).toBe(true);
     expect(existsSync(runtime)).toBe(true);
     failure = "lock";
-    await expect(runKernel(fx, ["remove", linked])).rejects.toThrow();
+    await expect(runKernel(fx, ["remove", linked])).rejects.toThrow(WorkspaceError);
     expect(existsSync(linked)).toBe(true);
     expect(entryAt(fx, linked)).toBeUndefined();
     expect(runtimeOwners(fx)).toMatchObject([{ state: "deletionPending" }]);
-    await expect(runKernel(fx, ["setup", "--path", linked])).rejects.toThrow();
+    await expect(runKernel(fx, ["setup", "--path", linked])).rejects.toThrow(WorkspaceError);
     failure = undefined;
     git(fx.repo, "worktree", "unlock", linked);
     await runKernel(fx, ["remove", linked]);
@@ -134,11 +134,11 @@ describe("prune", () => {
     const linked = addWorktree(fx, "orphan/review", "review");
     const sibling = addWorktree(fx, "sibling/review", "sibling");
     const versions: string[] = [];
-    fx.config.recipe = MANIFEST;
+    fx.config.recipe = MANIFEST_RECIPE;
     fx.configs.set(
       linked,
       workspaceConfig(fx.purges, {
-        recipe: MANIFEST,
+        recipe: MANIFEST_RECIPE,
         purgeInfrastructure: () => void versions.push("branch"),
       }),
     );
@@ -175,7 +175,7 @@ describe("prune", () => {
 
   it("passes a suffixed orphan name to purge", async () => {
     const fx = createKernelFixture();
-    fx.config.recipe = MANIFEST;
+    fx.config.recipe = MANIFEST_RECIPE;
     const first = addWorktree(fx, "one/review", "one");
     const second = addWorktree(fx, "two/review", "two");
     await runKernel(fx, ["setup"], { cwd: first });
@@ -200,19 +200,21 @@ describe("prune", () => {
 
   it("refuses a manifest-backed orphan when main has no purge recipe", async () => {
     const fx = createKernelFixture();
-    fx.config.recipe = MANIFEST;
+    fx.config.recipe = MANIFEST_RECIPE;
     const linked = addWorktree(fx, "orphan/review", "review");
     await runKernel(fx, ["setup"], { cwd: linked });
     const target = requiredEntry(fx, linked);
     rmSync(linked, { recursive: true, force: true });
     fx.config.purgeInfrastructure = undefined;
-    await expect(runKernel(fx, ["prune"])).rejects.toThrow();
+    const pruned = runKernel(fx, ["prune"]);
+    await expect(pruned).rejects.toBeInstanceOf(AggregateError);
+    await expect(pruned).rejects.toHaveProperty("errors", [expect.any(WorkspaceError)]);
     expect(requiredEntry(fx, linked)).toEqual(target);
   });
 
   it("rechecks the captured orphan path on the fresh locked deletion read", async () => {
     const fx = createKernelFixture();
-    fx.config.recipe = MANIFEST;
+    fx.config.recipe = MANIFEST_RECIPE;
     fx.config.purgeInfrastructure = (ctx) => {
       fx.purges.push(ctx);
       mkdirSync(ctx.worktree, { recursive: true });
@@ -221,7 +223,9 @@ describe("prune", () => {
     await runKernel(fx, ["setup"], { cwd: linked });
     const before = requiredEntry(fx, linked);
     rmSync(linked, { recursive: true, force: true });
-    await expect(runKernel(fx, ["prune"])).rejects.toThrow();
+    const pruned = runKernel(fx, ["prune"]);
+    await expect(pruned).rejects.toBeInstanceOf(AggregateError);
+    await expect(pruned).rejects.toHaveProperty("errors", [expect.any(WorkspaceError)]);
     expect(requiredEntry(fx, linked)).toEqual({
       ...before,
       entry: { ...before.entry, cleanupPending: true },

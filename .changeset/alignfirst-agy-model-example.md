@@ -2,4 +2,4 @@
 "alignfirst": patch
 ---
 
-The `coding-agent-assistant` setup topic no longer names an example Antigravity model version.
+The `upgrade` setup topic no longer names example model versions.

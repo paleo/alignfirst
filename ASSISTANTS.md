@@ -36,7 +36,7 @@ Run the complete `npm run build` from the repository root before checks. Integra
 | `npm run build` | Build every package |
 | `npm test` | Test every package (`npm test --workspace <name>` for one) |
 | `npm run test:integration --workspace <name>` | Run a package's integration suite after the root build |
-| `npm run test:openclaw` | Run the OpenClaw suites, which `npm test` and `test:integration` leave out ([details](docs/aligndev-openclaw/running-openclaw-tests.md#offline-helper-checks)) |
+| `npm run test:openclaw` | Run the OpenClaw suites that `npm test` and `test:integration` leave out ([details](docs/aligndev-openclaw/running-openclaw-tests.md#offline-helper-checks)) |
 | `npm run lint` / `npm run lint:fix` | Check / fix with Biome |
 | `npm run docmap` | Browse the project documentation |
 | `npm run workspace -- <command>` | Manage worktree workspaces (`--guide` for the procedures) |

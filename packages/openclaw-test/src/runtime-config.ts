@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { ConfigError } from "./config-error.js";
 
 export function writeRuntimeConfig(projectPath: string, config: unknown): string {
   const projectDir = realpathSync(projectPath);
@@ -66,7 +67,7 @@ function configRoot(projectDir: string): string {
       ? xdgStateHome
       : join(homedir(), ".local", "state");
   if (!isAbsolute(stateHome)) {
-    throw new Error("openclaw-test: XDG_STATE_HOME must be absolute");
+    throw new ConfigError("XDG_STATE_HOME must be absolute");
   }
   const key = createHash("sha256").update(projectDir).digest("hex");
   const appRoot = join(stateHome, "openclaw-test");
@@ -83,12 +84,12 @@ function configRoot(projectDir: string): string {
       (path) => path !== undefined && pathsOverlap(physicalPath(path), physicalRoot),
     )
   ) {
-    throw new Error("openclaw-test: state root must be outside the project, package and outputs");
+    throw new ConfigError("state root must be outside the project, package and outputs");
   }
   mkdirSync(stateHome, { recursive: true, mode: 0o700 });
   const state = lstatSync(stateHome);
   if (!state.isDirectory() || state.uid !== process.getuid?.() || (state.mode & 0o022) !== 0) {
-    throw new Error(`openclaw-test: unsafe state directory: ${stateHome}`);
+    throw new ConfigError(`unsafe state directory: ${stateHome}`);
   }
   ensurePrivateDirectory(appRoot);
   ensurePrivateDirectory(root);
@@ -103,7 +104,7 @@ function ensurePrivateDirectory(path: string): void {
   }
   const stat = lstatSync(path);
   if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o777) !== 0o700) {
-    throw new Error(`openclaw-test: unsafe private state directory: ${path}`);
+    throw new ConfigError(`unsafe private state directory: ${path}`);
   }
 }
 

@@ -37,7 +37,6 @@ import {
 } from "./kernel-fixture.js";
 
 const DEFAULTS: WorkspaceRecipe = { kind: "defaults" };
-const MANIFEST = MANIFEST_RECIPE;
 
 afterEach(removeKernelFixtures);
 
@@ -172,7 +171,9 @@ describe("teardown", () => {
       status: "ready",
       cleanupPending: true,
     });
-    await expect(runKernel(fx, ["setup", "--force"], { cwd: linked })).rejects.toThrow();
+    await expect(runKernel(fx, ["setup", "--force"], { cwd: linked })).rejects.toThrow(
+      WorkspaceError,
+    );
     writeDevEntries(fx, [{ ...devEntry(target.name, linked), cleanupPending: true }]);
     let setups = 0;
     const dev = (args: string[]) =>
@@ -195,7 +196,7 @@ describe("teardown", () => {
 
   it("retains a durable dev-created identity of a missing worktree through purge failure", async () => {
     const fx = createKernelFixture();
-    fx.config.recipe = MANIFEST;
+    fx.config.recipe = MANIFEST_RECIPE;
     const linked = addWorktree(fx, "outside/review", "review");
     await recordIdentity(fx, linked, "recorded-infra");
     const pid = sleeper();
@@ -235,7 +236,7 @@ describe("teardown", () => {
 
   it("checks both registries by path before names and preserves the workspace identity", async () => {
     const fx = createKernelFixture();
-    fx.config.recipe = MANIFEST;
+    fx.config.recipe = MANIFEST_RECIPE;
     const first = addWorktree(fx, "one/review", "one");
     const second = addWorktree(fx, "app/two/review", "two");
     await runKernel(fx, ["setup"], { cwd: first });
@@ -276,7 +277,7 @@ async function recordIdentity(fx: KernelFixture, worktree: string, name: string)
       worktree,
       createdAt: new Date().toISOString(),
       status: "failed",
-      recipe: MANIFEST,
+      recipe: MANIFEST_RECIPE,
     };
   });
 }

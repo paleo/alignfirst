@@ -57,7 +57,10 @@ describe.each(copies)("$name process tree", ({ tree: { launchManaged, psTarget }
           const stop = managed.stop(Date.now() + (mode === "late" ? LATE_GRACE_MS : TEST_GRACE_MS));
           expect(managed.stop()).toBe(stop);
           await stop;
-          expect(Date.now() - start).toBeLessThan(4_000);
+          const elapsed = Date.now() - start;
+          expect(elapsed).toBeLessThan(4_000);
+          // TERM-resistant descendants keep their full grace before SIGKILL.
+          if (mode === "ignoring") expect(elapsed).toBeGreaterThanOrEqual(TEST_GRACE_MS);
           await managed.closed;
           await managed.exited;
           expect(managed.child.exitCode !== null || managed.child.signalCode !== null).toBe(true);

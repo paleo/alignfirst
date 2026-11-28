@@ -79,7 +79,6 @@
             "name": "Anthropic model",
             "reasoning": true,
             "input": ["text", "image"],
-            "cost": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
             "contextWindow": 1000000,
             "maxTokens": 128000
           }
@@ -96,7 +95,6 @@
             "name": "OpenRouter model",
             "reasoning": false,
             "input": ["text"],
-            "cost": { "input": 0.15, "output": 0.47, "cacheRead": 0.016, "cacheWrite": 0.2 },
             "contextWindow": 1000000,
             "maxTokens": 131072
           }
@@ -113,7 +111,6 @@
             "name": "Z.AI model",
             "reasoning": true,
             "input": ["text"],
-            "cost": { "input": 0.84, "output": 2.64, "cacheRead": 0.156, "cacheWrite": 0 },
             "contextWindow": 1048576,
             "maxTokens": 131072
           }

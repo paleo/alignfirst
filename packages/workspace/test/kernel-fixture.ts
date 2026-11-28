@@ -33,6 +33,14 @@ import {
   type WorkspaceRecipe,
 } from "../src/workspaces.js";
 
+export const MANIFEST_RECIPE: WorkspaceRecipe = {
+  kind: "manifest",
+  file: "alignfirst.json",
+  in: "project",
+};
+const fixtures: KernelFixture[] = [];
+const sleepers: number[] = [];
+
 /**
  * A temporary Git repository driven in-process through `runWorkspace`, with a host stub and a shim
  * installed CLI. The shim exits at once: it runs no finalize, `dev setup` or `dev down`. Call the
@@ -58,14 +66,6 @@ export interface KernelFixtureOptions {
   /** A repository without its initial commit; `README.md` stays untracked. */
   unborn?: boolean;
 }
-
-export const MANIFEST_RECIPE: WorkspaceRecipe = {
-  kind: "manifest",
-  file: "alignfirst.json",
-  in: "project",
-};
-const fixtures: KernelFixture[] = [];
-const sleepers: number[] = [];
 
 export function createKernelFixture(options: KernelFixtureOptions = {}): KernelFixture {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "workspace-kernel-")));

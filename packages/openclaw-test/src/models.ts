@@ -1,3 +1,5 @@
+import { ConfigError } from "./config-error.js";
+
 export interface SelectedModel {
   /** Bare id: the suffix after the last `/` of the full ref. */
   id: string;
@@ -26,7 +28,7 @@ export function resolveSelectedModels(params: {
   if (params.selection === "all") return [...catalog].sort((a, b) => a.id.localeCompare(b.id));
   if (params.selection !== undefined) return resolveIdList(catalog, params.selection);
   if (!params.defaultEnv) {
-    throw new Error(
+    throw new ConfigError(
       "run: no --model given and OPENCLAW_DEFAULT_TEST_MODEL is unset; pass --model <id|id,id,…|all> or set the default",
     );
   }
@@ -39,7 +41,9 @@ function resolveIdList(catalog: SelectedModel[], selection: string): SelectedMod
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   if (ids.length === 0) {
-    throw new Error(`run: --model expects a non-empty id list, got ${JSON.stringify(selection)}`);
+    throw new ConfigError(
+      `run: --model expects a non-empty id list, got ${JSON.stringify(selection)}`,
+    );
   }
   const seen = new Set<string>();
   const selected: SelectedModel[] = [];
@@ -57,7 +61,9 @@ function parseCatalog(modelsEnv: string | undefined): SelectedModel[] {
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   if (refs.length === 0) {
-    throw new Error("run: OPENCLAW_TEST_MODELS is empty; set a comma list of provider/model refs");
+    throw new ConfigError(
+      "run: OPENCLAW_TEST_MODELS is empty; set a comma list of provider/model refs",
+    );
   }
   const catalog = refs.map((ref) => ({ id: bareId(ref), ref }));
   assertUniqueIds(catalog);
@@ -66,7 +72,8 @@ function parseCatalog(modelsEnv: string | undefined): SelectedModel[] {
 
 function bareId(ref: string): string {
   const id = ref.split("/").pop();
-  if (!id) throw new Error(`run: invalid model ref ${JSON.stringify(ref)} in OPENCLAW_TEST_MODELS`);
+  if (!id)
+    throw new ConfigError(`run: invalid model ref ${JSON.stringify(ref)} in OPENCLAW_TEST_MODELS`);
   return id;
 }
 
@@ -74,7 +81,7 @@ function assertUniqueIds(catalog: SelectedModel[]): void {
   const seen = new Set<string>();
   for (const { id } of catalog) {
     if (seen.has(id)) {
-      throw new Error(
+      throw new ConfigError(
         `run: OPENCLAW_TEST_MODELS has two entries with bare id ${JSON.stringify(id)}`,
       );
     }
@@ -87,11 +94,11 @@ function matchById(catalog: SelectedModel[], id: string): SelectedModel {
   if (matches.length === 1) return matches[0];
   const known = catalog.map((m) => m.id).join(", ");
   if (matches.length === 0) {
-    throw new Error(
+    throw new ConfigError(
       `run: model ${JSON.stringify(id)} not found in OPENCLAW_TEST_MODELS — known: ${known}`,
     );
   }
-  throw new Error(
+  throw new ConfigError(
     `run: model ${JSON.stringify(id)} is ambiguous in OPENCLAW_TEST_MODELS — known: ${known}`,
   );
 }

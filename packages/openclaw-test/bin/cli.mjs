@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-import { dispatch } from "../dist/cli.js";
+import { runCli } from "../dist/cli.js";
 
-dispatch(process.argv.slice(2)).catch((err) => {
-  console.error("openclaw-test crash:", err);
-  process.exit(1);
-});
+runCli(process.argv.slice(2));

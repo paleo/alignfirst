@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveWorkspaceStorage } from "../src/storage.js";
+import { WorkspaceError } from "../src/errors.js";
 import { readWorkspaces } from "../src/workspaces.js";
 import {
   addWorktree,
@@ -22,9 +22,11 @@ import {
   entryAt,
   git,
   type KernelFixture,
+  MANIFEST_RECIPE,
   registryDir,
   removeKernelFixtures,
   runKernel,
+  useCompanionRuntime,
 } from "./kernel-fixture.js";
 
 afterEach(removeKernelFixtures);
@@ -32,21 +34,16 @@ afterEach(removeKernelFixtures);
 describe("preparation before mutable setup", () => {
   it("publishes the recipe and external cleanup identity before a failing preSetup", async () => {
     const fx = createKernelFixture();
-    const storage = resolveWorkspaceStorage(
-      { in: "companion", mainWorktree: fx.repo, companionDir: join(fx.root, "companion") },
-      fx.repo,
-    );
-    fx.config = {
-      ...fx.config,
-      recipe: { kind: "manifest", file: "alignfirst.json", in: "project" },
-      storage,
-      preSetup: () => {
-        throw new Error("mutable preparation failed");
-      },
+    useCompanionRuntime(fx);
+    fx.config.recipe = MANIFEST_RECIPE;
+    fx.config.preSetup = () => {
+      throw new Error("mutable preparation failed");
     };
     const target = targetPath(fx);
-    await expect(runKernel(fx, ["setup", "-c", "failure", "--path", target])).rejects.toThrow();
-    const state = readWorkspaces(fx.repo, storage.registryDir);
+    await expect(runKernel(fx, ["setup", "-c", "failure", "--path", target])).rejects.toThrow(
+      "mutable preparation failed",
+    );
+    const state = readWorkspaces(fx.repo, registryDir(fx));
     expect(Object.values(state.workspaces)).toMatchObject([
       { status: "failed", recipe: { kind: "manifest", in: "project" } },
     ]);
@@ -81,7 +78,7 @@ describe("preparation before mutable setup", () => {
     writeFileSync(join(fx.repo, ".local-wt/keep"), "staged bytes");
     git(fx.repo, "add", "-f", ".local-wt");
     const index = readFileSync(join(fx.repo, ".git/index"));
-    await expect(runKernel(fx, ["setup"])).rejects.toThrow();
+    await expect(runKernel(fx, ["setup"])).rejects.toThrow(WorkspaceError);
     expect(readFileSync(join(fx.repo, ".git/index"))).toEqual(index);
     expect(readFileSync(join(fx.repo, ".local-wt/keep"), "utf8")).toBe("staged bytes");
     expect(existsSync(join(registryDir(fx), "workspaces.json"))).toBe(false);
@@ -133,7 +130,7 @@ describe("preparation before mutable setup", () => {
     const target = targetPath(fx);
     await expect(
       runKernel(fx, ["setup", "-c", "topic", "--path", target, ...from]),
-    ).rejects.toThrow();
+    ).rejects.toThrow(WorkspaceError);
     expect(existsSync(target)).toBe(false);
     expect(git(fx.repo, "branch", "--list", "topic")).toBe("");
     if (kind !== "runtimeLogsLink" && kind !== "runtimeLogFileLink")
@@ -156,8 +153,13 @@ describe("preparation before mutable setup", () => {
           git(fx.repo, "update-ref", `refs/remotes/${remote}/topic`, "HEAD");
         args = ["topic"];
       }
-      await expect(runKernel(fx, ["setup", ...args, "--path", path])).rejects.toThrow();
-      expect(git(fx.repo, "branch", "--list", "topic")).toBe("");
+      const worktrees = git(fx.repo, "worktree", "list", "--porcelain");
+      await expect(runKernel(fx, ["setup", ...args, "--path", path])).rejects.toThrow(
+        WorkspaceError,
+      );
+      expect(git(fx.repo, "worktree", "list", "--porcelain")).toBe(worktrees);
+      if (kind === "occupied") expect(existsSync(path)).toBe(false);
+      else expect(git(fx.repo, "branch", "--list", "topic")).toBe("");
     },
   );
 
@@ -239,7 +241,7 @@ describe("adoption of existing worktrees", () => {
       commit(path);
     } else mkdirSync(path);
     const before = git(fx.repo, "worktree", "list", "--porcelain", "-z");
-    await expect(runKernel(fx, ["setup", "--path", path])).rejects.toThrow();
+    await expect(runKernel(fx, ["setup", "--path", path])).rejects.toThrow(WorkspaceError);
     expect(git(fx.repo, "worktree", "list", "--porcelain", "-z")).toBe(before);
     expect(existsSync(join(target, ".plans"))).toBe(false);
   });
@@ -302,7 +304,7 @@ describe("shared links and file destinations", () => {
     const index = git(target, "rev-parse", "--path-format=absolute", "--git-path", "index").trim();
     const before = readFileSync(index);
     const setup = runKernel(fx, ["setup", "--path", target]);
-    if (name === ".plans") await expect(setup).rejects.toThrow();
+    if (name === ".plans") await expect(setup).rejects.toThrow(WorkspaceError);
     else await expect(setup).resolves.toMatchObject({ status: "ready" });
     expect(readFileSync(index)).toEqual(before);
     if (kind === "stagedDeletion") expect(existsSync(path)).toBe(false);
@@ -318,7 +320,9 @@ describe("shared links and file destinations", () => {
         gitignoredFiles: [{ path, source: { kind: "content", content: "never written" } }],
       };
       const target = targetPath(fx);
-      await expect(runKernel(fx, ["setup", "-c", "topic", "--path", target])).rejects.toThrow();
+      await expect(runKernel(fx, ["setup", "-c", "topic", "--path", target])).rejects.toThrow(
+        WorkspaceError,
+      );
       expect(existsSync(target)).toBe(true);
       for (const dir of [
         join(target, ".plans"),
@@ -333,7 +337,9 @@ describe("shared links and file destinations", () => {
     const fx = createKernelFixture();
     fx.config = { ...fx.config, sharedDirs: [".local-wt/data"] };
     const target = targetPath(fx);
-    await expect(runKernel(fx, ["setup", "-c", "topic", "--path", target])).rejects.toThrow();
+    await expect(runKernel(fx, ["setup", "-c", "topic", "--path", target])).rejects.toThrow(
+      WorkspaceError,
+    );
     expect(existsSync(join(target, ".plans"))).toBe(false);
     expect(existsSync(join(fx.repo, ".local-wt/data"))).toBe(false);
   });

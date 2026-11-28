@@ -112,6 +112,7 @@ test("Pi rejects reserved fnm overlaps before any mutation", () => {
       for (const action of ["inventory", "prepare"]) {
         f.policy(action, undefined, 1);
         assert.deepEqual(treeState(f.home), before, `${declaration}: ${action}`);
+        assert.deepEqual(f.calls(), [], `${declaration}: ${action} ran a privileged command`);
       }
     });
   }

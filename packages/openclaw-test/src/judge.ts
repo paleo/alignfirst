@@ -1,31 +1,16 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
+import { type JudgeSettings, readJudgeSettings } from "./judge-settings.js";
 import { extractTaggedBlock } from "./parse-tagged-json.js";
 
 const DEFAULT_MAX_TOKENS = 4096;
 const RESULT_TAG = "result-json";
-// The efforts each API accepts: Anthropic's `output_config.effort`, OpenRouter's
-// OpenAI-compatible `reasoning_effort`.
-const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
-const OPENROUTER_EFFORTS = ["none", "minimal", ...ANTHROPIC_EFFORTS] as const;
-
-type JudgeClient =
-  | {
-      provider: "anthropic";
-      client: Anthropic;
-      model: string;
-      bareModel: string;
-      effort?: (typeof ANTHROPIC_EFFORTS)[number];
-    }
-  | {
-      provider: "openrouter";
-      client: OpenAI;
-      model: string;
-      bareModel: string;
-      effort?: (typeof OPENROUTER_EFFORTS)[number];
-    };
 
 let cached: JudgeClient | undefined;
+
+type JudgeClient =
+  | (JudgeSettings & { provider: "anthropic"; client: Anthropic })
+  | (JudgeSettings & { provider: "openrouter"; client: OpenAI });
 
 export interface JudgeUsage {
   model: string;
@@ -223,81 +208,21 @@ function parseJson(body: string, raw: string): unknown {
 
 function getJudge(): JudgeClient {
   if (cached) return cached;
-  const model = readJudgeEnv("OPENCLAW_TEST_JUDGE_MODEL");
-  if (model === undefined) {
-    throw new Error(
-      'OPENCLAW_TEST_JUDGE_MODEL is not set — set a "provider/model" reference in your project\'s .env.local',
-    );
-  }
-  const { provider, bareModel } = parseJudgeModelRef(model);
+  const settings = readJudgeSettings();
   // Container DNS blips (EAI_AGAIN) outlast the SDK's default 2 retries and have
   // killed whole cells at once; 5 retries ride out a multi-second outage.
-  if (provider === "openrouter") {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-      throw new Error("OPENROUTER_API_KEY is not set — fill in your project's .env.local");
-    }
-    cached = {
-      provider,
-      client: new OpenAI({ apiKey, baseURL: "https://openrouter.ai/api/v1", maxRetries: 5 }),
-      model,
-      bareModel,
-      effort: readJudgeEffort(OPENROUTER_EFFORTS),
-    };
-    return cached;
-  }
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set — fill in your project's .env.local");
-  cached = {
-    provider,
-    client: new Anthropic({ apiKey, maxRetries: 5 }),
-    model,
-    bareModel,
-    effort: readJudgeEffort(ANTHROPIC_EFFORTS),
-  };
+  cached =
+    settings.provider === "openrouter"
+      ? {
+          ...settings,
+          client: new OpenAI({
+            apiKey: settings.apiKey,
+            baseURL: "https://openrouter.ai/api/v1",
+            maxRetries: 5,
+          }),
+        }
+      : { ...settings, client: new Anthropic({ apiKey: settings.apiKey, maxRetries: 5 }) };
   return cached;
-}
-
-// Compose passes an unset variable through as an empty string.
-function readJudgeEnv(name: string): string | undefined {
-  const value = process.env[name];
-  return value === "" ? undefined : value;
-}
-
-function readJudgeEffort<T extends string>(accepted: readonly T[]): T | undefined {
-  const effort = readJudgeEnv("OPENCLAW_TEST_JUDGE_EFFORT");
-  if (effort === undefined) return;
-  const match = accepted.find((value) => value === effort);
-  if (match === undefined) {
-    throw new Error(
-      `OPENCLAW_TEST_JUDGE_EFFORT must be one of ${accepted.join(", ")} for this judge provider; got ${JSON.stringify(effort)}`,
-    );
-  }
-  return match;
-}
-
-function parseJudgeModelRef(ref: string): {
-  provider: "anthropic" | "openrouter";
-  bareModel: string;
-} {
-  const slash = ref.indexOf("/");
-  if (slash < 0) {
-    throw new Error(
-      `OPENCLAW_TEST_JUDGE_MODEL must be a LiteLLM-style "provider/model" reference (for example, "anthropic/vendor-alpha" or "openrouter/vendor/beta"); got ${JSON.stringify(ref)}`,
-    );
-  }
-  const provider = ref.slice(0, slash);
-  const bareModel = ref.slice(slash + 1);
-  if (provider !== "anthropic" && provider !== "openrouter") {
-    throw new Error(
-      `OPENCLAW_TEST_JUDGE_MODEL provider ${JSON.stringify(provider)} is not supported; use "anthropic/" or "openrouter/"`,
-    );
-  }
-  if (!bareModel)
-    throw new Error(
-      `OPENCLAW_TEST_JUDGE_MODEL model name is empty after the "${provider}/" prefix`,
-    );
-  return { provider, bareModel };
 }
 
 function isConnectionError(error: unknown): boolean {

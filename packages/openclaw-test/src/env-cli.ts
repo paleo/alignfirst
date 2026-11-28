@@ -12,10 +12,12 @@ import {
   type WorkerContext,
   workerSpawnEnv,
 } from "./loop.js";
+import { checkJudgeSettings } from "./judge-settings.js";
 import { resolveSelectedModels, type SelectedModel } from "./models.js";
 import { cliCommand, resolveCliInvocation } from "./invocation.js";
 import { spawnHostProcess } from "./host-process.js";
 import { cleanupRuntimeConfigs, writeRuntimeConfig } from "./runtime-config.js";
+import { ConfigError } from "./config-error.js";
 
 // Path-shaped vars from .env.local: resolved against the consumer's project dir so users
 // can write natural relative paths. Compose `include:` would otherwise resolve them
@@ -126,7 +128,9 @@ function buildConsumerImageArgs(composeArgs: string[]): string[] {
 function resolveEnvUpModel(): SelectedModel {
   const defaultEnv = readEnvVar("OPENCLAW_DEFAULT_TEST_MODEL");
   if (!defaultEnv) {
-    throw new Error("env up: OPENCLAW_DEFAULT_TEST_MODEL is unset; set it to a bare model id");
+    throw new ConfigError(
+      "env up: OPENCLAW_DEFAULT_TEST_MODEL is unset; set it to a bare model id",
+    );
   }
   const [model] = resolveSelectedModels({
     selection: undefined,
@@ -145,6 +149,7 @@ export async function runCommand(
     RUN_USAGE.replaceAll("openclaw-test", cliCommand(invocation)),
   );
   const args = parseRunArgs(argv, failRun);
+  checkJudgeSettings(readEnvVar);
   setupHostEnv(packageDir);
   const parallel = resolveParallel(args.parallel, readEnvVar("OPENCLAW_TEST_PARALLEL"));
   const models = resolveSelectedModels({
@@ -244,14 +249,14 @@ export function resolveParallel(flag: string | undefined, envValue: string | und
 function parseParallelValue(source: string, raw: string): number {
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 1) {
-    throw new Error(`openclaw-test: ${source} expects an integer >= 1, got ${JSON.stringify(raw)}`);
+    throw new ConfigError(`${source} expects an integer >= 1, got ${JSON.stringify(raw)}`);
   }
   return n;
 }
 
 function canonicalConfigPath(): string {
   const path = process.env.OPENCLAW_CONFIG_PATH;
-  if (!path) throw new Error("openclaw-test: OPENCLAW_CONFIG_PATH is unset");
+  if (!path) throw new ConfigError("OPENCLAW_CONFIG_PATH is unset");
   return path;
 }
 
@@ -292,7 +297,7 @@ function sanitizeProjectName(name: string): string {
 
 function refreshWorkerWorkspace(worker: WorkerContext): void {
   const src = process.env.OPENCLAW_WORKSPACE_DIR;
-  if (!src) throw new Error("openclaw-test: OPENCLAW_WORKSPACE_DIR is unset");
+  if (!src) throw new ConfigError("OPENCLAW_WORKSPACE_DIR is unset");
   rmSync(worker.workspaceDir, { recursive: true, force: true });
   cpSync(src, worker.workspaceDir, { recursive: true });
 }
@@ -374,8 +379,8 @@ function renderRuntimeConfig(canonicalPath: string, model: SelectedModel): strin
 function assertModelProviderPresent(model: SelectedModel, droppedProviders: Set<string>): void {
   const provider = model.ref.split("/")[0];
   if (droppedProviders.has(provider)) {
-    throw new Error(
-      `openclaw-test: selected model "${model.ref}" needs provider "${provider}", but its API key or a model ID expanded empty. Set them in .env.local.`,
+    throw new ConfigError(
+      `selected model "${model.ref}" needs provider "${provider}", but its API key or a model ID expanded empty. Set them in .env.local.`,
     );
   }
 }
@@ -387,17 +392,17 @@ function setMainAgentModel(config: Record<string, unknown>, ref: string): void {
       ? (agents as { entries?: unknown; list?: unknown })
       : undefined;
   if (Array.isArray(agentsObj?.list)) {
-    throw new Error(
-      "openclaw-test: config uses the retired agents.list array; migrate openclaw.json to agents.entries keyed by agent id (agents.entries.main)",
+    throw new ConfigError(
+      "config uses the retired agents.list array; migrate openclaw.json to agents.entries keyed by agent id (agents.entries.main)",
     );
   }
   const entries = agentsObj?.entries;
   if (!entries || typeof entries !== "object" || Array.isArray(entries)) {
-    throw new Error("openclaw-test: config has no agents.entries object");
+    throw new ConfigError("config has no agents.entries object");
   }
   const main = (entries as Record<string, unknown>).main;
   if (!main || typeof main !== "object" || Array.isArray(main)) {
-    throw new Error("openclaw-test: config has no agents.entries.main object");
+    throw new ConfigError("config has no agents.entries.main object");
   }
   (main as Record<string, unknown>).model = ref;
 }

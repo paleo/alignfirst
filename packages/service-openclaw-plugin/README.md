@@ -104,7 +104,7 @@ handoffs, because deleting a claimed record also deletes its duplicate-start pro
 
 ```bash
 npm run build
-npm run test:openclaw --workspace @alignfirst/service-openclaw-plugin
+npm test --workspace @alignfirst/service-openclaw-plugin
 npm run typecheck --workspace @alignfirst/service-openclaw-plugin
 npm run lint --workspace @alignfirst/service-openclaw-plugin
 ```

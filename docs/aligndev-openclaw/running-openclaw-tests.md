@@ -284,7 +284,7 @@ Existing consumers with retired settings/wrappers/state first follow [the clean-
 
 ## Offline helper checks
 
-The OpenClaw suites stay out of `npm test`, `npm run test:integration` and the CI. From the repository root, using Node 26, build the packages, vendor and install the harness packages (see [Vendored packages](#vendored-packages)), then run them all:
+`npm test`, and so the CI, runs the light OpenClaw unit suites: those of `@alignfirst/service-openclaw-plugin` and `@alignfirst/openclaw-test`, and AlignDev's OpenClaw-mode tests (`packages/aligndev/test/openclaw/`). The other OpenClaw suites stay out of `npm test`, `npm run test:integration` and the CI. From the repository root, using Node 26, build the packages, vendor and install the harness packages (see [Vendored packages](#vendored-packages)), then run them all:
 
 ```sh
 npm run build
@@ -295,7 +295,7 @@ npm run test:openclaw
 
 `npm run test:openclaw` chains four steps; run only the steps a change concerns:
 
-1. `npm run test:openclaw --workspaces --if-present` — the unit tests of the five OpenClaw packages and AlignDev's OpenClaw-mode tests (`packages/aligndev/test/openclaw/`).
+1. `npm run test:openclaw --workspaces --if-present` — the unit tests of the three channel mock packages, and the `openclaw-test` suites that spawn its built CLI against stand-in Docker binaries (`test/built-cli-*.test.ts`).
 2. `npm run test:openclaw-integration --workspace @alignfirst/service-openclaw-plugin` — the deterministic gateway suite described under [Vendored packages](#vendored-packages).
 3. `npm run test:openclaw-templates` — the deployment-template tests and the setup-skill link check (`scripts/test/deployment-*.test.mjs`, `scripts/test/openclaw-setup-skill-links.test.mjs`).
 4. `npm test --prefix aligndev-openclaw-tests` — the harness helper suite.

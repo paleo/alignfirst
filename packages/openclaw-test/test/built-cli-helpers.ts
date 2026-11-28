@@ -119,6 +119,8 @@ function consumerEnvironment(paths: {
     OPENCLAW_TEST_PROJECT_DIR: paths.root,
     OPENCLAW_TEST_MODELS: "local/offline",
     OPENCLAW_DEFAULT_TEST_MODEL: "offline",
+    OPENCLAW_TEST_JUDGE_MODEL: "openrouter/vendor/beta",
+    OPENROUTER_API_KEY: "offline-judge-key",
     HARNESS_PRIVATE_TEST_KEY: "private-test-secret",
   };
   for (const key of [

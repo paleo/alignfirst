@@ -124,21 +124,22 @@ describe("Claude quota", () => {
     },
   );
 
-  it("awaits the cleanup of a TERM-resistant default Claude executable after its timeout", async () => {
+  it("awaits the cleanup of a TERM-resistant default Claude executable after a failure", async () => {
     const root = makeRoot();
     const pidFile = join(root, "pid");
+    // The oversized output fails the request only once TERM is ignored.
     writeFileSync(
       join(root, "claude"),
       `#!/bin/sh
 trap '' TERM
 printf '%s' "$$" > '${pidFile}'
-printf '%s\\n' '{"subtype":"success","result":"25% used"}'
+head -c 1048577 /dev/zero
 exec sleep 30
 `,
       { mode: 0o755 },
     );
     await expect(
-      createQuotaReader(undefined, 50)("claude", { cwd: root, env: fixtureEnv(root) }),
+      createQuotaReader()("claude", { cwd: root, env: fixtureEnv(root) }),
     ).rejects.toThrow(Error);
     const pid = Number(readFileSync(pidFile, "utf8"));
     expect(() => process.kill(pid, 0)).toThrow();

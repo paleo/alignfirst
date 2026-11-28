@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -482,12 +483,16 @@ test("native recovery unlocks resources declared only in the backup and restores
     assert.equal(f.call("harden").status, 0);
     const backup = join(f.root, "lost-declarations-backup");
     assert.equal(f.call("backup", backup).status, 0);
-    rmSync(join(f.native, "settings.json"));
+    const settings = join(f.native, "settings.json");
+    rmSync(settings);
+    // Deleting the file drops its immutable flag; the journal models that as a recreation.
+    appendFileSync(f.journal, `create\tservice\t644\t${settings}\n`);
     const start = f.calls().length;
     const result = f.recover(backup, {
       FIXTURE_MUTATION: JSON.stringify({ failRecovery: true }),
     });
     assert.equal(result.status, 1, result.stderr);
+    assert(!result.stderr.includes("hardening restoration failed"), result.stderr);
     const calls = f.calls().slice(start);
     const service = calls.findIndex(([name]) => name === "service-command");
     const state = f.state();
@@ -729,6 +734,7 @@ function fixture(callback) {
   const f = {
     root,
     home,
+    journal,
     infra,
     libexec: join(root, "opt/fixture/libexec"),
     settingsFile,

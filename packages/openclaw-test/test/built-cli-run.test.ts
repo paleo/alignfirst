@@ -56,6 +56,14 @@ describe("built harness run", () => {
     expect(existsSync(up?.config ?? "missing")).toBe(false);
   });
 
+  it("rejects a malformed judge price before any Docker call", () => {
+    const fixture = consumer();
+    const result = run(fixture, RUN_CASE, { OPENCLAW_TEST_JUDGE_INPUT_USD_PER_MTOK: "0,10" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain("crash");
+    expect(records(fixture)).toEqual([]);
+  });
+
   it.each([0, 7])("preserves matrix exit %i across a failing teardown", (matrixExit) => {
     const fixture = consumer();
     const result = run(fixture, RUN_CASE, {

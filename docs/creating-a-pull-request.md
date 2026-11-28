@@ -14,9 +14,9 @@ When the user asks to create a PR:
 
 1. **Pre-flight checks.** Keep them proportionate to the change; all must pass before proceeding.
    - Run `npm run lint:fix`, `npm run build` and `npm run typecheck`.
-   - Run `npm test --workspace <name>` for each package the branch changes. Skip a package whose tests already passed on its current code. For an OpenClaw package, this command runs nothing; the OpenClaw row below covers it.
+   - Run `npm test --workspace <name>` for each package the branch changes. Skip a package whose tests already passed on its current code. The three channel mock packages have no `test` script; the OpenClaw row below covers them.
    - Leave the full unit suite and the integration suites of `pi-background`, `workspace` and `aligndev` to the CI.
-   - The CI runs no OpenClaw suite. Run them only when the branch changes the code they cover:
+   - The CI runs only the light OpenClaw unit suites. Run the other OpenClaw suites only when the branch changes the code they cover:
 
      | Changed code | Check |
      | --- | --- |

@@ -11,6 +11,7 @@ import {
 } from "./context.js";
 import { judgeCostUsd, sumCosts } from "./cost.js";
 import { archiveGatewayLog } from "./gateway-log.js";
+import { type JudgePrices, readJudgePrices } from "./judge-settings.js";
 import {
   aggregateAgentToolCalls,
   fetchTranscriptSnapshot,
@@ -36,17 +37,18 @@ const BUS_URL = process.env.OPENCLAW_TEST_BUS_URL ?? "http://bus:43123";
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const args = parseArgs(argv);
+  const judgePrices = readJudgePrices();
   console.log(
     `runner: scenario=${args.scenario} channel=${args.channel} iter=${args.iterationIndex}/${args.iterationWidth}`,
   );
-  const exitCode = await runCell(args);
+  const exitCode = await runCell(args, judgePrices);
   process.exit(exitCode);
 }
 
-async function runCell(args: RunnerArgs): Promise<number> {
+async function runCell(args: RunnerArgs, judgePrices: JudgePrices | undefined): Promise<number> {
   const mockCliServer = startMockCliServer();
   try {
-    const setup = setupRun(args);
+    const setup = setupRun(args, judgePrices);
     const {
       ctx,
       internals,
@@ -91,7 +93,7 @@ async function runCell(args: RunnerArgs): Promise<number> {
     await waitForTranscriptQuiescence(transcriptScope);
     const snapshot = await fetchTranscriptSnapshot(transcriptScope);
     const { cost: agentCostUsd, turns: agentTurns } = readTranscriptCost(snapshot);
-    const judgeUsd = sumCosts(judgeUsages.map(judgeCostUsd));
+    const judgeUsd = sumCosts(judgeUsages.map((usage) => judgeCostUsd(usage, judgePrices)));
 
     // The per-session store dies with the stack recreation, so keep the raw
     // transcripts as a cell artifact for post-mortems.
@@ -179,7 +181,7 @@ interface RunSetup {
   logStream: ReturnType<typeof createWriteStream>;
 }
 
-function setupRun(args: RunnerArgs): RunSetup {
+function setupRun(args: RunnerArgs, judgePrices: JudgePrices | undefined): RunSetup {
   const conversationId = `${args.scenario}-${args.channel}-${shortRand()}`;
   const accountId: ChannelId = args.channel;
   const leaf = cellLeafName({
@@ -207,6 +209,7 @@ function setupRun(args: RunnerArgs): RunSetup {
     conversationId,
     startedAtIso,
     emitSink,
+    judgePrices,
   });
   return {
     ctx,

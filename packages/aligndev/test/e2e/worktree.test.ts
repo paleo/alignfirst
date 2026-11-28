@@ -44,49 +44,60 @@ afterEach(() => {
 });
 
 describe("built worktree CLI lifecycle", () => {
-  it("seals sessions and escalates TERM-resistant children after SIGTERM", async () => {
-    const fixture = makeFixture("local");
-    const { repo, env, home, sessions } = fixture;
-    const child = spawn(childRuntime, [aligndev, "code", "new", "-m", "Wait offline", "--quiet"], {
-      cwd: repo,
-      env: { ...env, TEST_AGENT_MODE: "resistant" },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let stderr = "";
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    child.stdout.resume();
-    const closed = new Promise<{ code: number | null; signal: string | null }>(
-      (resolve, reject) => {
-        child.once("close", (code, signal) => resolve({ code, signal }));
-        child.once("error", reject);
-      },
-    );
-    let agentPid: number | undefined;
-    const deadline = setTimeout(() => child.kill("SIGKILL"), 10_000);
-    try {
-      await waitUntil(() => existsSync(join(home, "agent-ready")));
-      agentPid = Number(readFileSync(join(home, "agent-ready"), "utf8"));
-      const started = Date.now();
-      child.kill("SIGTERM");
-      const outcome = await closed;
-      expect(outcome, stderr).toEqual({ code: 143, signal: null });
-      expect(Date.now() - started).toBeGreaterThanOrEqual(1800);
-      await waitUntil(() => !isExecuting(agentPid));
-      const records = readdirSync(join(sessions, "_aligndev"));
-      expect(records).toHaveLength(1);
-      expect(records[0]).not.toContain(".running.");
-      const text = readFileSync(join(sessions, "_aligndev", records[0] ?? ""), "utf8");
-      expect(text).toContain("status: failed");
-      expect(text).toContain("exitReason: terminated");
-    } finally {
-      clearTimeout(deadline);
-      if (agentPid !== undefined && isExecuting(agentPid)) process.kill(agentPid, "SIGKILL");
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-      await closed;
-    }
-  }, 15_000);
+  it.each([
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ] as const)(
+    "seals sessions and escalates TERM-resistant children after %s",
+    async (signal, exitCode) => {
+      const fixture = makeFixture("local");
+      const { repo, env, home, sessions } = fixture;
+      const child = spawn(
+        childRuntime,
+        [aligndev, "code", "new", "-m", "Wait offline", "--quiet"],
+        {
+          cwd: repo,
+          env: { ...env, TEST_AGENT_MODE: "resistant" },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      let stderr = "";
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+      });
+      child.stdout.resume();
+      const closed = new Promise<{ code: number | null; signal: string | null }>(
+        (resolve, reject) => {
+          child.once("close", (code, signal) => resolve({ code, signal }));
+          child.once("error", reject);
+        },
+      );
+      let agentPid: number | undefined;
+      const deadline = setTimeout(() => child.kill("SIGKILL"), 10_000);
+      try {
+        await waitUntil(() => existsSync(join(home, "agent-ready")));
+        agentPid = Number(readFileSync(join(home, "agent-ready"), "utf8"));
+        const started = Date.now();
+        child.kill(signal);
+        const outcome = await closed;
+        expect(outcome, stderr).toEqual({ code: exitCode, signal: null });
+        expect(Date.now() - started).toBeGreaterThanOrEqual(1800);
+        await waitUntil(() => !isExecuting(agentPid));
+        const records = readdirSync(join(sessions, "_aligndev"));
+        expect(records).toHaveLength(1);
+        expect(records[0]).not.toContain(".running.");
+        const text = readFileSync(join(sessions, "_aligndev", records[0] ?? ""), "utf8");
+        expect(text).toContain("status: failed");
+        expect(text).toContain("exitReason: terminated");
+      } finally {
+        clearTimeout(deadline);
+        if (agentPid !== undefined && isExecuting(agentPid)) process.kill(agentPid, "SIGKILL");
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+        await closed;
+      }
+    },
+    15_000,
+  );
   it("keeps coding sessions of a plain linked worktree in the companion sessions tree", () => {
     const fixture = makeFixture("separateSessions");
     const { repo, destination, plans, sessions, env } = fixture;

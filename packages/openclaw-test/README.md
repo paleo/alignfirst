@@ -135,7 +135,7 @@ Assert on `conversation.id` / `threadId`, not envelope formatting.
 
 The judge is **not** an OpenClaw agent: configure it in `.env.local`, not in `openclaw.json`. The base stack passes these variables to the `runner` service:
 
-- `OPENCLAW_TEST_JUDGE_MODEL` — required. An OpenRouter ref, `openrouter/<vendor>/<model>`, billed to `OPENROUTER_API_KEY`, or an Anthropic ref, `anthropic/<model>`, billed to `ANTHROPIC_API_KEY`. The judge fails without it.
+- `OPENCLAW_TEST_JUDGE_MODEL` — required. An OpenRouter ref, `openrouter/<vendor>/<model>`, billed to `OPENROUTER_API_KEY`, or an Anthropic ref, `anthropic/<model>`, billed to `ANTHROPIC_API_KEY`. `run` refuses to start without it, and checks every judge variable and key before it starts a stack.
 - `OPENCLAW_TEST_JUDGE_EFFORT` — optional reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`; OpenRouter also accepts `none` and `minimal`. Unset, the request sends no effort, and OpenRouter requests send `temperature: 0`.
 - `OPENCLAW_TEST_JUDGE_INPUT_USD_PER_MTOK`, `OPENCLAW_TEST_JUDGE_OUTPUT_USD_PER_MTOK` — optional judge prices, in USD per million tokens. Without both, reports show the judge cost as unknown.
 

@@ -7,6 +7,7 @@ import {
 } from "@alignfirst/docmap/invocation";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ConfigError } from "./config-error.js";
 import { envCommand, runCommand } from "./env-cli.js";
 import { cliCommand, resolveCliInvocation } from "./invocation.js";
 
@@ -20,7 +21,16 @@ const INIT_SCRIPTS: Record<string, string> = {
   e2e: "openclaw-test run",
 };
 
-export async function dispatch(
+/** Runs a command; prints a configuration error without a stack trace. */
+export function runCli(argv: string[]): void {
+  dispatch(argv).catch((err: unknown) => {
+    if (err instanceof ConfigError) console.error(`openclaw-test: ${err.message}`);
+    else console.error("openclaw-test crash:", err);
+    process.exit(1);
+  });
+}
+
+async function dispatch(
   argv: string[],
   invocation: Invocation = resolveCliInvocation(),
 ): Promise<void> {
@@ -150,9 +160,4 @@ function usage(invocation: Invocation): never {
   process.exit(1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  dispatch(process.argv.slice(2)).catch((err) => {
-    console.error("openclaw-test crash:", err);
-    process.exit(1);
-  });
-}
+if (import.meta.url === `file://${process.argv[1]}`) runCli(process.argv.slice(2));
