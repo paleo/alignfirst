@@ -1,16 +1,16 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
+import { type JudgeSettings, readJudgeSettings } from "./judge-settings.js";
 import { extractTaggedBlock } from "./parse-tagged-json.js";
 
-const DEFAULT_JUDGE_MODEL = "openrouter/anthropic/claude-haiku-5.5";
 const DEFAULT_MAX_TOKENS = 4096;
 const RESULT_TAG = "result-json";
 
-type JudgeClient =
-  | { provider: "anthropic"; client: Anthropic; model: string; bareModel: string }
-  | { provider: "openrouter"; client: OpenAI; model: string; bareModel: string };
-
 let cached: JudgeClient | undefined;
+
+type JudgeClient =
+  | (JudgeSettings & { provider: "anthropic"; client: Anthropic })
+  | (JudgeSettings & { provider: "openrouter"; client: OpenAI });
 
 export interface JudgeUsage {
   model: string;
@@ -162,9 +162,7 @@ async function callJudgeOnce(
   const resp = await judge.client.messages.create({
     model: judge.bareModel,
     max_tokens: maxTokens,
-    ...(judge.bareModel === "claude-haiku-5-5"
-      ? { output_config: { effort: "low" as const } }
-      : {}),
+    ...(judge.effort === undefined ? {} : { output_config: { effort: judge.effort } }),
     messages: [{ role: "user", content: prompt }],
   });
   const raw = resp.content.map((b) => (b.type === "text" ? b.text : "")).join("");
@@ -185,9 +183,7 @@ async function callOpenRouterOnce(
   const response = await judge.client.chat.completions.create({
     model: judge.bareModel,
     max_tokens: maxTokens,
-    ...(judge.bareModel === "anthropic/claude-haiku-5.5"
-      ? { reasoning_effort: "low" as const }
-      : { temperature: 0 }),
+    ...(judge.effort === undefined ? { temperature: 0 } : { reasoning_effort: judge.effort }),
     messages: [{ role: "user", content: prompt }],
   });
   const raw = response.choices.map((choice) => choice.message.content ?? "").join("");
@@ -212,51 +208,21 @@ function parseJson(body: string, raw: string): unknown {
 
 function getJudge(): JudgeClient {
   if (cached) return cached;
-  const model = process.env.OPENCLAW_TEST_JUDGE_MODEL ?? DEFAULT_JUDGE_MODEL;
-  const { provider, bareModel } = parseJudgeModelRef(model);
+  const settings = readJudgeSettings();
   // Container DNS blips (EAI_AGAIN) outlast the SDK's default 2 retries and have
   // killed whole cells at once; 5 retries ride out a multi-second outage.
-  if (provider === "openrouter") {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-      throw new Error("OPENROUTER_API_KEY is not set — fill in your project's .env.local");
-    }
-    cached = {
-      provider,
-      client: new OpenAI({ apiKey, baseURL: "https://openrouter.ai/api/v1", maxRetries: 5 }),
-      model,
-      bareModel,
-    };
-    return cached;
-  }
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set — fill in your project's .env.local");
-  cached = { provider, client: new Anthropic({ apiKey, maxRetries: 5 }), model, bareModel };
+  cached =
+    settings.provider === "openrouter"
+      ? {
+          ...settings,
+          client: new OpenAI({
+            apiKey: settings.apiKey,
+            baseURL: "https://openrouter.ai/api/v1",
+            maxRetries: 5,
+          }),
+        }
+      : { ...settings, client: new Anthropic({ apiKey: settings.apiKey, maxRetries: 5 }) };
   return cached;
-}
-
-function parseJudgeModelRef(ref: string): {
-  provider: "anthropic" | "openrouter";
-  bareModel: string;
-} {
-  const slash = ref.indexOf("/");
-  if (slash < 0) {
-    throw new Error(
-      `OPENCLAW_TEST_JUDGE_MODEL must be a LiteLLM-style "provider/model" reference (for example, "anthropic/claude-haiku-5-5" or "openrouter/anthropic/claude-haiku-5.5"); got ${JSON.stringify(ref)}`,
-    );
-  }
-  const provider = ref.slice(0, slash);
-  const bareModel = ref.slice(slash + 1);
-  if (provider !== "anthropic" && provider !== "openrouter") {
-    throw new Error(
-      `OPENCLAW_TEST_JUDGE_MODEL provider ${JSON.stringify(provider)} is not supported; use "anthropic/" or "openrouter/"`,
-    );
-  }
-  if (!bareModel)
-    throw new Error(
-      `OPENCLAW_TEST_JUDGE_MODEL model name is empty after the "${provider}/" prefix`,
-    );
-  return { provider, bareModel };
 }
 
 function isConnectionError(error: unknown): boolean {

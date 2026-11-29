@@ -9,6 +9,7 @@ import {
 } from "@alignfirst/openclaw-channel-mock-core";
 import { AssertionError } from "./assertion-error.js";
 import { judgeCostUsd } from "./cost.js";
+import type { JudgePrices } from "./judge-settings.js";
 import { execInGateway, type ExecInGatewayOptions, type ExecInGatewayResult } from "./exec-rpc.js";
 import {
   judgeLLM,
@@ -245,8 +246,10 @@ export function createContext(params: {
   /** Scenario start time; bounds the transcript window for `waitForAgentToolCall`. */
   startedAtIso?: string;
   emitSink?: EmitSink;
+  /** Prices each judge call; without them, its cost is unknown. */
+  judgePrices?: JudgePrices;
 }): { ctx: ScenarioContext; internals: ScenarioInternals } {
-  const { channel, conversationId, emitSink } = params;
+  const { channel, conversationId, emitSink, judgePrices } = params;
   const startedAtIso = params.startedAtIso ?? new Date().toISOString();
   const accountId: ChannelId = channel;
   const entries: ReportEntry[] = [];
@@ -382,7 +385,7 @@ export function createContext(params: {
       assertEqual({ getCurrentEntry: () => currentEntry, emitAugment }, actual, expected, label),
     assertLength: (value, expected, label) =>
       assertLength({ getCurrentEntry: () => currentEntry, emitAugment }, value, expected, label),
-    judgeLLM: (p) => callJudgeVerdict({ emitAugment, judgeUsages }, p),
+    judgeLLM: (p) => callJudgeVerdict({ emitAugment, judgeUsages, judgePrices }, p),
     judgeLLMJson: (p) => callJudgeJson(judgeUsages, p),
     judgeLLMRaw: (p) => callJudgeRaw(judgeUsages, p),
     getCursor,
@@ -836,7 +839,10 @@ function failingAssert(deps: AttachDeps, ok: boolean, label: string, detail: str
 }
 
 async function callJudgeVerdict(
-  deps: Pick<AttachDeps, "emitAugment"> & { judgeUsages: JudgeUsage[] },
+  deps: Pick<AttachDeps, "emitAugment"> & {
+    judgeUsages: JudgeUsage[];
+    judgePrices: JudgePrices | undefined;
+  },
   p: {
     attachTo: ActionEntry;
     message: string;
@@ -858,7 +864,7 @@ async function callJudgeVerdict(
         inputTokens: verdict.usage.inputTokens,
         outputTokens: verdict.usage.outputTokens,
       },
-      costUsd: judgeCostUsd(verdict.usage),
+      costUsd: judgeCostUsd(verdict.usage, deps.judgePrices),
     },
   };
   if (verdict.verdict === "pass") {

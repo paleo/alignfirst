@@ -44,7 +44,7 @@ npm test --prefix aligndev-openclaw-tests
 npm run release:smoke -- --cli-only
 ```
 
-`npm run vendor` builds and packs the local packages into the harness, without Docker. The fixture keeps no `node_modules`: the harness image copies its directory. After a Pi upgrade, run the full `npm run release:smoke`: it adds the packed Pi extensions. After an OpenClaw upgrade, run the harness checks of its guide, and a few representative scenarios only, as [Scenario selection](../aligndev-openclaw/running-openclaw-tests.md#scenario-selection) prescribes.
+`npm run vendor` builds and packs the local packages into the harness, without Docker. `npm test` runs only the light OpenClaw unit suites; when an upgrade affects the OpenClaw packages, also run the relevant parts of `npm run test:openclaw` (see [Offline helper checks](../aligndev-openclaw/running-openclaw-tests.md#offline-helper-checks)). The fixture keeps no `node_modules`: the harness image copies its directory. After a Pi upgrade, run the full `npm run release:smoke`: it adds the packed Pi extensions. After an OpenClaw upgrade, run the harness checks of its guide, and a few representative scenarios only, as [Scenario selection](../aligndev-openclaw/running-openclaw-tests.md#scenario-selection) prescribes.
 
 Write a [changeset](../writing-a-changeset.md) for each published package whose dependencies or peer ranges changed.
 

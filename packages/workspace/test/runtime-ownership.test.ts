@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -60,6 +59,7 @@ import {
   type RuntimeOwner,
   type OwnershipClaim,
 } from "../src/workspaces.js";
+import { exitedPid } from "./kernel-fixture.js";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof fsPromises>();
@@ -513,9 +513,3 @@ describe("external ownership boundaries", () => {
     expect(registryBytes()).toBe(before);
   });
 });
-
-function exitedPid(): number {
-  const child = spawnSync(process.execPath, ["-p", "process.pid"], { encoding: "utf8" });
-  expect(child.status).toBe(0);
-  return Number(child.stdout.trim());
-}

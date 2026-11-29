@@ -1,39 +1,29 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { WorkspaceManifest } from "../../src/workspace-config-types.js";
 import type { WorkspaceEntry } from "../../src/workspaces.js";
 import {
   createFixtureRepo,
   cleanupFixture,
   cliExecutable,
-  DEV_PORTS,
-  type FixtureOptions,
   type FixtureRepo,
-  fixtureRegistryDir,
+  PORT_BLOCKS,
   readWorkspaces,
   runCli,
   runDev,
-  writeWorkspaces,
 } from "./fixture.js";
 
 // Each scenario spawns the CLI plus a detached finalize child — give them room.
 const TEST_TIMEOUT_MS = 60_000;
 
 const fixtures: FixtureRepo[] = [];
-const barriers: string[] = [];
 
 afterEach(async () => {
   const failures: unknown[] = [];
-  for (const barrier of barriers.splice(0)) {
-    try {
-      writeFileSync(barrier, "release\n");
-    } catch (error) {
-      failures.push(error);
-    }
-  }
   for (const fx of fixtures.splice(0)) {
     try {
       await cleanupFixture(fx);
@@ -123,386 +113,10 @@ describe("workspace setup (e2e)", () => {
   );
 
   it(
-    "blocking setup waits for finalization and marks the workspace ready",
+    "leaves the workspace ready with a retryable dev failure after the dev setup child exits",
     () => {
       const { repo } = fixture();
-      const result = runCli(repo, ["setup", "-c", "feat-x"]);
-      expect(result.status).toBe(0);
-      expect(existsSync(join(repo, "..", "fixrepo-feat-x", "finalized.txt"))).toBe(true);
-      expect(entryFor(repo, "fixrepo-feat-x").status).toBe("ready");
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "detached setup returns before READY, then `wait` finalizes",
-    async () => {
-      const fx = fixture();
-      const { repo } = fx;
-      const barrier = join(fx.root, "finalizer.release");
-      barriers.push(barrier);
-      const detached = runCli(fx, ["setup", "-c", "feat-y", "-d"], {
-        E2E_FINALIZE_BARRIER: barrier,
-      });
-      expect(detached.status).toBe(0);
-      await waitForFile(`${barrier}.entered`);
-      expect(entryFor(repo, "fixrepo-feat-y").status).toBe("pending");
-      expect(existsSync(join(repo, "..", "fixrepo-feat-y", "finalized.txt"))).toBe(false);
-      writeFileSync(barrier, "release\n");
-
-      const waited = runCli(repo, ["wait", "fixrepo-feat-y"]);
-      expect(waited.status).toBe(0);
-      expect(existsSync(join(repo, "..", "fixrepo-feat-y", "finalized.txt"))).toBe(true);
-      expect(entryFor(repo, "fixrepo-feat-y").status).toBe("ready");
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "failing finalize exits 1, preserves command output and marks the workspace failed",
-    () => {
-      const { repo } = fixture();
-      const result = runCli(repo, ["setup", "-c", "feat-z"], { E2E_FINALIZE_FAIL: "1" });
-      expect(result.status).toBe(1);
-      expect(setupLog(repo, "fixrepo-feat-z")).toContain("e2e boom");
-      expect(entryFor(repo, "fixrepo-feat-z").status).toBe("failed");
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "seeds from a fallback on main and a customized main file on linked setup",
-    () => {
-      const { repo } = fixture({ fallbackSeeding: true });
-
-      const mainSetup = runCli(repo, ["setup"]);
-      expect(mainSetup.status).toBe(0);
-      expect(readFileSync(join(repo, "workspace.local"), "utf-8")).toBe(
-        "committed-template\nworktree=main\n",
-      );
-
-      writeFileSync(join(repo, "workspace.local"), "customized-main\n");
-      const linkedSetup = runCli(repo, ["setup", "-c", "feat-fallback"]);
-      expect(linkedSetup.status).toBe(0);
-      expect(
-        readFileSync(join(repo, "..", "fixrepo-feat-fallback", "workspace.local"), "utf-8"),
-      ).toBe("customized-main\nworktree=linked\n");
-      expect(readFileSync(join(repo, "workspace.local"), "utf-8")).toBe("customized-main\n");
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "re-applies the patch to an existing seeded file without --force",
-    () => {
-      const { repo } = fixture({ fallbackSeeding: true });
-      expect(runCli(repo, ["setup"]).status).toBe(0);
-
-      writeFileSync(join(repo, "workspace.local"), "edited-by-hand\n");
-      const rerun = runCli(repo, ["setup"]);
-      expect(rerun.status).toBe(0);
-      expect(readFileSync(join(repo, "workspace.local"), "utf-8")).toBe(
-        "edited-by-hand\nworktree=main\n",
-      );
-
-      const unchanged = runCli(repo, ["setup"]);
-      expect(unchanged.status).toBe(0);
-      expect(readFileSync(join(repo, "workspace.local"), "utf-8")).toBe(
-        "edited-by-hand\nworktree=main\n",
-      );
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "keeps earlier file writes and the ready state when a later patch fails",
-    () => {
-      const { repo } = fixture({ fallbackSeeding: true });
-      expect(runCli(repo, ["setup"]).status).toBe(0);
-
-      writeFileSync(join(repo, "workspace.local"), "edited-by-hand\n");
-      writeFileSync(join(repo, "required.local"), "preserve-on-failure\n");
-      const rerun = runCli(repo, ["setup"], { E2E_SEED_FAIL: "1" });
-      expect(rerun.status).toBe(1);
-      expect(rerun.stderr).toContain("missing.template");
-      expect(readFileSync(join(repo, "workspace.local"), "utf8")).toBe(
-        "edited-by-hand\nworktree=main\n",
-      );
-      expect(readFileSync(join(repo, "required.local"), "utf8")).toBe("preserve-on-failure\n");
-      expect(entryFor(repo, "fixrepo").status).toBe("ready");
-      expect(entryFor(repo, "fixrepo").preparationOwner).toBeUndefined();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "refuses a workspace config that still declares `ports`",
-    () => {
-      const { repo } = fixture({ oldConfig: true });
-      const result = runCli(repo, ["setup"]);
-      expect(result.status).toBe(1);
-      expect(existsSync(registryFile(repo))).toBe(false);
-      expect(existsSync(join(repo, "finalized.txt"))).toBe(false);
-
-      const path = join(repo, "alignfirst.json");
-      const manifest = JSON.parse(readFileSync(path, "utf8"));
-      delete manifest.ports;
-      writeFileSync(path, JSON.stringify(manifest));
-      const valid = runCli(repo, ["setup"]);
-      expect(valid.status, valid.stderr).toBe(0);
-      expect(entryFor(repo, "fixrepo").status).toBe("ready");
-    },
-    TEST_TIMEOUT_MS,
-  );
-});
-
-describe("portless workspace (e2e)", () => {
-  it(
-    "sets up and removes a workspace with no ports and no dev-server script",
-    () => {
-      const { repo } = fixture({ portless: true });
-      const setup = runCli(repo, ["setup", "-c", "feat-portless"]);
-      expect(setup.status).toBe(0);
-
-      const entry = entryFor(repo, "fixrepo-feat-portless");
-      expect(entry.status).toBe("ready");
-      expect(entry.ports).toBeUndefined();
-
-      // `--force`: the finalize step leaves an untracked `finalized.txt` behind.
-      const removed = runCli(repo, ["remove", "fixrepo-feat-portless", "--force"]);
-      expect(removed.status).toBe(0);
-      expect(existsSync(join(repo, "..", "fixrepo-feat-portless"))).toBe(false);
-      expect(readWorkspaces(repo).workspaces["fixrepo-feat-portless"]).toBeUndefined();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "refuses `setup --full` without a dev-server script, before registration",
-    () => {
-      const { repo } = fixture({ portless: true });
-      const result = runCli(repo, ["setup", "--full"]);
-      expect(result.status).toBe(1);
-      expect(existsSync(registryFile(repo))).toBe(false);
-    },
-    TEST_TIMEOUT_MS,
-  );
-});
-
-describe("dev setup (e2e)", () => {
-  it(
-    "allocates distinct ports to two workspaces, writes the run file, and runs setup once",
-    () => {
-      const { repo } = fixture();
-      expect(runCli(repo, ["setup", "-c", "feat-a"]).status).toBe(0);
-      const linked = sibling(repo, "fixrepo-feat-a");
-      // `workspace setup` allocates no port and writes no port-bearing file.
-      expect(existsSync(join(linked, "ports.env"))).toBe(false);
-      expect(entryFor(repo, "fixrepo-feat-a").ports).toBeUndefined();
-
-      const mainSetup = runDev(repo, ["setup"]);
-      expect(mainSetup.status).toBe(0);
-      const linkedSetup = runDev(linked, ["setup"]);
-      expect(linkedSetup.status).toBe(0);
-
-      const main = entryFor(repo, "fixrepo");
-      const feat = entryFor(repo, "fixrepo-feat-a");
-      expect(main.main).toBe(true);
-      const all = [...Object.values(main.ports ?? {}), ...Object.values(feat.ports ?? {})];
-      expect(all).toHaveLength(4);
-      expect(new Set(all).size).toBe(4);
-      for (const port of all) {
-        expect(port).toBeGreaterThanOrEqual(DEV_PORTS.first);
-        expect(port).toBeLessThanOrEqual(DEV_PORTS.last);
-        expect(port).not.toBe(DEV_PORTS.excluded);
-      }
-      expect(readFileSync(join(linked, "ports.env"), "utf-8")).toBe(portsEnv(feat));
-      expect(setupRuns(linked)).toEqual(["force=false"]);
-      expect(feat.devSetupAt).toBeDefined();
-
-      const again = runDev(linked, ["setup"]);
-      expect(again.status).toBe(0);
-      expect(entryFor(repo, "fixrepo-feat-a").ports).toEqual(feat.ports);
-      expect(setupRuns(linked)).toEqual(["force=false"]);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "reruns setup with --force, and moves the stored ports with --reset-ports only",
-    () => {
-      const { repo } = fixture();
-      expect(runDev(repo, ["setup"]).status).toBe(0);
-      expect(runDev(repo, ["setup", "--force"]).status).toBe(0);
-      expect(setupRuns(repo)).toEqual(["force=false", "force=true"]);
-
-      const registry = readWorkspaces(repo);
-      registry.workspaces.fixrepo.ports = { web: 47108, api: 47109 };
-      writeWorkspaces(repo, registry);
-      expect(runDev(repo, ["setup"]).status).toBe(0);
-      expect(entryFor(repo, "fixrepo").ports).toEqual({ web: 47108, api: 47109 });
-      expect(readFileSync(join(repo, "ports.env"), "utf-8")).toBe(
-        portsEnv(entryFor(repo, "fixrepo")),
-      );
-      expect(readFileSync(join(repo, "ports.txt"), "utf-8")).toBe("web=localhost:47108\n");
-
-      const reset = runDev(repo, ["setup", "--reset-ports"]);
-      expect(reset.status).toBe(0);
-      const ports = entryFor(repo, "fixrepo").ports ?? {};
-      expect(ports.web).toBeLessThan(47108);
-      expect(ports.api).not.toBe(DEV_PORTS.excluded);
-      expect(readFileSync(join(repo, "ports.env"), "utf-8")).toBe(
-        portsEnv(entryFor(repo, "fixrepo")),
-      );
-      expect(setupRuns(repo)).toHaveLength(2);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "keeps a hand-edited run file at a start, and reverts it at an explicit dev setup",
-    () => {
-      const { repo } = fixture();
-      expect(runDev(repo, ["setup"]).status).toBe(0);
-      const edited = portsEnv(entryFor(repo, "fixrepo")).replace(/^WEB_PORT=.*$/m, "WEB_PORT=1");
-      writeFileSync(join(repo, "ports.env"), edited);
-
-      const started = runDev(repo, ["up"]);
-      expect(started.status).toBe(0);
-      expect(readFileSync(join(repo, "ports.env"), "utf-8")).toBe(edited);
-      expect(runDev(repo, ["down"]).status).toBe(0);
-
-      const synced = runDev(repo, ["setup"]);
-      expect(synced.status).toBe(0);
-      expect(readFileSync(join(repo, "ports.env"), "utf-8")).toBe(
-        portsEnv(entryFor(repo, "fixrepo")),
-      );
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "rewrites the run files at a start after the ports moved",
-    () => {
-      const { repo } = fixture();
-      expect(runDev(repo, ["setup"]).status).toBe(0);
-      const before = entryFor(repo, "fixrepo").ports ?? {};
-      const registry = readWorkspaces(repo);
-      registry.workspaces.fixrepo.ports = { web: 47108, api: before.api };
-      writeWorkspaces(repo, registry);
-
-      const started = runDev(repo, ["up"]);
-      expect(started.status).toBe(0);
-      expect(runDev(repo, ["down"]).status).toBe(0);
-      const entry = entryFor(repo, "fixrepo");
-      expect(readFileSync(join(repo, "ports.env"), "utf-8")).toBe(portsEnv(entry));
-      expect(readFileSync(join(repo, "ports.txt"), "utf-8")).toBe("web=localhost:47108\n");
-      expect(entry.runFilesWrittenWith).toEqual({ ports: entry.ports, inputs: {} });
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "rewrites the run files at a start after a run-file input changed",
-    () => {
-      const { repo } = fixture();
-      expect(runDev(repo, ["setup"]).status).toBe(0);
-      const web = entryFor(repo, "fixrepo").ports?.web;
-
-      const remote = runDev(repo, ["up"], { E2E_HOST: "example.test" });
-      expect(remote.status).toBe(0);
-      expect(readFileSync(join(repo, "ports.txt"), "utf-8")).toBe(`web=example.test:${web}\n`);
-      expect(runDev(repo, ["down"]).status).toBe(0);
-
-      const local = runDev(repo, ["up"]);
-      expect(local.status).toBe(0);
-      expect(readFileSync(join(repo, "ports.txt"), "utf-8")).toBe(`web=localhost:${web}\n`);
-      expect(runDev(repo, ["down"]).status).toBe(0);
-
-      const again = runDev(repo, ["up"]);
-      expect(again.status).toBe(0);
-      expect(readFileSync(join(repo, "ports.txt"), "utf-8")).toBe(`web=localhost:${web}\n`);
-      expect(runDev(repo, ["down"]).status).toBe(0);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "recreates a deleted run file from its source",
-    () => {
-      const { repo } = fixture();
-      expect(runDev(repo, ["setup"]).status).toBe(0);
-      rmSync(join(repo, "ports.env"));
-      expect(runDev(repo, ["setup"]).status).toBe(0);
-      expect(readFileSync(join(repo, "ports.env"), "utf-8")).toBe(
-        portsEnv(entryFor(repo, "fixrepo")),
-      );
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "refuses a linked worktree without a registry entry",
-    () => {
-      const { repo } = fixture();
-      const bare = sibling(repo, "fixrepo-bare");
-      execFileSync("git", ["worktree", "add", "-b", "bare", bare], { cwd: repo, stdio: "pipe" });
-      const result = runDev(bare, ["setup"]);
-      expect(result.status).toBe(1);
-      expect(existsSync(registryFile(repo))).toBe(false);
-      expect(existsSync(join(bare, "ports.env"))).toBe(false);
-      expect(setupRuns(bare)).toEqual([]);
-
-      expect(runCli(bare, ["setup"]).status).toBe(0);
-      const registered = runDev(bare, ["setup"]);
-      expect(registered.status, registered.stderr).toBe(0);
-      expect(setupRuns(bare)).toEqual(["force=false"]);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "finalizes the main worktree in a `workspace setup` after a first `dev setup`",
-    () => {
-      const { repo } = fixture();
-      expect(runDev(repo, ["setup"]).status).toBe(0);
-      expect(entryFor(repo, "fixrepo").neverFinalized).toBe(true);
-      expect(runCli(repo, ["setup"]).status).toBe(0);
-      expect(existsSync(join(repo, "finalized.txt"))).toBe(true);
-      const entry = entryFor(repo, "fixrepo");
-      expect(entry.status).toBe("ready");
-      expect(entry.neverFinalized).toBeUndefined();
-      expect(entry.ports).toBeDefined();
-    },
-    TEST_TIMEOUT_MS,
-  );
-});
-
-describe("workspace setup --full (e2e)", () => {
-  it(
-    "reaches ready with the dev setup done",
-    () => {
-      const { repo } = fixture();
-      const result = runCli(repo, ["setup", "-c", "feat-full", "--full"]);
-      expect(result.status).toBe(0);
-
-      const entry = entryFor(repo, "fixrepo-feat-full");
-      expect(entry.status).toBe("ready");
-      expect(entry.devSetupAt).toBeDefined();
-      expect(entry.devSetupFailure).toBeUndefined();
-      const linked = sibling(repo, "fixrepo-feat-full");
-      expect(readFileSync(join(linked, "ports.env"), "utf-8")).toBe(portsEnv(entry));
-      expect(setupRuns(linked)).toEqual(["force=false"]);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it.each(["E2E_DEV_SETUP_FAIL", "E2E_DEV_EXIT"])(
-    "leaves the workspace ready with a retryable dev failure after %s",
-    (failure) => {
-      const { repo } = fixture();
-      const failing = { [failure]: "1" };
-      const result = runCli(repo, ["setup", "-c", "feat-fail", "--full"], failing);
+      const result = runCli(repo, ["setup", "-c", "feat-fail", "--full"], { E2E_DEV_EXIT: "1" });
       expect(result.status).toBe(1);
       const entry = entryFor(repo, "fixrepo-feat-fail");
       expect(entry.status).toBe("ready");
@@ -523,108 +137,54 @@ describe("workspace setup --full (e2e)", () => {
   );
 
   it(
-    "forgets the dev failure of an earlier setup in a standalone wait",
-    () => {
-      const { repo } = fixture();
-      expect(runCli(repo, ["setup", "--full"], { E2E_DEV_SETUP_FAIL: "1" }).status).toBe(1);
-      expect(runCli(repo, ["setup", "--force", "-d"]).status).toBe(0);
-      expect(runCli(repo, ["wait"]).status).toBe(0);
-      expect(entryFor(repo, "fixrepo").devSetupFailure).toBeUndefined();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "runs the dev step from the calling process on an already finalized workspace",
-    () => {
-      const { repo } = fixture();
-      expect(runCli(repo, ["setup"]).status).toBe(0);
-      expect(existsSync(join(repo, "ports.env"))).toBe(false);
-
-      const result = runCli(repo, ["setup", "--full"]);
-      expect(result.status).toBe(0);
-      expect(entryFor(repo, "fixrepo").devSetupAt).toBeDefined();
-      expect(existsSync(join(repo, "ports.env"))).toBe(true);
-    },
-    TEST_TIMEOUT_MS,
-  );
-});
-
-describe("workspace remove (e2e)", () => {
-  it(
-    "retains the workspace when target-owned stop fails after killing recorded processes",
+    "prepares and runs a project without Node through shell recipes, isolated per workspace",
     () => {
       const fx = fixture();
       const { repo } = fx;
-      expect(runCli(repo, ["setup", "-c", "feat-rm"]).status).toBe(0);
-      const linked = sibling(repo, "fixrepo-feat-rm");
-      const pid = startOrphanableSleeper();
-      fx.devActivityAttempted = true;
-      try {
-        writeFileSync(
-          join(repo, ".local-wt", "workspace-registry", "dev-servers.json"),
-          JSON.stringify({
-            version: 1,
-            servers: [
-              {
-                name: "fixrepo-feat-rm",
-                worktree: linked,
-                pids: { app: pid },
-                startedAt: new Date().toISOString(),
-              },
-            ],
-          }),
-        );
-
-        const removed = runCli(repo, ["remove", "fixrepo-feat-rm", "--force"], {
-          E2E_CALLBACK_RECORD: "1",
-          E2E_CALLBACK_STOP_FAIL: "1",
-        });
-        expect(removed.status).toBe(1);
-        expect(isAlive(pid)).toBe(false);
-        const devServers = readFileSync(
-          join(repo, ".local-wt", "workspace-registry", "dev-servers.json"),
-          "utf-8",
-        );
-        expect(JSON.parse(devServers).servers).toHaveLength(1);
-        expect(existsSync(linked)).toBe(true);
-        expect(entryFor(repo, "fixrepo-feat-rm").worktree).toBe(linked);
-      } finally {
-        if (isAlive(pid)) process.kill(pid, "SIGKILL");
-      }
-    },
-    TEST_TIMEOUT_MS,
-  );
-});
-
-describe("list and status (e2e)", () => {
-  it(
-    "report allocated ports and an empty map for a workspace without ports",
-    () => {
-      const { repo } = fixture();
-      expect(runCli(repo, ["setup", "-c", "feat-l"]).status).toBe(0);
-      expect(runDev(repo, ["setup"]).status).toBe(0);
-      const mainPorts = entryFor(repo, "fixrepo").ports ?? {};
-
-      const list = runCli(repo, ["list", "--json"]);
-      expect(list.status, list.stderr).toBe(0);
-      expect(JSON.parse(list.stdout).workspaces).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ name: "fixrepo", ports: mainPorts }),
-          expect.objectContaining({ name: "fixrepo-feat-l", ports: {} }),
-        ]),
+      writeFileSync(
+        join(repo, "alignfirst.json"),
+        JSON.stringify({ schemaVersion: 1, ...shellRecipe() }),
       );
-
-      const status = runCli(repo, ["status", "--json"]);
-      expect(status.status, status.stderr).toBe(0);
-      expect(JSON.parse(status.stdout).workspace.ports).toEqual(mainPorts);
+      writeFileSync(
+        join(repo, ".gitignore"),
+        "/.plans\n/.local-wt/\napp.env\nidentity.txt\napi.pid\n",
+      );
+      commit(repo, "shell recipe");
+      const main = runCli(fx, ["setup", "--full", "--json"]);
+      expect(main.status, main.stderr).toBe(0);
+      const child = runCli(fx, ["setup", "-c", "shell-child", "--full", "--json"]);
+      expect(child.status, child.stderr).toBe(0);
+      const linked = JSON.parse(child.stdout).workspace.path;
+      const ports = [repo, linked].map((cwd) => {
+        expect(existsSync(join(cwd, "package.json"))).toBe(false);
+        const record = JSON.parse(runCli(fx, ["status", "--json"], {}, cwd).stdout).workspace;
+        expect(readFileSync(join(cwd, "identity.txt"), "utf8")).toBe(record.name);
+        expect(readFileSync(join(cwd, "app.env"), "utf8")).toBe(
+          `LOCAL=seed\nPORT=${record.ports.api}\n`,
+        );
+        return record.ports.api;
+      });
+      expect(ports[0]).not.toBe(ports[1]);
+      const pids = [repo, linked].map((cwd) => {
+        const up = runDev(fx, ["up"], {}, cwd);
+        expect(up.status, up.stderr).toBe(0);
+        const pid = Number(readFileSync(join(cwd, "api.pid"), "utf8"));
+        expect(running(pid)).toBe(true);
+        return pid;
+      });
+      expect(runDev(fx, ["down"]).status).toBe(0);
+      expect(running(pids[0])).toBe(false);
+      expect(running(pids[1])).toBe(true);
+      expect(runCli(fx, ["remove", linked, "--force", "--json"]).status).toBe(0);
+      expect(running(pids[1])).toBe(false);
+      expect(existsSync(linked)).toBe(false);
     },
     TEST_TIMEOUT_MS,
   );
 });
 
-function fixture(options?: FixtureOptions): FixtureRepo {
-  return createFixtureRepo(options, (fx) => fixtures.push(fx));
+function fixture(): FixtureRepo {
+  return createFixtureRepo({ portBlock: PORT_BLOCKS.setup }, (fx) => fixtures.push(fx));
 }
 
 function entryFor(repo: string, name: string): WorkspaceEntry {
@@ -637,53 +197,53 @@ function sibling(repo: string, worktreeDir: string): string {
   return join(repo, "..", worktreeDir);
 }
 
-/** The run file the fixture's dev-server writes for the entry's ports. */
-function portsEnv(entry: WorkspaceEntry): string {
-  return `# ports\nWEB_PORT=${entry.ports?.web}\nAPI_PORT=${entry.ports?.api}\n`;
+function shellRecipe(): WorkspaceManifest {
+  const firstPort = 47_100 + 10 * PORT_BLOCKS.setup;
+  return {
+    workspace: {
+      finalize: [{ name: "identity", run: 'printf "%s" "$ALIGNFIRST_NAME" > identity.txt' }],
+    },
+    devServer: {
+      ports: { first: firstPort, last: firstPort + 9, declare: ["api"] },
+      runFiles: [
+        {
+          path: "app.env",
+          source: { kind: "content", content: { command: { run: "printf 'LOCAL=seed\\n'" } } },
+          patch: {
+            command: {
+              run: `grep -v '^PORT=' || true; printf 'PORT=%s\\n' "$API_PORT"`,
+              // biome-ignore lint/suspicious/noTemplateCurlyInString: Manifest interpolation syntax.
+              env: { API_PORT: "${{ ports.api }}" },
+            },
+          },
+        },
+      ],
+      servers: [
+        {
+          kind: "spawn",
+          name: "api",
+          exec: { run: 'printf "%s" "$$" > api.pid; echo API_READY; exec sleep 600' },
+          ready: { log: "API_READY" },
+        },
+      ],
+    },
+  };
 }
 
-function setupRuns(worktree: string): string[] {
-  const path = join(worktree, "setup-runs.log");
-  if (!existsSync(path)) return [];
-  return readFileSync(path, "utf-8").trim().split("\n");
+function commit(repo: string, message: string): void {
+  execFileSync("git", ["add", "."], { cwd: repo });
+  execFileSync(
+    "git",
+    ["-c", "user.name=E2E", "-c", "user.email=e2e@example.com", "commit", "-m", message],
+    { cwd: repo, stdio: "pipe" },
+  );
 }
 
-/**
- * Starts a sleeping process whose parent shell exits at once: init reaps it once killed, while this
- * test process is blocked in `spawnSync`.
- */
-function startOrphanableSleeper(): number {
-  const sleeper = `"${process.execPath}" -e "setInterval(() => {}, 1000)"`;
-  const out = execFileSync("sh", ["-c", `${sleeper} >/dev/null 2>&1 & echo $!`], {
-    encoding: "utf-8",
-  });
-  return Number(out.trim());
-}
-
-function isAlive(pid: number): boolean {
+function running(pid: number): boolean {
   try {
-    process.kill(pid, 0);
-    return true;
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0] !== "Z";
   } catch {
     return false;
   }
-}
-
-function registryFile(repo: string): string {
-  return join(fixtureRegistryDir(repo), "workspaces.json");
-}
-
-async function waitForFile(file: string): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (!existsSync(file)) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${file}`);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-}
-
-function setupLog(repo: string, worktreeDir: string): string {
-  return readFileSync(
-    join(repo, "..", worktreeDir, ".local-wt", "logs", "workspace-setup.log"),
-    "utf-8",
-  );
 }
