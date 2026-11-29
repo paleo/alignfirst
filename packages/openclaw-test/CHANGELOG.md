@@ -1,5 +1,22 @@
 # @alignfirst/openclaw-test
 
+## 0.25.0
+
+### Minor Changes
+
+- b8fd442: Breaking: the harness requires two variables. `OPENCLAW_TEST_JUDGE_MODEL` selects the judge, which no longer defaults to a model; `run` checks it, the judge effort, prices and API key before starting any stack. `OPENCLAW_DEFAULT_TEST_MODEL` sets the main agent model of `env up`, which fails before building images when it is unset. The judge effort comes from the optional `OPENCLAW_TEST_JUDGE_EFFORT`, and the judge prices from `OPENCLAW_TEST_JUDGE_INPUT_USD_PER_MTOK` and `OPENCLAW_TEST_JUDGE_OUTPUT_USD_PER_MTOK`; without both prices, reports show the judge cost as unknown. The runner also drops a provider whose model ID resolves empty. Configuration errors print without a stack trace.
+
+### Patch Changes
+
+- 27af2d8: Upgraded runtime dependencies: TypeBox 1.4.7, and the Anthropic SDK 1.14 and OpenAI SDK 7.65 used by the judge.
+- Updated dependencies [b8fd442]
+- Updated dependencies [fc926fc]
+- Updated dependencies [27af2d8]
+  - @alignfirst/openclaw-channel-mock-core@0.12.0
+  - @alignfirst/docmap@0.13.1
+  - @alignfirst/openclaw-discord-mock@0.6.8
+  - @alignfirst/openclaw-slack-mock@0.6.8
+
 ## 0.24.2
 
 ### Patch Changes

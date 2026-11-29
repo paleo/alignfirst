@@ -1,5 +1,11 @@
 # @alignfirst/pi-background
 
+## 0.1.5
+
+### Patch Changes
+
+- b8fd442: Cleanup returns as soon as every owned process has exited, instead of waiting out the five-second grace when a descendant outlives the leader.
+
 ## 0.1.4
 
 ### Patch Changes

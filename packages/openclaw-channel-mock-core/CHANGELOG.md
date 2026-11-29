@@ -1,5 +1,15 @@
 # @alignfirst/openclaw-channel-mock-core
 
+## 0.12.0
+
+### Minor Changes
+
+- b8fd442: Removed the bus `GET /health` route, which had no caller; poll `GET /v1/state` for readiness.
+
+### Patch Changes
+
+- 27af2d8: Upgraded runtime dependencies: TypeBox 1.4.7, and the Anthropic SDK 1.14 and OpenAI SDK 7.65 used by the judge.
+
 ## 0.11.3
 
 ### Patch Changes
