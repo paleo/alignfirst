@@ -27,7 +27,7 @@ A task can also start at any intermediate step.
 
 ## Two Ways to Run the Assistant
 
-**In your coding agent.** A Claude Code, Codex, Antigravity or persistent Pi session becomes the assistant. Started on a ticket branch, it works on that ticket in place. Started on `main` or in a hub directory or repository, it drives several tasks across projects — resolved by path or through `projectsRoot` / `--root` — and can create, onboard, or physically remove projects. You keep chatting in the same session; the agents it launches work in the background.
+**In your coding agent.** A Claude Code, Codex, Antigravity or persistent Pi session becomes the assistant. Started on a ticket branch, it works on that ticket in place. Started on `main` or in a hub directory or repository, it drives several tasks across projects (resolved by path or through `projectsRoot` or `--root`) and can create, onboard, or physically remove projects. You keep chatting in the same session; the agents it launches work in the background.
 
 **As an OpenClaw bot.** [AlignDev for OpenClaw](#start-as-an-openclaw-bot) deploys the assistant on a server, under its own name in Slack or Discord. It works on every project of the host, one thread per task.
 
