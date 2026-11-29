@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 
 import type { CommandForms } from "../command-form.js";
 import type { LoadedConfig } from "../config.js";
-import { errorMessage } from "../errors.js";
+import { errorMessage, renderFailure, renderNodeVersionHint } from "../errors.js";
 import type { Output } from "../output.js";
 import { buildInventory, type ProjectInventory } from "./discovery.js";
 import { formatRange } from "./format.js";
@@ -60,7 +60,7 @@ export function runProject(
   try {
     return runProjectCommand(ctx, parseProjectsArgs(tokens));
   } catch (error) {
-    ctx.stderr.write(`${errorMessage(error)}\n`);
+    ctx.stderr.write(renderFailure(error));
     return 1;
   }
 }
@@ -137,7 +137,9 @@ function inspectProjectInventory(ctx: ProjectsContext, args: ProjectsArgs): numb
     ctx.stdout.write(renderProjectDoctor(inventory));
     return inventory.issues.length === 0 ? 0 : 1;
   } catch (error) {
-    ctx.stdout.write(renderProjectDoctorFailure(errorMessage(error)));
+    ctx.stdout.write(
+      `${renderProjectDoctorFailure(errorMessage(error))}${renderNodeVersionHint()}`,
+    );
     return 1;
   }
 }

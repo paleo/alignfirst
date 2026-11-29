@@ -4,6 +4,7 @@ import {
   readLaunchEvidence,
   resolveInvocation,
 } from "@alignfirst/docmap/invocation";
+import { unsupportedNodeHint } from "@alignfirst/docmap/node-version";
 import { renderWorkspaceCommands } from "@alignfirst/workspace";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -26,6 +27,8 @@ import { runTicket } from "./commands/ticket.js";
 import type { CommandContext, Output } from "./context.js";
 import { resolveProjectConfig } from "./project-config.js";
 import { layoutOf } from "./project-layout.js";
+
+const PACKAGE_JSON = new URL("../package.json", import.meta.url);
 
 export interface MainOptions {
   argv?: string[];
@@ -86,13 +89,14 @@ export async function main(options?: MainOptions): Promise<number> {
     return code;
   } catch (error) {
     if (!(error instanceof CliError)) throw error;
-    ctx.stderr.write(`${error.message}\n`);
+    const hint = unsupportedNodeHint(PACKAGE_JSON);
+    ctx.stderr.write(`${error.message}\n${hint === undefined ? "" : `${hint}\n`}`);
     return 1;
   }
 }
 
 function readPackageVersion(): string {
-  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8")) as {
+  const pkg = JSON.parse(readFileSync(PACKAGE_JSON, "utf-8")) as {
     version?: string;
   };
   if (pkg.version === undefined) throw new Error("alignfirst: package.json is missing 'version'");

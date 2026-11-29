@@ -12,7 +12,7 @@ import {
   resolveCodeConfig,
   resolveQuotaConfig,
 } from "../config.js";
-import { errorMessage } from "../errors.js";
+import { errorMessage, renderFailure } from "../errors.js";
 import type { Output } from "../output.js";
 import {
   companionInUse,
@@ -187,7 +187,7 @@ export async function runCode(
     if (tree === undefined) throw new Error("Missing session tree.");
     return await runSession(command.args, code, ctx, report, tree, records, previous);
   } catch (error) {
-    ctx.stderr.write(`${errorMessage(error)}\n`);
+    ctx.stderr.write(renderFailure(error));
     return 1;
   }
 }

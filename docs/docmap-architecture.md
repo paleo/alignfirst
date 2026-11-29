@@ -24,8 +24,15 @@ The TypeScript modules in `packages/docmap/src/`, compiled to `packages/docmap/d
 | `src/locales/` | Per-language stopwords, prefix-stem rules, and irregular-plural pairs behind the `SearchLocale` contract (`en`, `fr`); an ordered registry in `index.ts`. |
 | `src/cli.ts` | Argument parsing, flow orchestration, invocation adaptation, and help/guide rendering (the `--guide` body is read from `templates/guide.md`). |
 | `src/invocation.ts` | Dependency-free `@alignfirst/docmap/invocation` export: launcher/runtime evidence, verified scripts and structured command rendering for first-party CLIs. |
+| `src/node-version.ts` | Dependency-free `@alignfirst/docmap/node-version` export for the first-party CLIs: `unsupportedNodeHint()` and `runCli()`. See [Unsupported Node.js Hint](#unsupported-nodejs-hint). |
 
-Entry point: `packages/docmap/bin/docmap.mjs` → imports `packages/docmap/dist/cli.js` → calls `main()` → returns an exit code.
+Entry point: `packages/docmap/bin/docmap.mjs` → `runCli()` imports `packages/docmap/dist/cli.js` → calls `main()` → returns an exit code.
+
+### Unsupported Node.js Hint
+
+The `alignfirst`, `aligndev` and `docmap` bins guide a user on a Node.js below the package's `engines` minimum, only when something fails. `unsupportedNodeHint(packageJson)` returns one line naming the running version, the minimum and the `bunx --bun` alternative. It returns `undefined` under Bun, on a supported Node.js, or when `engines.node` is not a plain `>=x.y.z`.
+
+Each bin passes its CLI to `runCli()` through a dynamic import, so a CLI that fails to load still gets the hint. On a supported Node.js, a crash propagates unchanged. The CLIs also append the hint to the errors they catch themselves. The module must run on Node.js 18: it uses no newer API.
 
 ## Listable Files
 

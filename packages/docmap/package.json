@@ -28,6 +28,7 @@
   "exports": {
     ".": "./dist/cli.js",
     "./invocation": "./dist/invocation.js",
+    "./node-version": "./dist/node-version.js",
     "./package.json": "./package.json"
   },
   "files": [
