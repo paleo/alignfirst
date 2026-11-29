@@ -13,7 +13,7 @@ import { type CommandForms, resolveCommandForms } from "./command-form.js";
 import { ASSISTANT_HARNESS_VARIABLE, HARNESSES } from "./assistant-harness.js";
 import { loadConfig } from "./config.js";
 import { createMemory, type Memory } from "./memory/memory.js";
-import { renderFailure } from "./errors.js";
+import { errorMessage } from "./errors.js";
 import { runGuide } from "./guide/guide-cli.js";
 import type { Output } from "./output.js";
 import { readPackageVersion } from "./package-version.js";
@@ -79,7 +79,7 @@ async function runCommand(ctx: CliContext, argv: string[]): Promise<number> {
     if (command === "project") return runProject(tokens, config, ctx);
     return runGuide(tokens, config, ctx);
   } catch (error) {
-    ctx.stderr.write(renderFailure(error));
+    ctx.stderr.write(`${errorMessage(error)}\n`);
     return 1;
   }
 }

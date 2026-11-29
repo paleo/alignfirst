@@ -17,7 +17,7 @@ import {
   requireProjectsRoot,
   resolveCodeConfig,
 } from "../config.js";
-import { renderFailure } from "../errors.js";
+import { errorMessage } from "../errors.js";
 import { readProjectReport } from "../project/layout.js";
 import type { ProjectsCallerContext } from "../project/project-cli.js";
 import { renderCodeGuide } from "./code-guide.js";
@@ -60,7 +60,7 @@ export function runGuide(
     ctx.stdout.write(`${renderTopic(args, harness, config, ctx)}\n`);
     return 0;
   } catch (error) {
-    ctx.stderr.write(renderFailure(error));
+    ctx.stderr.write(`${errorMessage(error)}\n`);
     return 1;
   }
 }
