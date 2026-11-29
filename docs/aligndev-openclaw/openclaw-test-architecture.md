@@ -14,13 +14,13 @@ Four generic packages drive automated regression tests against an OpenClaw works
 `openclaw-test` is the entry point. The AlignDev consumer additionally loads the
 `@alignfirst/service-openclaw-plugin` gateway plugin; it is not imposed on generic harness consumers.
 
-| Package                                  | Role                                                                                                                                                                                  |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@alignfirst/openclaw-test`              | Bus, scenario driver, judge, Compose stack, two-Dockerfile pair, CLI (`init` / `env` / `run`).                                                                                        |
-| `@alignfirst/openclaw-channel-mock-core` | Shared channel library — bus client, action handlers, plugin/setup factories, account helpers. Not consumed directly.                                                                 |
-| `@alignfirst/openclaw-discord-mock`      | Thin wrapper. Registers as channel `discord-mock`, `surface: "discord"`, `autoThread: false`.                                                                                         |
-| `@alignfirst/openclaw-slack-mock`        | Thin wrapper. Registers as channel `slack-mock`, `surface: "slack"`, `autoThread: true`.                                                                                              |
-| `@alignfirst/service-openclaw-plugin`    | An assistant's OpenClaw capabilities, registered as `alignfirst-service`. Thread handoff converts confirmed native starter delivery into a reply run on the canonical thread session. |
+| Package | Role |
+| --- | --- |
+| `@alignfirst/openclaw-test` | Bus, scenario driver, judge, Compose stack, two-Dockerfile pair, CLI (`init` / `env` / `run`). |
+| `@alignfirst/openclaw-channel-mock-core` | Shared channel library — bus client, action handlers, plugin/setup factories, account helpers. Not consumed directly. |
+| `@alignfirst/openclaw-discord-mock` | Thin wrapper. Registers as channel `discord-mock`, `surface: "discord"`, `autoThread: false`. |
+| `@alignfirst/openclaw-slack-mock` | Thin wrapper. Registers as channel `slack-mock`, `surface: "slack"`, `autoThread: true`. |
+| `@alignfirst/service-openclaw-plugin` | An assistant's OpenClaw capabilities, registered as `alignfirst-service`. Thread handoff converts confirmed native starter delivery into a reply run on the canonical thread session. |
 
 The two wrappers exist side-by-side in one gateway and share a single bus. The runner picks which channel(s) to drive per scenario; `accountId = channelId` keeps per-channel bus state segregated.
 
@@ -38,7 +38,7 @@ Host Docker supervision waits for process close, drains captured output, forward
 
 Three Compose services. All three are built from the **same image** — only the `command` differs.
 
-```
+```text
             ┌─────────┐
 inbound ──▶ │   bus   │ ◀── outbound (every channel plugin)
             └────┬────┘

@@ -106,13 +106,13 @@ After `workspace remove` deletes the checkout, archiving succeeds and the next c
 
 ### Verification checks
 
-| Check                                                                                                   | Result |
-| ------------------------------------------------------------------------------------------------------- | ------ |
-| 1. `webchat` metadata, dashboard key from `session_status`, chained wake of that session                | PASS   |
-| 2. A moved branch survives archiving and `openclaw worktrees gc`                                        | PASS   |
-| 3. `workspace setup` without a branch adopts the checkout, status `ready`, `.plans` and `.local` linked | PASS   |
-| 4. A `MEDIA:` line becomes an attachment                                                                | PASS   |
-| 5. Archiving after `workspace remove` deleted the checkout fails nothing                                | PASS   |
+| Check | Result |
+| --- | --- |
+| 1. `webchat` metadata, dashboard key from `session_status`, chained wake of that session | PASS |
+| 2. A moved branch survives archiving and `openclaw worktrees gc` | PASS |
+| 3. `workspace setup` without a branch adopts the checkout, status `ready`, `.plans` and `.local` linked | PASS |
+| 4. A `MEDIA:` line becomes an attachment | PASS |
+| 5. Archiving after `workspace remove` deleted the checkout fails nothing | PASS |
 
 No fallback applies: the app adopts managed worktrees in place, attaches screenshots through `MEDIA:` lines, and the post-merge removal may remove the conversation's own worktree.
 
@@ -249,12 +249,12 @@ So the destination follows the **child's** binding, not the parent's. Keep the a
 
 The agent is otherwise a black box. A handful of env vars unlock raw introspection. Set them on the gateway's environment (for a `systemd --user` gateway, a drop-in like `openclaw-gateway.service.d/debug.conf`; in the test harness, on the `gateway` service in `docker-compose.yml` or via `.env.local`).
 
-| Var                                                                                           | What it captures                                                                                                              | Output                                     |
-| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `OPENCLAW_ANTHROPIC_PAYLOAD_LOG=1`                                                            | Full Anthropic API request + response per turn (system prompt, tools, messages, model output). The most useful single flag.   | `~/.openclaw/logs/anthropic-payload.jsonl` |
-| `OPENCLAW_RAW_STREAM=1`                                                                       | Raw event stream the runtime emits (messages, tool calls, responses) as JSONL. Override path with `OPENCLAW_RAW_STREAM_PATH`. | `~/.openclaw/logs/raw-stream.jsonl`        |
-| `OPENCLAW_CACHE_TRACE=1` (+ `OPENCLAW_CACHE_TRACE_SYSTEM=1`, `OPENCLAW_CACHE_TRACE_PROMPT=1`) | Anthropic prompt-cache breakpoints and reuse. Useful to verify the bootstrap files land in a cached prefix.                   | `~/.openclaw/logs/cache-trace.jsonl`       |
-| `OPENCLAW_DEBUG_MODEL_PAYLOAD=tools\|summary\|full-redacted`                                  | Stderr summary of each model call. Lighter than the payload log.                                                              | stderr / journal                           |
+| Var | What it captures | Output |
+| --- | --- | --- |
+| `OPENCLAW_ANTHROPIC_PAYLOAD_LOG=1` | Full Anthropic API request + response per turn (system prompt, tools, messages, model output). The most useful single flag. | `~/.openclaw/logs/anthropic-payload.jsonl` |
+| `OPENCLAW_RAW_STREAM=1` | Raw event stream the runtime emits (messages, tool calls, responses) as JSONL. Override path with `OPENCLAW_RAW_STREAM_PATH`. | `~/.openclaw/logs/raw-stream.jsonl` |
+| `OPENCLAW_CACHE_TRACE=1` (+ `OPENCLAW_CACHE_TRACE_SYSTEM=1`, `OPENCLAW_CACHE_TRACE_PROMPT=1`) | Anthropic prompt-cache breakpoints and reuse. Useful to verify the bootstrap files land in a cached prefix. | `~/.openclaw/logs/cache-trace.jsonl` |
+| `OPENCLAW_DEBUG_MODEL_PAYLOAD=tools\|summary\|full-redacted` | Stderr summary of each model call. Lighter than the payload log. | stderr / journal |
 
 Trajectory capture is default-on (disable with `OPENCLAW_TRAJECTORY=0`). Since 2026.8, the events are SQLite rows in the per-agent store (`~/.openclaw/agents/<id>/agent/openclaw-agent.sqlite`, table `trajectory_runtime_events`); `OPENCLAW_TRAJECTORY_DIR` per-session files are a legacy read path the gateway no longer writes. Extract a session with `openclaw sessions export-trajectory --session-key <key>`. Caveat: trajectory payloads run through the diagnostic projection, which caps the whole payload at ~64 nodes — a `model.completed` snapshot keeps only its first few messages, the rest become `"[Truncated]"`.
 

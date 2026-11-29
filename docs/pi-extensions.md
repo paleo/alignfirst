@@ -11,9 +11,9 @@ read_when:
 
 Two independently installable MIT packages extend Pi without requiring AlignFirst, AlignDev, git or each other:
 
-| Package                                                            | Source                        | Responsibility                                                                                                                                             |
-| ------------------------------------------------------------------ | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@alignfirst/pi-subagent`](../packages/pi-subagent/README.md)     | `packages/pi-subagent/src/`   | Synchronous isolated Pi children through `subagent`, with a bundled worker, optional profiles, parallel and chain modes.                                   |
+| Package | Source | Responsibility |
+| --- | --- | --- |
+| [`@alignfirst/pi-subagent`](../packages/pi-subagent/README.md) | `packages/pi-subagent/src/` | Synchronous isolated Pi children through `subagent`, with a bundled worker, optional profiles, parallel and chain modes. |
 | [`@alignfirst/pi-background`](../packages/pi-background/README.md) | `packages/pi-background/src/` | Arbitrary attached shell commands through `background`, prompt startup acknowledgement, bounded output, status/cancellation and native follow-up requests. |
 
 Each package declares only root `index.js` in `pi.extensions`. That published file forwards the default factory from compiled `dist/index.js`, keeping Pi's compact npm-source labels free of `:dist`. Imported Pi libraries and TypeBox are host peers, not bundled runtime copies. Public schemas, output bounds, examples and provenance are maintained in the linked READMEs. `packages/pi-subagent/src/run.ts` defines its parameters/results; `packages/pi-background/src/background-tool.ts` defines its action union/results. Neither package installs profiles or skills. Disable an existing local `subagent` implementation explicitly before loading its packaged replacement; keep user profiles.

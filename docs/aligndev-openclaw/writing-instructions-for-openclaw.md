@@ -14,11 +14,11 @@ The playbook templates and `code.md` serve four contexts: a Slack thread, a Disc
 
 A block names a fact, each marker alone on its line. A line is kept when every block around it holds:
 
-| Context       | Facts                                                                                                                |
-| ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Slack         | `openclaw`, `slack`, `thread`                                                                                        |
-| Discord       | `openclaw`, `discord`, `thread`                                                                                      |
-| App           | `openclaw`, `app`, `conversation`                                                                                    |
+| Context | Facts |
+| --- | --- |
+| Slack | `openclaw`, `slack`, `thread` |
+| Discord | `openclaw`, `discord`, `thread` |
+| App | `openclaw`, `app`, `conversation` |
 | `codingAgent` | `codingAgent`, `conversation`, the assistant's harness: `claude`, `codex`, `pi` or `agy`, all four when unrecognized |
 
 ```text

@@ -71,11 +71,11 @@ Review the assignment. Report concrete findings and remaining uncertainty.
 
 Profiles are discovered once per call:
 
-| `agentScope`     | Sources, in override order                                        |
-| ---------------- | ----------------------------------------------------------------- |
-| `user` (default) | Bundled worker, then `<agent-dir>/agents/*.md`                    |
-| `project`        | Bundled worker, then the nearest parent-project `.pi/agents/*.md` |
-| `both`           | Bundled worker, then user, then project profiles                  |
+| `agentScope` | Sources, in override order |
+| --- | --- |
+| `user` (default) | Bundled worker, then `<agent-dir>/agents/*.md` |
+| `project` | Bundled worker, then the nearest parent-project `.pi/agents/*.md` |
+| `both` | Bundled worker, then user, then project profiles |
 
 `<agent-dir>` follows Pi's configured agent directory (`PI_CODING_AGENT_DIR`, normally `~/.pi/agent`). Project scope requires the parent context's established project trust, including in headless mode. Review the project and establish trust with `/trust` first. Pi auto-trusts a folder containing only `.pi/agents` because it does not recognize that directory as a protected resource. In that case this extension additionally requires a saved positive trust decision; implicit startup trust is insufficient. Host-gated resources are checked at session startup, so creating a settings file during a turn cannot manufacture approval. There is no model-controlled confirmation bypass or interactive child prompt. Duplicate names within one source and malformed requested profiles fail with their file path.
 

@@ -16,7 +16,7 @@ A new OpenClaw release also follows [Upgrading OpenClaw](../aligndev-openclaw/up
 - The root and the workspaces of `packages/*` share `package-lock.json`.
 - The OpenClaw harness, `aligndev-openclaw-tests/`, has its own manifest and lock file. Its `file:vendor/*.tgz` dependencies stay local tarballs, rebuilt from this checkout.
 - The fixture application, `aligndev-openclaw-tests/projects-fixture/template/`, uses pnpm, at the version of its `packageManager`.
-- Versions written outside the manifests: the three `npm:@openclaw/<plugin>@<version>` installs of `aligndev-openclaw-tests/Dockerfile`, the OpenClaw of `scripts/cli-runtimes.mjs`, the Pi host of `scripts/pi-live-acceptance.mjs` and the `PI_HOST_VERSION` of `scripts/release-smoke.mjs`, the Zod version named in `packages/openclaw-channel-mock-core/README.md`, and the `allowScripts` entries of the two npm manifests.
+- Versions written outside the manifests: the three `npm:@openclaw/<plugin>@<version>` installs of `aligndev-openclaw-tests/Dockerfile`, the OpenClaw of `scripts/cli-runtimes.mjs`, the Pi host of `scripts/pi-live-acceptance.mjs` and the `PI_HOST_VERSION` of `scripts/release-smoke.mjs`, the Zod version named in `packages/openclaw-channel-mock-core/README.md`, the `markdownlint-cli2` version of the root `lint:md` script, and the `allowScripts` entries of the two npm manifests.
 
 ## Procedure
 
@@ -66,10 +66,15 @@ Rules:
 ## Biome
 
 - When a new Biome version checks more files, as 2.6 did with Markdown and YAML, keep the checks on. Exclude only the files that tools write, with negated globs in `files.includes`.
-- Turn on `"markdown": { "parser": { "frontmatter": true } }` in `biome.json`. Without it, `npm run lint:fix` breaks the YAML front matter of changesets and docs.
-- Run `npx biome migrate --write` after a Biome upgrade, then `npm run lint:fix`, and review the result. Biome reformats the code samples of Markdown files, and reflows tags that are not valid HTML, such as `<correct_example>` in LLM prompts.
-- The Markdown formatter is off for `packages/*/templates/**/*.md`, through an override of `biome.json`. These guide templates carry `{{#section}}` markers that the formatter indents or surrounds with blank lines, which changes the rendered guides. The linter still checks them.
+- Keep `"markdown": { "parser": { "frontmatter": true }, "formatter": { "enabled": false } }` in `biome.json`. The Biome Markdown formatter pads every table and has no option for compact tables, so [markdownlint-cli2](#markdown) formats Markdown instead. Once Biome offers compact tables, turn its formatter back on and drop markdownlint-cli2. The front matter parser must stay on then: without it, the formatter breaks the YAML front matter of changesets and docs.
+- Run `npx biome migrate --write` after a Biome upgrade, then `npm run lint:fix`, and review the result.
 - `nursery.noFloatingPromises` is off for now, waiting for a Biome fix. With Biome 2.6.9 on 658 files, the rule raises the peak memory of `biome check .` from 148 MB to 730 MB and its time from 0.45 s to 1.5 s. At each upgrade, measure both runs with `/usr/bin/time -v`, and set the rule back to `"error"` once its cost is reasonable.
+
+## Markdown
+
+- `npm run lint:md` runs `markdownlint-cli2` through `npx -y`, at the version pinned in the root `package.json`. `npm-check-updates` does not see it: bump it by hand to the latest release, then run `npm run lint:fix` and review the result.
+- `.markdownlint-cli2.mjs` holds the rules and a custom rule that shortens table delimiter rows to `---`. A tight delimiter row may need a second `npm run lint:fix`.
+- The config leaves out tool-written files (`CHANGELOG.md`, changesets) and the guide templates of `packages/*/templates`, whose `{{#section}}` markers are not plain Markdown.
 
 ## Pinned packages
 

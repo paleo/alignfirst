@@ -49,11 +49,11 @@ The plugin observes successful native `message` actions but never creates a thre
 
 The claim result has this contract:
 
-| Status           | Meaning                                                         |
-| ---------------- | --------------------------------------------------------------- |
-| `claimed`        | The first claim, or a repeated claim by the same run.           |
-| `alreadyClaimed` | Another run owns the handoff. The result includes `claimedAt`.  |
-| `none`           | No handoff matches an ordinary human turn in the target thread. |
+| Status | Meaning |
+| --- | --- |
+| `claimed` | The first claim, or a repeated claim by the same run. |
+| `alreadyClaimed` | Another run owns the handoff. The result includes `claimedAt`. |
+| `none` | No handoff matches an ordinary human turn in the target thread. |
 
 The receiving turn calls `thread_handoff { "action": "claim" }` once before task effects. The tool resolves the handoff from the current thread session; an explicit handoff ID remains an optional API parameter.
 

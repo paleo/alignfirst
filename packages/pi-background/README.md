@@ -34,14 +34,14 @@ The default cwd is the active Pi cwd. Relative paths resolve against it. The too
 
 Stdin is closed. There is no interactive input interface or default execution timeout. An unknown command reported by a successfully started shell is a failed job; failure to spawn the shell is a tool error.
 
-| Action   | Fields                                               | Result                                                                                                             |
-| -------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `start`  | Required nonblank `command`; optional `cwd`, `label` | `{ action, job }` after spawn acknowledgement. An instant exit may already be terminal.                            |
-| `list`   | None                                                 | `{ action, jobs }` with metadata only.                                                                             |
-| `status` | `id`                                                 | `{ action, job }`; a failed job is a successful status query.                                                      |
-| `output` | `id`; optional integer `maxBytes`                    | `{ action, job, output, returnedBytes, outputBytes, retainedBytes, truncated }`.                                   |
-| `stop`   | `id`                                                 | `{ action, job }` after owned process cleanup. Repeated calls share cleanup; terminal calls return existing state. |
-| `clear`  | `id` of a terminal job                               | `{ action, id, cleared: true }`. Releases that record and its output.                                              |
+| Action | Fields | Result |
+| --- | --- | --- |
+| `start` | Required nonblank `command`; optional `cwd`, `label` | `{ action, job }` after spawn acknowledgement. An instant exit may already be terminal. |
+| `list` | None | `{ action, jobs }` with metadata only. |
+| `status` | `id` | `{ action, job }`; a failed job is a successful status query. |
+| `output` | `id`; optional integer `maxBytes` | `{ action, job, output, returnedBytes, outputBytes, retainedBytes, truncated }`. |
+| `stop` | `id` | `{ action, job }` after owned process cleanup. Repeated calls share cleanup; terminal calls return existing state. |
+| `clear` | `id` of a terminal job | `{ action, id, cleared: true }`. Releases that record and its output. |
 
 Unknown fields and fields belonging to another action are refused. Handles are UUIDs, never arbitrary PIDs. Unknown, cleared, retired, and foreign handles are errors.
 
@@ -80,20 +80,20 @@ After acknowledging a launch, end the parent turn instead of polling. On natural
 
 A completion notice contains bounded untrusted metadata: handle, originating session/runtime/generation, label, cwd, and terminal outcome. It omits the full command and logs. **Validate the handle with `status` before acting. Ignore unknown/retired handles and notices from an inactive origin.** Use `output` only when logs are needed.
 
-| Event                                                | Jobs and notices                                                                                                                   |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Ordinary parent turn ends                            | Accepted jobs continue. Ordinary idle completion requests another turn; busy completion follows current work.                      |
-| Parent interruption after launch acknowledgement     | Accepted jobs continue. Native queued delivery can be interrupted.                                                                 |
-| Launch interrupted before acknowledgement            | Created work is stopped; an unsuccessful launch produces no completion turn.                                                       |
-| Explicit `stop`                                      | Cancellation intent precedes signals; successful cleanup reports `cancelled` without a new completion turn.                        |
-| Manual standalone compaction                         | Jobs continue. Completions are held locally and may wait for a later ordinary user turn, even after compaction ends.               |
-| Automatic compaction inside an observed active run   | Uses the ordinary native follow-up route. A busy context without an observed run is guarded conservatively.                        |
-| Tree picker opened/cancelled without navigation      | No job cancellation.                                                                                                               |
-| Navigation begins                                    | New notice submissions are suspended; jobs continue during summary generation.                                                     |
-| Navigation succeeds at another point                 | Old branch jobs are stopped; old handles and unsent notices are retired.                                                           |
+| Event | Jobs and notices |
+| --- | --- |
+| Ordinary parent turn ends | Accepted jobs continue. Ordinary idle completion requests another turn; busy completion follows current work. |
+| Parent interruption after launch acknowledgement | Accepted jobs continue. Native queued delivery can be interrupted. |
+| Launch interrupted before acknowledgement | Created work is stopped; an unsuccessful launch produces no completion turn. |
+| Explicit `stop` | Cancellation intent precedes signals; successful cleanup reports `cancelled` without a new completion turn. |
+| Manual standalone compaction | Jobs continue. Completions are held locally and may wait for a later ordinary user turn, even after compaction ends. |
+| Automatic compaction inside an observed active run | Uses the ordinary native follow-up route. A busy context without an observed run is guarded conservatively. |
+| Tree picker opened/cancelled without navigation | No job cancellation. |
+| Navigation begins | New notice submissions are suspended; jobs continue during summary generation. |
+| Navigation succeeds at another point | Old branch jobs are stopped; old handles and unsent notices are retired. |
 | Navigation fails or is cancelled after its pre-event | Jobs remain owned. Held notices can wait for a later ordinary user turn. Pi has no public navigation-end event for these outcomes. |
-| Quit, new, resume, fork, or reload                   | Owner is invalidated, unsent notices discarded, and jobs stopped concurrently. No reconstruction or adoption occurs.               |
-| Explicit `clear`                                     | Removes only a terminal record and its unsent local notice.                                                                        |
+| Quit, new, resume, fork, or reload | Owner is invalidated, unsent notices discarded, and jobs stopped concurrently. No reconstruction or adoption occurs. |
+| Explicit `clear` | Removes only a terminal record and its unsent local notice. |
 
 A later ordinary user turn can receive retained local notices as context without requesting another turn. The batch is bounded to 24 KiB. There is no polling, retry timer, acknowledgement protocol, persistence, or autonomous replay guarantee. A second completion after that recovery turn regains ordinary native handoff.
 

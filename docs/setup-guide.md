@@ -12,12 +12,12 @@ read_when:
 
 The setup guide tells an agent how to install, configure or upgrade AlignFirst tooling in a project. It ships inside the `alignfirst` package and is read through the CLI:
 
-| Command                            | Prints                                                          |
-| ---------------------------------- | --------------------------------------------------------------- |
-| `alignfirst setup`                 | `# Project state` (the inspection report), then the entry guide |
-| `alignfirst setup guide [<topic>]` | One topic, or the topic list                                    |
-| `alignfirst setup init`            | Performs the protocol adoption steps                            |
-| `alignfirst setup instructions`    | The bootstrap section's status and canonical text               |
+| Command | Prints |
+| --- | --- |
+| `alignfirst setup` | `# Project state` (the inspection report), then the entry guide |
+| `alignfirst setup guide [<topic>]` | One topic, or the topic list |
+| `alignfirst setup init` | Performs the protocol adoption steps |
+| `alignfirst setup instructions` | The bootstrap section's status and canonical text |
 
 `alignfirst context` ends with a `# Setup` section (`templates/context/setup.md`) that points agents at `alignfirst setup`.
 
@@ -48,14 +48,14 @@ To add a topic:
 
 `renderSetupTemplate` renders them in this order:
 
-| Placeholder           | Rendered as                                                                                                           |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `{{CMD}}`             | The caller's invocation form, such as `npx -y alignfirst` or `bunx --bun alignfirst`                                  |
-| `{{TOPICS}}`          | The topic list from the registry                                                                                      |
-| `{{SKILLS}}`          | The `skills` CLI through the caller's package runner, such as `npx -y skills` or `pnpm dlx skills`                    |
-| `{{SKILLS_INSTALL}}`  | The `skills add` command for every command skill plus `aligndev`, with `--agent <host>`; templates add the code fence |
-| `{{SAMPLE_MANIFEST}}` | The content of `examples/alignfirst.json`                                                                             |
-| `{{PROJECT_PATH}}`    | The main-worktree path, in `snippets/global-bootstrap.md` only                                                        |
+| Placeholder | Rendered as |
+| --- | --- |
+| `{{CMD}}` | The caller's invocation form, such as `npx -y alignfirst` or `bunx --bun alignfirst` |
+| `{{TOPICS}}` | The topic list from the registry |
+| `{{SKILLS}}` | The `skills` CLI through the caller's package runner, such as `npx -y skills` or `pnpm dlx skills` |
+| `{{SKILLS_INSTALL}}` | The `skills add` command for every command skill plus `aligndev`, with `--agent <host>`; templates add the code fence |
+| `{{SAMPLE_MANIFEST}}` | The content of `examples/alignfirst.json` |
+| `{{PROJECT_PATH}}` | The main-worktree path, in `snippets/global-bootstrap.md` only |
 
 ## Writing Rules
 

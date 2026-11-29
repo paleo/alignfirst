@@ -200,18 +200,19 @@ A coding-agent profile accepts:
 - `defaultModel` — new-session default, validated against accepted names. Omission uses the native default.
 - `models` — the accepted model names, in the order the assistant sees them: biggest model first. Without it, or with an empty list, a profile accepts its built-in aliases, then its `modelAliases` names. A profile that mixes families or adds names declares `models` to set the order. A Pi profile that declares nothing accepts no model: it runs Pi's own default and rejects `--model` and `defaultModel`. Built-in aliases go from the biggest model to the smallest:
 
-  | Harness  | Built-in aliases                                           | Pattern                         |
-  | -------- | ---------------------------------------------------------- | ------------------------------- |
-  | `claude` | `fable`, `opus`, `sonnet`, `haiku`                         | none: the name passes unchanged |
-  | `codex`  | `astra`, `sol`, `terra`, `luna`                            | `gpt-{latest}-<alias>`          |
-  | `agy`    | `carbon`, `neon`, `hydrogen`, `flash`                      | `gemini-{latest}-<alias>`       |
-  | `pi`     | those of its `modelFamilies`, in the order of the settings | see `modelFamilies`             |
+  | Harness | Built-in aliases | Pattern |
+  | --- | --- | --- |
+  | `claude` | `fable`, `opus`, `sonnet`, `haiku` | none: the name passes unchanged |
+  | `codex` | `astra`, `sol`, `terra`, `luna` | `gpt-{latest}-<alias>` |
+  | `agy` | `carbon`, `neon`, `hydrogen`, `flash` | `gemini-{latest}-<alias>` |
+  | `pi` | those of its `modelFamilies`, in the order of the settings | see `modelFamilies` |
+
 - `modelFamilies` — Pi only. Maps a model family to the text placed before its model names: the Pi provider as the first column of `pi --list-models` prints it, optionally followed by the id prefix of a gateway, as in `openrouter/openai`. Each entry declares the aliases of its family:
 
-  | Family   | Aliases                               | Pattern                            |
-  | -------- | ------------------------------------- | ---------------------------------- |
-  | `gpt`    | `astra`, `sol`, `terra`, `luna`       | `<prefix>/gpt-{latest}-<alias>`    |
-  | `claude` | `fable`, `opus`, `sonnet`, `haiku`    | `<prefix>/claude-<alias>-{latest}` |
+  | Family | Aliases | Pattern |
+  | --- | --- | --- |
+  | `gpt` | `astra`, `sol`, `terra`, `luna` | `<prefix>/gpt-{latest}-<alias>` |
+  | `claude` | `fable`, `opus`, `sonnet`, `haiku` | `<prefix>/claude-<alias>-{latest}` |
   | `gemini` | `carbon`, `neon`, `hydrogen`, `flash` | `<prefix>/gemini-{latest}-<alias>` |
 
   An id of another shape, such as Bedrock's `us.anthropic.claude-opus-…`, is declared through `modelAliases`.
@@ -219,12 +220,12 @@ A coding-agent profile accepts:
 - `efforts` — a nonempty list replaces the harness's built-in effort levels and bounds what AlignDev passes. An empty list adds no override. Entries are free strings, so a level AlignDev does not know can be listed.
 - `defaultEffort` — pins new sessions to one of the accepted levels. Without it, a session launched without `--effort` runs at the native default, which AlignDev does not read.
 
-  | Harness  | Built-in levels                                           | Native argument                       |
-  | -------- | --------------------------------------------------------- | ------------------------------------- |
-  | `claude` | `low`, `medium`, `high`, `xhigh`, `max`                   | `--effort <level>`                    |
-  | `codex`  | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`          | `-c model_reasoning_effort="<level>"` |
-  | `pi`     | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--thinking <level>`                  |
-  | `agy`    | `low`, `medium`, `high`, `xhigh`, `max`                   | `--effort <level>`                    |
+  | Harness | Built-in levels | Native argument |
+  | --- | --- | --- |
+  | `claude` | `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
+  | `codex` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` | `-c model_reasoning_effort="<level>"` |
+  | `pi` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--thinking <level>` |
+  | `agy` | `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
 
   The level reaches the native CLI unchanged. AlignDev checks no level against the model: Claude falls back to a supported level, Pi clamps it, Codex passes it through, and Antigravity fails the run on a level the model lacks.
 - `skipPermissions` — defaults to false. Claude uses `--permission-mode auto`, or `--dangerously-skip-permissions`; Codex uses `--sandbox workspace-write`, or `--dangerously-bypass-approvals-and-sandbox`; Antigravity uses its auto mode, or `--dangerously-skip-permissions` (see "Antigravity permissions" in `npx -y alignfirst setup guide coding-agent-assistant`). Pi ignores this setting.

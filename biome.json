@@ -86,6 +86,9 @@
   "markdown": {
     "parser": {
       "frontmatter": true
+    },
+    "formatter": {
+      "enabled": false
     }
   },
   "vcs": {
@@ -100,15 +103,5 @@
         "useSortedProperties": "on"
       }
     }
-  },
-  "overrides": [
-    {
-      "includes": ["packages/*/templates/**/*.md"],
-      "markdown": {
-        "formatter": {
-          "enabled": false
-        }
-      }
-    }
-  ]
+  }
 }
