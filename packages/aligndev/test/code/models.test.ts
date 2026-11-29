@@ -285,6 +285,7 @@ describe("remembered model lists", () => {
     expect(await resolveWith(projectA, "gpt-1-sol")).toBe("openai/gpt-1-sol");
     expect(await resolveWith(projectB, "gpt-2-sol")).toBe("openai/gpt-2-sol");
     expect(await resolveWith(plainA, "gpt-3-sol")).toBe("openai/gpt-3-sol");
+    await setAllUpdatedAt("2026-11-28 12:00:00");
     expect(await resolveWith(plainB, "gpt-4-sol")).toBe("openai/gpt-3-sol");
     expect((await readModelList(memory, "pi", listed(projectA)))?.models).toEqual([
       "openai/gpt-1-sol",
