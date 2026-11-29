@@ -1,5 +1,11 @@
 # @alignfirst/docmap
 
+## 0.13.1
+
+### Patch Changes
+
+- fc926fc: On a Node.js below the supported minimum, a failed command now ends with a hint: upgrade Node.js, or run the CLI with `bunx --bun`.
+
 ## 0.13.0
 
 ### Minor Changes

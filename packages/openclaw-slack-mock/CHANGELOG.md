@@ -1,5 +1,13 @@
 # @alignfirst/openclaw-slack-mock
 
+## 0.6.8
+
+### Patch Changes
+
+- Updated dependencies [b8fd442]
+- Updated dependencies [27af2d8]
+  - @alignfirst/openclaw-channel-mock-core@0.12.0
+
 ## 0.6.7
 
 ### Patch Changes

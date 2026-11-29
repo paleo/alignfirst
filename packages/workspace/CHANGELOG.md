@@ -1,5 +1,13 @@
 # @alignfirst/workspace
 
+## 0.42.3
+
+### Patch Changes
+
+- b8fd442: Stopping a dev-server process group polls its liveness every 100 ms instead of 300 ms, so stops return sooner.
+- Updated dependencies [fc926fc]
+  - @alignfirst/docmap@0.13.1
+
 ## 0.42.2
 
 ### Patch Changes

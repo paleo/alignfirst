@@ -1,5 +1,17 @@
 # alignfirst
 
+## 0.22.1
+
+### Patch Changes
+
+- b8fd442: The `upgrade` setup topic no longer names example model versions.
+- 880b4dd: The setup guide covers the declared models of AlignDev: the `coding-agent-assistant` topic, and "Declare AlignDev Pi Models" and "Declare AlignDev Antigravity Models" in the `upgrade` topic.
+- fc926fc: On a Node.js below the supported minimum, a failed command now ends with a hint: upgrade Node.js, or run the CLI with `bunx --bun`.
+- Updated dependencies [fc926fc]
+- Updated dependencies [b8fd442]
+  - @alignfirst/docmap@0.13.1
+  - @alignfirst/workspace@0.42.3
+
 ## 0.22.0
 
 ### Minor Changes

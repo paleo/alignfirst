@@ -1,6 +1,6 @@
 {
   "name": "@alignfirst/openclaw-slack-mock",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "description": "Synthetic Slack-shaped OpenClaw channel plugin for automated test scenarios.",
   "keywords": [
     "openclaw",
@@ -66,7 +66,7 @@
     "openclaw": "*"
   },
   "dependencies": {
-    "@alignfirst/openclaw-channel-mock-core": "0.11.3"
+    "@alignfirst/openclaw-channel-mock-core": "0.12.0"
   },
   "devDependencies": {
     "@types/node": "~26.6.11",
