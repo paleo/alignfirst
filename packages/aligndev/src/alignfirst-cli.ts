@@ -1,4 +1,5 @@
 import { createCommand, renderCommand } from "@alignfirst/docmap/invocation";
+import { NODE_HINT_VARIABLE } from "@alignfirst/docmap/node-version";
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { delimiter, resolve, sep } from "node:path";
@@ -19,7 +20,8 @@ export function runAlignfirst(
 ): AlignfirstResult {
   const result = spawnSync(command[0], [...command.slice(1), ...args], {
     cwd,
-    env,
+    // A failure reaches the user through aligndev, which adds its own hint.
+    env: { ...env, [NODE_HINT_VARIABLE]: "off" },
     encoding: "utf8",
   });
   if (result.error && isErrnoException(result.error) && result.error.code === "ENOENT") {

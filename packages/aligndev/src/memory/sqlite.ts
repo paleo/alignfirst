@@ -2,6 +2,9 @@
 // Bun.
 import type { DatabaseSync } from "node:sqlite";
 
+import { errorMessage, isNodeError } from "../errors.js";
+import { nodeVersionHint } from "../package-version.js";
+
 // One import per process, so that concurrent opens share one warning filter.
 let nodeSqlite: Promise<typeof DatabaseSync> | undefined;
 
@@ -38,9 +41,20 @@ async function importNodeSqlite(): Promise<typeof DatabaseSync> {
   try {
     // A dynamic import: `node:sqlite` is absent under Bun, and its import emits the warning.
     return (await import("node:sqlite")).DatabaseSync;
+  } catch (error) {
+    throw explainMissingSqlite(error);
   } finally {
     process.emitWarning = emitWarning;
   }
+}
+
+// Node.js has `node:sqlite` without a flag from 22.13.
+function explainMissingSqlite(error: unknown): unknown {
+  if (!isNodeError(error) || error.code !== "ERR_UNKNOWN_BUILTIN_MODULE") return error;
+  const hint = nodeVersionHint();
+  return hint === undefined
+    ? error
+    : new Error(`${errorMessage(error)}\n${hint}`, { cause: error });
 }
 
 function isSqliteWarning(warning: string | Error, type: unknown): boolean {
