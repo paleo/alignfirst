@@ -12,7 +12,7 @@ Run `npx -y alignfirst context` from the repository root once, as your first com
 
 **Language**: TypeScript with `strict: true`, `module: NodeNext`. Each package has a `tsconfig.build.json` (emits `dist/`) and a `tsconfig.json` (`noEmit`, includes `src` + `test`).
 
-**Linter / formatter**: Biome (`biome.json` at root) for code, markdownlint-cli2 (`.markdownlint-cli2.mjs` at root) for Markdown. `npm run lint` / `npm run lint:fix`. The `lint:md` script runs markdownlint-cli2 through `npx`, at a pinned version that `npm-check-updates` does not see: bump it by hand.
+**Linter / formatter**: Biome (`biome.json` at root) and markdownlint-cli2 for Markdown. `npm run lint` / `npm run lint:fix`.
 
 **Test runner**: Vitest (`vitest run`). Per-package: `npm test --workspace <name>`. All packages: `npm test`. Suites that build and spawn real CLIs run separately through `npm run test:integration`. `npm test` covers the light OpenClaw unit suites; the other OpenClaw suites run through `npm run test:openclaw`.
 
