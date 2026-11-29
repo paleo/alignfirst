@@ -4,7 +4,7 @@ The everyday workflow of this repository. Run `npm run docmap` for the design do
 
 ## Stack and layout
 
-An npm-workspaces monorepo of TypeScript packages (ESM only, `strict: true`), published under `@alignfirst/*`, plus the unscoped `alignfirst` and `aligndev`. Each package lives in `packages/<name>`; the AlignDev for OpenClaw tests live at the repository root, and agent skills live in `skills/`. Development uses Node 26, declared in `.nvmrc`. Lint and format with Biome, test with Vitest, release with Changesets.
+An npm-workspaces monorepo of TypeScript packages (ESM only, `strict: true`), published under `@alignfirst/*`, plus the unscoped `alignfirst` and `aligndev`. Each package lives in `packages/<name>`; the AlignDev for OpenClaw tests live at the repository root, and agent skills live in `skills/`. Development uses Node 26, declared in `.nvmrc`. Lint and format with Biome and markdownlint-cli2, test with Vitest, release with Changesets.
 
 ## Workspaces
 
@@ -32,12 +32,12 @@ Existing participating worktrees with old runtime registries, including the side
 Run the complete `npm run build` from the repository root before checks. Integration tests, including filtered files, use those artifacts and never rebuild. Their preflight checks required files only; rebuild after source changes.
 
 | Command | Purpose |
-|---------|---------|
+| --- | --- |
 | `npm run build` | Build every package |
 | `npm test` | Test every package (`npm test --workspace <name>` for one) |
 | `npm run test:integration --workspace <name>` | Run a package's integration suite after the root build |
 | `npm run test:openclaw` | Run the OpenClaw suites that `npm test` and `test:integration` leave out ([details](docs/aligndev-openclaw/running-openclaw-tests.md#offline-helper-checks)) |
-| `npm run lint` / `npm run lint:fix` | Check / fix with Biome |
+| `npm run lint` / `npm run lint:fix` | Check / fix with Biome and markdownlint-cli2 |
 | `npm run docmap` | Browse the project documentation |
 | `npm run workspace -- <command>` | Manage worktree workspaces (`--guide` for the procedures) |
 | `npm run plans:sync` | Publish and retrieve the work files (`.plans`) |

@@ -135,6 +135,7 @@ export function nextFilePosition(
   });
   if (prefixes.length === 0) return { cycleLetter: selectedCycle ?? "A", fileNumber: 1 };
   const highestCycle = prefixes.reduce(
+    // biome-ignore lint/complexity/useMathMinMax: compares cycle letters; Math.max() expects numbers
     (highest, prefix) => (prefix.cycle > highest ? prefix.cycle : highest),
     "A",
   );

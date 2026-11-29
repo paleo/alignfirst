@@ -38,7 +38,7 @@ Host Docker supervision waits for process close, drains captured output, forward
 
 Three Compose services. All three are built from the **same image** — only the `command` differs.
 
-```
+```text
             ┌─────────┐
 inbound ──▶ │   bus   │ ◀── outbound (every channel plugin)
             └────┬────┘
@@ -116,7 +116,7 @@ The runner binds a single in-flight `ConversationRegistry` per scenario; scenari
 
 ## Per-scenario isolation
 
-Cross-cell hygiene is enforced at the container level (see "Per-cell hygiene" below); within one cell, the only isolation between tasks is the `conversationId` — minted fresh per task as `${scenarioId}-${channel}-${shortRand}` and exposed as `ctx.conversationId`. Scenarios must use `ctx.conversationId` everywhere they currently hard-code a value; metadata that needs to identify the project (e.g. a workspace playbook keying off project name) belongs in the inbound *text*, not in the conversation id.
+Cross-cell hygiene is enforced at the container level (see "Per-cell hygiene" below); within one cell, the only isolation between tasks is the `conversationId` — minted fresh per task as `${scenarioId}-${channel}-${shortRand}` and exposed as `ctx.conversationId`. Scenarios must use `ctx.conversationId` everywhere they currently hard-code a value; metadata that needs to identify the project (e.g. a workspace playbook keying off project name) belongs in the inbound _text_, not in the conversation id.
 
 The mock-cli `release()` quiet-drain is no longer load-bearing across cells (the host destroys the gateway container between them); it remains as a small belt-and-braces for the post-`markScenarioAsEnded` window inside one cell.
 

@@ -93,4 +93,4 @@ You run **natively** on `myassistant-host` (Ubuntu 24.04) as the unprivileged Li
 
 ## Pull requests
 
-By default, create every PR as a draft, unless the user asks for a ready one. 
+By default, create every PR as a draft, unless the user asks for a ready one.

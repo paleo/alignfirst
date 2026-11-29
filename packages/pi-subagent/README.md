@@ -12,7 +12,7 @@ If an existing local extension already registers `subagent`, disable it explicit
 pi install npm:@alignfirst/pi-subagent
 ```
 
-Reload Pi after changing extensions. `/reload` cancels running subagents. No other extension package is required.
+Reload Pi after changing extensions. Pi refuses `/reload` while a response, and so a subagent, runs. No other extension package is required.
 
 The sole Pi extension entry, root `index.js`, forwards the default factory from compiled `dist/index.js`. Pi displays the npm package label without `:dist`. Loading starts no process or timer.
 
@@ -21,15 +21,25 @@ The sole Pi extension entry, root `index.js`, forwards the default factory from 
 Use exactly one mode. An omitted `agent` selects the bundled `worker`.
 
 ```json
-{"task":"Inspect the parser and report its edge cases."}
+{ "task": "Inspect the parser and report its edge cases." }
 ```
 
 ```json
-{"tasks":[{"task":"Review validation."},{"task":"Review error handling.","model":"provider/model-id","thinking":"low"}]}
+{
+  "tasks": [
+    { "task": "Review validation." },
+    { "task": "Review error handling.", "model": "provider/model-id", "thinking": "low" }
+  ]
+}
 ```
 
 ```json
-{"chain":[{"task":"Identify the smallest fix."},{"task":"Implement this proposal: {previous}"}]}
+{
+  "chain": [
+    { "task": "Identify the smallest fix." },
+    { "task": "Implement this proposal: {previous}" }
+  ]
+}
 ```
 
 - Single accepts `task`, optional `agent` and `cwd`.
@@ -53,6 +63,7 @@ description: Review a proposed change
 tools: [read, grep, find, ls]
 model: provider/model-id
 ---
+
 Review the assignment. Report concrete findings and remaining uncertainty.
 ```
 

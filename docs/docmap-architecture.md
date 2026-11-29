@@ -83,7 +83,7 @@ Listing output is Markdown:
 
 - **Flat listing** (`formatDirectory`) — `# Title`, optional `## Sub-directories` tree, then file bullets.
 - **Recursive listing** (`formatRecursive`) — Heading level increases with depth (`#`, `##`, `###`…).
-- **File bullets** — `` - `docs/path/file.md` — Title `` with optional `**Summary:**` and `**Read when:**` lines below.
+- **File bullets** — ``- `docs/path/file.md` — Title`` with optional `**Summary:**` and `**Read when:**` lines below.
 
 Warnings (⚠) appear inline for name issues or frontmatter errors.
 
@@ -102,7 +102,7 @@ Warnings (⚠) appear inline for name issues or frontmatter errors.
 | --- | --- |
 | `npm -w @alignfirst/docmap run build` | Compile TypeScript (`src/` → `dist/`) |
 | `npm -w @alignfirst/docmap test` | Run tests with Vitest |
-| `npm run lint` | Biome linter (root) |
+| `npm run lint` | Biome and markdownlint-cli2 (root) |
 
 Tests live in `packages/docmap/test/docmap.test.ts` and use fixture directories under `packages/docmap/test/fixtures/` (basic, errors, empty, nested, bad-names, classify, no-frontmatter, large, listable, search). Each fixture is a self-contained `docs/`-like tree passed via `--root`. The `large` fixture (≥20 `.md` files) exercises the top-level listing kept above the recursive-default threshold.
 

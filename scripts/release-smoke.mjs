@@ -18,6 +18,8 @@ import { fileURLToPath } from "node:url";
 import { readPackedFilename } from "./npm-pack.mjs";
 import { verifyPackagedWorkspaces } from "./test/packaged-workspace-acceptance.mjs";
 
+const PI_HOST_VERSION = "1.7.0";
+
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const installRoot = mkdtempSync(join(tmpdir(), "alignfirst-release-"));
 
@@ -82,7 +84,7 @@ function smokeTestRelease() {
     });
   }
   console.log(
-    `Release smoke passed: alignfirst@${alignfirst.version}, aligndev@${aligndev.version}, Pi 1.4.0, each extension independently.`,
+    `Release smoke passed: alignfirst@${alignfirst.version}, aligndev@${aligndev.version}, Pi ${PI_HOST_VERSION}, each extension independently.`,
   );
 }
 
@@ -183,7 +185,7 @@ function disposableInstall(name, packages, host = false) {
       "--no-audit",
       "--no-fund",
       ...packages.map((p) => p.tarball),
-      ...(host ? ["@earendil-works/pi-coding-agent@1.4.0"] : []),
+      ...(host ? [`@earendil-works/pi-coding-agent@${PI_HOST_VERSION}`] : []),
     ],
     root,
   );

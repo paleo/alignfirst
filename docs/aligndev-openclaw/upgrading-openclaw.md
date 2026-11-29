@@ -54,7 +54,8 @@ git clone --quiet --depth=1 --branch v<version> https://github.com/openclaw/open
 
 - [`aligndev-openclaw-tests/package.json`](../../aligndev-openclaw-tests/package.json) — the exact `"openclaw"` pin.
 - [`aligndev-openclaw-tests/Dockerfile`](../../aligndev-openclaw-tests/Dockerfile) — the three `npm:@openclaw/<plugin>@<version>` installs.
-- `packages/openclaw-{test,channel-mock-core,discord-mock,slack-mock}/package.json` and `packages/service-openclaw-plugin/package.json` — the `~`-ranged dev dependencies. Raise their floor to the new version, then run `npm install` at the root: the root `package-lock.json` pins the executable the deterministic suite runs, and a range that still matches keeps the old one.
+- `packages/openclaw-{test,channel-mock-core,discord-mock,slack-mock}/package.json` and `packages/service-openclaw-plugin/package.json` — the exact dev dependencies. Set them to the new version, then run `npm install` at the root: the root `package-lock.json` holds the executable the deterministic suite runs. An exact version keeps npm off the `extended-stable` line.
+- [`scripts/cli-runtimes.mjs`](../../scripts/cli-runtimes.mjs) — the OpenClaw installed by the CLI runtime acceptance.
 - [`aligndev-openclaw-tests/openclaw.json`](../../aligndev-openclaw-tests/openclaw.json) — the OpenAI model row under `models.providers.openai.models`. It declares the Terra model, whose ID comes from `OPENCLAW_TEST_OPENAI_MODEL`, for a release whose static catalog lacks it. Recheck its capability fields against the new catalog.
 - The `peerDependencies` ranges of `service-openclaw-plugin` and `openclaw-channel-mock-core` cap the month. Read the manifests and move the cap when the release starts a new month; a peer range change needs a changeset.
 

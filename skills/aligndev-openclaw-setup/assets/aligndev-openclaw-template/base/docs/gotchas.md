@@ -68,11 +68,11 @@ A bill that climbs day after day with near-zero output (the assistant waking, fi
 
 ## OpenClaw schedules background model runs on its own
 
-Three defaults spend tokens without a user message: the memory-core *dreaming* sweep (a daily 03:00 isolated turn that rewrites `MEMORY.md`), the weekly *skill collection review* (`skills.workshop.autonomous.mode` defaults to `auto`, which also lets the assistant rewrite writable skills), and the pre-compaction *memory flush* (an agentic turn that writes `memory/YYYY-MM-DD.md` when a long session nears its token limit). The seed turns each off: `plugins.slots.memory none`, `skills.workshop.autonomous.mode off`, `agents.defaults.compaction.memoryFlush.enabled false`. After an upgrade, `openclaw cron list --all` must list `heartbeat:main` as the only enabled system-owned job ([update-assistant.md](operations/update-assistant.md#smoke-test)); a new one is a default the release turned on, to opt out of in `seed/common.sh`. A dated note under `workspace/memory/` means the flush is back on.
+Three defaults spend tokens without a user message: the memory-core _dreaming_ sweep (a daily 03:00 isolated turn that rewrites `MEMORY.md`), the weekly _skill collection review_ (`skills.workshop.autonomous.mode` defaults to `auto`, which also lets the assistant rewrite writable skills), and the pre-compaction _memory flush_ (an agentic turn that writes `memory/YYYY-MM-DD.md` when a long session nears its token limit). The seed turns each off: `plugins.slots.memory none`, `skills.workshop.autonomous.mode off`, `agents.defaults.compaction.memoryFlush.enabled false`. After an upgrade, `openclaw cron list --all` must list `heartbeat:main` as the only enabled system-owned job ([update-assistant.md](operations/update-assistant.md#smoke-test)); a new one is a default the release turned on, to opt out of in `seed/common.sh`. A dated note under `workspace/memory/` means the flush is back on.
 
 ## `plugins.allow` does not govern slot plugins
 
-`memory-core` is the default owner of the `memory` slot and loads whatever `plugins.allow` says; `plugins.slots.memory` is the switch. A leftover `plugins.entries.memory-core` block then warns *plugin disabled but config is present* and makes doctor propose an auto-enable: unset the block, do not tune it.
+`memory-core` is the default owner of the `memory` slot and loads whatever `plugins.allow` says; `plugins.slots.memory` is the switch. A leftover `plugins.entries.memory-core` block then warns _plugin disabled but config is present_ and makes doctor propose an auto-enable: unset the block, do not tune it.
 
 ## `gateway install` refuses group-writable systemd paths
 
@@ -87,6 +87,7 @@ sudo -i -u {{SERVICE_USER}} -- bash -lc 'z=hello; printf "[%s]" "$z"'   # prints
 sudo -H -u {{SERVICE_USER}} bash -lc 'z=hello; printf "[%s]" "$z"'      # prints [hello]
 ```
 
+<!-- markdownlint-disable-next-line MD038 -->
 The re-escaping also mangles a `\`+newline inside the quoted script: it comes out as an escaped space, so the next `~/path` becomes `~/ path` and the files land in a directory named `~/ `. Keep a `bash -lc` script on one line, or feed a multi-line script on stdin: `sudo -H -u {{SERVICE_USER}} bash <<'EOF' … EOF`.
 
 `sudo -i -u {{SERVICE_USER}} -- <command>` is fine for a one-line command that defines no variable. Anything with an assignment or a loop uses `sudo -H -u {{SERVICE_USER}} bash -lc '…'`.
@@ -103,7 +104,7 @@ Every `openclaw` command that rewrites the config (`config set`, `plugins instal
 
 OpenClaw decides at admission whether a turn owes a reply. A group or channel message may end silent only when `agents.defaults.silentReply.group` is `"allow"` and the message does not mention the bot. The default is `"disallow"`, so the seed sets `"allow"`: the channel is always-on, and most of its messages need no answer. A required turn that ends on `NO_REPLY` gets a context-free finalization instead, and its output, or `The tool run finished, but no final summary was produced. I did not repeat any completed actions.`, posts to the channel.
 
-Implicit mentions count as mentions. The kind `bot_thread_participant` covers *every* later message in a thread the assistant has spoken in, which is the normal state of a work thread. The kinds ship enabled for every channel (`channels.defaults.implicitMentions`), but only the Slack plugin emits `bot_thread_participant`; Discord emits `reply_to_bot` alone. The Slack seed therefore sets `channels.slack.implicitMentions.threadParticipation false`. That costs no inbound message: the allowlisted channel sets `requireMention: false`, and a turn is dropped only when `requireMention` is on.
+Implicit mentions count as mentions. The kind `bot_thread_participant` covers _every_ later message in a thread the assistant has spoken in, which is the normal state of a work thread. The kinds ship enabled for every channel (`channels.defaults.implicitMentions`), but only the Slack plugin emits `bot_thread_participant`; Discord emits `reply_to_bot` alone. The Slack seed therefore sets `channels.slack.implicitMentions.threadParticipation false`. That costs no inbound message: the allowlisted channel sets `requireMention: false`, and a turn is dropped only when `requireMention` is on.
 
 ## Other bots' messages start turns
 

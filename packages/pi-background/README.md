@@ -21,13 +21,13 @@ Examples below are arguments to the `background` tool.
 Start a build:
 
 ```json
-{"action":"start","command":"npm run build","cwd":"./app","label":"build"}
+{ "action": "start", "command": "npm run build", "cwd": "./app", "label": "build" }
 ```
 
 Start a test run:
 
 ```json
-{"action":"start","command":"npm test","label":"tests"}
+{ "action": "start", "command": "npm test", "label": "tests" }
 ```
 
 The default cwd is the active Pi cwd. Relative paths resolve against it. The tool uses Pi's public `getShellConfig()` and honors `shellPath`; it passes the command literally as the final shell argument. It does not apply `shellCommandPrefix`. Shell quoting and expansion remain the caller's responsibility. Ordinary environment variables and credentials are inherited. The five `PI_SESSION_ID`, `PI_SESSION_FILE`, `PI_PROVIDER`, `PI_MODEL`, and `PI_REASONING_LEVEL` values are derived from the current launch context; absent values remove inherited metadata. The process markers identify Pi as the parent, including in SDK hosts.
@@ -48,11 +48,11 @@ Unknown fields and fields belonging to another action are refused. Handles are U
 For example, read output and stop a still-running job:
 
 ```json
-{"action":"output","id":"c710e799-2adf-4e40-a514-51a26bdd3631","maxBytes":16384}
+{ "action": "output", "id": "c710e799-2adf-4e40-a514-51a26bdd3631", "maxBytes": 16384 }
 ```
 
 ```json
-{"action":"stop","id":"c710e799-2adf-4e40-a514-51a26bdd3631"}
+{ "action": "stop", "id": "c710e799-2adf-4e40-a514-51a26bdd3631" }
 ```
 
 ### Results and bounds
@@ -71,7 +71,7 @@ A `job` has `id`, `command`, absolute `cwd`, optional `label`, `status`, ISO `st
 Combined output follows observed decoded arrival order. Stdout and stderr do not supply a shared chronological order. Status/list omit logs. Output is ephemeral, with no persistent log directory or full-output-path promise. Redirect output explicitly when a durable artifact is needed:
 
 ```json
-{"action":"start","command":"npm test > test-results.log 2>&1","label":"durable test output"}
+{ "action": "start", "command": "npm test > test-results.log 2>&1", "label": "durable test output" }
 ```
 
 ## Completion and ownership

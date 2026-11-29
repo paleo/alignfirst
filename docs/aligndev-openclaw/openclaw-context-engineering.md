@@ -27,7 +27,7 @@ Anything under `workspace/` subdirectories is **not** auto-injected. The agent m
 
 To force-load extra files into the prompt, configure the `bootstrap-extra-files` hook in `openclaw.json`. Caveat: the file basename must be one of the recognized bootstrap names (`AGENTS.md`, `SOUL.md`, …) — you can't smuggle arbitrary content this way.
 
-This is the mechanism the playbook relies on: `AGENTS.md` is a thin pointer that, on each user message, including the static `Take over this thread.` message from AlignFirst Service, makes the first action an `exec` of `aligndev guide` (the dispatcher); the dispatcher in turn runs the surface-specific procedure (`aligndev guide --channel <surface> working-session` or `aligndev guide --channel <surface> channel-handling`), which prints the surface's playbook first. The playbook sits outside every skill catalog, so neither the assistant nor a coding agent sees it listed. None of those guides is auto-loaded — they cost tokens only when a turn actually needs them. Whichever guide the assistant reads *first* sets the turn's frame — which is why the dispatcher is purely procedural and the delegation manual (`aligndev guide code`) is only read at delegation time.
+This is the mechanism the playbook relies on: `AGENTS.md` is a thin pointer that, on each user message, including the static `Take over this thread.` message from AlignFirst Service, makes the first action an `exec` of `aligndev guide` (the dispatcher); the dispatcher in turn runs the surface-specific procedure (`aligndev guide --channel <surface> working-session` or `aligndev guide --channel <surface> channel-handling`), which prints the surface's playbook first. The playbook sits outside every skill catalog, so neither the assistant nor a coding agent sees it listed. None of those guides is auto-loaded — they cost tokens only when a turn actually needs them. Whichever guide the assistant reads _first_ sets the turn's frame — which is why the dispatcher is purely procedural and the delegation manual (`aligndev guide code`) is only read at delegation time.
 
 ## Character budgets
 
@@ -137,7 +137,7 @@ Three layers, easy to conflate:
 
 - **Surface** — the chat container the user sees: a Discord DM, channel, or thread; a Slack channel or thread. Owned by Discord/Slack.
 - **Session** — OpenClaw's state for one (agent × surface) pair: transcript, workspace bootstrap, prompt cache. Identified by a key like `agent:main:discord:channel:<id>` or `agent:main:subagent:<uuid>`. **Unit of inbound routing**: a user message arrives, OpenClaw picks the one session bound to that surface, and the message becomes the next user turn.
-- **Subagent** — a *kind* of session, one that was spawned by another session via `sessions_spawn`. Key always starts `agent:main:subagent:`. With `thread: true`, the subagent is bound to a freshly-created Discord thread and *is* that thread's session.
+- **Subagent** — a _kind_ of session, one that was spawned by another session via `sessions_spawn`. Key always starts `agent:main:subagent:`. With `thread: true`, the subagent is bound to a freshly-created Discord thread and _is_ that thread's session.
 
 The user-facing object is the surface. "Subagent" is just one way to attach a session to a thread.
 
@@ -156,10 +156,10 @@ A Discord thread is its own channel route: its session key is `agent:main:discor
 
 Two regimes coexist:
 
-- **Channel / DM / thread sessions** auto-stream their model text to their bound surface (block-streaming per `channels.discord.streaming`/`channels.slack.streaming`). Just generating text replies works — no tool call needed. For *cross-surface* posting (open a thread, post into a different channel than the bound one, send attachments, react), the session uses the `message` tool with explicit targets.
+- **Channel / DM / thread sessions** auto-stream their model text to their bound surface (block-streaming per `channels.discord.streaming`/`channels.slack.streaming`). Just generating text replies works — no tool call needed. For _cross-surface_ posting (open a thread, post into a different channel than the bound one, send attachments, react), the session uses the `message` tool with explicit targets.
 - **Subagent sessions** do **not** auto-stream. OpenClaw defaults `requireExplicitMessageTarget=true` for subagent sessions (`src/agents/command/attempt-execution.ts`) and always denies their `message` tool (`src/agents/agent-tools.policy.ts`). Their model output remains internal until completion routing.
 
-So a thread-bound subagent's intermediate turns produce **no** Discord posts. The only delivery is the **announce-relay**: when the subagent finishes a turn, OpenClaw re-prompts the *parent* in-process with a synthetic `[Internal task completion event]` that asks for parent review and a truthful user-facing update (`src/agents/subagents/announce/subagent-announce.ts`). **One relay per subagent lifecycle.** Anything the subagent emitted along the way is invisible to the user.
+So a thread-bound subagent's intermediate turns produce **no** Discord posts. The only delivery is the **announce-relay**: when the subagent finishes a turn, OpenClaw re-prompts the _parent_ in-process with a synthetic `[Internal task completion event]` that asks for parent review and a truthful user-facing update (`src/agents/subagents/announce/subagent-announce.ts`). **One relay per subagent lifecycle.** Anything the subagent emitted along the way is invisible to the user.
 
 This is why "a subagent talks to the user directly" doesn't work — the architecture is **subagent → parent → user**, not **subagent → user**. To get live, multi-turn thread interactivity, don't use a subagent at all (Path 2 below) — use a regular thread session, which has auto-stream.
 
@@ -170,7 +170,7 @@ This is why "a subagent talks to the user directly" doesn't work — the archite
 Practical consequences, verified on the harness (2026-07-28, trajectory-vs-bus diff, `claude-sonnet-5`):
 
 - With an Anthropic model, a session's durable posts are its **turn finals** (unphased text ending the run) plus explicit `message` tool-posts. A setup turn that narrates "setting up the workspace", runs tools, then ends on a status line delivers only the status line. Instructions telling the assistant to "post" a mid-turn signal produce text that reaches the transcript but never the surface.
-- The real plugins do not change this: Discord forwards commentary only in draft-preview *progress* mode (`commentaryPayloadsEnabled` in `extensions/discord/src/monitor/message-handler.process-progress.ts`, ephemeral previews); Slack never does.
+- The real plugins do not change this: Discord forwards commentary only in draft-preview _progress_ mode (`commentaryPayloadsEnabled` in `extensions/discord/src/monitor/message-handler.process-progress.ts`, ephemeral previews); Slack never does.
 - The one durable, production-supported outlet is the **verbose lane** (`agents.defaults.verboseDefault: "on"` or `/verbose on`): commentary items become standalone `💬 <text>` progress messages (`deliverCommentaryProgressMessage` in `src/auto-reply/reply/dispatch-from-config.choose-route.ts`), at the cost of a `🛠️` summary per tool call.
 - Provider asymmetry: `openai-completions` providers (qwen, glm) emit unphased text, so their mid-turn text **does** stream at `text_end`. Delivery shape differs per provider; scenario waits and playbook promises must not depend on mid-turn posts existing (Anthropic) or on their absence (qwen/glm).
 

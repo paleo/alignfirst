@@ -27,7 +27,7 @@ const resourceProbe = fileURLToPath(
 // Deployment hardening makes these root-owned; the service account only reads them.
 const managedFiles = {
   "settings.json": "{}",
-  "models.json": "{}",
+  "models.json": JSON.stringify({ providers: {} }),
   "mcp.json": "{}",
   "trust.json": "{}",
   "AGENTS.md": "Fixture managed instructions",

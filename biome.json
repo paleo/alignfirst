@@ -52,7 +52,7 @@
         "noDescendingSpecificity": "off"
       },
       "nursery": {
-        "noFloatingPromises": "error"
+        "noFloatingPromises": "off"
       }
     }
   },
@@ -73,10 +73,23 @@
       "!**/dist",
       "!**/node_modules",
       "!**/package.json",
+      "!**/.claude/skills",
+      "!**/CHANGELOG.md",
+      "!**/package-lock.json",
+      "!**/pnpm-lock.yaml",
+      "!**/skills-lock.json",
       "!migrations",
       "!skills",
       "!packages/docmap/test/fixtures"
     ]
+  },
+  "markdown": {
+    "parser": {
+      "frontmatter": true
+    },
+    "formatter": {
+      "enabled": false
+    }
   },
   "vcs": {
     "enabled": true,

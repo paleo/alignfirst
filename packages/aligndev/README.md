@@ -131,21 +131,28 @@ For multiple accounts and independent quota sources:
   "code": {
     "profiles": {
       "claude-personal": {
-        "harness": "claude", "configDir": null, "defaultAgentProfile": "codex-personal",
+        "harness": "claude",
+        "configDir": null,
+        "defaultAgentProfile": "codex-personal",
         "unset": ["ANTHROPIC_API_KEY"]
       },
       "claude-work": {
-        "harness": "claude", "configDir": "~/.claude-work", "defaultModel": "opus",
+        "harness": "claude",
+        "configDir": "~/.claude-work",
+        "defaultModel": "opus",
         "unset": ["ANTHROPIC_API_KEY"]
       },
       "codex-personal": { "harness": "codex", "defaultModel": "sol" },
       "pi-codex": {
-        "harness": "pi", "defaultModel": "sol",
+        "harness": "pi",
+        "defaultModel": "sol",
         "modelFamilies": { "gpt": "openai" },
         "quota": { "source": "codex" }
       },
       "pi-anthropic": {
-        "harness": "pi", "configDir": "~/.pi/anthropic", "defaultModel": "opus",
+        "harness": "pi",
+        "configDir": "~/.pi/anthropic",
+        "defaultModel": "opus",
         "modelFamilies": { "claude": "anthropic" },
         "quota": { "source": "claude" },
         "disabled": true
@@ -199,6 +206,7 @@ A coding-agent profile accepts:
   | `codex` | `astra`, `sol`, `terra`, `luna` | `gpt-{latest}-<alias>` |
   | `agy` | `carbon`, `neon`, `hydrogen`, `flash` | `gemini-{latest}-<alias>` |
   | `pi` | those of its `modelFamilies`, in the order of the settings | see `modelFamilies` |
+
 - `modelFamilies` — Pi only. Maps a model family to the text placed before its model names: the Pi provider as the first column of `pi --list-models` prints it, optionally followed by the id prefix of a gateway, as in `openrouter/openai`. Each entry declares the aliases of its family:
 
   | Family | Aliases | Pattern |

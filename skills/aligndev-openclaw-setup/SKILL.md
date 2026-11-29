@@ -6,7 +6,7 @@ license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.3.5"
+  version: "0.3.6"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -182,7 +182,7 @@ The **assistant** is fixed: every deployment uses OpenClaw and its embedded runt
 
 ### Placeholder Vocabulary
 
-`{{TOKEN}}` is replaced at render time. `<value>` in angle brackets is filled by the human at execution time (a project runtime requirement, a VPS IP, a secret) and never appears in this table. One execution-time value is a *name*, not a secret: `<DNS_CREDENTIAL_VARIABLE>` in the Caddyfile and in `09` is the environment variable the selected Caddy DNS module documents; the human writes it into `/etc/caddy/gateway.env` and into the `acme_dns` line.
+`{{TOKEN}}` is replaced at render time. `<value>` in angle brackets is filled by the human at execution time (a project runtime requirement, a VPS IP, a secret) and never appears in this table. One execution-time value is a _name_, not a secret: `<DNS_CREDENTIAL_VARIABLE>` in the Caddyfile and in `09` is the environment variable the selected Caddy DNS module documents; the human writes it into `/etc/caddy/gateway.env` and into the `acme_dns` line.
 
 | Token | Supplied by | Used by |
 | --- | --- | --- |
