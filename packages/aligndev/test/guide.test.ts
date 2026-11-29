@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -96,19 +96,52 @@ describe("aligndev guide validation", () => {
     }
   });
 
-  it.each([["--channel", "slack"], ["channel-handling"], ["project"]])(
-    "rejects OpenClaw-only arguments %j under codingAgent",
-    async (...args) => {
-      const fixture = makeFixture();
-      writeConfig(fixture.home, CODING_AGENT_CONFIG);
-      const result = await runGuide(fixture, args);
-      expect(result.code).toBe(1);
-      expect(result.stdout).toBe("");
-    },
-  );
+  it.each([
+    ["--channel", "slack"],
+    ["--channel", "slack", "project"],
+    ["channel-handling"],
+    ["project", "--profile", "work"],
+  ])("rejects invalid arguments %j under codingAgent", async (...args) => {
+    const fixture = makeFixture();
+    writeConfig(fixture.home, CODING_AGENT_CONFIG);
+    const result = await runGuide(fixture, args);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+  });
 });
 
 describe("guide project boundaries", () => {
+  it("prints the static project guide without projectsRoot or alignfirst executable", async () => {
+    const fixture = makeFixture();
+    makeRepository(fixture.root, "discovered-project");
+    writeConfig(fixture.home, CODING_AGENT_CONFIG);
+    const result = await runGuide(fixture, ["project"], {
+      alignfirstCommand: ["/nonexistent/alignfirst"],
+    });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).not.toContain("discovered-project");
+    expect(result.stdout).not.toContain(realpathSync(fixture.root));
+  });
+
+  it("renders configured or omitted projectsRoot in codingAgent playbook topics", async () => {
+    const configured = makeFixture();
+    writeConfig(configured.home, { ...CODING_AGENT_CONFIG, projectsRoot: "~/projects" });
+    const resolvedRoot = join(configured.home, "projects");
+    const omitted = makeFixture();
+    writeConfig(omitted.home, CODING_AGENT_CONFIG);
+    for (const topic of ["working-session", "project-lifecycle"]) {
+      const withRoot = await runGuide(configured, [topic]);
+      expect(withRoot.code, withRoot.stderr).toBe(0);
+      expect(withRoot.stdout).toContain(resolvedRoot);
+      expect(withRoot.stdout).not.toContain("~/projects");
+      expect(withRoot.stdout).not.toContain("{{");
+
+      const withoutRoot = await runGuide(omitted, [topic]);
+      expect(withoutRoot.code, withoutRoot.stderr).toBe(0);
+      expect(withoutRoot.stdout).toContain("--root");
+      expect(withoutRoot.stdout).not.toContain("{{");
+    }
+  });
   it("renders playbook topics without a project report or discovered instructions", async () => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);

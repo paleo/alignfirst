@@ -71,9 +71,17 @@ export function describeRenderedGuides(variants: Variant[]): void {
     beforeAll(async () => {
       const fixture = makeFixture();
       writeSettings(fixture.home, SETTINGS);
+      const withoutProjectsRoot = makeFixture();
+      writeSettings(withoutProjectsRoot.home, { code: SETTINGS.code });
       for (const variant of variants) {
         for (const args of guideArgsOf(variant)) {
           renders.push(await renderGuide(fixture, variant, args));
+        }
+        if (variant.platform === "codingAgent") {
+          const noRootVariant = { ...variant, label: `${variant.label}, no projectsRoot` };
+          for (const args of [[], ...PLAYBOOK_TOPICS.codingAgent.map((topic) => [topic])]) {
+            renders.push(await renderGuide(withoutProjectsRoot, noRootVariant, args));
+          }
         }
       }
     });
@@ -110,6 +118,7 @@ function guideArgsOf({ platform, surface }: Variant): string[][] {
   const topics = PLAYBOOK_TOPICS[guideContextOf({ platform, surface })];
   return [
     channel,
+    ...(surface === undefined ? [["project"]] : []),
     ...topics.map((topic) => [...channel, topic]),
     ...Object.keys(CODING_PROFILES).map((name) => [...channel, "code", "--profile", name]),
   ];
@@ -136,7 +145,7 @@ function isServed(
   { platform, surface }: Variant,
 ): boolean {
   if (topic === undefined || topic === "code") return true;
-  if (topic === "project") return platform === "openclaw";
+  if (topic === "project") return channel === undefined;
   if (channel !== undefined && !isSurface(channel)) return false;
   return PLAYBOOK_TOPICS[guideContextOf({ platform, surface: channel ?? surface })].includes(topic);
 }

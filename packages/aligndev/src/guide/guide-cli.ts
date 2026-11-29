@@ -38,6 +38,8 @@ import {
   surfacesServing,
 } from "./topics.js";
 
+const SPECIAL_TOPICS = ["code", "project"];
+
 interface GuideArgs {
   topic?: string;
   channel?: Surface;
@@ -110,7 +112,7 @@ after the playbook.
 
 Topics:
   code        The delegation guide for \`${forms.aligndev} code\`.
-  project     The projects guide, openclaw only.
+  project     The projects guide for \`${forms.aligndev} project\`.
 
 Playbook topics, by context:
   thread (openclaw, --channel slack|discord): ${PLAYBOOK_TOPICS.thread.join(", ")}
@@ -128,14 +130,12 @@ function renderTopic(
   const platform = platformOf(harness);
   assertChannelUse(args, platform);
   const { topic, channel } = args;
-  if (topic === "project" && platform === "openclaw") {
-    return renderGuideTemplate("project.md", { platform: "openclaw" }, ctx.forms);
-  }
   const active: ActiveBlocks = {
     platform,
     surface: channel,
     harness: harness === "openclaw" ? undefined : harness,
   };
+  if (topic === "project") return renderGuideTemplate("project.md", active, ctx.forms);
   if (topic === undefined) {
     if (channel === undefined) return renderDispatcher(active, config, ctx);
     return renderPlaybookTemplate(PLAYBOOK, active, config, ctx.forms);
@@ -224,9 +224,8 @@ function assertPlaybookTopic(topic: string, active: ActiveBlocks): void {
       `Error: guide topic "${topic}" is not served on the ${active.surface} surface. Surfaces: ${surfaces.join(", ")}.`,
     );
   }
-  const specialTopics = active.platform === "openclaw" ? ["code", "project"] : ["code"];
   throw new Error(
-    `Error: unknown guide topic "${topic}". Topics: ${[...specialTopics, ...topics].join(", ")}.`,
+    `Error: unknown guide topic "${topic}". Topics: ${[...SPECIAL_TOPICS, ...topics].join(", ")}.`,
   );
 }
 
@@ -237,8 +236,19 @@ function renderPlaybookTemplate(
   forms: CommandForms,
 ): string {
   const template = `playbook/${name}.md`;
-  if (active.platform === "codingAgent") return renderGuideTemplate(template, active, forms);
+  if (active.platform === "codingAgent") {
+    return renderGuideTemplate(template, active, forms, {
+      PROJECTS_ROOT_SETTING: renderProjectsRootSetting(config, forms.aligndev),
+    });
+  }
   return renderGuideTemplate(template, active, forms, {
     PROJECTS_ROOT: requireProjectsRoot(config).written,
   });
+}
+
+function renderProjectsRootSetting(config: LoadedConfig, aligndev: string): string {
+  if (config.projectsRoot !== undefined) {
+    return `\`projectsRoot\` is \`${config.projectsRoot.path}\`. \`${aligndev} project\` scans it by default, and \`--root <dir>\` scans another directory.`;
+  }
+  return `\`projectsRoot\` is not configured. Pass \`--root <dir>\` to \`${aligndev} project\` when scanning a projects directory.`;
 }

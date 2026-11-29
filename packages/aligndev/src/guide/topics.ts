@@ -42,6 +42,7 @@ export const PLAYBOOK_TOPICS: Record<GuideContext, readonly string[]> = {
     "working-session",
     "work-files-setup",
     "project-workspace-setup",
+    "project-lifecycle",
     "consultation",
     "side-ticket",
     "change-wrap-up",

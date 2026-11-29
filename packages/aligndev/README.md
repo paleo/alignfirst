@@ -27,7 +27,7 @@ A task can also start at any intermediate step.
 
 ## Two Ways to Run the Assistant
 
-**In your coding agent.** A Claude Code, Codex, Antigravity or persistent Pi session becomes the assistant. Started on a ticket branch, it works on that ticket in place. Started on `main`, it drives several tasks, each in its own worktree, in its repository or in any project you designate by a path. You keep chatting in the same session; the agents it launches work in the background.
+**In your coding agent.** A Claude Code, Codex, Antigravity or persistent Pi session becomes the assistant. Started on a ticket branch, it works on that ticket in place. Started on `main` or in a hub directory or repository, it drives several tasks across projects — resolved by path or through `projectsRoot` / `--root` — and can create, onboard, or physically remove projects. You keep chatting in the same session; the agents it launches work in the background.
 
 **As an OpenClaw bot.** [AlignDev for OpenClaw](#start-as-an-openclaw-bot) deploys the assistant on a server, under its own name in Slack or Discord. It works on every project of the host, one thread per task.
 
@@ -184,7 +184,7 @@ On an account shared by OpenClaw and coding-agent sessions:
 
 OpenClaw sessions delegate to `service-pi`. A Codex session on that account is described by `service-codex` and delegates to it. A shell without a recognized harness uses `code.fallbackProfile`.
 
-- `projectsRoot` — projects directory, required by the OpenClaw playbook. `~/` uses the configured home; relative paths resolve against the settings directory.
+- `projectsRoot` — default scan directory for `aligndev project`, required by the OpenClaw playbook and optional under a coding-agent assistant for multi-project or hub setups (`--root <dir>` overrides it or supplies a scan root when unset). `~/` uses the configured home; relative paths resolve against the settings directory.
 - `code.profiles` — named profiles, each with a required `harness`. Names and references are exact, nonblank strings. Profiles have no inheritance or merging.
 - `code.fallbackProfile` — the profile used when the assistant has no profile and its harness has no built-in defaults: an `openclaw` harness without an `openclaw` profile, or an unrecognized harness.
 

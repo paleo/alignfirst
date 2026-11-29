@@ -23,7 +23,7 @@ Wait for approval before changing registration, selection, or directories. Do no
 After approval:
 
 1. Select companion plans from PROJECT_PATH with one command. It registers the companion when needed, and keeps an existing registration's directory, profile selection and other items.
-   - Project creation, or onboarding that prepares the repository on a branch: run `{{ALIGNFIRST}} companion register --default-location project --item .plans=companion`. The configuration and the other files the preparation writes then stay in the project.
+   - Project creation, or onboarding that prepares the repository: run `{{ALIGNFIRST}} companion register --default-location project --item .plans=companion`. The configuration and the other files the preparation writes then stay in the project.
    - Any other case: run `{{ALIGNFIRST}} companion register --item .plans=companion`.
 2. Reread `{{ALIGNFIRST}} config --json`. Verify that `locations[".plans"].in` is `"companion"` and its path is the selected companion's `.plans`. Create that directory if missing, preserving existing contents. Do not create a worktree `.plans` link for companion plans.
 3. Run `{{ALIGNFIRST}} plans check --json` again from PROJECT_PATH, and from any already selected worktree, then resume the interrupted operation.

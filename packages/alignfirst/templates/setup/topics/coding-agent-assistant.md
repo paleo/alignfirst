@@ -1,6 +1,6 @@
 # A Coding Agent as the Assistant
 
-Claude Code, Codex, Antigravity or a persistent Pi session can act as the AlignFirst assistant. It works on the repository where its session starts, and on any project designated by a path. It follows the `aligndev` playbook and delegates through `aligndev code`. The assistant's harness and the agent's harness are independent. No OpenClaw deployment is needed.
+Claude Code, Codex, Antigravity or a persistent Pi session can act as the AlignFirst assistant. It works on the repository where its session starts, or from a hub directory or repository on projects resolved by path or through `aligndev project`, and can create, onboard, or remove projects. It follows the `aligndev` playbook and delegates through `aligndev code`. The assistant's harness and the agent's harness are independent. No OpenClaw deployment is needed.
 
 Supported systems: Linux and macOS, and Windows through WSL.
 
@@ -28,6 +28,8 @@ Without settings, the agent runs with the built-in defaults of the assistant's h
 ```
 
 A profile's required `harness` is `claude`, `codex`, `pi` or `agy`. Profiles are complete, without inheritance. A profile with `"disabled": true` is ignored.
+
+Optional `"projectsRoot"` (for example `"~/projects"`) sets the default scan directory for `aligndev project` in multi-project and hub setups. `--root <dir>` scans another directory or supplies one when `projectsRoot` is unset.
 
 The assistant's profile is the enabled profile that describes the session: it has the assistant's harness, and its `configDir` is compatible with the session's native directory variable. `null` matches an unset variable and a path matches the same directory. An omitted `configDir` matches any session, but only when no `null` or path profile matches. Among several candidates, the one with `default: true` wins; without it, the launch fails and lists the candidates. At most one `default: true` per harness is allowed. The assistant's profile launches the agent itself, or delegates to the profile named by its `defaultAgentProfile`. In the example, a Claude Code session delegates to Codex through `codex-personal`; a Codex session matches `codex-personal` and delegates to Codex too.
 
@@ -193,7 +195,7 @@ Install current stable packages and inspect their declared Pi peer and Node runt
 
 Start the assistant's harness in the project's repository and invoke `/aligndev` in Claude Code or Antigravity, `$aligndev` in Codex, or `/skill:aligndev` in Pi. The skill runs `npx -y aligndev guide`, or `bunx --bun aligndev guide` with Bun; no global AlignDev CLI installation is required. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
 
-A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or `~/.alignfirst/ASSISTANTS.md` give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
+A session can also start in a hub repository or directory to work across projects or run project lifecycle (creation, onboarding, removal). When a task targets another project or runs project lifecycle, the starting worktree's auto-loaded instructions and `{{CMD}} assistant-instructions` address the assistant alongside `~/.alignfirst/ASSISTANTS.md`, and `aligndev project` resolves or checks projects under `projectsRoot` (or `--root <dir>`). The assistant stays in its starting directory and runs each command in the target project's directory, writing work files, Git state and workspaces rather than the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
 
 ## Permissions
 
