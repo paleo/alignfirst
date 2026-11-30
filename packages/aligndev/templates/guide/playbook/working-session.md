@@ -36,7 +36,9 @@ A runbook is a procedure you read fully when its situation arises.
 
 - `{{GUIDE}} work-files-setup` — the shared preparation gate before any operation that needs work files; requires only PROJECT_PATH.
 - `{{GUIDE}} project-workspace-setup` — single-project changes, protocol requests, and ticket status requests, before project work.
-- `{{GUIDE}} project-lifecycle` — creating a project, onboarding a repository, physically removing a project.
+{{#openclaw}}
+- `{{GUIDE}} project-lifecycle` — creating a project, onboarding a repository to clone, physically removing a project.
+{{/openclaw}}
 - `{{GUIDE}} consultation` — a standalone question, advice, or brainstorming: read-only work that produces understanding.
 - `{{GUIDE}} side-ticket` — explicit no-ticket work, at Step 5.
 - `{{GUIDE}} change-wrap-up` — the completion turn of a run that changed code: the manual test, the review of your own work, the MR/PR. Read it before you report the change as finished, and when the user brings up acceptance testing.
@@ -63,13 +65,9 @@ A takeover turn starts with the plugin's `Take over this thread.` message from `
 {{#codingAgent}}
 ### Step 1 — Resolve the project
 
-When the request creates a project or clones an uncloned repository to onboard, keep the proposed PROJECT and leave PROJECT_PATH absent for Step 4 to establish, without inheriting PROJECT_PATH from an earlier task or the starting repository.
+A request can name another project. Otherwise its project is the one of the task it continues, or the repository where this session started. Ask when that is unclear.
 
-When this session started in a Git worktree that is not the target project (creation, cloning, or another project), run `{{ALIGNFIRST}} assistant-instructions` once per session from the starting worktree.
-
-Otherwise resolve PROJECT and PROJECT_PATH from the request, instructions, or `{{ALIGNDEV}} project list --json` when a projects root is available, else from the continued task or starting Git repository. Ask when unclear.
-
-Resolve an existing project before any other step of its first task. For the repository where this session started:
+Resolve a project before any other step of its first task. For the repository where this session started:
 {{/codingAgent}}
 {{#app}}
 ### Step 1 — Identify the conversation
@@ -94,7 +92,7 @@ These values hold for the whole session. Only `{{GUIDE}} project-workspace-setup
 {{/app}}
 {{#codingAgent}}
 
-Another existing project resolves the same way from its PROJECT_PATH, with no session workplace: run both commands from PROJECT_PATH. Resolve each project once per session.
+Another project resolves the same way from its own directory. It has no session workplace: run both commands from PROJECT_PATH. Resolve each project once per session.
 {{/codingAgent}}
 {{#app}}
 
@@ -178,7 +176,7 @@ Resolve what the request leaves open:
 {{/openclaw}}
 {{#codingAgent}}
 - Work that spans several projects runs as one single-project task per project. The projects may share a TICKET_ID or have one each. Carry between the agents what each needs from the others.
-- Single-project changes, code reviews, protocol requests, and ticket status requests require PROJECT, PROJECT_PATH, and TICKET_ID. Ask only after the available resource, inventory, request, and ticket integration fail to supply them. An explicit no-ticket request follows Step 5 instead of asking for an external ID.
+- Single-project changes, code reviews, protocol requests, and ticket status requests require PROJECT, PROJECT_PATH, and TICKET_ID. Ask only after the available resource, request, and ticket integration fail to supply them. An explicit no-ticket request follows Step 5 instead of asking for an external ID.
 {{/codingAgent}}
 - Consultations require only PROJECT and PROJECT_PATH to start. Follow `{{GUIDE}} consultation` before ticket preflight, request capture, or workspace setup. A supplied ticket is context; the runbook decides whether to record the discussion.
 
@@ -194,20 +192,32 @@ TICKET_DIR lies in the work-files directory, `.plans/`, which may live in the pr
 
 Default rule: When the user asks you to handle or implement an existing ticket and a configured account gives you access to its platform, inspect the ticket before workspace setup. If its state is To do or equivalent and its assignee is either empty or your account, ensure it is assigned to your account and move it to In progress or equivalent when that state exists.
 
+{{#openclaw}}
 ### Step 4 — Route project lifecycle work
 
 {{#thread}}
-When the request creates a project, onboards a repository (URL to clone or existing local repository), or physically removes a project, run `{{GUIDE}} project-lifecycle`, read it fully, and follow it before considering a project workspace. Creation and cloning may start with a proposed PROJECT and no PROJECT_PATH. Local onboarding and removal use PROJECT_PATH selected in the starter, supplied by the user, or resolved from the inventory.
+When the request creates a project, onboards a repository to clone, or physically removes a project, run `{{GUIDE}} project-lifecycle`, read it fully, and follow it before considering a project workspace. Creation and onboarding may start with a proposed PROJECT and no PROJECT_PATH. Removal requires the listed PROJECT_PATH selected in the starter or supplied by the user.
 {{/thread}}
-{{#conversation}}
-When the request creates a project, onboards a repository (URL to clone or existing local repository), or physically removes a project, run `{{GUIDE}} project-lifecycle`, read it fully, and follow it before considering a project workspace. Creation and cloning may start with a proposed PROJECT and no PROJECT_PATH. Local onboarding uses PROJECT_PATH from the user, inventory, or starting repository. Removal uses PROJECT_PATH from the user or inventory.
-{{/conversation}}
+{{#app}}
+When the request creates a project, onboards a repository to clone, or physically removes a project, run `{{GUIDE}} project-lifecycle`, read it fully, and follow it before considering a project workspace. Creation and onboarding may start with a proposed PROJECT and no PROJECT_PATH. Removal requires the listed PROJECT_PATH supplied by the user.
+{{/app}}
+{{/openclaw}}
+{{#codingAgent}}
+### Step 4 — Decline project lifecycle work
+
+Creating a project, onboarding a repository to clone, or physically removing a project is not handled in this mode. Tell the user so.
+{{/codingAgent}}
 
 Project-workspace cleanup is not physical project removal; follow `{{GUIDE}} workspace-cleanup`.
 
 ### Step 5 — Reserve a side ticket for explicit no-ticket work
 
+{{#openclaw}}
 Skip this step for consultations, project lifecycle, and operational work. A new project's bootstrap through its initial commit stays in the lifecycle procedure.
+{{/openclaw}}
+{{#codingAgent}}
+Skip this step for consultations and operational work.
+{{/codingAgent}}
 
 For new single-project work where the user explicitly says there is no ticket or asks for a side ticket, run `{{GUIDE}} side-ticket`, read it fully, and follow it before workspace setup.
 
@@ -233,14 +243,11 @@ The question on every turn is not a mode but a fact: does this request need a pr
 - **A required value is missing** — go to Step 7. Resolve or ask for it there. The moment the required values are known, follow the matching path above.
 
 {{#thread}}
-Changes to an existing project happen inside a linked workspace unless the user explicitly chose in-place work. Consultations use the main worktree by default. The lifecycle procedure also uses it for new-project bootstrap through its initial commit and repository onboarding.
+Changes to an existing project happen inside a linked workspace unless the user explicitly chose in-place work. Consultations use the main worktree by default. The lifecycle procedure also uses it for new-project bootstrap through its initial commit and repository onboarding on a setup branch.
 {{/thread}}
 {{#app}}
-Changes happen in the workplace the setup procedure decides. Consultations use the worktree the playbook names for read-only work. The lifecycle procedure uses the main worktree for new-project bootstrap through its initial commit and repository onboarding.
+Changes happen in the workplace the setup procedure decides. Consultations use the worktree the playbook names for read-only work. The lifecycle procedure uses the main worktree for new-project bootstrap through its initial commit and repository onboarding on a setup branch.
 {{/app}}
-{{#codingAgent}}
-Changes happen in the workplace the setup procedure decides. Consultations follow `{{GUIDE}} consultation`. The lifecycle procedure uses the main worktree for new-project bootstrap through its initial commit and repository onboarding.
-{{/codingAgent}}
 
 ### Step 7 — Handle the actual request
 
@@ -402,10 +409,10 @@ The project's documentation is the agent's material, and the agent reads what it
 ### Main worktree and base branch
 
 {{#openclaw}}
-The main worktree at PROJECT_PATH is shared across sessions. It stays on the base branch, and no codebase file is edited there, with three exceptions: bootstrapping a new project before its initial commit and repository onboarding, both defined in `{{GUIDE}} project-lifecycle`, and an explicit user choice to work in place.
+The main worktree at PROJECT_PATH is shared across sessions. It stays on the base branch, and no codebase file is edited there, with three exceptions: bootstrapping a new project before its initial commit and the repository-onboarding setup branch, both defined in `{{GUIDE}} project-lifecycle`, and an explicit user choice to work in place.
 {{/openclaw}}
 {{#codingAgent}}
-The main worktree at PROJECT_PATH belongs to the user. Edit codebase files or switch branches there only when the user chose to work in place, or during new-project bootstrap through its initial commit and repository onboarding as defined in `{{GUIDE}} project-lifecycle`.
+The main worktree at PROJECT_PATH belongs to the user. Edits on the base branch happen only when the user chose to work there.
 {{/codingAgent}}
 
 Install dependencies in the main worktree from the committed lockfile, without rewriting it: `npm ci` with npm, or the frozen-lockfile install of the project's package manager. A rewritten lockfile would leave an uncommitted change on the base branch. Every prompt to the agent that installs dependencies in the main worktree states this rule.

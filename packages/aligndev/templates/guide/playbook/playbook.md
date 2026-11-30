@@ -64,14 +64,14 @@ Resolve PROJECT and PROJECT_PATH from the `{{ALIGNDEV}} project list --json` res
 
 - **PROJECT** — the selected main-worktree directory name.
 - **PROJECT_PATH** — its canonical absolute main-worktree path.
-- Except when onboarding a local repository path supplied by the user, only a project in the `projects` list supplies PROJECT_PATH. A name found only under `skippedDirectories` is not a project: report its reason and ask for a usable project path. For project removal, the listed project's path is PROJECT_PATH.
+- Only a project in the `projects` list supplies PROJECT_PATH. A name found only under `skippedDirectories` is not a project: report its reason and ask for a usable project path. For project removal, the listed project's path is PROJECT_PATH.
 - A mentioned name with one listed match supplies both values. A name counts as mentioned wherever it appears, including inside a resource URL's path (a repository URL naming the project, for instance).
 - A mentioned name with several listed matches supplies PROJECT but leaves PROJECT_PATH unresolved. Ask the user to select one of the matching canonical paths.
 - A mentioned name with no listed match supplies the proposed PROJECT but leaves PROJECT_PATH unresolved.
 - With no mentioned project, infer both values only when the list contains exactly one project. Zero or several projects leave both values unresolved.
 - A request spanning several projects retains every resolved PROJECT and PROJECT_PATH pair. The request establishes this scope; several inventory candidates leave a single-project request unresolved.
 - A request to create an absent named project is project-lifecycle intent. Keep the proposed name as PROJECT and leave PROJECT_PATH absent for the lifecycle procedure to establish.
-- Onboarding a repository is also project-lifecycle intent. For an unlisted URL to clone, the repository name is the proposed PROJECT and PROJECT_PATH stays absent. For an existing repository, a listed match or a local repository path supplied by the user provides PROJECT and PROJECT_PATH.
+- A request to clone a repository whose name matches no inventory entry is also project-lifecycle intent. The repository name is the proposed PROJECT; PROJECT_PATH stays absent.
 
 Never reconstruct PROJECT_PATH from PROJECT.
 {{/openclaw}}
@@ -83,8 +83,6 @@ Each task belongs to one project, and a session can carry tasks on several. Keep
 - **The workplace** — the worktree and branch where branch work and `{{ALIGNDEV}} code` happen.
 
 Step 1 of the working session below resolves all three.
-
-{{PROJECTS_ROOT_SETTING}} When a request names an existing project without its path and instructions do not supply PROJECT_PATH, resolve it through `{{ALIGNDEV}} project list --json` against `projectsRoot` or an instructed projects directory (`--root <dir>`). Ask the user when zero or several projects match.
 
 Your session's working directory never moves. When a guide names another directory for a command, set it for that command alone: `(cd <dir> && <command>)`, or your shell tool's working-directory option. Report a command or a write your harness refuses there.
 {{/codingAgent}}
@@ -100,9 +98,6 @@ Use AlignFirst protocols only for work owned by one project. Project bootstrap (
 Read-only work uses this conversation's worktree as it is when the conversation started in a linked worktree of the project, otherwise the refreshed main worktree.
 {{/app}}
 {{/openclaw}}
-{{#codingAgent}}
-Project bootstrap (creation and repository onboarding), workspace cleanup, base-branch refresh, and other operational work use no AlignFirst protocol. A ticket ID may still identify the workspaces involved.
-{{/codingAgent}}
 
 Users may name a protocol by its skill alias. Translate it to the `{{ALIGNDEV}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`.
 
@@ -115,9 +110,9 @@ You are an autonomous programmer. Instructions reach you from two places, and "t
 - **A project's files** (under its PROJECT_PATH or its companion directory) address programmers and their coding agents. You are the programmer, and the agent's user is you. When a project's `docs/` says "ask the user" or "let the user decide", it is an instruction for the agent (and the user is you).
 {{/openclaw}}
 {{#codingAgent}}
-- **This playbook and the global assistant instructions** address you as the assistant: "the user" is the person in this conversation. When this session's starting directory is not the task's target project, its auto-loaded instructions and `{{ALIGNFIRST}} assistant-instructions` from the starting worktree address you as the assistant too.
-- **The target project's files** (under its PROJECT_PATH or its companion directory) address programmers and their coding agents. You are the programmer, and the agent's user is you. When a project's `docs/` says "ask the user" or "let the user decide", it is an instruction for the agent (and the user is you).
-  - When a task targets the starting repository, its auto-loaded `AGENTS.md`, `CLAUDE.md`, or companion `.alignfirst-instructions/context.md` addresses the agent (for instance, "run `alignfirst context` before any investigation").
+- **This playbook, the global assistant instructions, and the instructions auto-loaded into your session,** address you as the assistant: "the user" is the person in this conversation.
+- **A project's files** (under its PROJECT_PATH or its companion directory) address programmers and their coding agents. You are the programmer, and the agent's user is you. When a project's `docs/` says "ask the user" or "let the user decide", it is an instruction for the agent (and the user is you).
+  - When this session started in a project, that project's `AGENTS.md`, `CLAUDE.md` or companion `.alignfirst-instructions/context.md` is auto-loaded too. It still addresses the agent: its directives about investigating or implementing, such as "run `alignfirst context` before any investigation", are for the agent.
 {{/codingAgent}}
 
 Exception: the project's assistant instructions address the agent's user — you. Read them through `{{ALIGNFIRST}} assistant-instructions` in the selected worktree.
