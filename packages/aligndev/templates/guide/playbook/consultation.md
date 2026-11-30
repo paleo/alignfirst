@@ -8,81 +8,46 @@ The user consults you, and you consult the agent. It reads the repository; you w
 
 ## Step 1 — Select the worktree
 
+Use the session workplace as it is: the worktree and branch where this session started, when they belong to the project. Without one, use the project's main worktree.
 {{#thread}}
-Use the main worktree on the configured default branch. When the question explicitly concerns a branch or a PR, or follows ongoing branch work in this thread, use that branch's existing registered workspace instead: resolve it through `{{ALIGNFIRST}} workspace list --json`. Report the limitation rather than inspecting a different branch when no worktree exists. Do not create a worktree merely to answer a question.
+A thread has no session workplace.
 {{/thread}}
-{{#app}}
-When this conversation started in a linked worktree of the project, use that worktree and its branch as they are. Otherwise use the main worktree on the configured default branch. When the question explicitly concerns another branch or a PR, or follows ongoing branch work in this conversation, use that branch's existing registered workspace instead: resolve it through `{{ALIGNFIRST}} workspace list --json`. Report the limitation rather than inspecting a different branch when no worktree exists. Do not create a worktree merely to answer a question.
-{{/app}}
-{{#codingAgent}}
-Use the session's worktree and its branch as they are. For a project the session did not start in, use its main worktree as it is. When the question explicitly concerns another branch or a PR, use that branch's existing registered workspace instead: resolve it through `{{ALIGNFIRST}} workspace list --json`. Report the limitation rather than inspecting a different branch when no worktree exists. Do not create a worktree merely to answer a question.
-{{/codingAgent}}
 
-{{#openclaw}}
-## Step 2 — Refresh the default branch
+When the question concerns another branch or a PR, or follows ongoing branch work here, use that branch's registered workspace instead: resolve it through `{{ALIGNFIRST}} workspace list --json`. When no worktree exists for that branch, report the limitation rather than inspecting a different branch. Create no worktree to answer a question.
 
-Skip this step when Step 1 selected an existing branch workspace; inspect its current state as it is, without the workspace setup or branch-sync procedure.
-{{#app}}
-
-Skip it too when Step 1 selected this conversation's own worktree. Retain `git rev-parse --short HEAD` there instead: the revision the answer comes from, reported as below.
-{{/app}}
-
-Before delegating against the default branch, verify that the main worktree is clean and on that branch. Fetch its remote and fast-forward from its upstream with `git merge --ff-only`.
-
-Stop and report the obstacle when the branch is wrong, the worktree is dirty, the upstream is missing, or the refresh fails. Preserve local work: a question is never a reason to switch branches, stash, commit, reset, or resolve a merge.
-
-Retain `git rev-parse --short HEAD` after the refresh. Other sessions fast-forward the same worktree, so this records which revision the answer came from. Report it when something in the answer looks inconsistent, and in the Step 5 record.
-{{/openclaw}}
-{{#codingAgent}}
 ## Step 2 — Record the revision
 
-The tree stays as the user left it: a question is never a reason to switch branches, stash, commit, reset, or resolve a merge.
+{{#openclaw}}
+When Step 1 selected the main worktree, refresh it first: verify that it is clean and on the default branch, fetch its remote, and fast-forward from its upstream with `git merge --ff-only`. Stop and report the obstacle when the branch is wrong, the worktree is dirty, the upstream is missing, or the refresh fails.
+
+{{/openclaw}}
+Preserve local work: a question is never a reason to switch branches, stash, commit, reset, or resolve a merge. A branch workspace is inspected in its current state, without the workspace setup or branch-sync procedure.
 
 Retain `git rev-parse --short HEAD`, the revision the answer comes from. Report it when something in the answer looks inconsistent, and in the Step 5 record.
-{{/codingAgent}}
 
 ## Step 3 — Delegate
 
-Run `{{ALIGNFIRST}} assistant-instructions` from the selected worktree after any refresh. It prints that worktree's conventions and assistant instructions. Use `{{ALIGNFIRST}} config --json` there when you need `locations.assistantInstructionsFile`; do not substitute main's file.
+Run `{{ALIGNFIRST}} assistant-instructions` from the selected worktree. It prints that worktree's conventions and assistant instructions. Use `{{ALIGNFIRST}} config --json` there when you need `locations.assistantInstructionsFile`; do not substitute main's file.
 
 Delegation creates session files under the work files, so complete `{{GUIDE}} work-files-setup` from PROJECT_PATH first.
 
 {{#thread}}
-Apply the takeover-turn checkpoint in the playbook (`{{GUIDE}}`), then run `{{ALIGNDEV}} code new --message` from the selected worktree, without `--protocol`, `--ticket`, or `--no-ticket`.
+Before a first coding delegation, apply the playbook's takeover-turn checkpoint (`{{GUIDE}}`).
 {{/thread}}
-{{#conversation}}
-Run `{{ALIGNDEV}} code new --message` from the selected worktree, without `--protocol`, `--ticket`, or `--no-ticket`.
-{{/conversation}}
+Run `{{ALIGNDEV}} code new --message` from the selected worktree, without `--protocol`, `--ticket`, or `--no-ticket`. Use the delegation guide's background launch and completion procedure.
 
+The message carries the complete question, however detailed, the selected branch, and an explicit constraint to investigate and answer without implementing changes.
 {{#openclaw}}
-The message carries the complete question, however detailed, the selected branch, and an explicit constraint to investigate and answer without implementing changes. Include the environment refresh described in the working session when the main branch advanced. Use the delegation guide's background launch and completion procedure.
+When the Step 2 refresh brought in new commits, it also carries the instructions of "Refreshing the workspace after a branch refresh" in your working-session guide.
 {{/openclaw}}
-{{#codingAgent}}
-The message carries the complete question, however detailed, the selected branch, and an explicit constraint to investigate and answer without implementing changes. Use the delegation guide's background launch and completion procedure.
-{{/codingAgent}}
 
-{{#openclaw}}
-Retain the printed session id. Later turns of the same topic resume that session, so the discussion accumulates in one place.
-{{/openclaw}}
-{{#codingAgent}}
-Retain the agent's session id from the run's result. Later turns of the same topic resume that session, so the discussion accumulates in one place.
-{{/codingAgent}}
+Retain the agent's session id. Later turns of the same topic resume that session, so the discussion accumulates in one place.
 
 ## Step 4 — Relay
 
-{{#thread}}
-Answer in the thread, in your own words, grounded in what the agent found.
-{{/thread}}
-{{#conversation}}
-Answer in the conversation, in your own words, grounded in what the agent found.
-{{/conversation}}
+Answer here, in your own words, grounded in what the agent found.
 
-{{#thread}}
-A request for changes ends the consultation: return to the ticket and linked-workspace flow before anything is implemented.
-{{/thread}}
-{{#conversation}}
 A request for changes ends the consultation: return to the ticket and workspace flow before anything is implemented.
-{{/conversation}}
 
 ## Step 5 — Record a discussion
 
@@ -92,7 +57,7 @@ Record the exchange when it produced something worth keeping: the user asked for
 
 1. **Ask about the ticket, without waiting for it.** Add one sentence to the answer you are already sending, in the user's language: *"Is there a ticket to attach this discussion to, or do we continue without one?"* Ask it once in the session, then carry on regardless of the reply.
 2. **Establish TICKET_ID** on the turn that states a decision, or when the user asks to wrap up or changes topic. Use the ticket the user named, or run `{{ALIGNFIRST}} sync`, then `{{ALIGNFIRST}} ticket --side` from PROJECT_PATH and take the `side-N` it reports.
-3. **Name the file.** Run `{{ALIGNFIRST}} sync`, then `{{ALIGNFIRST}} ticket {TICKET_ID} --next consultation.md --new-cycle`, both from PROJECT_PATH, and append FILE_NAME to TICKET_DIR exactly as printed. Syncing first brings down the ticket's existing work files, so the new file is numbered after them. A consultation opens its own cycle, and the flag is harmless on a ticket with no work files yet.
+3. **Name the file.** Run `{{ALIGNFIRST}} sync`, then `{{ALIGNFIRST}} ticket {TICKET_ID} --next consultation.md --new-cycle`, both from PROJECT_PATH, and append FILE_NAME to TICKET_DIR exactly as printed. The sync brings down the ticket's existing work files, so the new file is numbered after them. A consultation opens its own cycle, and the flag is harmless on a ticket with no work files yet.
 4. **Have the agent write it.** Resume the consultation's session with no protocol, naming that exact path. Ask for the discussion's summary, the ideas considered, the decisions reached, and the open questions named as open. The agent syncs its own writes.
 5. **Report where it landed.** Your closing message states TICKET_ID and the file path. The file names the revision retained at Step 2.
 
