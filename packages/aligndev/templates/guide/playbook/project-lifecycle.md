@@ -27,7 +27,7 @@ Creation has a hard user-input gate. Before any filesystem, Git, port-allocation
 {{/thread}}
 5. Before delegating the bootstrap, run `{{GUIDE}} code`. Then bootstrap directly from PROJECT_PATH through `{{ALIGNDEV}} code new --message`, with no protocol. Instruct the agent to run `{{ALIGNFIRST}} setup guide assistant-project` and follow it, prepare the assistant guide and the merged configuration with effective plans and selected runtime storage, then run `{{ALIGNDEV}} project doctor` before `{{ALIGNFIRST}} workspace setup`. Only project runtime needs ignored/untracked `.local-wt/`. Stop on unhealthy inventory. Recipes are optional; defaults are protocol-ready. Document separate install/build/test commands.
 {{#thread}}
-   On a takeover turn, apply the playbook's pre-delegation race checkpoint (`{{GUIDE}}`) immediately before `{{ALIGNDEV}} code new`.
+   Apply the playbook's takeover-turn checkpoint (`{{GUIDE}}`) immediately before `{{ALIGNDEV}} code new`.
 {{/thread}}
 6. Verify the project against the contract of `{{ALIGNFIRST}} setup guide assistant-project`, run `{{ALIGNFIRST}} sync`, and make its initial commit on `main` in PROJECT_PATH. Do not ask for confirmation before committing.
 7. When a remote destination is known from the request, environment, or your instructions, configure it when needed and push `main`. Do not ask for confirmation before pushing. When no destination is known, or the user requested a local-only project, leave the committed project local and report that no remote was configured.

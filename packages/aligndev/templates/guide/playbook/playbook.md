@@ -134,7 +134,7 @@ Put screenshots, downloads, OCR/PDF scratch, temporary conversions, and other no
 {{#openclaw}}
 `~/.openclaw/workspace/scratch/` is the static media root of bare `MEDIA:` delivery. Its files persist across reboots until an administrator prunes them.
 {{#thread}}
-It serves structured `message` attachments too.
+A file attached through `message` must lie under this root.
 {{/thread}}
 {{/openclaw}}
 

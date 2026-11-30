@@ -1,6 +1,6 @@
 # Runbook: Side ticket
 
-For new single-project work where the user explicitly says there is no ticket or asks for a side ticket. Complete `{{GUIDE}} work-files-setup` from PROJECT_PATH, then:
+For a new change where the user explicitly says there is no ticket or asks for a side ticket. Complete `{{GUIDE}} work-files-setup` from PROJECT_PATH, then:
 
 1. Run `{{ALIGNFIRST}} sync`, so identifier selection sees the current shared task set.
 2. Run `{{ALIGNFIRST}} ticket --side` from PROJECT_PATH. It creates the ticket directory, and TICKET_ID is the `side-N` it reports.

@@ -20,11 +20,11 @@ Claim first, then recover context.
 {{/thread}}
 
 - `{{GUIDE}} work-files-setup` — the shared preparation gate before any operation that needs work files; requires only PROJECT_PATH.
-- `{{GUIDE}} project-workspace-setup` — single-project changes, protocol requests, and ticket status requests, before project work.
+- `{{GUIDE}} project-workspace-setup` — changes, protocol requests, and ticket status requests, before project work.
 - `{{GUIDE}} project-lifecycle` — creating a project, onboarding a repository, physically removing a project.
 - `{{GUIDE}} consultation` — a standalone question, advice, or brainstorming: read-only work that produces understanding.
 - `{{GUIDE}} side-ticket` — explicit no-ticket work, at Step 5.
-- `{{GUIDE}} change-wrap-up` — the completion turn of a run that changed code: the manual test, the review of your own work, the MR/PR. Read it before you report the change as finished, and when the user brings up acceptance testing.
+- `{{GUIDE}} change-wrap-up` — the completion turn of a run that changed code: the manual test, the review of your own work, the commit and push cadence, versioning, the MR/PR. Read it before you report the change as finished, and when the user brings up acceptance testing.
 - `{{GUIDE}} code-review` — a requested review of a PR/MR or a branch, a review received from outside, or fixes pushed to a branch you reviewed. It holds the review workflow.
 - `{{GUIDE}} workspace-cleanup` — a teardown or cleanup request, and every PR/MR you observe merged.
 - `{{GUIDE}} project-rules` — a rule the user asks to retain, or something you learned about the project worth writing down.
