@@ -1,9 +1,4 @@
-{{#openclaw}}
-# AlignFirst Delegation Guide (OpenClaw)
-{{/openclaw}}
-{{#codingAgent}}
 # AlignFirst Delegation Guide
-{{/codingAgent}}
 
 Run a coding agent through AlignFirst protocols with `{{ALIGNDEV}} code`. It wraps a coding-agent CLI for non-interactive use: it invokes a protocol, streams the run to a session file, and returns the result. The coding agent `{{ALIGNDEV}} code` launches is **the agent**.
 
@@ -15,25 +10,35 @@ Run `{{ALIGNDEV}} code` from the root of the selected worktree, so the agent wor
 
 Each ticketed run writes `.plans/<ticket>/_aligndev/<stamp>.running.md`, renamed to `<stamp>.md` when the run ends; `{{ALIGNDEV}} code status` accepts either name. This file is the durable record of the run. It may live in the project's companion directory; the `sessionFile:` line of `{{ALIGNDEV}} code status` gives the actual path. Its frontmatter carries `status` (`running` → `succeeded`/`failed`) and the `sessionId`, and the `---- Result ----` block holds the outcome. A run that answers more than once lists each response oldest first, separated by `---- Later result ----`. A substantive report may precede a short later acknowledgement; report the substantive outcome.
 
-{{#openclaw}}
 ## How it runs
 
-`{{ALIGNDEV}} code` runs the agent in the **foreground** and blocks until it finishes, streaming the transcript to stdout as it arrives. It never backgrounds or detaches itself.
+`{{ALIGNDEV}} code` runs the agent in the **foreground** until it exits. It never backgrounds or detaches itself. It streams the transcript to stdout as it arrives; `--quiet` suppresses that stream and keeps the session file, the control lines and the diagnostics.
 
-Coding runs can be long (several hours is fine): **always run `{{ALIGNDEV}} code` as a background task**, so you stay free while it works. The backgrounding is **your harness's** job, never aligndev's own.
+Coding runs can last several hours: **always run `{{ALIGNDEV}} code` as a background task**, so you stay free while it works. The backgrounding is the job of **your own harness**, whatever the agent's harness, `{{AGENT}}`. Never detach with `&` or a wrapper.
 
-Under OpenClaw, background it through the `exec` tool:
+**One protocol run at a time per worktree and per ticket**: protocol runs share the working tree and the ticket's work files. Finish or cancel the current protocol run before launching or resuming another. Plain messages (answers, questions) can be sent at any time.
+
+A `Session file:` path can be relative to the run's worktree. Retain the worktree with the path: `{{ALIGNDEV}} code status` runs from it, and a relative path resolves from it.
+
+A run is pending while it is running and until its outcome is reported.
+
+## Launching in the background
+
+{{#openclaw}}
+Under OpenClaw, background the run through the `exec` tool:
 
 - Before the first `{{ALIGNDEV}} code` run of this session, call the `session_status` tool and read the `Session:` line from its result — that is this session's key. Obtain it once, reuse it for every run of this session.
 - The exec command chains a completion wake onto the run:
 
   `{{ALIGNDEV}} code <command> <options> ; openclaw system event --text "aligndev code run finished — read its session file and report to the user" --mode now --session-key <KEY>`
 
+  Chain with `;` (never `&&`) so a failed run wakes you too, and keep the `;` on the same line as the `{{ALIGNDEV}} code` command: a line that starts with `;` is a shell syntax error, the wake command never runs, and the run's completion is lost.
+
 {{#thread}}
-  Chain with `;` (never `&&`) so a failed run wakes you too, and keep the `;` on the same line as the `{{ALIGNDEV}} code` command: a line that starts with `;` is a shell syntax error, the wake command never runs, and the run's completion is lost. The wake may reach you as a bare heartbeat with the text dropped, and OpenClaw's own `Exec completed` notice may lag behind it. Never wait for either text.
+  The wake may reach you as a bare heartbeat with the text dropped, and OpenClaw's own `Exec completed` notice may lag behind it. Never wait for either text.
 {{/thread}}
 {{#app}}
-  Chain with `;` (never `&&`) so a failed run wakes you too, and keep the `;` on the same line as the `{{ALIGNDEV}} code` command: a line that starts with `;` is a shell syntax error, the wake command never runs, and the run's completion is lost. The wake may reach you as a bare heartbeat with the text dropped. Never wait for its text.
+  The wake may reach you as a bare heartbeat with the text dropped. Never wait for its text.
 {{/app}}
 - Pass `background: true` and `timeoutSeconds: 0` (no kill timer). Never rely on the auto-yield or a finite timeout.
 - For a run launched without `--ticket` or `--no-ticket`, pass `--meta <KEY>` with this session's key. `{{ALIGNDEV}} code status --meta <KEY>` then finds its result among concurrent runs in the shared main worktree.
@@ -41,64 +46,22 @@ Under OpenClaw, background it through the `exec` tool:
 - The acknowledgement's "Use process (list/poll/log/…) for follow-up" does not apply to an `{{ALIGNDEV}} code` run. Call no `process` action on the `{{ALIGNDEV}} code` session, before or after the acknowledgement, including `poll` and `log`.
 
 As soon as the run is backgrounded, tell the user — in the user's language — that the agent is now working in the background and that you will report back when it finishes (e.g. *"The agent is running in the background — I'll let you know as soon as it's done."*). Post it even when the user asked to be notified only at completion: this line is the promise of exactly that, not an interruption — a launch with no acknowledgement reads as a session gone silent. The acknowledgement is the plain text that ends the turn on every surface. Only the final message is guaranteed to post, so write nothing and call no tool after it. Do **not** also post it via `message`, and do **not** poll.
-
-**One protocol run at a time per workspace and per ticket** — protocol runs share the working tree, and the ticket's work files. Finish (or kill) the current protocol run before launching or resuming another. Plain messages (answers, questions) can be sent at any time.
-
-## After a background run completes
-
-The chained wake fires when the backgrounded `{{ALIGNDEV}} code` exits. This session receives a heartbeat, often as a plain heartbeat poll with no message text. A run counts as pending while it is running **and until its outcome is reported**.
-{{#app}}
-
-In this conversation, the run's exit brings two turns, about ten seconds apart: OpenClaw's `Exec completed` notice, then the chained wake as a heartbeat. Both are completion wakes. The first finds the run pending and reports it; the second finds it reported.
-{{/app}}
-
-**First, decide whether this heartbeat needs a report.** A heartbeat is a completion wake only while a run is pending. Once you have reported the outcome, later heartbeats for that run need nothing. End them with exactly `HEARTBEAT_OK`, alone.
-
-Any heartbeat received while an `{{ALIGNDEV}} code` run is **still pending** enters this completion procedure:
-
-1. **Reconcile the run, then read its session file.** Run `{{ALIGNDEV}} code status <session-file>` from the run's worktree when you retained its path. Otherwise, for a ticket run, use `{{ALIGNDEV}} code status --ticket <id>`, including `side-N`; its `sessionFile:` line names the newest run's file. For a run tagged with this session's key, use `{{ALIGNDEV}} code status --meta <KEY>`: it selects the newest run carrying that key, wherever it sits under `.plans/`. The shared worktree may hold runs from other threads, so never select its newest run indiscriminately. If it reports `running`, keep the run pending and end the turn with exactly `HEARTBEAT_OK`. Otherwise read the file. Its frontmatter holds `status` (`succeeded` / `failed`) and the session id; the `---- Result ----` block holds the outcome.
-2. **Verify, then report — one message that ends the turn.** For a run that changed code, run `{{GUIDE}} change-wrap-up` and follow it. Any `{{ALIGNDEV}} code` run launched from this completion turn — a manual test, a review, the next work item — launches exactly like the first one: backgrounded, with the chained completion wake. Its report becomes the launch acknowledgement, and the outcome lands on that run's own wake. Then report, in the user's language, where the work was requested:
-
-   `Coding run {succeeded | failed} — the agent reports: {one-line summary of the Result block}. {What you verified.}`
-
-   For a consultation, answer it directly from the findings; include a failure or uncertainty when relevant. The coding-run template above is for change reports.
-
-   The report is the plain text that ends the turn. It must be the turn's **final message**: text written between tool calls may never post. Never follow it with `NO_REPLY`, `HEARTBEAT_OK`, a duplicate message-tool post, or another tool call.
-3. **Don't reconstruct what happened.** Verifying the result is what your operating instructions prescribe; re-deriving the run's story is not: no re-running the agent, no fetch/merge, no `git` archaeology to double-check its account — the session file is authoritative for that.
-
-Reporting the run is not calling the work done: the report relays the agent's claim plus what you verified. When your verification finds a failing check, the report says so, and the fix is new work — a fresh run with its own completion wake; the wake you were answering is discharged by your report.
-
-If the session file says the run failed, report that plainly and propose the next step; don't silently retry. When a session turns bad, keep everything in place — session files, directories, and records are the durable audit trail; never delete them; just start a new session.
-
-If the frontmatter's `exitReason` is `auth_required`, the coding agent is not authenticated on the host. The Result block opens with the login instructions of the selected profile, followed by the agent's own error. Relay the instructions to the user unchanged, without that error. Do not retry until the agent is authenticated.
 {{/openclaw}}
 {{#codingAgent}}
-## How it runs
-
-`{{ALIGNDEV}} code` runs the agent in the **foreground** until it exits. It never backgrounds or detaches itself. By default it streams the transcript to stdout; `--quiet` suppresses that stream while preserving the durable session file and control/diagnostic output.
-
-Choose the launch facility from **your own harness**, independently of the agent's harness, `{{AGENT}}`.
-
-**One protocol run at a time per worktree and per ticket** — protocol runs share the working tree, and the ticket's work files. Finish (or cancel) the current protocol run before launching or resuming another. Plain messages (answers, questions) can be sent at any time.
-
-## Background runs and reporting
-
-A `Session file:` path can be relative to the run's worktree. Retain the worktree with the path: `{{ALIGNDEV}} code status` runs from it, and a relative path resolves from it.
-
 {{#pi}}
 ### Your harness: Pi
 
-Before launching, establish that the `background` tool is available and that your session stays alive after its acknowledgement. A one-shot print/JSON process is not a persistent assistant. Missing capability is an installation problem: explain that your Pi session needs `pi install npm:@alignfirst/pi-background`. Do not substitute a blocking ordinary bash call, shell `&`, `nohup`, or a detach wrapper, or promise a wake without the facility.
+Before launching, establish that the `background` tool is available and that your session stays alive after its acknowledgement. A one-shot print/JSON process is not a persistent assistant. A missing capability is an installation problem: explain that your Pi session needs `pi install npm:@alignfirst/pi-background`. Do not substitute a blocking bash call, shell `&`, `nohup` or a detach wrapper, and do not promise a wake without the facility.
 
 Retain these distinct values for each run:
 
 - The original absolute worktree and this conversation's identity.
 - The returned background job handle (`job.id`), which authorizes job status and cancellation.
-- A fresh unique per-run `--meta` key, never reused for a successor or resume.
-- The exact AlignDev session-file path once resolved, including a companion location when applicable.
+- A fresh unique per-run `--meta` key, never reused for a successor or a resume.
+- The exact session-file path once resolved, including a companion location when applicable.
 - The agent's conversation ID (`sessionId`) for resume. It is neither a job handle nor a run-file path.
 
-Prepare the literal delegated prompt in a UTF-8 file, then launch the ordinary quoted shell command through `background` with `action: "start"` and `cwd`. Supply `--quiet --meta <unique-run-key>` yourself. This example assumes `/tmp/aligndev-request.txt` already contains the request. Generate a fresh key for every actual launch; the UUID below illustrates one run:
+Prepare the literal delegated prompt in a UTF-8 file, then launch the ordinary quoted shell command through `background` with `action: "start"` and `cwd`. Supply `--quiet --meta <unique-run-key>` yourself. This example assumes that `/tmp/aligndev-request.txt` already contains the request. Generate a fresh key for every launch; the UUID below illustrates one run:
 
 ```json
 {"action":"start","command":{{BACKGROUND_COMMAND_JSON}},"cwd":"/srv/projects/example","label":"coding run"}
@@ -110,10 +73,10 @@ Retain the handle, key and cwd as soon as start returns; **do not wait for the `
 
 On a notice:
 
-1. Query `background` with `{"action":"status","id":"<returned-job-id>"}` first. This event-triggered ownership check is not a waiting or polling loop. Disregard an inactive origin or an unknown/retired/cleared handle: it can be a stale native notice after clear, navigation or reload and authorizes no workflow action. A still-running job authorizes no completion report.
-2. For a current-owner terminal job, run `{{ALIGNDEV}} code status <exact-file> --result` from its original worktree. If the path is not yet known, use `{{ALIGNDEV}} code status --meta <unique-run-key> --result` there. Resolve the returned `sessionFile:` relative to that worktree when necessary, retain its exact path, and use that path thereafter. Never fall back to the newest workspace or ticket run when identity is unknown. A launch can fail before creating a run file; report that failure rather than choosing another run.
-3. Read the authoritative status, `exitReason`, the agent's `sessionId` and final Result from this response. Inspect the background output with `action: "output"`, or the durable transcript, only for a specific diagnostic need.
-4. Continue authorized verification and dependent work, or ask genuine user questions and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled so a repeated notice cannot duplicate reporting or launch successor work twice. Never rerun coding merely to retry reporting.
+1. Query `background` with `{"action":"status","id":"<returned-job-id>"}` first. This event-triggered ownership check is not a waiting or polling loop. Disregard an inactive origin or an unknown, retired or cleared handle: it can be a stale native notice after clear, navigation or reload, and it authorizes no workflow action. A still-running job authorizes no completion report.
+2. For a current-owner terminal job, run `{{ALIGNDEV}} code status <exact-file> --result` from its original worktree. If the path is not yet known, use `{{ALIGNDEV}} code status --meta <unique-run-key> --result` there. Resolve the returned `sessionFile:` relative to that worktree when necessary, retain its exact path, and use that path thereafter. Never fall back to the newest workspace or ticket run when identity is unknown. A launch can fail before creating a run file; report that failure instead of choosing another run.
+3. This response is authoritative. Inspect the background output with `action: "output"`, or the durable transcript, only for a specific diagnostic need.
+4. Continue authorized verification and dependent work, or ask genuine user questions and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate reporting or launch successor work twice. Never rerun coding merely to retry reporting.
 
 A notice can arrive late, twice or not at all: validate ownership as above.
 
@@ -123,17 +86,17 @@ Cancel through `background` with `{"action":"stop","id":"<returned-job-id>"}`.
 {{#claude}}
 ### Your harness: Claude Code
 
-Coding runs can last hours. Launch with `run_in_background` and pass `timeout` set to the maximum your Bash tool description states.
+Launch with `run_in_background`, and pass `timeout` set to the maximum your Bash tool description states. When sandboxing is enabled, run `{{ALIGNDEV}} code` with the sandbox disabled: the agent needs network and writes outside the project.
 
-When sandboxing is enabled, run `{{ALIGNDEV}} code` with the sandbox disabled: the agent needs network and writes outside the project. Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling. When the harness wakes the session as the command exits, run `{{ALIGNDEV}} code status <session-file>` to reconcile stale status, then read the session file and report in this conversation.
+Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling. When Claude Code wakes the session as the command exits, run `{{ALIGNDEV}} code status <session-file> --result` and report here.
 {{/claude}}
 
 {{#codex}}
 ### Your harness: Codex
 
-Use your established background-execution facility with no time limit and request escalated permissions for `{{ALIGNDEV}} code`. Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling. Where no completion bridge is configured, the report waits for the user's next message. At the start of each later user turn, before anything else, check every pending run with `{{ALIGNDEV}} code status <session-file>`, and report the ones that finished.
+Use your established background-execution facility with no time limit, and request escalated permissions for `{{ALIGNDEV}} code`. Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling.
 
-For a finished run, run `{{ALIGNDEV}} code status <session-file>` to reconcile stale status, then read the session file and report in this conversation.
+When a completion bridge wakes the session, run `{{ALIGNDEV}} code status <session-file> --result` and report here. Where none is configured, the report waits for the user's next message: at the start of each later user turn, before anything else, run that command for every pending run, and report the ones that finished.
 {{/codex}}
 
 {{#agy}}
@@ -141,21 +104,46 @@ For a finished run, run `{{ALIGNDEV}} code status <session-file>` to reconcile s
 
 Run every `{{ALIGNDEV}}` and `{{ALIGNFIRST}}` command with `run_command` and `BypassSandbox: true`. The sandbox hides the network, a `node` that a version manager links under `/run/user/<uid>`, and the main checkout of a linked worktree. The agent also writes outside the workspace.
 
-Launch `{{ALIGNDEV}} code … --quiet` as a background task: `IsDaemon: false` and the shortest `WaitMsBeforeAsync`. `--quiet` keeps the transcript out of the completion message, which carries the command's full output.
+Launch `{{ALIGNDEV}} code … --quiet` as a background task: `IsDaemon: false` and the shortest `WaitMsBeforeAsync`. `--quiet` keeps the transcript out of the completion message, which carries the command's full output. A background task has no time limit.
 
-Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling. Antigravity wakes the session with a system message when the command exits; a background task has no time limit.
-
-On that message, run `{{ALIGNDEV}} code status <session-file>` to reconcile stale status, then read the session file and report in this conversation.
+Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling. Antigravity wakes the session with a system message when the command exits: run `{{ALIGNDEV}} code status <session-file> --result` then, and report here.
 {{/agy}}
-
-Never detach with `&` or a wrapper. A run is pending until its outcome is handled.
+{{/codingAgent}}
 
 ## After a run completes
 
+Read a finished run with `{{ALIGNDEV}} code status <selector> --result`, from the run's worktree. The selector is the session file, `--ticket <id>` or `--meta <key>`; the last two select the newest matching run. The output holds `status` (`succeeded` or `failed`), `exitReason`, the agent's `sessionId` and the Result block. A run that is still `running` shows its metadata only.
+
 An `exitReason` of `auth_required` (`{{ALIGNDEV}} code new/resume` exits `2`) means the agent is not authenticated on this machine. The command's diagnostic holds the login instructions of the selected profile; the Result block opens with them, followed by the agent's own error. Relay the instructions to the user unchanged, without that error. Do not retry until the agent is authenticated. Other launch/run failures exit `1`; success exits `0`. A successful `status` query exits `0` even for a failed run: read its `status` and `exitReason`.
 
-Don't reconstruct what happened: no re-running the agent, no `git` archaeology to double-check its account — the session file is authoritative for that. For a run that changed code, run `{{GUIDE}} change-wrap-up` and follow it. A failing check is new work, in a new agent run; do not silently retry. Keep session files as the durable audit trail.
-{{/codingAgent}}
+Verify the result before reporting it: for a run that changed code, run `{{GUIDE}} change-wrap-up` and follow it. Do not reconstruct what happened: no re-running the agent, no fetch or merge, no `git` archaeology to double-check its account. The session file is authoritative for that.
+
+The report relays the agent's claim and what you verified. Report a failed run or a failing check plainly, and propose the next step. A fix is new work, in a new run; never retry silently. Keep session files, directories and records in place: they are the durable audit trail. When a session turns bad, start a new one.
+
+{{#openclaw}}
+### The completion wake
+
+The chained wake fires when the backgrounded `{{ALIGNDEV}} code` exits. This session receives a heartbeat, often as a plain heartbeat poll with no message text.
+{{#app}}
+
+In this conversation, the run's exit brings two turns, about ten seconds apart: OpenClaw's `Exec completed` notice, then the chained wake as a heartbeat. Both are completion wakes. The first finds the run pending and reports it; the second finds it reported.
+{{/app}}
+
+**First, decide whether this heartbeat needs a report.** A heartbeat is a completion wake only while a run is pending. Once you have reported the outcome, later heartbeats for that run need nothing. End them with exactly `HEARTBEAT_OK`, alone.
+
+Any heartbeat received while an `{{ALIGNDEV}} code` run is **still pending** enters this completion procedure:
+
+1. **Reconcile and read the run.** Run `{{ALIGNDEV}} code status <session-file> --result` from the run's worktree when you retained its path. Otherwise, for a ticket run, use `{{ALIGNDEV}} code status --ticket <id> --result`, including `side-N`. For a run tagged with this session's key, use `{{ALIGNDEV}} code status --meta <KEY> --result`: it selects the newest run carrying that key, wherever it sits under `.plans/`. The shared worktree may hold runs from other threads, so never select its newest run indiscriminately. If it reports `running`, keep the run pending and end the turn with exactly `HEARTBEAT_OK`.
+2. **Verify, then report — one message that ends the turn.** Any `{{ALIGNDEV}} code` run launched from this completion turn — a manual test, a review, the next work item — launches exactly like the first one: backgrounded, with the chained completion wake. Its report becomes the launch acknowledgement, and the outcome lands on that run's own wake. Then report, in the user's language, where the work was requested:
+
+   `Coding run {succeeded | failed} — the agent reports: {one-line summary of the Result block}. {What you verified.}`
+
+   For a consultation, answer it directly from the findings; include a failure or uncertainty when relevant. The coding-run template above is for change reports.
+
+   The report is the plain text that ends the turn. It must be the turn's **final message**: text written between tool calls may never post. Never follow it with `NO_REPLY`, `HEARTBEAT_OK`, a duplicate message-tool post, or another tool call.
+
+The fix of a failing check is a fresh run with its own completion wake; the wake you were answering is discharged by your report.
+{{/openclaw}}
 
 ## CLI reference
 
@@ -164,14 +152,8 @@ Don't reconstruct what happened: no re-running the agent, no `git` archaeology t
 {{ALIGNDEV}} code new --catchup --ticket <id> [--protocol <protocol>] [--message-file <path|->]
 {{ALIGNDEV}} code new --message "..."
 {{ALIGNDEV}} code resume <sessionId> [--protocol <protocol>] [--message "..."]
-{{#openclaw}}
-{{ALIGNDEV}} code status (<session-file> | --ticket <id> | --no-ticket)
-{{/openclaw}}
-{{#codingAgent}}
-{{ALIGNDEV}} code new --message-file <path> --quiet --meta <unique-run-key>
-{{ALIGNDEV}} code resume <sessionId> --message-file <path> --quiet --meta <unique-run-key>
+{{ALIGNDEV}} code (new | resume <sessionId>) --message-file <path> [--quiet] [--meta <key>]
 {{ALIGNDEV}} code status (<session-file> | --ticket <id> | --no-ticket | --meta <key>) [--result]
-{{/codingAgent}}
 {{ALIGNDEV}} code quota [--profile <name>]
 ```
 
@@ -179,14 +161,8 @@ Don't reconstruct what happened: no re-running the agent, no `git` archaeology t
 |---------|-------------|
 | `new` | Start a new session. |
 | `resume <sessionId>` | Continue an existing session. |
-{{#openclaw}}
-| `status` | Reconcile and show one run's durable status, including `contextTokens`. Give the session file, or `--ticket <id>` / `--no-ticket` to select the newest run of that scope. Does not start the agent. |
-| `quota` | Show the profile's native quota source and account limits. Accepts `--profile`; independent of the coding child. |
-{{/openclaw}}
-{{#codingAgent}}
-| `status` | Reconcile and show one run's durable status, including `contextTokens`. Select exactly one file, `--ticket <id>`, `--no-ticket`, or `--meta <key>`; scope/key selectors choose their newest matching run. Does not start the agent. |
+| `status` | Reconcile and show one run's durable status, including `contextTokens`. Select exactly one of the session file, `--ticket <id>`, `--no-ticket` or `--meta <key>`; the last three choose their newest matching run. Does not start the agent. |
 | `quota` | Show the profile's native quota source and account limits. Accepts `--profile`; independent of the agent. |
-{{/codingAgent}}
 
 | Option | Description |
 |--------|-------------|
@@ -199,21 +175,11 @@ Don't reconstruct what happened: no re-running the agent, no `git` archaeology t
 | `--catchup` | Load the ticket history before the protocol and message. `new` only, requires a ticket. Alone, it returns a short synthesis. |
 | `--model <model>` | {{MODEL_POLICY}}. A new session defaults to {{DEFAULT_MODEL}}; a resume keeps the session's model. Prefer the default (omit the flag). |
 | `--effort <level>` | {{EFFORT_POLICY}}. A new session defaults to {{DEFAULT_EFFORT}}; a resume keeps the session's effort. Prefer the default (omit the flag). |
-{{#openclaw}}
-| `--meta "..."` | Opaque handoff string stored verbatim in the session file's `meta:` frontmatter. `{{ALIGNDEV}} code` never reads it — it's for you to stash context the run's later reader needs (e.g. where to report the outcome). |
-{{/openclaw}}
-{{#codingAgent}}
-| `--meta <key>` | On `new/resume`, store an opaque handoff key verbatim. On `status`, select the newest run with that exact key anywhere in the active session tree. Use a unique key per run for exact asynchronous lookup. |
+| `--meta <key>` | On `new/resume`, store an opaque handoff string verbatim in the session file's `meta:` frontmatter, for the run's later reader. On `status`, select the newest run carrying that exact value, anywhere in the session tree. A key unique to one run selects exactly that run. |
 | `--quiet` | `new/resume` only. Suppress live transcript stdout, preserving the durable transcript, initial `Session file:` line, new `Session ID:`, and failure diagnostics. |
 | `--result` | `status` only. Append a terminal run's final Result when present, without transcript output. Running runs show metadata only. No numeric final-text byte cap. |
-{{/codingAgent}}
 
-{{#openclaw}}
-`{{ALIGNDEV}} code status` seals a `running` record only when its `machineId` matches this installation and its pid is conclusively gone or reused. Foreign, legacy and uncertain records stay `running`; a sealed run reports `status: failed`, `exitReason: terminated`. `{{ALIGNDEV}} code quota` works without a `.plans` directory and does not start a coding session. Its output belongs to the selected native quota CLI's account; account pairing with the coding child is not verified.
-{{/openclaw}}
-{{#codingAgent}}
-`{{ALIGNDEV}} code status` marks a run whose process died as `failed`, `exitReason: terminated`. `{{ALIGNDEV}} code quota` needs no `.plans` and starts no session. Its output belongs to the selected native quota CLI's account; account pairing with the agent is not verified.
-{{/codingAgent}}
+`{{ALIGNDEV}} code status` seals a `running` record only when its `machineId` matches this installation and its pid is conclusively gone or reused. Foreign, legacy and uncertain records stay `running`; a sealed run reports `status: failed`, `exitReason: terminated`. `{{ALIGNDEV}} code quota` needs no `.plans` and starts no session. Its output belongs to the selected native quota CLI's account; account pairing with the agent is not verified.
 
 ### Profiles and resume
 
@@ -229,11 +195,8 @@ Profile selection, native configuration directories, quota sources and settings 
 
 {{PERMISSIONS}}. The agent needs read and write access to the work files under that policy. A worktree's `.plans` may be a symlink to the main worktree's, and a symlink grants no sandbox permission. Report missing access instead of enabling bypass permissions or granting the whole main repository.
 
-{{#openclaw}}
-For `new` runs, the `Session ID:` is printed to stdout and written with `agent: {{AGENT}}` in the session file frontmatter. Save it to resume the conversation later. Resume requires the same selected agent; agentless legacy sessions require a new session.
-{{/openclaw}}
+For `new` runs, the agent's `Session ID:` is printed to stdout and recorded as `sessionId`, with `agent: {{AGENT}}`, in the session file's frontmatter. Save it for resume, which requires the same agent; agentless legacy sessions require a new session.
 {{#codingAgent}}
-For `new` runs, the agent's `Session ID:` is printed to stdout and recorded as `sessionId` with `agent: {{AGENT}}` in the durable session file. Save it for resume, which requires the same agent; agentless legacy sessions require a new session.
 {{#pi}}
 
 A Pi assistant retains the session ID from authoritative `status --result` retrieval, without waiting at launch.
@@ -248,6 +211,18 @@ A Pi assistant retains the session ID from authoritative `status --result` retri
 ```
 
 When asking a question (not executing a plan) with `new` and no protocol, the agent will try to implement by default. End the message with a constraint: *"Do not implement anything. We need to talk first."*
+
+## What the message carries
+
+The agent reads the project's instructions, documentation and work files on its own. The message carries what it cannot read: the task, the user's requirements and decisions, and the globally installed tools the task needs, each named as **globally installed**. Point at a review, a spec or a plan by its path instead of restating it. Your playbook stays with you, except where it says to pass a rule to the agent. A task you would have kept because it needs a global tool is one more thing to delegate.
+
+## Tests, lint, build
+
+The project's checks are routine hygiene. The agent usually runs them on its own; request only missing, relevant checks. Scope automated checks and other development tooling to the task's needs, reusing valid results and skipping unnecessary work. Broaden for uncertain impact or project requirements. Pass this rule to the agent and report material omissions.
+
+## Dev-server while working
+
+Before non-trivial code changes, such as executing a plan, stop declared services with `{{ALIGNFIRST}} dev down`: they consume resources and may interfere with the work. Start them with `{{ALIGNFIRST}} dev` only when needed; default workspaces have no services.
 
 ## Spec-Plan-Execute workflow
 
