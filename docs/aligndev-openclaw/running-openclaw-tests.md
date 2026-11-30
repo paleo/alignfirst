@@ -170,7 +170,7 @@ The fresh-session reaction helper observes a claim, history read, and lobster re
 
 ### Scenario selection
 
-After upgrades, select a few representative scenarios for the changed behavior. Never run the full matrix by default. Record the selected cases and what each checks. Start with one iteration on the relevant surface; use both surfaces when the change affects their shared contract. Conversation-model tests use Terra only, with Haiku through OpenRouter as judge.
+Editing the playbook instructions requires no scenario run. After upgrades, select a few representative scenarios for the changed behavior. Never run the full matrix by default. Record the selected cases and what each checks. Start with one iteration on the relevant surface; use both surfaces when the change affects their shared contract. Conversation-model tests use Terra only, with Haiku through OpenRouter as judge.
 
 For example, A01 exercises native handoff and A08 exercises background completion and later-run delivery. Choose A21 for retry changes or A20 for takeover races. These are selection examples, not a required combined set.
 

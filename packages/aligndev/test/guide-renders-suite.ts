@@ -110,6 +110,7 @@ function guideArgsOf({ platform, surface }: Variant): string[][] {
   const topics = PLAYBOOK_TOPICS[guideContextOf({ platform, surface })];
   return [
     channel,
+    ...(surface === undefined ? [["project"]] : []),
     ...topics.map((topic) => [...channel, topic]),
     ...Object.keys(CODING_PROFILES).map((name) => [...channel, "code", "--profile", name]),
   ];
@@ -136,7 +137,7 @@ function isServed(
   { platform, surface }: Variant,
 ): boolean {
   if (topic === undefined || topic === "code") return true;
-  if (topic === "project") return platform === "openclaw";
+  if (topic === "project") return channel === undefined;
   if (channel !== undefined && !isSurface(channel)) return false;
   return PLAYBOOK_TOPICS[guideContextOf({ platform, surface: channel ?? surface })].includes(topic);
 }
