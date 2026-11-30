@@ -33,7 +33,7 @@ Text only for a coding agent.
 {{/codingAgent}}
 ```
 
-Assistant instructions are read at execution time through `{{ALIGNFIRST}} assistant-instructions` from the selected workplace. The command prints project guidance, then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks.
+Assistant instructions are read at execution time through `{{ALIGNFIRST}} assistant-instructions`: once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session), and again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). The command prints project guidance, then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks.
 
 A platform block sits at the top level. A surface block and `{{#thread}}` never sit inside a `{{#codingAgent}}` block, and `{{#conversation}}` sits anywhere. A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}` or `{{#agy}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. An unknown name, a misplaced block, an unclosed block or a stray closing marker fails the render, naming the template and the line.
 
@@ -45,11 +45,19 @@ After block removal, runs of blank lines collapse to one, which repairs the gaps
 
 The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Prefer rewording a sentence so that every context shares it over duplicating its paragraph. A paragraph is one line, so a fact that one context adds to a shared list item goes on an indented line of its own, inside that context's block, right after the item.
 
+A rule is stated in one owner section: the delivery rule in "Delivery" of the playbook, the request capture in "Request capture" of the working session, the background launch and completion in `code.md`. Other places cite the owner or stay silent. Three recalls repeat a rule outside its owner, each as one line in its context's block, at the point of action:
+
+- OpenClaw, Step 4 of `project-workspace-setup` — the message that ends the setup turn carries the `[WORKSPACE]` banner again.
+- OpenClaw, `code.md` — the launch acknowledgement is the plain text that ends the launch turn.
+- Thread, before a first coding delegation, in Step 7 of `project-workspace-setup`, Step 3 of `consultation` and the creation procedure of `project-lifecycle` — apply the playbook's takeover-turn checkpoint.
+
+The OpenClaw wake procedure of `code.md` also keeps its own final-message rule.
+
 Editing the OpenClaw text is ordinary work and requires no scenario run. Check an edit by rendering each context's guides before and after it.
 
 ### Step numbers stay aligned
 
-Cross-references cite step numbers, as in "Step 5 of `{{GUIDE}} project-workspace-setup`". When a step is OpenClaw only, the `codingAgent` variant gets its own step under the same number, with its own content or a one-line skip. Every shared reference then stays valid without renumbering.
+Cross-references cite step numbers, as in "Step 5 of `{{GUIDE}} project-workspace-setup`". When a step differs by context, each context gets its own step under the same number, with its own content or a one-line skip, as Steps 1 and 2 of `working-session` do. Every shared reference then stays valid without renumbering.
 
 ### `codingAgent` prose
 
@@ -61,14 +69,15 @@ Write every command as `{{ALIGNDEV}} …` or `{{ALIGNFIRST}} …`. They render a
 
 ### Core and runbooks
 
-A harness truncates a long command output, so every rendered guide stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw`. `packages/aligndev/test/guide-renders.test.ts` enforces the first limit, and `packages/aligndev/test/openclaw/guide-renders.test.ts` the second, both in CI. The unrecognized-harness render of `guide code` holds every harness block, exceeds 25,000 and stays outside the test. An operator shell, which has no output cap, receives it. So does a session whose environment carries the markers of several harnesses; setting `ALIGNDEV_ASSISTANT_HARNESS` restores its own render. The global assistant instructions that the dispatcher appends from `~/.alignfirst/ASSISTANTS.md` fall outside these limits: their author keeps them short.
+A harness truncates a long command output, so every rendered guide stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw`. `packages/aligndev/test/guide-renders.test.ts` enforces the first limit, and `packages/aligndev/test/openclaw/guide-renders.test.ts` the second, both in CI. The unrecognized-harness render of `guide code` holds every harness block and stays outside the test: nothing bounds its size. An operator shell, which has no output cap, receives it. So does a session whose environment carries the markers of several harnesses; setting `ALIGNDEV_ASSISTANT_HARNESS` restores its own render. The global assistant instructions that the dispatcher appends from `~/.alignfirst/ASSISTANTS.md` fall outside these limits: their author keeps them short.
 
-A section stays in the core, `working-session`, when most sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too.
+A section stays in the core, `working-session`, when most sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too. Guidance used only at delegation time lives in `code`, and guidance used only on the completion turn in `change-wrap-up`.
 
 A cross-reference depends on where its target lives:
 
 - The core and a runbook cite another guide by its command, `{{GUIDE}} <topic>`.
-- A runbook cites a core section by its title followed by "in your working-session guide" or "from your working-session guide", without the command: the core is already in the session.
+- A runbook or `code.md` cites a core section by its title followed by "in your working-session guide" or "from your working-session guide", without the command: the core is already in the session.
+- A section of another guide is cited by its title followed by "in `{{GUIDE}} <topic>`".
 - A section title alone is cited only inside the same guide.
 
 ## One rule, stated once
