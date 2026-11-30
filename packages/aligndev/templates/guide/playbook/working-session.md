@@ -72,6 +72,8 @@ These values hold for the whole session. Only `{{GUIDE}} project-workspace-setup
 {{#codingAgent}}
 
 Another project resolves the same way from its own directory, and has no session workplace. Resolve each project once per session.
+
+A session started outside any Git repository has no project of its own: every project is another project. Take its path from the request or the instructions, or ask.
 {{/codingAgent}}
 {{#ocApp}}
 
