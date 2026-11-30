@@ -1,5 +1,16 @@
 # aligndev
 
+## 0.37.0
+
+### Minor Changes
+
+- 25054b5: A coding-agent assistant can now create a project, onboard a repository and remove a project; these require `projectsRoot` in the settings. Onboarding accepts a repository already on disk or without a remote.
+
+### Patch Changes
+
+- bd96b31: The assistant's guide now covers a coding-agent session started outside any Git repository, and applies the tracker's word to compound terms such as _issue directory_.
+- 4406ace: Unified the assistant's guides across OpenClaw and coding-agent sessions. Work on several projects now runs as one task per project in every context, the workspace setup decides the workplace in one step, and a finished run is read with `aligndev code status --result`.
+
 ## 0.36.0
 
 ### Minor Changes
