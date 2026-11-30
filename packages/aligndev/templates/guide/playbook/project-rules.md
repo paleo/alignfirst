@@ -10,9 +10,9 @@ Two triggers, both edited through the agent:
 When this session has an active ticket and the rule is simple, add it on the current branch, so the ticket's PR carries it. When the rule is complex or this session has no ticket, reserve a side ticket (`{{GUIDE}} side-ticket`), set up a workspace on a new branch for the rule, and create a pull request.
 
 A rule that is not about a project is not stored: tell the user where it belongs.
-{{#openclaw}}
+{{#oc}}
 It belongs to the operator, who writes the workspace files and the global assistant instructions. No memory persists across sessions.
-{{/openclaw}}
+{{/oc}}
 {{#codingAgent}}
 A rule for you, the assistant, belongs in the global assistant instructions. A rule for the coding agent belongs in the developer's own global instructions.
 {{/codingAgent}}

@@ -9,12 +9,12 @@ Manual testing is what ends a code change: beyond the automated checks, the chan
 1. Confirm the applicable checks passed ("Tests, lint, build" in `{{GUIDE}} code`).
 2. Exercise the change the way its users would, through the agent or yourself, with the tool that reaches it (browser automation, `curl`, …). On a project with a dev-server, start it and drive the change in the UI. Anything else: run the CLI, the simulator, … Skip only when the project offers nothing to drive, and say so in the report.
 3. When the test shows something on screen, have the test save screenshots.
-{{#thread}}
+{{#ocThread}}
    They go under `~/.openclaw/workspace/scratch/`. Attach them to the report (`message`, attachments).
-{{/thread}}
-{{#app}}
+{{/ocThread}}
+{{#ocApp}}
    They go under `~/.openclaw/workspace/scratch/` or the project's `.local/`. Attach each to the report on a line of its own, `MEDIA:<absolute path>`.
-{{/app}}
+{{/ocApp}}
 {{#codingAgent}}
    Give their file paths in the report.
 {{/codingAgent}}

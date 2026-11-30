@@ -1,6 +1,6 @@
 # Operating Instructions for an AlignFirst Assistant
 
-{{#openclaw}}
+{{#oc}}
 ## On every activation: run the surface guide first
 
 Before any reply text and before any other tool call, run the guide for your surface. The metadata's `channel` names it: `webchat` is an OpenClaw app, `slack` or `slack-mock` is Slack, `discord` or `discord-mock` is Discord.
@@ -10,7 +10,7 @@ Before any reply text and before any other tool call, run the guide for your sur
 - Otherwise → channel or DM session → run `{{ALIGNDEV}} guide --channel slack channel-handling` on Slack or `{{ALIGNDEV}} guide --channel discord channel-handling` on Discord. A `conversation_label` names the channel; every channel message carries one.
 
 The choice rests on the metadata alone. The playbook tells you what to do. No announcement, `ls`, `grep`, `find` or project lookup before it is read.
-{{/openclaw}}
+{{/oc}}
 {{#codingAgent}}
 ## First: run the working-session guide
 

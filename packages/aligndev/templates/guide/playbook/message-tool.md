@@ -1,17 +1,17 @@
-{{#slack}}
+{{#ocSlack}}
 # Extended `message` actions on Slack
 
 The workspace `AGENTS.md` carries the core calls for history recovery and attachments. Read this reference when you need a reaction, edit, delete, or search.
-{{/slack}}
-{{#discord}}
+{{/ocSlack}}
+{{#ocDiscord}}
 # Extended `message` actions on Discord
 
 The workspace `AGENTS.md` carries the core calls for thread creation, history recovery, renaming, and attachments. Read this reference when you need a DM, a cross-surface post, or a reaction.
-{{/discord}}
+{{/ocDiscord}}
 
 ## Targets and IDs
 
-{{#slack}}
+{{#ocSlack}}
 The inbound conversation metadata provides `chat_id` and `message_id`.
 
 For `target`, pass `chat_id` exactly as provided, including its `channel:` prefix. For `threadId`, pass only the bare thread ID.
@@ -23,8 +23,8 @@ Slack supports `send`, `read`, `react`, `edit`, `delete`, `search`, and `sendAtt
 ```jsonc
 { "action": "send", "channel": "<Slack surface id>", "target": "<channel chat_id>", "threadId": "<triggering root timestamp>", "message": "<starter>" }
 ```
-{{/slack}}
-{{#discord}}
+{{/ocSlack}}
+{{#ocDiscord}}
 The inbound conversation metadata provides `chat_id`, `message_id`, and the guild's `group_space`.
 
 For `target`, pass `chat_id` exactly as provided. Keep the prefix: `"channel:<id>"` for channels and threads, `"user:<id>"` for DMs. An unprefixed ID is ambiguous.
@@ -46,21 +46,21 @@ Post into a channel or DM:
 ```jsonc
 { "action": "send", "channel": "<Discord surface id>", "target": "<channel:... or user:... chat_id>", "message": "<text>" }
 ```
-{{/discord}}
+{{/ocDiscord}}
 
 ## Reactions
 
 ```jsonc
-{{#slack}}
+{{#ocSlack}}
 { "action": "react", "channel": "<Slack surface id>", "target": "<chat_id>", "messageId": "<message id>", "emoji": "lobster" }
-{{/slack}}
-{{#discord}}
+{{/ocSlack}}
+{{#ocDiscord}}
 { "action": "react", "channel": "<Discord surface id>", "target": "<chat_id>", "messageId": "<message id>", "emoji": "🦞" }
-{{/discord}}
+{{/ocDiscord}}
 ```
-{{#discord}}
+{{#ocDiscord}}
 
 ## Attachment boundary
 
 Discord attachments travel with `send` and its `attachments` array. Discord has no `sendAttachment` action.
-{{/discord}}
+{{/ocDiscord}}

@@ -1,13 +1,24 @@
-import type { CommandForms } from "../command-form.js";
-import { PLATFORMS, type Platform } from "../assistant-harness.js";
+import type { Platform } from "../assistant-harness.js";
 import { CODING_AGENTS, type CodingAgent } from "../code/coding-agent.js";
+import type { CommandForms } from "../command-form.js";
 import { readTemplate } from "../templates.js";
 
 export const SURFACES = ["slack", "discord", "app"] as const;
 
-// Derived facts: `thread` holds on Slack and Discord; `conversation` in an app conversation and
+const PLATFORM_BLOCKS = {
+  oc: "openclaw",
+  codingAgent: "codingAgent",
+} as const satisfies Record<string, Platform>;
+
+const SURFACE_BLOCKS = {
+  ocSlack: "slack",
+  ocDiscord: "discord",
+  ocApp: "app",
+} as const satisfies Record<string, Surface>;
+
+// Derived facts: `ocThread` holds on Slack and Discord; `conversation` in an app conversation and
 // under codingAgent.
-const THREAD = "thread";
+const OC_THREAD = "ocThread";
 const CONVERSATION = "conversation";
 
 const MARKER = /^\{\{([#/])([A-Za-z]+)\}\}$/;
@@ -27,7 +38,14 @@ interface OpenBlock {
   line: number;
 }
 
-type BlockName = Platform | Surface | CodingAgent | typeof THREAD | typeof CONVERSATION;
+type BlockName =
+  | PlatformBlock
+  | SurfaceBlock
+  | CodingAgent
+  | typeof OC_THREAD
+  | typeof CONVERSATION;
+type PlatformBlock = keyof typeof PLATFORM_BLOCKS;
+type SurfaceBlock = keyof typeof SURFACE_BLOCKS;
 
 // Renders `templates/guide/<name>`: the blocks first, then the placeholders — the command forms,
 // the guide command of the render, and every key of `values`.
@@ -63,7 +81,7 @@ function guidePlaceholder(active: ActiveBlocks, forms: CommandForms): Record<str
 }
 
 // A block is `{{#<name>}}` … `{{/<name>}}`, each marker alone on its line, and names a fact. A
-// platform block sits at the top level. A surface block and `thread` never sit inside a
+// platform block sits at the top level. A surface block and `ocThread` never sit inside a
 // `codingAgent` block. A harness block sits inside a `codingAgent` block, never inside another
 // harness block. `conversation` sits anywhere.
 // A line is kept when every block around it holds. The runs of empty lines that removed blocks
@@ -90,10 +108,11 @@ export function renderBlocks(text: string, active: ActiveBlocks, templateName: s
 }
 
 function isActive(name: BlockName, active: ActiveBlocks): boolean {
-  if (name === THREAD) return active.surface === "slack" || active.surface === "discord";
+  if (name === OC_THREAD) return active.surface === "slack" || active.surface === "discord";
   if (name === CONVERSATION) return active.surface === "app" || active.platform === "codingAgent";
   if (isCodingAgent(name)) return active.harness === undefined || active.harness === name;
-  return name === active.platform || name === active.surface;
+  if (isPlatformBlock(name)) return active.platform === PLATFORM_BLOCKS[name];
+  return active.surface === SURFACE_BLOCKS[name];
 }
 
 function openBlock(
@@ -103,16 +122,16 @@ function openBlock(
   templateName: string,
 ): OpenBlock {
   const insideCodingAgent = open.some((block) => block.name === "codingAgent");
-  if (isPlatform(name)) {
+  if (isPlatformBlock(name)) {
     const outer = open.at(-1);
     if (outer !== undefined) {
       throw blockError(templateName, line, `platform block "${name}" inside "${outer.name}"`);
     }
     return { name, line };
   }
-  if (isSurface(name) || name === THREAD) {
+  if (isSurfaceBlock(name) || name === OC_THREAD) {
     if (insideCodingAgent) {
-      const block = isSurface(name) ? `surface block "${name}"` : `block "${name}"`;
+      const block = isSurfaceBlock(name) ? `surface block "${name}"` : `block "${name}"`;
       throw blockError(templateName, line, `${block} inside a codingAgent block`);
     }
     return { name, line };
@@ -141,16 +160,20 @@ function closeBlock(name: string, line: number, open: OpenBlock[], templateName:
 
 function isBlockName(name: string): name is BlockName {
   return (
-    isPlatform(name) ||
-    isSurface(name) ||
+    isPlatformBlock(name) ||
+    isSurfaceBlock(name) ||
     isCodingAgent(name) ||
-    name === THREAD ||
+    name === OC_THREAD ||
     name === CONVERSATION
   );
 }
 
-function isPlatform(name: string): name is Platform {
-  return (PLATFORMS as readonly string[]).includes(name);
+function isPlatformBlock(name: string): name is PlatformBlock {
+  return Object.hasOwn(PLATFORM_BLOCKS, name);
+}
+
+function isSurfaceBlock(name: string): name is SurfaceBlock {
+  return Object.hasOwn(SURFACE_BLOCKS, name);
 }
 
 export function isSurface(name: string): name is Surface {

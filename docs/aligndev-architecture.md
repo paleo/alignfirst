@@ -60,12 +60,12 @@ Detection precedes `OPENCLAW_SHELL` because an agent that `aligndev code` launch
 
 Variants sit in blocks, each marker alone on its line. A block names a fact, and a line is kept when every block around it holds:
 
-- A platform block, `{{#openclaw}}` or `{{#codingAgent}}`, sits at the top level.
-- A surface block, `{{#slack}}`, `{{#discord}}` or `{{#app}}`, and `{{#thread}}` never sit inside a `{{#codingAgent}}` block.
+- A platform block, `{{#oc}}` or `{{#codingAgent}}`, sits at the top level.
+- A surface block, `{{#ocSlack}}`, `{{#ocDiscord}}` or `{{#ocApp}}`, and `{{#ocThread}}` never sit inside a `{{#codingAgent}}` block.
 - A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}` or `{{#agy}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. It holds for the assistant's harness; every harness block holds when the harness is unrecognized.
 - `{{#conversation}}` sits anywhere.
 
-`thread` and `conversation` are derived: `thread` holds on Slack and Discord, `conversation` on `app` and under `codingAgent`.
+`ocThread` and `conversation` are derived: `ocThread` holds on Slack and Discord, `conversation` on `app` and under `codingAgent`.
 
 Playbook-topic rendering reads no project report and performs no guide-file discovery. It requires `projectsRoot`, the value of `{{PROJECTS_ROOT}}`, for every topic under `openclaw` and for `project-lifecycle` alone under `codingAgent`. Every platform asks the assistant to run `alignfirst assistant-instructions` once per project and per session, from the session workplace or from PROJECT_PATH, and again from the settled workplace when it differs. AlignFirst prints project guidance, then the project's assistant guide in an `<assistant-instructions scope="project">` block carrying its absolute path. The guide is the optional `ASSISTANTS.md`; a missing or blank guide leaves the guidance alone. Editing uses `locations.assistantInstructionsFile` from `alignfirst config --json` in the selected worktree; it always names the file to read, edit or create. Assistant instructions and coding-agent context remain distinct. The `code` topic still reads the report in the actual cwd for independent project profile selection.
 

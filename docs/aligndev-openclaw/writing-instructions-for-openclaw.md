@@ -16,18 +16,18 @@ A block names a fact, each marker alone on its line. A line is kept when every b
 
 | Context | Facts |
 | --- | --- |
-| Slack | `openclaw`, `slack`, `thread` |
-| Discord | `openclaw`, `discord`, `thread` |
-| App | `openclaw`, `app`, `conversation` |
+| Slack | `oc`, `ocSlack`, `ocThread` |
+| Discord | `oc`, `ocDiscord`, `ocThread` |
+| App | `oc`, `ocApp`, `conversation` |
 | `codingAgent` | `codingAgent`, `conversation`, the assistant's harness: `claude`, `codex`, `pi` or `agy`, all four when unrecognized |
 
 ```text
-{{#openclaw}}
+{{#oc}}
 Text only for OpenClaw.
-{{#slack}}
+{{#ocSlack}}
 Text only for Slack.
-{{/slack}}
-{{/openclaw}}
+{{/ocSlack}}
+{{/oc}}
 {{#codingAgent}}
 Text only for a coding agent.
 {{/codingAgent}}
@@ -35,7 +35,7 @@ Text only for a coding agent.
 
 Assistant instructions are read at execution time through `{{ALIGNFIRST}} assistant-instructions`: once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session), and again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). The command prints project guidance, then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks.
 
-A platform block sits at the top level. A surface block and `{{#thread}}` never sit inside a `{{#codingAgent}}` block, and `{{#conversation}}` sits anywhere. A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}` or `{{#agy}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. An unknown name, a misplaced block, an unclosed block or a stray closing marker fails the render, naming the template and the line.
+A platform block sits at the top level. A surface block and `{{#ocThread}}` never sit inside a `{{#codingAgent}}` block, and `{{#conversation}}` sits anywhere. A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}` or `{{#agy}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. An unknown name, a misplaced block, an unclosed block or a stray closing marker fails the render, naming the template and the line.
 
 Blocks have no "or": text shared by several harnesses is repeated in each of their blocks. A harness block names its harness, as in "In Antigravity, …", because an unrecognized-harness render prints every harness block.
 
@@ -61,7 +61,7 @@ Cross-references cite step numbers, as in "Step 5 of `{{GUIDE}} project-workspac
 
 ### `codingAgent` prose
 
-The user talks to the `codingAgent` assistant in the session's conversation. Each task belongs to one project: by default the repository where the session started, or one designated by a path. Its prose names no OpenClaw tool, surface or sentinel: no thread, channel, `message`, `exec`, `thread_handoff`, `HEARTBEAT_OK` or `NO_REPLY`. Only `project-lifecycle` uses `aligndev project` and the project inventory there. A `{{#conversation}}` block is `codingAgent` prose too, since the app conversation reuses it; app-only facts go in `{{#app}}`. A command keeps its bare form, with its directory named in prose, as in "from PROJECT_PATH": the session's working directory never moves, and the playbook states once how to set a directory for one command. "The session's worktree" and "the session's branch" keep their literal meaning: a task on another project has no session workplace.
+The user talks to the `codingAgent` assistant in the session's conversation. Each task belongs to one project: by default the repository where the session started, or one designated by a path. Its prose names no OpenClaw tool, surface or sentinel: no thread, channel, `message`, `exec`, `thread_handoff`, `HEARTBEAT_OK` or `NO_REPLY`. Only `project-lifecycle` uses `aligndev project` and the project inventory there. A `{{#conversation}}` block is `codingAgent` prose too, since the app conversation reuses it; app-only facts go in `{{#ocApp}}`. A command keeps its bare form, with its directory named in prose, as in "from PROJECT_PATH": the session's working directory never moves, and the playbook states once how to set a directory for one command. "The session's worktree" and "the session's branch" keep their literal meaning: a task on another project has no session workplace.
 
 ### Placeholders
 

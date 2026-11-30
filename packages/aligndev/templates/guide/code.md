@@ -24,7 +24,7 @@ A run is pending while it is running and until its outcome is reported.
 
 ## Launching in the background
 
-{{#openclaw}}
+{{#oc}}
 Under OpenClaw, background the run through the `exec` tool:
 
 - Before the first `{{ALIGNDEV}} code` run of this session, call the `session_status` tool and read the `Session:` line from its result — that is this session's key. Obtain it once, reuse it for every run of this session.
@@ -34,19 +34,19 @@ Under OpenClaw, background the run through the `exec` tool:
 
   Chain with `;` (never `&&`) so a failed run wakes you too, and keep the `;` on the same line as the `{{ALIGNDEV}} code` command: a line that starts with `;` is a shell syntax error, the wake command never runs, and the run's completion is lost.
 
-{{#thread}}
+{{#ocThread}}
   The wake may reach you as a bare heartbeat with the text dropped, and OpenClaw's own `Exec completed` notice may lag behind it. Never wait for either text.
-{{/thread}}
-{{#app}}
+{{/ocThread}}
+{{#ocApp}}
   The wake may reach you as a bare heartbeat with the text dropped. Never wait for its text.
-{{/app}}
+{{/ocApp}}
 - Pass `background: true` and `timeoutSeconds: 0` (no kill timer). Never rely on the auto-yield or a finite timeout.
 - For a run launched without `--ticket` or `--no-ticket`, pass `--meta <KEY>` with this session's key. `{{ALIGNDEV}} code status --meta <KEY>` then finds its result among concurrent runs in the shared main worktree.
 - Set the exec `workdir` to the project root as an **absolute** path (`~` is not expanded there), or `cd` into the project inside the command itself.
 - The acknowledgement's "Use process (list/poll/log/…) for follow-up" does not apply to an `{{ALIGNDEV}} code` run. Call no `process` action on the `{{ALIGNDEV}} code` session, before or after the acknowledgement, including `poll` and `log`.
 
 As soon as the run is backgrounded, tell the user — in the user's language — that the agent is now working in the background and that you will report back when it finishes (e.g. *"The agent is running in the background — I'll let you know as soon as it's done."*). Post it even when the user asked to be notified only at completion: this line is the promise of exactly that, not an interruption — a launch with no acknowledgement reads as a session gone silent. The acknowledgement is the plain text that ends the turn on every surface. Only the final message is guaranteed to post, so write nothing and call no tool after it. Do **not** also post it via `message`, and do **not** poll.
-{{/openclaw}}
+{{/oc}}
 {{#codingAgent}}
 {{#pi}}
 ### Your harness: Pi
@@ -120,14 +120,14 @@ Verify the result before reporting it: for a run that changed code, run `{{GUIDE
 
 The report relays the agent's claim and what you verified. Report a failed run or a failing check plainly, and propose the next step. A fix is new work, in a new run; never retry silently. Keep session files, directories and records in place: they are the durable audit trail. When a session turns bad, start a new one.
 
-{{#openclaw}}
+{{#oc}}
 ### The completion wake
 
 The chained wake fires when the backgrounded `{{ALIGNDEV}} code` exits. This session receives a heartbeat, often as a plain heartbeat poll with no message text.
-{{#app}}
+{{#ocApp}}
 
 In this conversation, the run's exit brings two turns, about ten seconds apart: OpenClaw's `Exec completed` notice, then the chained wake as a heartbeat. Both are completion wakes. The first finds the run pending and reports it; the second finds it reported.
-{{/app}}
+{{/ocApp}}
 
 **First, decide whether this heartbeat needs a report.** A heartbeat is a completion wake only while a run is pending. Once you have reported the outcome, later heartbeats for that run need nothing. End them with exactly `HEARTBEAT_OK`, alone.
 
@@ -143,7 +143,7 @@ Any heartbeat received while an `{{ALIGNDEV}} code` run is **still pending** ent
    The report is the plain text that ends the turn. It must be the turn's **final message**: text written between tool calls may never post. Never follow it with `NO_REPLY`, `HEARTBEAT_OK`, a duplicate message-tool post, or another tool call.
 
 The fix of a failing check is a fresh run with its own completion wake; the wake you were answering is discharged by your report.
-{{/openclaw}}
+{{/oc}}
 
 ## CLI reference
 
