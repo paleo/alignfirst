@@ -132,9 +132,9 @@ For a `target` parameter, keep the whole `chat_id`, prefix included (e.g. `"chan
 Put screenshots, downloads, OCR/PDF scratch, temporary conversions, and other non-project artifacts in the project's gitignored `.local/` directory when it exists, otherwise in a temporary directory. Keep them out of tracked directories.
 
 {{#openclaw}}
-`~/.openclaw/workspace/scratch/` is the static media root of bare `MEDIA:` delivery. Its files persist across reboots until an administrator prunes them.
+`~/.openclaw/workspace/scratch/` is a static media root. Its files persist across reboots until an administrator prunes them. `MEDIA:` delivers a file from any directory.
 {{#thread}}
-A file attached through `message` must lie under this root.
+`message` attaches a file from a static media root only. Save under `~/.openclaw/workspace/scratch/` every file you will attach through `message`.
 {{/thread}}
 {{/openclaw}}
 
