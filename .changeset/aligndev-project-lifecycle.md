@@ -2,4 +2,4 @@
 "aligndev": minor
 ---
 
-Enabled project lifecycle (creating, onboarding, and physically removing projects) and `aligndev guide project` in coding-agent mode, added optional `projectsRoot` guidance, supported onboarding existing local repositories and direct default-branch setup, and refused physical removal of the session's own project or worktree.
+A coding-agent assistant can now create a project, onboard a repository and remove a project; these require `projectsRoot` in the settings. Onboarding accepts a repository already on disk or without a remote.

@@ -4,7 +4,7 @@ Hard-won notes from tightening the `myassistant` workspace files (`aligndev-open
 
 ## Shared templates
 
-The playbook templates and `code.md` serve four contexts: a Slack thread, a Discord thread and an app conversation under `openclaw`, and `codingAgent`, a Claude Code, Codex, Pi or Antigravity session acting as the assistant. `project.md` is OpenClaw only.
+The playbook templates and `code.md` serve four contexts: a Slack thread, a Discord thread and an app conversation under `openclaw`, and `codingAgent`, a Claude Code, Codex, Pi or Antigravity session acting as the assistant. `project.md` serves both platforms, without `--channel`.
 
 ### Dispatcher, playbook, entry topics
 
@@ -41,9 +41,11 @@ Blocks have no "or": text shared by several harnesses is repeated in each of the
 
 After block removal, runs of blank lines collapse to one, which repairs the gaps left by dropped blocks. Keep the templates free of double blank lines: the collapse would remove them from the rendered output.
 
-### Each surface's text stays identical
+### One text for every context
 
-The OpenClaw text was tuned against the harness scenarios. A sentence that names one surface, or a mechanism only one surface has, sits in that surface's block. When a sentence must differ for another context, keep the tuned paragraph untouched in its block and write the other copy in its own block right after it. A paragraph is one line, so a one-word difference duplicates the whole paragraph. Check an edit by rendering each surface's guides before and after it, and compare them with `--channel <surface>` normalized away. Rewording tuned text to share more of it needs harness runs.
+The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Prefer rewording a sentence so that every context shares it over duplicating its paragraph. A paragraph is one line, so a fact that one context adds to a shared list item goes on an indented line of its own, inside that context's block, right after the item.
+
+Editing the OpenClaw text is ordinary work and requires no scenario run. Check an edit by rendering each context's guides before and after it.
 
 ### Step numbers stay aligned
 
@@ -51,11 +53,11 @@ Cross-references cite step numbers, as in "Step 5 of `{{GUIDE}} project-workspac
 
 ### `codingAgent` prose
 
-The user talks to the `codingAgent` assistant in the session's conversation. Each task belongs to one project: by default the repository where the session started, or one designated by a path. Its prose names no OpenClaw tool, surface or sentinel: no thread, channel, `message`, `exec`, `thread_handoff`, `HEARTBEAT_OK` or `NO_REPLY`. It never mentions `aligndev project` or the project inventory either. A `{{#conversation}}` block is `codingAgent` prose too, since the app conversation reuses it; app-only facts go in `{{#app}}`. A command keeps its bare form, with its directory named in prose, as in "from PROJECT_PATH": the session's working directory never moves, and the playbook states once how to set a directory for one command. "The session's worktree" and "the session's branch" keep their literal meaning: a task on another project has no session workplace.
+The user talks to the `codingAgent` assistant in the session's conversation. Each task belongs to one project: by default the repository where the session started, or one designated by a path. Its prose names no OpenClaw tool, surface or sentinel: no thread, channel, `message`, `exec`, `thread_handoff`, `HEARTBEAT_OK` or `NO_REPLY`. Only `project-lifecycle` uses `aligndev project` and the project inventory there. A `{{#conversation}}` block is `codingAgent` prose too, since the app conversation reuses it; app-only facts go in `{{#app}}`. A command keeps its bare form, with its directory named in prose, as in "from PROJECT_PATH": the session's working directory never moves, and the playbook states once how to set a directory for one command. "The session's worktree" and "the session's branch" keep their literal meaning: a task on another project has no session workplace.
 
 ### Placeholders
 
-Write every command as `{{ALIGNDEV}} …` or `{{ALIGNFIRST}} …`. They render as `aligndev` and `alignfirst`, or as `npx -y aligndev` and `npx -y alignfirst` when `aligndev` runs through `npx`. Write a guide call as `{{GUIDE}} <topic>`: it renders as `aligndev guide --channel <surface>` under `openclaw` and `aligndev guide` under `codingAgent`, so the model carries the surface into every later call. The dispatcher writes its routes literally, and `{{ALIGNDEV}} guide project` takes no channel. `{{PROJECTS_ROOT}}` exists under `openclaw` only. Placeholders are replaced after block rendering, and the tests fail on any placeholder left in a rendered guide.
+Write every command as `{{ALIGNDEV}} …` or `{{ALIGNFIRST}} …`. They render as `aligndev` and `alignfirst`, or as `npx -y aligndev` and `npx -y alignfirst` when `aligndev` runs through `npx`. Write a guide call as `{{GUIDE}} <topic>`: it renders as `aligndev guide --channel <surface>` under `openclaw` and `aligndev guide` under `codingAgent`, so the model carries the surface into every later call. The dispatcher writes its routes literally, and `{{ALIGNDEV}} guide project` takes no channel. `{{PROJECTS_ROOT}}` exists under `openclaw`, and in `project-lifecycle` under `codingAgent`, where the render fails without `projectsRoot`. Placeholders are replaced after block rendering, and the tests fail on any placeholder left in a rendered guide.
 
 ### Core and runbooks
 

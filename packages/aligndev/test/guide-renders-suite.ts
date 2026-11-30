@@ -71,17 +71,9 @@ export function describeRenderedGuides(variants: Variant[]): void {
     beforeAll(async () => {
       const fixture = makeFixture();
       writeSettings(fixture.home, SETTINGS);
-      const withoutProjectsRoot = makeFixture();
-      writeSettings(withoutProjectsRoot.home, { code: SETTINGS.code });
       for (const variant of variants) {
         for (const args of guideArgsOf(variant)) {
           renders.push(await renderGuide(fixture, variant, args));
-        }
-        if (variant.platform === "codingAgent") {
-          const noRootVariant = { ...variant, label: `${variant.label}, no projectsRoot` };
-          for (const args of [[], ...PLAYBOOK_TOPICS.codingAgent.map((topic) => [topic])]) {
-            renders.push(await renderGuide(withoutProjectsRoot, noRootVariant, args));
-          }
         }
       }
     });

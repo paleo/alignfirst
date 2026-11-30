@@ -123,28 +123,24 @@ describe("guide project boundaries", () => {
     expect(result.stdout).not.toContain(realpathSync(fixture.root));
   });
 
-  it("renders configured or omitted projectsRoot in codingAgent playbook topics", async () => {
-    const configured = makeFixture();
-    writeConfig(configured.home, { ...CODING_AGENT_CONFIG, projectsRoot: "~/projects" });
-    const resolvedRoot = join(configured.home, "projects");
+  it("requires projectsRoot under codingAgent for the project-lifecycle runbook only", async () => {
     const omitted = makeFixture();
     writeConfig(omitted.home, CODING_AGENT_CONFIG);
-    for (const topic of ["working-session", "project-lifecycle"]) {
-      const withRoot = await runGuide(configured, [topic]);
-      expect(withRoot.code, withRoot.stderr).toBe(0);
-      expect(withRoot.stdout).toContain(resolvedRoot);
-      expect(withRoot.stdout).not.toContain("~/projects");
-      expect(withRoot.stdout).not.toContain("{{");
+    const refused = await runGuide(omitted, ["project-lifecycle"]);
+    expect(refused.code).toBe(1);
+    expect(refused.stdout).toBe("");
+    expect((await runGuide(omitted, ["project-workspace-setup"])).code).toBe(0);
 
-      const withoutRoot = await runGuide(omitted, [topic]);
-      expect(withoutRoot.code, withoutRoot.stderr).toBe(0);
-      expect(withoutRoot.stdout).toContain("--root");
-      expect(withoutRoot.stdout).not.toContain("{{");
-    }
+    const configured = makeFixture();
+    writeConfig(configured.home, { ...CODING_AGENT_CONFIG, projectsRoot: "~/all-projects" });
+    const rendered = await runGuide(configured, ["project-lifecycle"]);
+    expect(rendered.code, rendered.stderr).toBe(0);
+    expect(rendered.stdout).toContain("~/all-projects");
   });
+
   it("renders playbook topics without a project report or discovered instructions", async () => {
     const fixture = makeFixture();
-    writeConfig(fixture.home, CODING_AGENT_CONFIG);
+    writeConfig(fixture.home, { ...CODING_AGENT_CONFIG, projectsRoot: "~/projects" });
     const main = makeRepository(fixture.root, "project", {
       assistantInstructionsFile: "handbook.md",
     });

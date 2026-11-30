@@ -2,4 +2,4 @@
 "alignfirst": patch
 ---
 
-Updated the `coding-agent-assistant` setup topic to document project lifecycle support, hub-repository sessions, and optional `projectsRoot`.
+Documented `projectsRoot` for project creation, onboarding and removal in the `coding-agent-assistant` setup topic.

@@ -236,19 +236,13 @@ function renderPlaybookTemplate(
   forms: CommandForms,
 ): string {
   const template = `playbook/${name}.md`;
-  if (active.platform === "codingAgent") {
-    return renderGuideTemplate(template, active, forms, {
-      PROJECTS_ROOT_SETTING: renderProjectsRootSetting(config, forms.aligndev),
-    });
-  }
+  if (!needsProjectsRoot(name, active)) return renderGuideTemplate(template, active, forms);
   return renderGuideTemplate(template, active, forms, {
     PROJECTS_ROOT: requireProjectsRoot(config).written,
   });
 }
 
-function renderProjectsRootSetting(config: LoadedConfig, aligndev: string): string {
-  if (config.projectsRoot !== undefined) {
-    return `\`projectsRoot\` is \`${config.projectsRoot.path}\`. \`${aligndev} project\` scans it by default, and \`--root <dir>\` scans another directory.`;
-  }
-  return `\`projectsRoot\` is not configured. Pass \`--root <dir>\` to \`${aligndev} project\` when scanning a projects directory.`;
+// Under codingAgent, only the project-lifecycle runbook names the projects root.
+function needsProjectsRoot(name: string, active: ActiveBlocks): boolean {
+  return active.platform === "openclaw" || name === "project-lifecycle";
 }

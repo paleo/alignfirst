@@ -36,9 +36,7 @@ A runbook is a procedure you read fully when its situation arises.
 
 - `{{GUIDE}} work-files-setup` — the shared preparation gate before any operation that needs work files; requires only PROJECT_PATH.
 - `{{GUIDE}} project-workspace-setup` — single-project changes, protocol requests, and ticket status requests, before project work.
-{{#openclaw}}
-- `{{GUIDE}} project-lifecycle` — creating a project, onboarding a repository to clone, physically removing a project.
-{{/openclaw}}
+- `{{GUIDE}} project-lifecycle` — creating a project, onboarding a repository, physically removing a project.
 - `{{GUIDE}} consultation` — a standalone question, advice, or brainstorming: read-only work that produces understanding.
 - `{{GUIDE}} side-ticket` — explicit no-ticket work, at Step 5.
 - `{{GUIDE}} change-wrap-up` — the completion turn of a run that changed code: the manual test, the review of your own work, the MR/PR. Read it before you report the change as finished, and when the user brings up acceptance testing.
@@ -64,6 +62,8 @@ A takeover turn starts with the plugin's `Take over this thread.` message from `
 {{/thread}}
 {{#codingAgent}}
 ### Step 1 — Resolve the project
+
+A request that creates a project, or onboards a repository not cloned yet, has no PROJECT_PATH: Step 4 establishes it.
 
 A request can name another project. Otherwise its project is the one of the task it continues, or the repository where this session started. Ask when that is unclear.
 
@@ -192,32 +192,15 @@ TICKET_DIR lies in the work-files directory, `.plans/`, which may live in the pr
 
 Default rule: When the user asks you to handle or implement an existing ticket and a configured account gives you access to its platform, inspect the ticket before workspace setup. If its state is To do or equivalent and its assignee is either empty or your account, ensure it is assigned to your account and move it to In progress or equivalent when that state exists.
 
-{{#openclaw}}
 ### Step 4 — Route project lifecycle work
 
-{{#thread}}
-When the request creates a project, onboards a repository to clone, or physically removes a project, run `{{GUIDE}} project-lifecycle`, read it fully, and follow it before considering a project workspace. Creation and onboarding may start with a proposed PROJECT and no PROJECT_PATH. Removal requires the listed PROJECT_PATH selected in the starter or supplied by the user.
-{{/thread}}
-{{#app}}
-When the request creates a project, onboards a repository to clone, or physically removes a project, run `{{GUIDE}} project-lifecycle`, read it fully, and follow it before considering a project workspace. Creation and onboarding may start with a proposed PROJECT and no PROJECT_PATH. Removal requires the listed PROJECT_PATH supplied by the user.
-{{/app}}
-{{/openclaw}}
-{{#codingAgent}}
-### Step 4 — Decline project lifecycle work
-
-Creating a project, onboarding a repository to clone, or physically removing a project is not handled in this mode. Tell the user so.
-{{/codingAgent}}
+When the request creates a project, onboards a repository, or physically removes a project, run `{{GUIDE}} project-lifecycle`, read it fully, and follow it before considering a project workspace. Creation and onboarding may start with a proposed PROJECT and no PROJECT_PATH.
 
 Project-workspace cleanup is not physical project removal; follow `{{GUIDE}} workspace-cleanup`.
 
 ### Step 5 — Reserve a side ticket for explicit no-ticket work
 
-{{#openclaw}}
 Skip this step for consultations, project lifecycle, and operational work. A new project's bootstrap through its initial commit stays in the lifecycle procedure.
-{{/openclaw}}
-{{#codingAgent}}
-Skip this step for consultations and operational work.
-{{/codingAgent}}
 
 For new single-project work where the user explicitly says there is no ticket or asks for a side ticket, run `{{GUIDE}} side-ticket`, read it fully, and follow it before workspace setup.
 
@@ -243,10 +226,10 @@ The question on every turn is not a mode but a fact: does this request need a pr
 - **A required value is missing** — go to Step 7. Resolve or ask for it there. The moment the required values are known, follow the matching path above.
 
 {{#thread}}
-Changes to an existing project happen inside a linked workspace unless the user explicitly chose in-place work. Consultations use the main worktree by default. The lifecycle procedure also uses it for new-project bootstrap through its initial commit and repository onboarding on a setup branch.
+Changes to an existing project happen inside a linked workspace unless the user explicitly chose in-place work. Consultations use the main worktree by default. The lifecycle procedure also uses it for new-project bootstrap through its initial commit and repository onboarding.
 {{/thread}}
 {{#app}}
-Changes happen in the workplace the setup procedure decides. Consultations use the worktree the playbook names for read-only work. The lifecycle procedure uses the main worktree for new-project bootstrap through its initial commit and repository onboarding on a setup branch.
+Changes happen in the workplace the setup procedure decides. Consultations use the worktree the playbook names for read-only work. The lifecycle procedure uses the main worktree for new-project bootstrap through its initial commit and repository onboarding.
 {{/app}}
 
 ### Step 7 — Handle the actual request
@@ -409,7 +392,7 @@ The project's documentation is the agent's material, and the agent reads what it
 ### Main worktree and base branch
 
 {{#openclaw}}
-The main worktree at PROJECT_PATH is shared across sessions. It stays on the base branch, and no codebase file is edited there, with three exceptions: bootstrapping a new project before its initial commit and the repository-onboarding setup branch, both defined in `{{GUIDE}} project-lifecycle`, and an explicit user choice to work in place.
+The main worktree at PROJECT_PATH is shared across sessions. It stays on the base branch, and no codebase file is edited there, with three exceptions: bootstrapping a new project before its initial commit and repository onboarding, both defined in `{{GUIDE}} project-lifecycle`, and an explicit user choice to work in place.
 {{/openclaw}}
 {{#codingAgent}}
 The main worktree at PROJECT_PATH belongs to the user. Edits on the base branch happen only when the user chose to work there.
