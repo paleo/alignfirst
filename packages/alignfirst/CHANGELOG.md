@@ -1,5 +1,11 @@
 # alignfirst
 
+## 0.22.2
+
+### Patch Changes
+
+- 25054b5: Documented `projectsRoot` for project creation, onboarding and removal in the `coding-agent-assistant` setup topic.
+
 ## 0.22.1
 
 ### Patch Changes
