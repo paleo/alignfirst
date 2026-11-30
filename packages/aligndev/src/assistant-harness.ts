@@ -1,14 +1,13 @@
 import { type CodingAgent, detectCodingAgents } from "./code/coding-agent.js";
 
 export const HARNESSES = ["claude", "codex", "pi", "agy", "openclaw"] as const;
-export const PLATFORMS = ["openclaw", "codingAgent"] as const;
 export const ASSISTANT_HARNESS_VARIABLE = "ALIGNDEV_ASSISTANT_HARNESS";
 
 // The software that runs a session: the assistant's, or the coding agent's.
 export type Harness = (typeof HARNESSES)[number];
 
 // The guide's block selector, derived from the assistant's harness.
-export type Platform = (typeof PLATFORMS)[number];
+export type Platform = "openclaw" | "codingAgent";
 
 // `detected` explains an unrecognized harness in diagnostics.
 export interface AssistantHarness {
