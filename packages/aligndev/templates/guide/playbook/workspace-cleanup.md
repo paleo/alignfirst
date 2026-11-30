@@ -8,12 +8,12 @@ When the user asks to tear down one named project workspace (or worktree):
 
 1. Resolve the exact linked-worktree path through `{{ALIGNFIRST}} workspace list --json`; ask the user when it is ambiguous. Run `{{ALIGNFIRST}} workspace remove <exact-path>` from PROJECT_PATH yourself. It stops services, purges resources and protects dirty, locked, main, nested and shared-target paths; never force it. When an external tool owns deletion, run `{{ALIGNFIRST}} workspace teardown <exact-path>` instead, then let that owner delete it. Neither operation needs a coding launch or work-files preparation, even when plans are unsuitable. Stop on failure and retain state for retry.
 2. Confirm what was removed.
-{{#thread}}
+{{#ocThread}}
 3. Reset the thread session.
-{{/thread}}
-{{#app}}
+{{/ocThread}}
+{{#ocApp}}
 3. Say, in the same message, that this conversation can be archived.
-{{/app}}
+{{/ocApp}}
 
 When the user asks to clean the workspaces, proceed from each affected PROJECT_PATH:
 
@@ -29,15 +29,15 @@ Whenever you observe that a PR/MR is merged:
 1. Remove the source branch's linked workspace as "Cleanup requests" describes. A branch worked on in place stays checked out: the user decides when to leave it.
 2. Delegate the refresh of the merge target without a protocol: in the main worktree, clean and on its base branch, fetch and fast-forward it, then apply "Refreshing the workspace after a branch refresh" from your working-session guide.
 3. Report the removed workspace and refreshed branch. When unsuitable plans block the refresh delegation, the removal still happens; report the blocked refresh.
-{{#app}}
+{{#ocApp}}
 
 For this conversation's externally owned worktree, run `{{ALIGNFIRST}} workspace teardown` and report that it is ready for its owner to archive and delete. Adoption does not transfer deletion ownership.
-{{/app}}
+{{/ocApp}}
 
-{{#thread}}
+{{#ocThread}}
 ## Resetting a thread session
 
 After tearing down the project workspace, reset the thread session so the next message starts fresh: `gateway.call("sessions.reset", { key: ctx.sessionKey })`. From a shell: `openclaw gateway call sessions.reset --params '{"key":"<sessionKey>"}'`.
 
 Run the reset after the final reply: it clears the session you are in.
-{{/thread}}
+{{/ocThread}}

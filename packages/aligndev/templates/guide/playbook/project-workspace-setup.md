@@ -13,23 +13,23 @@ You need PROJECT, PROJECT_PATH and TICKET_ID, and the session workplace when the
 ## Step 2 — Decide the workplace
 
 The **session workplace** is the worktree and branch where the session started, when they belong to the task's project.
-{{#thread}}
+{{#ocThread}}
 A thread has none.
-{{/thread}}
+{{/ocThread}}
 {{#conversation}}
 A session started elsewhere, in a hub repository or in another project, has none.
 {{/conversation}}
-{{#app}}
+{{#ocApp}}
 A conversation started in the agent workspace has none either.
-{{/app}}
+{{/ocApp}}
 
 The workplace is the first case that matches:
 
 1. **The user's request or the instructions name the place** — a directory, a branch or a workspace: work there. Step 4 finds or attaches a named branch rather than choosing another ticket branch.
 2. **A workplace already serves the ticket** — the session's branch carries TICKET_ID, or a `[WORKSPACE]` banner posted here for PROJECT records a workplace whose branch does: work there, in place.
-{{#thread}}
+{{#ocThread}}
    A banner found in the thread's history counts, including when a fresh session takes over an old thread.
-{{/thread}}
+{{/ocThread}}
 3. **The session's worktree is a fresh harness worktree** — a clean linked worktree, on a detached HEAD or on a branch that carries no ticket ID, with no commit beyond the freshly fetched default branch. OpenClaw (branch `openclaw/<name>`) and coding-agent harnesses create such worktrees. Work in place on the ticket branch, without asking. First run Step 4's branch check and worktree check for TICKET_ID:
    - The ticket branch has a registered workspace: use that workspace, as sub-path 1 of Step 4. The fresh worktree stays unused.
    - The ticket branch exists without a workspace: run `git switch <branch>` in the session's worktree.
@@ -39,21 +39,21 @@ The workplace is the first case that matches:
 
 When the work happens in place or in a directory the user named, skip Step 3 and Step 4's branch selection: apply Step 4's existing-workplace preparation, post the `[WORKSPACE]` banner, then go to Step 5.
 
-{{#app}}
+{{#ocApp}}
 **An OpenClaw managed worktree.** A conversation created with a worktree runs in a checkout on branch `openclaw/<name>`, adopted by case 3. Switching it to the ticket branch takes it off `openclaw/<name>`, so OpenClaw retains it and never removes it, even when the conversation is archived or idle. From then on, the workspace rules apply to it like any other workspace, teardown and post-merge removal included. When OpenClaw owns deletion, run `{{ALIGNFIRST}} workspace teardown` before archiving it. Use `{{ALIGNFIRST}} workspace remove` only when the user has transferred deletion ownership.
-{{/app}}
+{{/ocApp}}
 
 ## Step 3 — Announce the setup
 
 When Step 2 opens or creates a workspace, say so in one short line before starting, in the user's language. When the task changed with the user's latest message, such as a ticket that just arrived or a corrected scope, add a one-line restatement of the task.
 
-{{#openclaw}}
+{{#oc}}
 Vary the wording: "Je prépare le workspace", "Setting up the workspace", "Spinning up the environment", "Getting the worktree ready", "Preparing the branch". No questions, no waiting.
-{{/openclaw}}
+{{/oc}}
 
-{{#discord}}
+{{#ocDiscord}}
 When the thread's name must change, the announcement carries the rename, as "Thread name" in your working-session guide describes.
-{{/discord}}
+{{/ocDiscord}}
 
 ## Step 4 — Set up the workspace
 
@@ -78,9 +78,9 @@ Relay the command's refusal instead of working around it: reuse the path it repo
 
 The moment the workplace is known — in place, attached (sub-path 1) or freshly set up (sub-paths 2 and 3) — post the `[WORKSPACE]` banner, before any `git` inspection or prose. Run the selected setup command in the foreground and report the state it returns. Run later Git commands and `{{ALIGNDEV}} code` from the workplace.
 
-{{#openclaw}}
+{{#oc}}
 The message that ends the setup turn carries the banner again.
-{{/openclaw}}
+{{/oc}}
 
 Bold the values in the markup the surface renders, and translate the labels into the user's language:
 
@@ -136,9 +136,9 @@ Combine them into the report and post it here. Use `--catchup` whenever the tick
 
 When the settled workplace is not where this session read the project's assistant instructions, run `{{ALIGNFIRST}} assistant-instructions` again from it.
 
-{{#thread}}
+{{#ocThread}}
 Before a first coding delegation, apply the playbook's takeover-turn checkpoint (`{{GUIDE}}`).
-{{/thread}}
+{{/ocThread}}
 
 The user's request is the go-ahead: announce what you are about to do in one line and do it. When the work is an `{{ALIGNDEV}} code` run, launch it as the delegation guide describes and end the turn on its acknowledgement.
 

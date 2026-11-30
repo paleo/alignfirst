@@ -89,7 +89,7 @@ describe("OpenClaw global assistant instructions", () => {
   it("prints the file verbatim in the dispatcher", async () => {
     const fixture = makeFixture();
     writeConfig(fixture.home, OPENCLAW_CONFIG);
-    const content = "Prefer the `pi` profile.\n{{#openclaw}}\nRun {{ALIGNDEV}} guide first.";
+    const content = "Prefer the `pi` profile.\n{{#oc}}\nRun {{ALIGNDEV}} guide first.";
     const path = writeGlobalInstructions(fixture, `${content}\n\n \n`);
     const result = await runGuide(fixture, [], { env: OPENCLAW_ENV });
     expect(result.code, result.stderr).toBe(0);

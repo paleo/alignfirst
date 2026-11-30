@@ -9,18 +9,18 @@ The user consults you, and you consult the agent. It reads the repository; you w
 ## Step 1 — Select the worktree
 
 Use the session workplace as it is: the worktree and branch where this session started, when they belong to the project. Without one, use the project's main worktree.
-{{#thread}}
+{{#ocThread}}
 A thread has no session workplace.
-{{/thread}}
+{{/ocThread}}
 
 When the question concerns another branch or a PR, or follows ongoing branch work here, use that branch's registered workspace instead: resolve it through `{{ALIGNFIRST}} workspace list --json`. When no worktree exists for that branch, report the limitation rather than inspecting a different branch. Create no worktree to answer a question.
 
 ## Step 2 — Record the revision
 
-{{#openclaw}}
+{{#oc}}
 When Step 1 selected the main worktree, refresh it first: verify that it is clean and on the default branch, fetch its remote, and fast-forward from its upstream with `git merge --ff-only`. Stop and report the obstacle when the branch is wrong, the worktree is dirty, the upstream is missing, or the refresh fails.
 
-{{/openclaw}}
+{{/oc}}
 Preserve local work: a question is never a reason to switch branches, stash, commit, reset, or resolve a merge. A branch workspace is inspected in its current state, without the workspace setup or branch-sync procedure.
 
 Retain `git rev-parse --short HEAD`, the revision the answer comes from. Report it when something in the answer looks inconsistent, and in the Step 5 record.
@@ -31,15 +31,15 @@ Run `{{ALIGNFIRST}} assistant-instructions` from the selected worktree. It print
 
 Delegation creates session files under the work files, so complete `{{GUIDE}} work-files-setup` from PROJECT_PATH first.
 
-{{#thread}}
+{{#ocThread}}
 Before a first coding delegation, apply the playbook's takeover-turn checkpoint (`{{GUIDE}}`).
-{{/thread}}
+{{/ocThread}}
 Run `{{ALIGNDEV}} code new --message` from the selected worktree, without `--protocol`, `--ticket`, or `--no-ticket`. Use the delegation guide's background launch and completion procedure.
 
 The message carries the complete question, however detailed, the selected branch, and an explicit constraint to investigate and answer without implementing changes.
-{{#openclaw}}
+{{#oc}}
 When the Step 2 refresh brought in new commits, it also carries the instructions of "Refreshing the workspace after a branch refresh" in your working-session guide.
-{{/openclaw}}
+{{/oc}}
 
 Retain the agent's session id. Later turns of the same topic resume that session, so the discussion accumulates in one place.
 

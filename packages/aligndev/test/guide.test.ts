@@ -178,7 +178,7 @@ describe("global assistant instructions", () => {
   it("prints the file verbatim in the dispatcher", async () => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
-    const content = "Prefer the `pi` profile.\n{{#openclaw}}\nRun {{ALIGNDEV}} guide first.";
+    const content = "Prefer the `pi` profile.\n{{#oc}}\nRun {{ALIGNDEV}} guide first.";
     const path = writeGlobalInstructions(fixture, `${content}\n\n \n`);
     const result = await runGuide(fixture, [], { env: { CLAUDECODE: "1" } });
     expect(result.code, result.stderr).toBe(0);
@@ -227,9 +227,9 @@ describe("renderBlocks", () => {
   it("keeps the active platform's input and preserves non-block placeholders", () => {
     const text = [
       "Shared.",
-      "{{#openclaw}}",
+      "{{#oc}}",
       "OpenClaw only.",
-      "{{/openclaw}}",
+      "{{/oc}}",
       "{{#codingAgent}}",
       "Coding agent only.",
       "{{/codingAgent}}",
@@ -245,21 +245,21 @@ describe("renderBlocks", () => {
 
   it("selects nested blocks by surface and derived context", () => {
     const text = [
-      "{{#openclaw}}",
+      "{{#oc}}",
       "OpenClaw.",
-      "{{#slack}}",
+      "{{#ocSlack}}",
       "Slack.",
-      "{{/slack}}",
-      "{{#discord}}",
+      "{{/ocSlack}}",
+      "{{#ocDiscord}}",
       "Discord.",
-      "{{/discord}}",
-      "{{#app}}",
+      "{{/ocDiscord}}",
+      "{{#ocApp}}",
       "App.",
-      "{{/app}}",
-      "{{#thread}}",
+      "{{/ocApp}}",
+      "{{#ocThread}}",
       "Thread.",
-      "{{/thread}}",
-      "{{/openclaw}}",
+      "{{/ocThread}}",
+      "{{/oc}}",
       "{{#conversation}}",
       "Conversation.",
       "{{/conversation}}",
@@ -320,15 +320,15 @@ describe("renderBlocks", () => {
     ["an unknown block", "{{#teams}}\nx\n{{/teams}}"],
     [
       "a platform block inside a platform block",
-      "{{#openclaw}}\n{{#codingAgent}}\nx\n{{/codingAgent}}\n{{/openclaw}}",
+      "{{#oc}}\n{{#codingAgent}}\nx\n{{/codingAgent}}\n{{/oc}}",
     ],
     [
       "a surface block inside codingAgent",
-      "{{#codingAgent}}\n{{#slack}}\nx\n{{/slack}}\n{{/codingAgent}}",
+      "{{#codingAgent}}\n{{#ocSlack}}\nx\n{{/ocSlack}}\n{{/codingAgent}}",
     ],
     ["a harness block at the top level", "{{#pi}}\nx\n{{/pi}}"],
-    ["an unclosed block", "a\n{{#openclaw}}\nx"],
-    ["a stray closing marker", "{{#openclaw}}\nx\n{{/codingAgent}}"],
+    ["an unclosed block", "a\n{{#oc}}\nx"],
+    ["a stray closing marker", "{{#oc}}\nx\n{{/codingAgent}}"],
   ])("rejects %s", (_name, text) => {
     expect(() => renderBlocks(text, { platform: "openclaw" }, "playbook/t.md")).toThrow(Error);
   });

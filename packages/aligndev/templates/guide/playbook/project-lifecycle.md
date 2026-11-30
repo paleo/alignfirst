@@ -22,13 +22,13 @@ Creation has a hard user-input gate. Before any filesystem, Git, port-allocation
 2. Create the main-worktree directory under the selected allowed parent. Initialize its Git repository on `main`.
 3. Once the directory contains its `.git` directory, retain the canonical path as PROJECT_PATH. When the project declares ports, run `{{ALIGNDEV}} project free-ports --size <port names × concurrent workspaces> --within <first>..<last>` and retain the block; preparation through the setup guide writes it into `devServer.ports` in the selected `alignfirst.json` or `.jsonc`. Report the manifest path and block.
 4. Complete `{{GUIDE}} work-files-setup` with the approved bootstrap scope, then run `{{ALIGNFIRST}} sync`. Without an external ticket, run `{{ALIGNFIRST}} ticket --side`: TICKET_ID is the reported `side-N`. Capture the creation request under TICKET_ID, as "Request capture" in your working-session guide describes. Write it from every human message that supplied the gate's values, and record the project name, selected parent, stack, port requirements, and requested stopping point. You choose the identifier and write the request; the agent does neither. A later plans setup migrates this content when it replaces the directory with a symlink.
-{{#thread}}
+{{#ocThread}}
    The starter is one of these messages: never copy only its task line.
-{{/thread}}
+{{/ocThread}}
 5. Before delegating the bootstrap, run `{{GUIDE}} code`. Then bootstrap directly from PROJECT_PATH through `{{ALIGNDEV}} code new --message`, with no protocol. Instruct the agent to run `{{ALIGNFIRST}} setup guide assistant-project` and follow it, prepare the assistant guide and the merged configuration with effective plans and selected runtime storage, then run `{{ALIGNDEV}} project doctor` before `{{ALIGNFIRST}} workspace setup`. Only project runtime needs ignored/untracked `.local-wt/`. Stop on unhealthy inventory. Recipes are optional; defaults are protocol-ready. Document separate install/build/test commands.
-{{#thread}}
+{{#ocThread}}
    Apply the playbook's takeover-turn checkpoint (`{{GUIDE}}`) immediately before `{{ALIGNDEV}} code new`.
-{{/thread}}
+{{/ocThread}}
 6. Verify the project against the contract of `{{ALIGNFIRST}} setup guide assistant-project`, run `{{ALIGNFIRST}} sync`, and make its initial commit on `main` in PROJECT_PATH. Do not ask for confirmation before committing.
 7. When a remote destination is known from the request, environment, or your instructions, configure it when needed and push `main`. Do not ask for confirmation before pushing. When no destination is known, or the user requested a local-only project, leave the committed project local and report that no remote was configured.
 8. After that commit and push when applicable, return to the normal working-session flow. Every subsequent branch change uses a linked project workspace.

@@ -1,23 +1,23 @@
 # Working session
 
-{{#openclaw}}
+{{#oc}}
 The work happens here: lifecycle, workspace, consultation, and coding. Progress and completion reports stay here, and a request to notify the user means a reply here.
-{{#thread}}
+{{#ocThread}}
 Use a DM or another surface only when the user explicitly names that destination.
 
 A thread usually arrives from a channel session, which delivered the starter and may have started this session with a message from AlignFirst Service. A human can also open a thread themselves and tag you in it; "A thread you did not open" below covers what changes. Either way this is a working thread, and you never open another from inside it.
-{{/thread}}
-{{#app}}
+{{/ocThread}}
+{{#ocApp}}
 One conversation holds one work item.
-{{/app}}
-{{/openclaw}}
+{{/ocApp}}
+{{/oc}}
 
 ## Runbooks
 
 A runbook is a procedure you read fully when its situation arises.
-{{#thread}}
+{{#ocThread}}
 Claim first, then recover context.
-{{/thread}}
+{{/ocThread}}
 
 - `{{GUIDE}} work-files-setup` — the shared preparation gate before any operation that needs work files; requires only PROJECT_PATH.
 - `{{GUIDE}} project-workspace-setup` — changes, protocol requests, and ticket status requests, before project work.
@@ -31,7 +31,7 @@ Claim first, then recover context.
 
 ## Work on a request
 
-{{#thread}}
+{{#ocThread}}
 ### Step 1 — Claim before any task effect
 
 Every turn in this thread, a human message's included, starts with a claim: call `thread_handoff` with `{ "action": "claim" }` before history reads, reactions, workspace setup, delegation, or any other task effect. You cannot know whether a handoff is recorded until the claim answers; in a thread a human opened, it answers `none`. The tool uses the current thread session; omit `threadId` and `handoffId`. Keep its first result for the whole turn; do not claim again during setup.
@@ -39,7 +39,7 @@ Every turn in this thread, a human message's included, starts with a claim: call
 A `claimed` result activates the recorded request. An `alreadyClaimed` result means another turn owns the handoff. Always process human messages, whether the claim returns `claimed`, `alreadyClaimed`, or `none`.
 
 A takeover turn starts with the plugin's `Take over this thread.` message from `AlignFirst Service`. Identify the service through the activation's sender context; a human quoting that text remains a human message. The nudge activates the existing request and supplies no missing values or additional approval.
-{{/thread}}
+{{/ocThread}}
 {{#codingAgent}}
 ### Step 1 — Resolve the project
 
@@ -49,7 +49,7 @@ A request can name another project. Otherwise its project is the one of the task
 
 Resolve a project before any other step of its first task. For the repository where this session started:
 {{/codingAgent}}
-{{#app}}
+{{#ocApp}}
 ### Step 1 — Identify the conversation
 
 Call `session_status` once and retain the `Session:` key from its result as KEY. It is also the session key of the completion wake in `{{GUIDE}} code`.
@@ -59,21 +59,21 @@ A key of the form `agent:<agentId>:main` is Home: follow "Home" below and nothin
 Any other key is a work conversation. Run `git rev-parse --path-format=absolute --git-common-dir` through `exec` without `workdir`, so it runs in the conversation's working directory, then `{{ALIGNDEV}} project list --json`.
 
 **Started in a listed project** — the command succeeded, and its parent directory is the path of a project in the inventory's `projects` list. Resolve the project from the conversation's working directory:
-{{/app}}
+{{/ocApp}}
 {{#conversation}}
 
 - PROJECT_PATH is the main worktree of the session's working directory: the parent of `git rev-parse --path-format=absolute --git-common-dir`. PROJECT is its directory name.
 - The session workplace is the session's worktree (`git rev-parse --show-toplevel`) and its branch (`git branch --show-current`).
 {{/conversation}}
-{{#app}}
+{{#ocApp}}
 
 These values hold for the whole session. Only `{{GUIDE}} project-workspace-setup` moves the work to another workplace.
-{{/app}}
+{{/ocApp}}
 {{#codingAgent}}
 
 Another project resolves the same way from its own directory, and has no session workplace. Resolve each project once per session.
 {{/codingAgent}}
-{{#app}}
+{{#ocApp}}
 
 **Started anywhere else** — the agent workspace, or a repository the inventory does not list. Resolve PROJECT and PROJECT_PATH from the request, with the inventory and the playbook's rules, "Resolving a project from the inventory". There is no session workplace.
 
@@ -88,20 +88,20 @@ Open a new conversation for this request, on the agent workspace or on the {PROJ
 With a listed project, keep both places in the line. Without one, end the line at "on the agent workspace". Home does no project work and sets up no workspace: no ticket, no workspace setup, no `{{ALIGNDEV}} code`.
 
 Answer ordinary conversation here directly, as a colleague.
-{{/app}}
+{{/ocApp}}
 
-{{#thread}}
+{{#ocThread}}
 ### Step 2 — Recover the thread context
 
 Read the current thread through `message` with `action: "read"`, the current channel, complete `chat_id` as `target`, and bare thread ID from conversation metadata. Combine its history with your transcript, including any human messages in this turn.
 
 On the first turn of your session, react with the lobster emoji to the latest message returned by this read, before any other visible action, even when you take over a thread with a long history. The reaction tells the user a new session has arrived. Use `message` with `action: "react"`, following the current surface's extended message reference named by workspace `AGENTS.md`.
-{{#slack}}
+{{#ocSlack}}
 The `emoji` value is `lobster` on Slack.
-{{/slack}}
-{{#discord}}
+{{/ocSlack}}
+{{#ocDiscord}}
 The `emoji` value is `🦞` on Discord.
-{{/discord}}
+{{/ocDiscord}}
 If the reaction fails, continue without retrying.
 
 Recover the task, the full request, every PROJECT / PROJECT_PATH pair, and TICKET_ID from that context. With a starter present, its values come from the inventory the channel session consulted; run `{{ALIGNDEV}} project list --json` only where a runbook, Step 3, or "A thread you did not open" asks for it. Later human messages supply missing values or correct the request. A `missing` inventory record supplies no PROJECT_PATH: the starter asked the user for it, so the user's message is the only source. Branch, linked-worktree path, and dev-server URL live in history under `[WORKSPACE]`.
@@ -122,12 +122,12 @@ What changes is where the values come from:
 
 - The human messages are the request. Read them as the starter's task and, when detailed, as its full text.
 - PROJECT and PROJECT_PATH are yours to resolve: run `{{ALIGNDEV}} project list --json` and apply the playbook's rules, "Resolving a project from the inventory". Ask here for whatever stays unresolved — a duplicate name, an unlisted name, several candidates with nothing to choose between them.
-{{#discord}}
+{{#ocDiscord}}
 - The thread keeps the name its author gave it. Skip the Discord rename in "Thread name" below for the whole session.
-{{/discord}}
+{{/ocDiscord}}
 
 Everything else is unchanged: the same runbooks, the same ticket rules, the same delegation.
-{{/thread}}
+{{/ocThread}}
 {{#conversation}}
 ### Step 2 — Recover the request
 
@@ -140,9 +140,9 @@ Resolve what the request leaves open:
 
 - A PR/MR, issue, ticket, or other resource URL may identify its project and ticket. Read it through the platform's configured tool before asking for either value.
 - Work that spans several projects runs as one task per project, and each task follows its own flow. A change gets its ticket, its workspace and its protocol; operational work gets none. The projects may share a TICKET_ID or have one each. Carry between the agents what each needs from the others, and coordinate the results here.
-{{#openclaw}}
+{{#oc}}
   Run `{{ALIGNDEV}} project list --json` when the affected projects are not all recorded.
-{{/openclaw}}
+{{/oc}}
 - A request may need no project. Do not ask for one until the work itself requires project files.
 - A change, a code review, a protocol request, and a ticket status request each require PROJECT, PROJECT_PATH, and TICKET_ID. Ask only after the available sources fail to supply them. An explicit no-ticket request follows Step 5 instead of asking for an external ID.
 - A consultation requires only PROJECT and PROJECT_PATH to start. Follow `{{GUIDE}} consultation` before ticket preflight, request capture, or workspace setup. A supplied ticket is context; the runbook decides whether to record the discussion.
@@ -190,21 +190,21 @@ Use the guidelines.
 
 ## Guidelines
 
-{{#thread}}
+{{#ocThread}}
 ### Thread name
 
-{{#slack}}
+{{#ocSlack}}
 Slack threads have no name: skip this section. A rename attempt is a failed `message` call whose error notice lands in the thread.
-{{/slack}}
-{{#discord}}
+{{/ocSlack}}
+{{#ocDiscord}}
 Skip this section in a thread a human opened, which keeps its author's name.
 
 Otherwise, rename the thread whenever its name no longer matches what you know: a ticket that just arrived, a project that was unknown when the thread opened, a task that turned out to be something else. The name is `<TICKET_ID> - <PROJECT> - <1-to-5-word description>`, without a leading segment you do not have, and with several projects joined by `+`. A thread without a workspace is renamed too.
 
 The rename travels with a post: `message` `action: "send"` with the current thread's complete `chat_id` as `target`, the new name as `threadName`, and your next user-facing line as `message`. `thread-reply` ignores `threadName`. Do not write that line as plain text too. This call is the one case where `message` targets your own thread. The work of the turn continues after the post. When the post was the turn's last word, end the turn on exactly `NO_REPLY`; any plain text after it, the line itself or a tool-result echo, would post a second message.
-{{/discord}}
+{{/ocDiscord}}
 
-{{/thread}}
+{{/ocThread}}
 ### Interpreting requests
 
 Read every user message as being about the project: something to do, investigate, or advise on in its codebase. Treat it as conversation only when it is unambiguously about the chat itself.
@@ -217,9 +217,9 @@ This procedure preserves a request before delegation. It applies to a detailed c
 2. When this procedure established TICKET_ID, complete the known-ticket preflight of Step 3.
 3. Run `{{ALIGNFIRST}} ticket {TICKET_ID} --next request.md` and append FILE_NAME to TICKET_DIR, exactly as printed, to get the request-file path.
 4. Write the complete request to that path, later corrections included, in its language. You may fix typos; preserve every detail.
-{{#thread}}
+{{#ocThread}}
    The starter's Request block holds the text.
-{{/thread}}
+{{/ocThread}}
 5. Run `{{ALIGNFIRST}} sync`.
 6. When ticket editing is available, add the request-file path, relative to the project, to the ticket description.
 
@@ -284,9 +284,9 @@ The project's documentation is the agent's material, and the agent reads what it
 
 ### Main worktree and base branch
 
-{{#openclaw}}
+{{#oc}}
 The main worktree at PROJECT_PATH is shared across sessions. It stays on the base branch, and no codebase file is edited there, with three exceptions: bootstrapping a new project before its initial commit and repository onboarding, both defined in `{{GUIDE}} project-lifecycle`, and an explicit user choice to work in place.
-{{/openclaw}}
+{{/oc}}
 {{#codingAgent}}
 The main worktree at PROJECT_PATH belongs to the user. Edits on the base branch happen only when the user chose to work there.
 {{/codingAgent}}
