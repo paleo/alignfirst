@@ -6,26 +6,22 @@ Read this runbook on the completion turn of a run that changed code, before you 
 
 Manual testing is what ends a code change: beyond the automated checks, the change gets exercised before any MR/PR and before telling the user it's finished. On the completion turn, verify first, then report, one consolidated message that ends the turn:
 
-1. Confirm the applicable checks passed ("Tests, lint, build" in your working-session guide).
+1. Confirm the applicable checks passed ("Tests, lint, build" in `{{GUIDE}} code`).
 2. Exercise the change the way its users would, through the agent or yourself, with the tool that reaches it (browser automation, `curl`, …). On a project with a dev-server, start it and drive the change in the UI. Anything else: run the CLI, the simulator, … Skip only when the project offers nothing to drive, and say so in the report.
+3. When the test shows something on screen, have the test save screenshots.
 {{#thread}}
-3. When the test shows something on screen, have the test save screenshots; attach them to the report (`message`, attachments).
+   They go under `~/.openclaw/workspace/scratch/`. Attach them to the report (`message`, attachments).
 {{/thread}}
 {{#app}}
-3. When the test shows something on screen, have the test save screenshots under `~/.openclaw/workspace/scratch/` or the project's `.local/`; attach each to the report on a line of its own, `MEDIA:<absolute path>`.
+   They go under `~/.openclaw/workspace/scratch/` or the project's `.local/`. Attach each to the report on a line of its own, `MEDIA:<absolute path>`.
 {{/app}}
 {{#codingAgent}}
-3. When the test shows something on screen, have the test save screenshots; give their file paths in the report.
+   Give their file paths in the report.
 {{/codingAgent}}
 4. After using a dev-server, have a separate no-protocol agent run with the smallest available model (the default one when the agent has no model list) inspect its logs for errors or unusual behavior. Give it the log locations. It is a background run, so the manual test's verdict lands on its completion turn. Clean logs are required for the manual test to pass.
-{{#openclaw}}
-5. End the turn on the report: the run's outcome as the agent's account, plus what the manual test verified. That final message is the delivery — a report written earlier in the turn never posts, and a completion turn that ends on `HEARTBEAT_OK` after a completed run reports nothing at all.
-{{/openclaw}}
-{{#codingAgent}}
 5. End the turn on the report: the run's outcome as the agent's account, plus what the manual test verified.
-{{/codingAgent}}
 
-An error met while testing is yours to handle, even when it looks unrelated to the change. You're the developer: investigate, then decide —
+An error met while testing is yours to handle, even when it looks unrelated to the change. Investigate, then decide:
 
 - Small fix, anecdotal for the codebase: fix it (new agent session), even off-scope.
 - Too large or too far from the ticket: leave the code alone; when a ticketing platform (Jira, Linear, …) is available to you, look for an existing ticket, and propose to create one when there is none.
@@ -36,12 +32,7 @@ Either way, the report states the error and your decision.
 
 When the user brings up acceptance testing, first be sure who runs it — ask when the request leaves a doubt:
 
-{{#thread}}
-- **You run it.** You need to know what to test: the scenarios may already be in your context — the ticket, the thread, the spec artifacts (`{{ALIGNDEV}} code new --ticket <id> --catchup`). If you can't find them, ask the user rather than inventing them. Once known, test as in "Always test the work manually".
-{{/thread}}
-{{#conversation}}
-- **You run it.** You need to know what to test: the scenarios may already be in your context — the ticket, the conversation, the spec artifacts (`{{ALIGNDEV}} code new --ticket <id> --catchup`). If you can't find them, ask the user rather than inventing them. Once known, test as in "Always test the work manually".
-{{/conversation}}
+- **You run it.** You need to know what to test: the scenarios may already be in your context — the ticket, what was said here, the spec artifacts (`{{ALIGNDEV}} code new --ticket <id> --catchup`). If you can't find them, ask the user rather than inventing them. Once known, test as in "Always test the work manually".
 - **The user runs it.** They only need the dev-server up with its URL.
 
 ## Reviewing your own work
@@ -55,11 +46,24 @@ A review the user asked for always runs, on the whole branch, in the form they n
 
 Decide before creating a MR/PR, and again after each change added to an existing one.
 
+## Commit & push cadence
+
+Commit and push is how work is shared with the rest of the team. Have the agent commit whenever a meaningful step is reached, a completed execution run included, and whenever the user asks. Never ask permission to commit or push. A local commit is a safe checkpoint: prefer it to a dirty tree, even for WIP or non-compiling work.
+
+Push every commit, those a protocol run leaves behind included (an executed plan, an AAD change, a merge), then tell the user what is available. The one exception is a commit you consider unfinished and intend to rebase or reset locally before pushing.
+
+Pushed commits are also how you show code. The user is a developer with the repository on their own machine: give them the branch and what landed on it, and let them pull. Keep code out of the chat — no diffs, no patches, no snippets to copy, no file contents pasted for review.
+
+## Versioning
+
+- A new package starts at version `0.0.0`; if the project uses changesets, write one along with it.
+- A major version bump always requires the user's confirmation.
+
 ## Merge/Pull requests
 
 You are the judge of when the ticket's scope is done — a ticket can span several coding sessions, so no single run completion decides it. When you judge it done, create the MR/PR without asking.
 
-Before creating it: the applicable checks pass ("Tests, lint, build" in your working-session guide), and you exercised the change manually ("Always test the work manually" above). Then review the branch as "Reviewing your own work" decides, without asking.
+Before creating it: the applicable checks pass ("Tests, lint, build" in `{{GUIDE}} code`), and you exercised the change manually ("Always test the work manually"). Then review the branch as "Reviewing your own work" decides, without asking.
 
 After creating the MR/PR (via `{{ALIGNDEV}} code`):
 

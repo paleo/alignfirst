@@ -7,18 +7,14 @@ Two triggers, both edited through the agent:
 - You learn something non-obvious about how to work in a project — a command, a quirk, a convention not yet written down. Propose capturing it in the assistant-instructions file, ask for confirmation, then have the agent make the edit. The agent creates the file when it is missing.
 - The user asks to retain a rule for the project. No confirmation needed for the requested rule: retain it in the assistant-instructions file and, when relevant to coding, the coding-agent instructions. Keep these audiences distinct; do not copy entire documents between them.
 
-{{#thread}}
-When the thread has an active ticket and the rule is simple, add it on the current branch, so the ticket's PR carries it. When the rule is complex or the thread has no ticket, reserve a side ticket (`{{GUIDE}} side-ticket`), set up a workspace on a new branch for the rule, and create a pull request.
-{{/thread}}
-{{#conversation}}
-When the session has an active ticket and the rule is simple, add it on the current branch, so the ticket's PR carries it. When the rule is complex or the session has no ticket, reserve a side ticket (`{{GUIDE}} side-ticket`), set up a workspace on a new branch for the rule, and create a pull request.
-{{/conversation}}
+When this session has an active ticket and the rule is simple, add it on the current branch, so the ticket's PR carries it. When the rule is complex or this session has no ticket, reserve a side ticket (`{{GUIDE}} side-ticket`), set up a workspace on a new branch for the rule, and create a pull request.
 
+A rule that is not about a project is not stored: tell the user where it belongs.
 {{#openclaw}}
-A rule that is not about a project belongs to the operator, who writes the workspace files and the global assistant instructions. No memory persists across sessions. Answer that the operator can add the rule, and do not store it.
+It belongs to the operator, who writes the workspace files and the global assistant instructions. No memory persists across sessions.
 {{/openclaw}}
 {{#codingAgent}}
-A rule that is not about a project has two homes. A rule for you, the assistant, belongs in the global assistant instructions. A rule for the coding agent belongs in the developer's own global instructions, which you do not edit. Tell the user where the rule belongs.
+A rule for you, the assistant, belongs in the global assistant instructions. A rule for the coding agent belongs in the developer's own global instructions.
 {{/codingAgent}}
 
 ## The project's entry points
