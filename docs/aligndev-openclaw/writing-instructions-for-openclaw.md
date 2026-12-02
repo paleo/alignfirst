@@ -71,6 +71,8 @@ Write every command as `{{ALIGNDEV}} …` or `{{ALIGNFIRST}} …`. They render a
 
 A harness truncates a long command output, so every rendered guide stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw`. `packages/aligndev/test/guide-renders.test.ts` enforces the first limit, and `packages/aligndev/test/openclaw/guide-renders.test.ts` the second, both in CI. The unrecognized-harness render of `guide code` holds every harness block and stays outside the test: nothing bounds its size. An operator shell, which has no output cap, receives it. So does a session whose environment carries the markers of several harnesses; setting `ALIGNDEV_ASSISTANT_HARNESS` restores its own render. The global assistant instructions that the dispatcher appends from `~/.alignfirst/ASSISTANTS.md` fall outside these limits: their author keeps them short.
 
+When a guide reaches its limit, the limit stays. Challenge every other part of the guide: there is often a way to make it sharper and more concise, and to make its instructions more precise at the same time.
+
 A section stays in the core, `working-session`, when most sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too. Guidance used only at delegation time lives in `code`, and guidance used only on the completion turn in `change-wrap-up`.
 
 A cross-reference depends on where its target lives:
