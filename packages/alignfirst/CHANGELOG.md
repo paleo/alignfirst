@@ -1,5 +1,15 @@
 # alignfirst
 
+## 0.23.0
+
+### Minor Changes
+
+- ec9752a: Added the `aligndev-settings` setup topic, the reference of `aligndev.settings.json` that the `aligndev` README used to hold. The setup guides point to it instead of the README.
+
+### Patch Changes
+
+- ec9752a: The setup guide no longer points to a package README, and lists the built-in aliases of an `agy` profile without `flash`.
+
 ## 0.22.2
 
 ### Patch Changes
