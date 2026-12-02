@@ -108,13 +108,13 @@ to:
 }
 ```
 
-New-session precedence is explicit → project → recorded named profile on resume → the assistant's profile → the built-ins of the assistant's harness, as `{{CMD}} setup guide coding-agent-assistant` details. Historical blank or missing profiles read as null and use the built-ins of the assistant's harness unless an explicit or project selection replaces them. An OpenClaw or unrecognized harness still fails there, and the original transcript stays unchanged. A deleted recorded profile requires a higher-precedence selection. Resume requires the same agent and native conversation identity; Pi also requires its recorded real cwd. Current profile mappings resolve retained aliases, so their native targets can change. A disallowed retained model requires an explicit `--model`, never an automatic profile-default switch. Null keeps the native conversation model. Status remains readable when launch references or model defaults are no longer valid.
+New-session precedence is explicit → project → recorded named profile on resume → the assistant's profile → the built-ins of the assistant's harness, as "Selection" in `{{CMD}} setup guide aligndev-settings` details. Historical blank or missing profiles read as null and use the built-ins of the assistant's harness unless an explicit or project selection replaces them. An OpenClaw or unrecognized harness still fails there, and the original transcript stays unchanged. A deleted recorded profile requires a higher-precedence selection. Resume requires the same agent and native conversation identity; Pi also requires its recorded real cwd. Current profile mappings resolve retained aliases, so their native targets can change. A disallowed retained model requires an explicit `--model`, never an automatic profile-default switch. Null keeps the native conversation model. Status remains readable when launch references or model defaults are no longer valid.
 
 On an OpenClaw host, convert the private admin repository and the deployed settings together through controlled maintenance, preserving the writable service AlignFirst home (see "Keep the Service AlignFirst Home Writable"). Upgrade `seed.sh`, the inventory and policy helpers, the maintenance and backup scripts and the runbooks together. Install both helpers root-owned under `/opt/<service-user>/libexec` before invoking the new wrapper. Every deployment coding profile and enabled explicit native quota source needs `configDir: null` for native defaults or a string for explicit storage; omission is invalid. Inventory all profiles. Preserve existing strings during this migration; changing the directory-selection mode requires separate operator confirmation. Run the rendered `update-assistant.md` sequence before restarting. For Pi, retain the approved writable `auth.json` and adjacent-lock exception, and regenerate the protected launcher after npm-prefix hardening is restored. The deployment and harness profile migrations are separate integrations; do not install a profile-aware CLI over unconverted templates.
 
 ## Review AlignDev Native-Directory Selection
 
-`configDir` has three states for coding profiles and enabled Claude or Codex quota sources: omitted, null and string. The section "Native-directory selection" of `{{CMD}} setup guide coding-agent-assistant` defines them. Omission also applies to default quota sources such as `{ "source": "claude" }`.
+`configDir` has three states for coding profiles and enabled Claude or Codex quota sources: omitted, null and string. "Native-directory selection" in `{{CMD}} setup guide aligndev-settings` defines them. Omission also applies to default quota sources such as `{ "source": "claude" }`.
 
 Explicit quota starts from the original caller environment and applies only its own settings; coding and explicit-quota resets are independent. Omitted quota for Claude or Codex uses the finalized coding environment. Pi requires an explicit quota source or `none`; disabled quota accepts no other fields, including `configDir: null`.
 
@@ -216,7 +216,7 @@ A host that runs `npx -y aligndev` without a version pin picks up the release at
 
 For each `pi` profile of `aligndev.settings.json`, collect its `defaultModel` and the `--model` values that scripts and instructions pass, then declare each model:
 
-1. A model whose id follows the pattern of its `gpt`, `claude` or `gemini` family, given under `modelFamilies` in the `aligndev` README: map the family to its Pi provider in `modelFamilies`. The entry declares the aliases of the family, such as `astra`, `sol`, `terra` and `luna` for `gpt`, and each alias selects the newest version of its model.
+1. A model whose id follows the pattern of its `gpt`, `claude` or `gemini` family, given under "Models" in `{{CMD}} setup guide aligndev-settings`: map the family to its Pi provider in `modelFamilies`. The entry declares the aliases of the family, such as `astra`, `sol`, `terra` and `luna` for `gpt`, and each alias selects the newest version of its model.
 2. Another model: add a `modelAliases` entry that targets `provider/model`, with `{latest}` in place of the version to follow the newest one. Write an id without a version number in full.
 3. A full id selected as is: list it in `models`. A nonempty `models` replaces the accepted names, so it lists every name the profile accepts.
 
@@ -254,7 +254,7 @@ On an AlignDev OpenClaw host, add `models` beside `defaultModel` in the admin re
 
 ## Declare AlignDev Antigravity Models
 
-An `agy` profile now accepts a closed list of model names, like the other harnesses: its built-in aliases `carbon`, `neon`, `hydrogen` and `flash` plus its `modelAliases` names, or its nonempty `models`. Any other name passed through `--model` or `defaultModel` fails. A profile that uses neither needs no change. A host that runs `npx -y aligndev` without a version pin picks up the release at once.
+An `agy` profile now accepts a closed list of model names, like the other harnesses: its built-in aliases `carbon`, `neon` and `hydrogen` plus its `modelAliases` names, or its nonempty `models`. Any other name passed through `--model` or `defaultModel` fails. A profile that uses neither needs no change. A host that runs `npx -y aligndev` without a version pin picks up the release at once.
 
 For each `agy` profile of `aligndev.settings.json`, collect its `defaultModel` and the `--model` values that scripts and instructions pass. A built-in alias stays valid. Declare each native name:
 

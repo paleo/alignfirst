@@ -112,11 +112,7 @@ Every command must succeed before opening another window. Repeat the real-UID ch
 
 ### OpenClaw state
 
-The archive `*-openclaw-backup.tar.gz` holds OpenClaw-owned SQLite state (sessions, cron jobs and
-their scratch, plugin consent, device pairing) and auth profiles. The adjacent `thread-handoff/`
-files are the external plugin's independent database and any WAL/SHM crash state; restore that set
-together while the gateway is stopped. See the package README before retiring claimed records.
-Verify and extract into a fresh, private staging directory outside the live state:
+The archive `*-openclaw-backup.tar.gz` holds OpenClaw-owned SQLite state (sessions, cron jobs and their scratch, plugin consent, device pairing) and auth profiles. The adjacent `thread-handoff/` files are the external plugin's independent database and any WAL/SHM crash state; restore that set together while the gateway is stopped. Before retiring claimed records, see [04 § Thread handoff state](../installations/04-openclaw.md#thread-handoff-state). Verify and extract into a fresh, private staging directory outside the live state:
 
 ```sh
 sudo -i -u {{SERVICE_USER}} -- openclaw backup verify \

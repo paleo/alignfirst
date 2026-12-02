@@ -45,6 +45,8 @@ const SETTINGS = {
   code: { fallbackProfile: "work", profiles: CODING_PROFILES },
 };
 const GUIDE_CALL = /`npx -y aligndev guide(?: --channel (\w+))?(?: ([a-z-]+))?`/g;
+// A link to a README, or the words "package README".
+const README_POINTER = /README\.md[#)]|package READMEs?/i;
 
 interface Render {
   variant: Variant;
@@ -90,6 +92,11 @@ export function describeRenderedGuides(variants: Variant[]): void {
 
     it("leave no placeholder and no block marker", () => {
       const offenders = renders.filter(({ stdout }) => stdout.includes("{{")).map(nameOf);
+      expect(offenders).toEqual([]);
+    });
+
+    it("point to no README", () => {
+      const offenders = renders.filter(({ stdout }) => README_POINTER.test(stdout)).map(nameOf);
       expect(offenders).toEqual([]);
     });
 

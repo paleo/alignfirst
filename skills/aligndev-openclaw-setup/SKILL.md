@@ -6,7 +6,7 @@ license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.3.6"
+  version: "0.3.7"
   repository: https://github.com/paleo/alignfirst
 ---
 

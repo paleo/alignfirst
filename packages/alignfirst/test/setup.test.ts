@@ -32,8 +32,16 @@ const CONTRACT_PLACEHOLDERS = [
   "{{SAMPLE_MANIFEST}}",
   "{{PROJECT_PATH}}",
 ];
-// Fixed facts the guide states whatever the caller's launcher.
-const FIXED_LAUNCHERS = ["npx -y aligndev", "bunx --bun aligndev", "bunx --bun alignfirst"];
+// Fixed facts the guide states whatever the caller's launcher. The bare `bunx --bun` belongs to
+// the "AlignDev" section for global agent instructions.
+const FIXED_LAUNCHERS = [
+  "npx -y aligndev",
+  "bunx --bun aligndev",
+  "bunx --bun alignfirst",
+  "bunx --bun",
+];
+// A link to a README, or the words "package README".
+const README_POINTER = /README\.md[#)]|package READMEs?/i;
 const SETUP_TEMPLATES = fileURLToPath(new URL("../templates/setup/", import.meta.url));
 const CANONICAL_SECTION = readFileSync(
   join(SETUP_TEMPLATES, "snippets", "bootstrap.md"),
@@ -188,12 +196,17 @@ describe("setup guide", () => {
 
   it("names only registered topics in the templates", () => {
     const names = new Set(SETUP_TOPICS.map(({ name }) => name));
-    for (const file of readdirSync(SETUP_TEMPLATES, { recursive: true, encoding: "utf-8" })) {
-      if (!file.endsWith(".md")) continue;
-      const content = readFileSync(join(SETUP_TEMPLATES, file), "utf-8");
+    for (const { file, content } of readSetupTemplates()) {
       for (const [, topic] of content.matchAll(/setup guide ([a-z0-9-]+)/g))
         expect(names, `${file} names ${topic}`).toContain(topic);
     }
+  });
+
+  it("points to no README in the templates", () => {
+    const offenders = readSetupTemplates()
+      .filter(({ content }) => README_POINTER.test(content))
+      .map(({ file }) => file);
+    expect(offenders).toEqual([]);
   });
 });
 
@@ -228,6 +241,18 @@ describe("setup state report", () => {
     expect(result.stdout).toMatch(/^- Workspace: .*\.local\/ ignored$/m);
   });
 });
+
+interface SetupTemplate {
+  // Relative to the setup templates directory.
+  file: string;
+  content: string;
+}
+
+function readSetupTemplates(): SetupTemplate[] {
+  return readdirSync(SETUP_TEMPLATES, { recursive: true, encoding: "utf-8" })
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => ({ file, content: readFileSync(join(SETUP_TEMPLATES, file), "utf-8") }));
+}
 
 function instructionStatus(project: string, file: string): string {
   const content = readFileSync(join(project, file), "utf-8");

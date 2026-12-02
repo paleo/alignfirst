@@ -69,6 +69,11 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
     description: "Run Claude Code, Codex, Pi or Antigravity as the AlignDev assistant.",
   },
   {
+    name: "aligndev-settings",
+    title: "AlignDev Settings",
+    description: "The `aligndev.settings.json` reference: profiles, models, efforts and quota.",
+  },
+  {
     name: "upgrade",
     title: "Upgrade AlignFirst",
     description: "Detect the installed layout and apply one-time migrations.",

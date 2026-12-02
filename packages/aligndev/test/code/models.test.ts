@@ -39,8 +39,8 @@ const AGY_MODELS = [
   "gemini-2-neon-low\tGemini 2 Neon (Low)",
   "gemini-3-neon-lite-high\tGemini 3 Neon Lite (High)",
   "gemini-pro-orchestrator-neon\tOrchestrator (Neon)",
-  "gemini-1.8-flash-medium\tGemini 1.8 Flash (Medium)",
-  "gemini-1.8-flash-low\tGemini 1.8 Flash (Low)",
+  "gemini-1.8-hydrogen-medium\tGemini 1.8 Hydrogen (Medium)",
+  "gemini-1.8-hydrogen-low\tGemini 1.8 Hydrogen (Low)",
   "",
 ].join("\n");
 
@@ -67,9 +67,13 @@ describe("resolveModels", () => {
     ],
     [
       { harness: "agy", modelAliases: { fast: "gemini-2-neon" } },
-      ["carbon", "neon", "hydrogen", "flash", "fast"],
+      ["carbon", "neon", "hydrogen", "fast"],
     ],
     [{ harness: "pi" }, []],
+    [
+      { harness: "pi", modelFamilies: { gemini: "google" } },
+      ["carbon", "neon", "hydrogen", "flash"],
+    ],
     [
       {
         harness: "pi",
@@ -88,7 +92,13 @@ describe("expandBuiltInAlias", () => {
   it.each([
     [{ harness: "claude" }, "opus", "opus"],
     [{ harness: "codex" }, "sol", "gpt-{latest}-sol"],
-    [{ harness: "agy" }, "flash", "gemini-{latest}-flash"],
+    [{ harness: "agy" }, "hydrogen", "gemini-{latest}-hydrogen"],
+    [{ harness: "agy" }, "flash", "flash"],
+    [
+      { harness: "pi", modelFamilies: { gemini: "google" } },
+      "flash",
+      "google/gemini-{latest}-flash",
+    ],
     [{ harness: "pi", modelFamilies: { gpt: "openai" } }, "luna", "openai/gpt-{latest}-luna"],
     [
       { harness: "pi", modelFamilies: { claude: "anthropic" } },
@@ -150,8 +160,8 @@ describe("pattern resolution", () => {
   it("resolves the efforts of an Antigravity model to its base name, ignoring variants", async () => {
     const resolve = createExecutableModelResolver({ agy: async () => completed(AGY_MODELS) });
     await expect(resolve("agy", AGY_PATTERN, CONTEXT)).resolves.toBe("gemini-2-neon");
-    await expect(resolve("agy", "gemini-{latest}-flash-low", CONTEXT)).resolves.toBe(
-      "gemini-1.8-flash",
+    await expect(resolve("agy", "gemini-{latest}-hydrogen-low", CONTEXT)).resolves.toBe(
+      "gemini-1.8-hydrogen",
     );
   });
 
