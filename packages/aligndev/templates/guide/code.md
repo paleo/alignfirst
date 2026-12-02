@@ -187,7 +187,7 @@ The current coding agent is `{{AGENT}}`, profile `{{PROFILE}}`.
 
 {{PROFILES}}
 
-Profile selection, native configuration directories, quota sources and settings migration are configured outside this guide and documented in the `aligndev` README. A selection or settings error fails with the CLI's own diagnostic: report it, and never retry against another account.
+Profile selection, native configuration directories, quota sources and settings migration are configured outside this guide: `{{ALIGNFIRST}} setup guide aligndev-settings` documents them. A selection or settings error fails with the CLI's own diagnostic: report it, and never retry against another account.
 
 `contextTokens` is what the run left in the agent's context window, measured from its last model response. It describes the conversation, so resuming a session carries the figure forward and each run reports a larger one.
 

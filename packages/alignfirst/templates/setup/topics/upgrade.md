@@ -114,7 +114,7 @@ On an OpenClaw host, convert the private admin repository and the deployed setti
 
 ## Review AlignDev Native-Directory Selection
 
-`configDir` has three states for coding profiles and enabled Claude or Codex quota sources: omitted, null and string. The section "Native-directory selection" of `{{CMD}} setup guide coding-agent-assistant` defines them. Omission also applies to default quota sources such as `{ "source": "claude" }`.
+`configDir` has three states for coding profiles and enabled Claude or Codex quota sources: omitted, null and string. "Native-directory selection" in `{{CMD}} setup guide aligndev-settings` defines them. Omission also applies to default quota sources such as `{ "source": "claude" }`.
 
 Explicit quota starts from the original caller environment and applies only its own settings; coding and explicit-quota resets are independent. Omitted quota for Claude or Codex uses the finalized coding environment. Pi requires an explicit quota source or `none`; disabled quota accepts no other fields, including `configDir: null`.
 
@@ -216,7 +216,7 @@ A host that runs `npx -y aligndev` without a version pin picks up the release at
 
 For each `pi` profile of `aligndev.settings.json`, collect its `defaultModel` and the `--model` values that scripts and instructions pass, then declare each model:
 
-1. A model whose id follows the pattern of its `gpt`, `claude` or `gemini` family, given under `modelFamilies` in the `aligndev` README: map the family to its Pi provider in `modelFamilies`. The entry declares the aliases of the family, such as `astra`, `sol`, `terra` and `luna` for `gpt`, and each alias selects the newest version of its model.
+1. A model whose id follows the pattern of its `gpt`, `claude` or `gemini` family, given under "Models" in `{{CMD}} setup guide aligndev-settings`: map the family to its Pi provider in `modelFamilies`. The entry declares the aliases of the family, such as `astra`, `sol`, `terra` and `luna` for `gpt`, and each alias selects the newest version of its model.
 2. Another model: add a `modelAliases` entry that targets `provider/model`, with `{latest}` in place of the version to follow the newest one. Write an id without a version number in full.
 3. A full id selected as is: list it in `models`. A nonempty `models` replaces the accepted names, so it lists every name the profile accepts.
 

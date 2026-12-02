@@ -32,8 +32,14 @@ const CONTRACT_PLACEHOLDERS = [
   "{{SAMPLE_MANIFEST}}",
   "{{PROJECT_PATH}}",
 ];
-// Fixed facts the guide states whatever the caller's launcher.
-const FIXED_LAUNCHERS = ["npx -y aligndev", "bunx --bun aligndev", "bunx --bun alignfirst"];
+// Fixed facts the guide states whatever the caller's launcher. The bare `bunx --bun` belongs to
+// the "AlignDev" section for global agent instructions.
+const FIXED_LAUNCHERS = [
+  "npx -y aligndev",
+  "bunx --bun aligndev",
+  "bunx --bun alignfirst",
+  "bunx --bun",
+];
 const SETUP_TEMPLATES = fileURLToPath(new URL("../templates/setup/", import.meta.url));
 const CANONICAL_SECTION = readFileSync(
   join(SETUP_TEMPLATES, "snippets", "bootstrap.md"),

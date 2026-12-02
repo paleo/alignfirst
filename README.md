@@ -48,7 +48,7 @@ The `alignfirst` CLI provides the AlignFirst workflows. See [the CLI README](pac
 
 ### AlignDev for OpenClaw
 
-AlignDev for OpenClaw deploys the assistant as an OpenClaw bot. One deployment is a dedicated service account running it under its own name and channel identity. See [Start as an OpenClaw Bot](packages/aligndev/README.md#start-as-an-openclaw-bot).
+AlignDev for OpenClaw deploys the assistant as an OpenClaw bot. One deployment is a dedicated service account running it under its own name and channel identity. See [As an OpenClaw Bot](packages/aligndev/README.md#as-an-openclaw-bot).
 
 [`@alignfirst/service-openclaw-plugin`](packages/service-openclaw-plugin/README.md) supplies an assistant's OpenClaw capabilities under plugin ID `alignfirst-service`. Its first capability, thread handoff, durably activates the ordinary thread session after confirmed native starter delivery.
 

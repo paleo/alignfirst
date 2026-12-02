@@ -1,0 +1,235 @@
+# AlignDev Settings
+
+`~/.alignfirst/aligndev.settings.json` tells `aligndev` which coding agent to launch, and how. The file is optional: without it, a Claude Code, Codex, Pi or Antigravity assistant delegates with the built-in defaults of its own harness.
+
+This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `aligndev-openclaw-setup` skill.
+
+## The assistant's harness
+
+A harness is the software that runs a session: `claude`, `codex`, `pi`, `agy` or `openclaw`. The assistant's harness runs the session that calls `aligndev`; the agent's harness runs the coding agent. `aligndev` resolves the assistant's harness at each invocation:
+
+1. `ALIGNDEV_ASSISTANT_HARNESS`, when set: one of the five values. Any other value is an error.
+2. The detected coding agent, read from its session variables, such as `ANTIGRAVITY_AGENT=1` for Antigravity. Several detected agents leave the harness unrecognized.
+3. `OPENCLAW_SHELL=exec`, set by OpenClaw's exec runtime: `openclaw`.
+4. Otherwise, the harness is unrecognized.
+
+An agent launched from OpenClaw inherits `OPENCLAW_SHELL`, so detection comes first. The agent does not inherit `ALIGNDEV_ASSISTANT_HARNESS`: it applies to one invocation. An operator shell on an OpenClaw account sets it to `openclaw` to read the OpenClaw guides.
+
+The harness selects the playbook: OpenClaw's for `openclaw`, the coding-agent playbook otherwise. Under OpenClaw, `aligndev guide` takes `--channel <slack|discord|app>`: a Slack or Discord thread and an app conversation are separate contexts, each with its own topics. Every playbook topic requires it, `code` defaults to `app`, and `project` rejects it.
+
+## Examples
+
+Multiple accounts and independent quota sources:
+
+```json
+{
+  "code": {
+    "profiles": {
+      "claude-personal": {
+        "harness": "claude",
+        "configDir": null,
+        "defaultAgentProfile": "codex-personal",
+        "unset": ["ANTHROPIC_API_KEY"]
+      },
+      "claude-work": {
+        "harness": "claude",
+        "configDir": "~/.claude-work",
+        "defaultModel": "opus",
+        "unset": ["ANTHROPIC_API_KEY"]
+      },
+      "codex-personal": { "harness": "codex", "defaultModel": "sol" },
+      "pi-codex": {
+        "harness": "pi",
+        "defaultModel": "sol",
+        "modelFamilies": { "gpt": "openai" },
+        "quota": { "source": "codex" }
+      },
+      "pi-anthropic": {
+        "harness": "pi",
+        "configDir": "~/.pi/anthropic",
+        "defaultModel": "opus",
+        "modelFamilies": { "claude": "anthropic" },
+        "quota": { "source": "claude" },
+        "disabled": true
+      }
+    }
+  }
+}
+```
+
+A Claude Code session without `CLAUDE_CONFIG_DIR` is described by `claude-personal` and delegates to `codex-personal`. A session whose `CLAUDE_CONFIG_DIR` is `~/.claude-work` is described by `claude-work` and delegates to it. A Pi assistant delegates to `pi-codex`; `pi-anthropic` is disabled.
+
+The `modelFamilies` of `pi-codex` declares `astra`, `sol`, `terra` and `luna`: `sol` selects the newest `gpt-…-sol` model that Pi lists under its `openai` provider. `pi-anthropic` declares `fable`, `opus`, `sonnet` and `haiku` under `anthropic`. Availability depends on Pi's catalog and credentials.
+
+An account shared by OpenClaw and coding-agent sessions:
+
+```json
+{
+  "projectsRoot": "~/projects",
+  "code": {
+    "fallbackProfile": "service-pi",
+    "profiles": {
+      "openclaw": { "harness": "openclaw", "defaultAgentProfile": "service-pi" },
+      "service-pi": { "harness": "pi", "configDir": null },
+      "service-codex": { "harness": "codex", "configDir": null }
+    }
+  }
+}
+```
+
+OpenClaw sessions delegate to `service-pi`. A Codex session on that account is described by `service-codex` and delegates to it. A shell without a recognized harness uses `code.fallbackProfile`.
+
+## Root keys
+
+- `projectsRoot` — projects directory, required by the OpenClaw playbook and, under a coding-agent assistant, by project creation, onboarding and removal. `~/` uses the configured home; relative paths resolve against the settings directory.
+- `code.profiles` — named profiles, each with a required `harness`. Names and references are exact, nonblank strings. Profiles have no inheritance or merging.
+- `code.fallbackProfile` — the profile used when the assistant has no profile and its harness has no built-in defaults: an `openclaw` harness without an `openclaw` profile, or an unrecognized harness.
+
+## Coding-agent profile
+
+- `harness` — `claude`, `codex`, `pi` or `agy`: the agent's harness.
+- `defaultAgentProfile` — the profile a session delegates to when this profile is the assistant's profile. Without it, the profile delegates to itself. It is followed once.
+- `disabled` — `true` makes the profile absent for the CLI. Its shape is still validated.
+- `default` — optional boolean. When several enabled profiles describe the session, the one flagged true is the assistant's profile. At most one true flag per harness is allowed among enabled profiles, even with a named choice. Omitted and false are equivalent.
+- `configDir` — the native directory; see "Native-directory selection" below.
+- `env` — literal environment values for non-secret configuration. No interpolation or shell expansion. Keep credentials in native stores or separately provisioned process environments.
+- `unset` — inherited variables to remove, including API keys that select an unintended authentication route. A variable cannot occur in both `env` and `unset`.
+- `defaultModel`, `models`, `modelFamilies`, `modelAliases` — see "Models" below.
+- `efforts`, `defaultEffort` — see "Efforts" below.
+- `skipPermissions` — defaults to false. Claude uses `--permission-mode auto`, or `--dangerously-skip-permissions`; Codex uses `--sandbox workspace-write`, or `--dangerously-bypass-approvals-and-sandbox`; Antigravity uses its auto mode, or `--dangerously-skip-permissions` (see "Antigravity permissions" in `{{CMD}} setup guide coding-agent-assistant`). Pi ignores this setting.
+- `quota` — see "Quota" below.
+
+An `openclaw` profile describes an OpenClaw assistant and launches nothing. It accepts `harness`, a required `defaultAgentProfile` and `disabled`; any other recognized profile key is an error. At most one is enabled.
+
+## Native-directory selection
+
+`configDir` selects native storage through `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR`. It has three states:
+
+- **Omitted:** inherit the caller's variable unless profile `env` or `unset` changes it; without a variable, native defaults apply. Ordinary Claude, Codex and Pi setup omits it.
+- **Null:** deliberately remove the variable to force native-default directory behavior despite an inherited override. `"configDir": null` resets directory routing only; HOME, PATH and API-key precedence remain unchanged.
+- **String:** resolve and set the variable for an intentional selection, such as `"~/.claude-work"`. A string naming a default path remains an explicit selection. `~/` uses the configured home; relative paths use the settings directory.
+
+The same value decides which sessions the profile describes: null a session whose variable is unset, a path a session whose variable names the same directory, and omitted any session that no null or path profile describes. A variable set to the native default path does not match null.
+
+On macOS, explicitly setting `CLAUDE_CONFIG_DIR` to the default path can select different Keychain credentials from leaving it unset. Confirm the user's intended mode before changing an existing selection. AlignDev performs no settings rewrite, automatic login or credential transfer.
+
+A string or null `configDir` conflicts with its matching native variable in `env` or `unset`.
+
+An `agy` profile rejects `configDir`. Antigravity keeps one store under `~/.gemini` and its account in the OS keyring: one account per OS user.
+
+## Selection
+
+The assistant's profile is the enabled profile that describes the session: the `openclaw` profile under OpenClaw, or a profile of the session's coding-agent harness whose `configDir` matches. An exact `configDir` match wins over an omitted one. Among several candidates, the one flagged `default: true` wins; without a flag, the launch fails and lists them.
+
+Selection for new sessions, help, `guide code`, and quota:
+
+1. `--profile`.
+2. The project registry selection.
+3. On resume, the latest recorded named profile.
+4. The assistant profile's `defaultAgentProfile`, or the assistant's profile itself.
+5. Without an assistant's profile: the built-in defaults of a Claude Code, Codex, Pi or Antigravity harness, or `code.fallbackProfile` for an `openclaw` or unrecognized harness. Without that key, the error names the remedies; with one enabled coding-agent profile, it prints the line to add.
+
+A named reference never falls through: a `--profile`, project selection, recorded profile, `defaultAgentProfile` or `code.fallbackProfile` that names a missing, disabled or `openclaw` profile fails. Project selections use the actual working directory, matching linked worktrees through AlignFirst; help, guide, quota and models need no `.plans` or Git repository. `--profile` is rejected on status and unrelated guide topics. `aligndev guide code` lists every enabled coding-agent profile with its harness and models, so the assistant passes `--profile <name>` for another agent or account.
+
+## Models
+
+Every profile accepts a closed list of model names, which the assistant sees in order, biggest model first.
+
+- `defaultModel` — new-session default, validated against the accepted names. Omission uses the native default.
+- `models` — the accepted model names, in the order the assistant sees them. Without it, or with an empty list, a profile accepts its built-in aliases, then its `modelAliases` names. A profile that mixes families or adds names declares `models` to set the order. A Pi profile that declares nothing accepts no model: it runs Pi's own default and rejects `--model` and `defaultModel`. Built-in aliases go from the biggest model to the smallest:
+
+  | Harness | Built-in aliases | Pattern |
+  | --- | --- | --- |
+  | `claude` | `fable`, `opus`, `sonnet`, `haiku` | none: the name passes unchanged |
+  | `codex` | `astra`, `sol`, `terra`, `luna` | `gpt-{latest}-<alias>` |
+  | `agy` | `carbon`, `neon`, `hydrogen`, `flash` | `gemini-{latest}-<alias>` |
+  | `pi` | those of its `modelFamilies`, in the order of the settings | see `modelFamilies` |
+
+- `modelFamilies` — Pi only. Maps a model family to the text placed before its model names: the Pi provider as the first column of `pi --list-models` prints it, optionally followed by the id prefix of a gateway, as in `openrouter/openai`. Each entry declares the aliases of its family:
+
+  | Family | Aliases | Pattern |
+  | --- | --- | --- |
+  | `gpt` | `astra`, `sol`, `terra`, `luna` | `<prefix>/gpt-{latest}-<alias>` |
+  | `claude` | `fable`, `opus`, `sonnet`, `haiku` | `<prefix>/claude-<alias>-{latest}` |
+  | `gemini` | `carbon`, `neon`, `hydrogen`, `flash` | `<prefix>/gemini-{latest}-<alias>` |
+
+  An id of another shape, such as Bedrock's `us.anthropic.claude-opus-…`, is declared through `modelAliases`.
+- `modelAliases` — maps a name to a selector. AlignDev validates the chosen name, expands it once, then replaces a built-in alias with its pattern. An entry named like a built-in alias overrides it. A full native selector pins one model, as in `"kimi": "moonshotai/kimi-k3.1-pro"`. A selector with `{latest}` follows the newest version, as in `"glm": "zai/glm-{latest}"` for the `glm` models of Pi's `zai` provider.
+
+### Model patterns
+
+A selector that holds `{latest}` is a pattern, in a `modelAliases` target or a `models` entry. The placeholder stands for a version, and AlignDev selects the newest one in the model list it remembers. The built-in aliases of `codex`, `agy` and `modelFamilies` are patterns. A `claude` profile rejects `{latest}`: Claude Code resolves its model names itself.
+
+- A pattern holds `{latest}` once and matches a whole name, so a variant with a further suffix never matches. A pattern takes no thinking suffix.
+- A version is a major number, optionally followed by `.` or `-` and a minor number, each of one to three digits. `{latest}` therefore never stands for a date.
+- The launch fails when several names share the newest version.
+- Antigravity lists each model once per effort level. A pattern matches such an id with or without its effort ending, and selects the id without it.
+
+### The AlignDev memory
+
+`~/.alignfirst/aligndev.store.sqlite` is the AlignDev memory: a SQLite file shared by the AlignDev instances of the OS account, created at the first use. It holds paths and native CLI versions, so it stays local to the machine.
+
+The memory keeps the model list of each harness and profile, so a `{latest}` pattern needs no catalog command at each launch. A Pi extension can add models, and Pi loads the project extensions from `.pi` in its working directory. So a working directory that holds `.pi` has its own Pi lists. A launch reads the native CLI version (`codex --version`, `pi --version` or `agy --version`), then resolves from the remembered list. The catalog command runs again when the list is missing, on the first use of a day, after an upgrade of the native CLI or a change of its native directory, and when the list cannot resolve the pattern. When the command fails, the list of the same native directory still serves if it resolves the pattern.
+
+`aligndev code models [--profile <name>] [--refresh]` shows the accepted names of each enabled profile, or of the given one, and the model each name selects in the remembered list. `--refresh` looks the lists up again first, and exits with 1 when a pattern has no single match. A fixed selector is shown as written: the first launch checks it.
+
+AlignDev works without the memory. When the file cannot be opened, read or written, or comes from a newer AlignDev, AlignDev leaves it untouched and runs the catalog command at each launch. `aligndev code models` reports the reason.
+
+## Efforts
+
+- `efforts` — a nonempty list replaces the harness's built-in effort levels and bounds what `--effort` accepts. An empty list adds no override. Entries are free strings, so a level AlignDev does not know can be listed.
+- `defaultEffort` — pins new sessions to one of the accepted levels. Without it, a session launched without `--effort` runs at the native default, which AlignDev does not read.
+
+| Harness | Built-in levels | Native argument |
+| --- | --- | --- |
+| `claude` | `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
+| `codex` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` | `-c model_reasoning_effort="<level>"` |
+| `pi` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--thinking <level>` |
+| `agy` | `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
+
+The level reaches the native CLI unchanged. AlignDev checks no level against the model: Claude falls back to a supported level, Pi clamps it, Codex passes it through, and Antigravity fails the run on a level the model lacks. Under Pi, an effort overrides a thinking suffix of the model selector.
+
+## Quota
+
+`quota` selects an independent native usage reader: `source` is `claude`, `codex`, `agy` or `none`, with optional `configDir`, `env`, `unset`. An `agy` source rejects `configDir`. `none` disables quota and accepts no other recognized options. Omitted quota uses a native Claude, Codex or Antigravity profile's coding environment; Pi requires an explicit source.
+
+`aligndev code quota [--profile <name>]` follows the selection of new sessions. It needs neither a ticket nor `.plans` and starts no coding session.
+
+Explicit quota settings start from the caller environment without its launcher variables, apply only their own `unset`, `env` and source-specific `configDir`, then strip the assistant's session identities. Coding-profile overrides and Pi credentials are not copied into the quota environment. The path and validation rules of the coding profile apply.
+
+Select quota storage only when needed: omission inherits independently from the original caller, null removes the source's native directory variable, and a string selects explicit storage. Coding and explicit-quota directory resets do not affect each other; neither selects Pi's store.
+
+Pair each Pi profile with the intended Codex or Claude account, using a custom quota directory when account separation is intended; "Optional quota setup for Pi" in `{{CMD}} setup guide coding-agent-assistant` gives the procedure. Reports name the profile and native source; the limits belong to that CLI's account. AlignDev does not verify that it matches Pi's account or infer it from a model. Native requests time out after 30 seconds and await bounded process cleanup.
+
+## Agent environment
+
+The agent inherits the caller environment without what a package launcher injected: every lowercase `npm_*` variable, `INIT_CWD`, `NODE` when it equals `npm_node_execpath`, and the leading PATH entries that end in `node_modules/.bin` or `node-gyp-bin`. Uppercase variables such as `NPM_TOKEN` stay. To pass npm settings to the agent, use `.npmrc`, an uppercase `NPM_CONFIG_*` variable or the profile's `env`.
+
+AlignDev then removes `unset`, and applies `env` and the directory selection: it sets a string, or removes the native variable for null. Every coding agent's session identity, `AI_AGENT` included, and `ALIGNDEV_ASSISTANT_HARNESS` are stripped afterward, and required adapter values win. `OPENCLAW_SHELL`, the trace variables `TRACEPARENT` and `TRACESTATE`, and host-app variables such as `PASEO_AGENT_ID` pass through; list them in `unset` to remove them. The same finalized environment reaches discovery, execution and native context lookup.
+
+Help, guides and failures identify native storage selected through a string `configDir`, a null reset, profile environment overrides, inherited variables or profile removal. They show environment-variable names and origins, never their values. No environment values are printed or saved in run metadata.
+
+Login must reproduce that effective environment and cwd. Authenticate under the selected native configuration before launching. Never retry against another account after an authentication or missing-conversation failure.
+
+## Resume
+
+Resume requires the same native agent and, for Pi, the same real directory. A selected account must contain the native conversation; failure never falls back to an old profile or accepts a new conversation. An unknown conversation fails the run, and the child is stopped before it executes the prompt.
+
+`--model` overrides the recorded user-facing model; otherwise that name is retained and validated under the current profile. A disallowed retained name requires an explicit replacement; a recorded null keeps the native conversation's model. Retained aliases use the selected profile's current mappings, so changing a mapping can change the native target.
+
+`--effort` likewise overrides the recorded effort; otherwise it is retained and validated under the current profile, and a recorded null keeps the native default. AlignDev passes the effective effort on every run, new or resumed. Profile defaults apply only to new sessions.
+
+Session metadata records profile, agent, chosen name, native ID and cwd; historical records with blank or missing profiles read as null. Unless `--profile` or a project registry selection replaces null, resume uses the built-ins of the assistant's harness, ignoring configured profiles and flags, and records null in the new run. An `openclaw` or unrecognized harness fails. Original records remain unchanged. A deleted recorded name needs `--profile` or a project replacement; automatic selection cannot rescue it. Status reads durable metadata even when launch settings are invalid or a profile has been deleted.
+
+## Retired keys
+
+Unknown or obsolete keys at the settings root, `code`, each profile and each quota object are ignored with warnings on stderr. Profile names, environment names and model aliases remain dynamic map keys. Warnings omit values, redact dynamic map names and escape control characters. Recognized invalid values and duplicate defaults still fail. The CLI never rewrites the settings file.
+
+`{{CMD}} setup guide upgrade` holds the conversion of each retired key:
+
+- `platform` — the assistant's harness is resolved at each invocation.
+- `portRange` — pass the bounds to `aligndev project free-ports --within <first>..<last>`, and state a deployment's range in its own instructions.
+- `code.profile` — set the assistant profile's `defaultAgentProfile`, or `code.fallbackProfile`.
+- A profile's `agent` — renamed `harness`. As a one-off exception, a profile with `agent` and no `harness` still loads: `agent` reads as `harness`, with a deprecation warning. Beside `harness`, `agent` is ignored. See "Convert AlignDev Harness Settings".
+- `code.defaultProfiles` — move needed preferences to matching profiles' `default: true` and remove the map. Keep profile names unchanged; see "Convert AlignDev Profile Defaults".
+- Direct `code.agent/defaultModel/models/skipPermissions/unset` — they no longer select or configure an agent. Move them manually into a named profile and select it through the assistant profile's `defaultAgentProfile` or `code.fallbackProfile`; see "Convert AlignDev Launch Settings".

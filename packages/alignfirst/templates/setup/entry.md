@@ -13,6 +13,7 @@ The project state above is the inspection: rely on it instead of probing the rep
 - Paseo: `{{CMD}} setup guide paseo`.
 - A project an assistant will work on: `{{CMD}} setup guide assistant-project`.
 - AlignDev: default to a coding agent and read `{{CMD}} setup guide coding-agent-assistant`.
+- The AlignDev settings file, its profiles, models or quota: `{{CMD}} setup guide aligndev-settings`.
 - Only if the user explicitly mentions OpenClaw for AlignDev setup: install the `aligndev-openclaw-setup` skill with `{{SKILLS}} add https://github.com/paleo/alignfirst --global --skill aligndev-openclaw-setup --yes </dev/null`, then follow it.
 - An upgrade, or any legacy signal in the report: `{{CMD}} setup guide upgrade`.
 

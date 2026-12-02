@@ -14,7 +14,7 @@ read_when:
 
 # aligndev Architecture
 
-`aligndev` is the CLI an assistant uses: it prints the playbook (`guide`), delegates work to a coding agent (`code`), inventories the host's projects (`project`), and uses AlignFirst's unified workspace lifecycle. Its users are agents, so its `--help` and guides are the user reference. This document covers what they leave out. The [README](../packages/aligndev/README.md) covers setup and configuration.
+`aligndev` is the CLI an assistant uses: it prints the playbook (`guide`), delegates work to a coding agent (`code`), inventories the host's projects (`project`), and uses AlignFirst's unified workspace lifecycle. Its users are agents, so its `--help` and guides are the user reference. This document covers what they leave out. The [README](../packages/aligndev/README.md) covers installation and usage; `alignfirst setup guide aligndev-settings` documents the settings.
 
 ## Source Structure
 
@@ -218,3 +218,7 @@ After the walk, one `alignfirst config --json <dir>...` call, run from the root,
 Only a main worktree's range counts; a range declared in a linked worktree counts once it reaches the main worktree. `doctor` compares every project range with every other across the whole inventory.
 
 `aligndev project ports` prints the claimed ranges sorted by first port, with paths relative to the root. `aligndev project free-ports --size <n> --within <first>..<last>` returns the lowest block of that size inside the caller's bounds that overlaps no project range of the scan. The bounds come from the deployment's or the team's instructions; the settings hold no machine range. The size is the project's port range: port names × expected concurrent workspaces. Unreadable projects never fail either command: the text form warns on stderr, and the JSON form lists their relative paths under `unknown`. This lookup does not reserve ports. The preparation that `alignfirst setup guide assistant-project` describes writes the block in the selected configuration's `devServer.ports`. AlignDev requires the merged report contract: top-level `workspace` metadata with registry/runtime addresses, `selectionOrigins`, `locations.alignfirst`, `locations.assistantInstructionsFile` and `locations.workspaceRuntime`. It reads nested `config.conventions`, accepts full authored recipes and inventories `workspace.portRange` without evaluating scripts. Missing contract fields, or a `null` `locations.assistantInstructionsFile`, produce an actionable AlignFirst upgrade diagnostic.
+
+## Integration Tests
+
+From the repository root, run the complete `npm run build`, then `npm run test:integration --workspace aligndev`. A filtered integration file requires the same build. The preflight checks only that the built artifacts exist: rebuild after a source change.
