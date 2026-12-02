@@ -120,7 +120,22 @@ An installed agent-harness plugin cannot claim this deployment's turns because t
 `openclaw` runtime pin is authoritative. A provider plugin may still supply model transport,
 authentication, or chat commands.
 
-The seed installs `@alignfirst/service-openclaw-plugin` as **AlignFirst Service** (ID `alignfirst-service`) and enables its optional `thread_handoff` tool. This plugin supplies the assistant's OpenClaw capabilities. Thread handoff starts the thread session through a reply run that the plugin dispatches in-process. After `aligndev code`, the assistant runs `openclaw system event` through `exec`; the gateway unit therefore needs `openclaw` on its `PATH`, which `gateway-path.conf` already provides at `/opt/{{SERVICE_USER}}/bin`. Thread handoff keeps its SQLite state under `~/.openclaw/thread-handoff/` and needs no official-plugin trust override. Keep that directory writable by `{{SERVICE_USER}}` and follow the package README for consistent backup and retirement.
+The seed installs `@alignfirst/service-openclaw-plugin` as **AlignFirst Service** (ID `alignfirst-service`) and enables its optional `thread_handoff` tool. This plugin supplies the assistant's OpenClaw capabilities. Thread handoff starts the thread session through a reply run that the plugin dispatches in-process. After `aligndev code`, the assistant runs `openclaw system event` through `exec`; the gateway unit therefore needs `openclaw` on its `PATH`, which `gateway-path.conf` already provides at `/opt/{{SERVICE_USER}}/bin`. The plugin needs no official-plugin trust override.
+
+### Thread handoff state
+
+Thread handoff keeps its SQLite database under `~/.openclaw/thread-handoff/`. Keep that directory writable by `{{SERVICE_USER}}`.
+
+`backup.sh` copies the database with its WAL/SHM files. Run it with the gateway stopped: the main file of a live database can lack committed records.
+
+A handoff record is pending until its thread turn claims it. A claimed record then protects the thread against a second start. Records never expire, and the store holds 10,000 of them. Inspect and retire them as the service account:
+
+```sh
+sudo -i -u {{SERVICE_USER}} -- openclaw thread-handoff list
+sudo -i -u {{SERVICE_USER}} -- openclaw thread-handoff retire <handoff-id>
+```
+
+Retire only the claimed record of a finished thread. `retire` refuses a pending record without `--force`, which serves a record parked after its ten start attempts.
 
 ## Model-specific parameters
 

@@ -254,7 +254,7 @@ On an AlignDev OpenClaw host, add `models` beside `defaultModel` in the admin re
 
 ## Declare AlignDev Antigravity Models
 
-An `agy` profile now accepts a closed list of model names, like the other harnesses: its built-in aliases `carbon`, `neon`, `hydrogen` and `flash` plus its `modelAliases` names, or its nonempty `models`. Any other name passed through `--model` or `defaultModel` fails. A profile that uses neither needs no change. A host that runs `npx -y aligndev` without a version pin picks up the release at once.
+An `agy` profile now accepts a closed list of model names, like the other harnesses: its built-in aliases `carbon`, `neon` and `hydrogen` plus its `modelAliases` names, or its nonempty `models`. Any other name passed through `--model` or `defaultModel` fails. A profile that uses neither needs no change. A host that runs `npx -y aligndev` without a version pin picks up the release at once.
 
 For each `agy` profile of `aligndev.settings.json`, collect its `defaultModel` and the `--model` values that scripts and instructions pass. A built-in alias stays valid. Declare each native name:
 

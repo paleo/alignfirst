@@ -18,12 +18,16 @@ export const LATEST = "{latest}";
 export const NO_DECLARED_MODEL =
   "the profile declares no model. Declare modelFamilies, modelAliases or models in the profile";
 
-const AGY_MODEL_ALIASES = ["carbon", "neon", "hydrogen", "flash"] as const;
+// Antigravity serves the `gemini` family without `flash`.
+const AGY_MODEL_ALIASES: readonly string[] = ["carbon", "neon", "hydrogen"];
 // Each family lists its aliases from the biggest model to the smallest.
 const MODEL_FAMILIES: Readonly<Record<string, ModelFamily>> = {
   gpt: { aliases: CODEX_DEFAULT_MODELS, toPattern: (alias) => `gpt-${LATEST}-${alias}` },
   claude: { aliases: CLAUDE_DEFAULT_MODELS, toPattern: (alias) => `claude-${alias}-${LATEST}` },
-  gemini: { aliases: AGY_MODEL_ALIASES, toPattern: (alias) => `gemini-${LATEST}-${alias}` },
+  gemini: {
+    aliases: [...AGY_MODEL_ALIASES, "flash"],
+    toPattern: (alias) => `gemini-${LATEST}-${alias}`,
+  },
 };
 export const MODEL_FAMILY_NAMES: readonly string[] = Object.keys(MODEL_FAMILIES);
 
@@ -177,7 +181,9 @@ function builtInAliases(profile: ModelSettings): ReadonlyMap<string, string> {
     case "codex":
       return new Map(familyAliases("gpt"));
     case "agy":
-      return new Map(familyAliases("gemini"));
+      return new Map(
+        familyAliases("gemini").filter(([alias]) => AGY_MODEL_ALIASES.includes(alias)),
+      );
     case "pi":
       return new Map(
         Object.entries(profile.modelFamilies ?? {}).flatMap(([family, prefix]) =>

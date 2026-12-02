@@ -63,7 +63,8 @@ To add a topic:
 - **Pointers are commands.** Write `` `{{CMD}} setup guide <topic>` ``, and quote a section title when the pointer targets a section. Error messages in the packages cite topics the same way, such as "Convert the Companion Registry" in `alignfirst setup guide upgrade`. A message renders the caller's form when its package knows it, as AlignDev does; otherwise it writes `alignfirst`. Keep those titles stable.
 - **Launchers are placeholders.** Write `{{CMD}}` for `alignfirst` and `{{SKILLS}}` for the `skills` CLI. A literal launcher states a fixed fact, such as the `aligndev` skill running `npx -y aligndev guide`.
 - **Mechanical steps are commands.** When a command performs a step (`setup init`, `setup instructions --write`, `companion register --item`), the topic gives the command instead of the manual procedure.
-- **Never restate another guide.** A fact already stated by a package README, `workspace --guide`, `docmap --guide` or `aligndev guide` is pointed to.
+- **Never restate another guide.** A fact already stated by `workspace --guide`, `docmap --guide` or `aligndev guide` is pointed to.
+- **No pointer to a README.** A README addresses human readers. A guide states what its reader needs, or points to a command. `test/setup.test.ts` fails on a link to a README and on the words "package README".
 
 ## The Bootstrap Section
 
@@ -75,4 +76,4 @@ Changing the snippet's wording turns every existing section into `differs`. This
 
 ## The OpenClaw Skill
 
-The OpenClaw material is a separate skill, `skills/aligndev-openclaw-setup/`, distributed through `npx skills add`. It holds the admin-repository template under `assets/aligndev-openclaw-template/`. It keeps its own freshness gate, which compares the installed `metadata.version` with the upstream one: bump that version whenever the skill or its assets change. Its pointers to the setup guide are `npx -y alignfirst setup guide <topic>` commands.
+The OpenClaw material is a separate skill, `skills/aligndev-openclaw-setup/`, distributed through `npx skills add`. It holds the admin-repository template under `assets/aligndev-openclaw-template/`. It keeps its own freshness gate, which compares the installed `metadata.version` with the upstream one: bump that version whenever the skill or its assets change. Its pointers to the setup guide are `npx -y alignfirst setup guide <topic>` commands. It points to no README either: `scripts/test/openclaw-setup-skill-links.test.mjs` checks the skill and its template.

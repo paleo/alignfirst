@@ -142,7 +142,7 @@ Every profile accepts a closed list of model names, which the assistant sees in 
   | --- | --- | --- |
   | `claude` | `fable`, `opus`, `sonnet`, `haiku` | none: the name passes unchanged |
   | `codex` | `astra`, `sol`, `terra`, `luna` | `gpt-{latest}-<alias>` |
-  | `agy` | `carbon`, `neon`, `hydrogen`, `flash` | `gemini-{latest}-<alias>` |
+  | `agy` | `carbon`, `neon`, `hydrogen` | `gemini-{latest}-<alias>` |
   | `pi` | those of its `modelFamilies`, in the order of the settings | see `modelFamilies` |
 
 - `modelFamilies` — Pi only. Maps a model family to the text placed before its model names: the Pi provider as the first column of `pi --list-models` prints it, optionally followed by the id prefix of a gateway, as in `openrouter/openai`. Each entry declares the aliases of its family:
