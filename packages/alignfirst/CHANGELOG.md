@@ -1,5 +1,11 @@
 # alignfirst
 
+## 0.23.1
+
+### Patch Changes
+
+- 67e5924: Limited the message that launches a protocol to the protocol's input in the delegation guide, and moved the check-scoping rule into the plan and AAD protocols.
+
 ## 0.23.0
 
 ### Minor Changes
