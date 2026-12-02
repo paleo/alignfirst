@@ -216,9 +216,32 @@ When asking a question (not executing a plan) with `new` and no protocol, the ag
 
 The agent reads the project's instructions, documentation and work files on its own. The message carries what it cannot read: the task, the user's requirements and decisions, and the globally installed tools the task needs, each named as **globally installed**. Point at a review, a spec or a plan by its path instead of restating it. Your playbook stays with you, except where it says to pass a rule to the agent. A task you would have kept because it needs a global tool is one more thing to delegate.
 
+### A protocol launch
+
+The protocol and the work files decide how the agent works. A launch with `--protocol` carries the protocol's input:
+
+| Launch | Message |
+|--------|---------|
+| `spec`, `aad` | ``Request: `<path>` `` when a request file holds the request ("Request capture" in your working-session guide); otherwise the user's request, complete and faithful |
+| `aad` as a review fix | the fixed message of "Review workflow" in `{{GUIDE}} code-review` |
+| `plan`, fresh session | ``Spec: `<path>` `` |
+| `plan`, in the spec's session | no message |
+| `review` | its options, listed in "Review workflow" in `{{GUIDE}} code-review` |
+| `merge` | the incoming branch |
+| `description` | no message |
+
+`--catchup` leaves these inputs unchanged.
+
+Beyond the input and the globally installed tools, the message relays what the work files do not already hold:
+
+- what the user explicitly asked for that step;
+- what an instruction addressed to you says about that step: the global assistant instructions, the project's assistant instructions, or a rule your playbook says to pass.
+
+Everything else stays out: a summary of a work file, a structure for the plans, an execution cadence, a rule about checks. The files that address the agent, such as `AGENTS.md` and the project's documentation, are its own reading.
+
 ## Tests, lint, build
 
-The project's checks are routine hygiene. The agent usually runs them on its own; request only missing, relevant checks. Scope automated checks and other development tooling to the task's needs, reusing valid results and skipping unnecessary work. Broaden for uncertain impact or project requirements. Pass this rule to the agent and report material omissions.
+The project's checks are routine hygiene. The agent usually runs them on its own; request only missing, relevant checks. Scope the automated checks and other development tooling you request to the task's needs, reusing valid results and skipping unnecessary work. Broaden for uncertain impact or project requirements. Report material omissions.
 
 ## Dev-server while working
 
@@ -230,11 +253,11 @@ The default workflow. Always start with it, except for very insignificant tasks.
 
 For large work, do not rush. Decompose it yourself only when the concerns are truly distinct; otherwise write one big spec, iterate on discussing it with the agent, then translate it into one or several plans.
 
-1. **Spec** — `{{ALIGNDEV}} code new --protocol spec --ticket AB-123 --message "Feature description"`. The agent investigates and asks questions; save the session id. Iterate until it writes the spec file.
+1. **Spec** — `{{ALIGNDEV}} code new --protocol spec --ticket AB-123 --message "Request: \`.plans/AB-123/A1-request.md\`"`. The agent investigates and asks questions; save the session id. Iterate until it writes the spec file.
 2. **Plan** — the spec run's context decides where planning happens. Read `contextTokens` from `{{ALIGNDEV}} code status`, then follow "Where the plan runs" below.
 3. **Execute** — `{{ALIGNDEV}} code new --message "Execute the plan: \`.plans/AB-123/A2-plan.md\`"`. The agent implements and writes a summary file.
-   For a main plan, end the message with *"Commit at each step."*: the agent spawns one subagent per sub-plan, commits after each, and writes a main summary.
-4. **Commit** — use the suggested commit message from the spec file. After a main plan, the commits already exist; only commit what the subagents left uncommitted.
+   For a main plan, end the message with *"Commit at each step."* This sentence belongs to the launch of the implementing session, never to a plan launch.
+4. **Commit** — use the suggested commit message from the spec file. After a main plan, the commits already exist; only commit what the run left uncommitted.
 
 Run the chain end to end. The plan is a step of the implementation, not a checkpoint for your user to clear: the moment it's written, launch the execution and tell your user in one line that it started.
 
@@ -259,7 +282,7 @@ Read `contextCompacted` first. When it is `true`, the agent compacted the conver
 Then start the planning session, naming the spec so the agent does not have to guess among the ticket's files:
 
 ```bash
-{{ALIGNDEV}} code new --protocol plan --ticket AB-123 --message "spec: \`.plans/AB-123/A1-spec.md\`"
+{{ALIGNDEV}} code new --protocol plan --ticket AB-123 --message "Spec: \`.plans/AB-123/A1-spec.md\`"
 ```
 
 Either way the agent writes the plan file, or several sub-plans and a main plan for large work.
@@ -269,7 +292,7 @@ Either way the agent writes the plan file, or several sub-plans and a main plan 
 For one-shot changes or follow-up adjustments right after executing a plan. The agent investigates, discusses, then implements in one session.
 
 ```bash
-{{ALIGNDEV}} code new --protocol aad --ticket AB-123 --message "Task description"
+{{ALIGNDEV}} code new --protocol aad --ticket AB-123 --message "Request: \`.plans/AB-123/A1-request.md\`"
 ```
 
 Answer questions as in the spec flow. The agent implements and writes a summary file, which carries a suggested commit message. Commit with it.

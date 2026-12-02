@@ -45,7 +45,7 @@ After block removal, runs of blank lines collapse to one, which repairs the gaps
 
 The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Prefer rewording a sentence so that every context shares it over duplicating its paragraph. A paragraph is one line, so a fact that one context adds to a shared list item goes on an indented line of its own, inside that context's block, right after the item.
 
-A rule is stated in one owner section: the delivery rule in "Delivery" of the playbook, the request capture in "Request capture" of the working session, the background launch and completion in `code.md`. Other places cite the owner or stay silent. Three recalls repeat a rule outside its owner, each as one line in its context's block, at the point of action:
+A rule is stated in one owner section: the delivery rule in "Delivery" of the playbook, the request capture in "Request capture" of the working session, the background launch and completion in `code.md`, the content of a delegation message in "What the message carries" of `code.md`. Other places cite the owner or stay silent. Three recalls repeat a rule outside its owner, each as one line in its context's block, at the point of action:
 
 - OpenClaw, Step 4 of `project-workspace-setup` — the message that ends the setup turn carries the `[WORKSPACE]` banner again.
 - OpenClaw, `code.md` — the launch acknowledgement is the plain text that ends the launch turn.
