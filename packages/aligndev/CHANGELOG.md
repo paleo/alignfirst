@@ -1,5 +1,12 @@
 # aligndev
 
+## 0.37.1
+
+### Patch Changes
+
+- ec9752a: Removed `flash` from the built-in aliases of an `agy` profile: Antigravity no longer serves that model. The `gemini` family of a Pi profile keeps it.
+- ec9752a: Rewrote the README around installation and usage. The settings reference moved to `alignfirst setup guide aligndev-settings`, and the delegation guide points to it.
+
 ## 0.37.0
 
 ### Minor Changes
