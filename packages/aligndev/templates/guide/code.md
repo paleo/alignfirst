@@ -216,28 +216,7 @@ When asking a question (not executing a plan) with `new` and no protocol, the ag
 
 The agent reads the project's instructions, documentation and work files on its own. The message carries what it cannot read: the task, the user's requirements and decisions, and the globally installed tools the task needs, each named as **globally installed**. Point at a review, a spec or a plan by its path instead of restating it. Your playbook stays with you, except where it says to pass a rule to the agent. A task you would have kept because it needs a global tool is one more thing to delegate.
 
-### A protocol launch
-
-The protocol and the work files decide how the agent works. A launch with `--protocol` carries the protocol's input:
-
-| Launch | Message |
-|--------|---------|
-| `spec`, `aad` | ``Request: `<path>` `` when a request file holds the request ("Request capture" in your working-session guide); otherwise the user's request, complete and faithful |
-| `aad` as a review fix | the fixed message of "Review workflow" in `{{GUIDE}} code-review` |
-| `plan`, fresh session | ``Spec: `<path>` `` |
-| `plan`, in the spec's session | no message |
-| `review` | its options, listed in "Review workflow" in `{{GUIDE}} code-review` |
-| `merge` | the incoming branch |
-| `description` | no message |
-
-`--catchup` leaves these inputs unchanged.
-
-Beyond the input and the globally installed tools, the message relays what the work files do not already hold:
-
-- what the user explicitly asked for that step;
-- what an instruction addressed to you says about that step: the global assistant instructions, the project's assistant instructions, or a rule your playbook says to pass.
-
-Everything else stays out: a summary of a work file, a structure for the plans, an execution cadence, a rule about checks. The files that address the agent, such as `AGENTS.md` and the project's documentation, are its own reading.
+A protocol launch trusts the protocol and the work files. Its message carries the protocol's input, as the examples below show, and nothing about how to apply the protocol. Without a request file, the input of `spec` or `aad` is the user's request, complete and faithful. Relay only what the user explicitly asked for that step, or what your instructions say about it, when the work files do not hold it.
 
 ## Tests, lint, build
 
