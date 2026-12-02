@@ -45,7 +45,7 @@ After block removal, runs of blank lines collapse to one, which repairs the gaps
 
 The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Prefer rewording a sentence so that every context shares it over duplicating its paragraph. A paragraph is one line, so a fact that one context adds to a shared list item goes on an indented line of its own, inside that context's block, right after the item.
 
-A rule is stated in one owner section: the delivery rule in "Delivery" of the playbook, the request capture in "Request capture" of the working session, the background launch and completion in `code.md`. Other places cite the owner or stay silent. Three recalls repeat a rule outside its owner, each as one line in its context's block, at the point of action:
+A rule is stated in one owner section: the delivery rule in "Delivery" of the playbook, the request capture in "Request capture" of the working session, the background launch and completion in `code.md`, the content of a delegation message in "What the message carries" of `code.md`. Other places cite the owner or stay silent. Three recalls repeat a rule outside its owner, each as one line in its context's block, at the point of action:
 
 - OpenClaw, Step 4 of `project-workspace-setup` — the message that ends the setup turn carries the `[WORKSPACE]` banner again.
 - OpenClaw, `code.md` — the launch acknowledgement is the plain text that ends the launch turn.
@@ -70,6 +70,8 @@ Write every command as `{{ALIGNDEV}} …` or `{{ALIGNFIRST}} …`. They render a
 ### Core and runbooks
 
 A harness truncates a long command output, so every rendered guide stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw`. `packages/aligndev/test/guide-renders.test.ts` enforces the first limit, and `packages/aligndev/test/openclaw/guide-renders.test.ts` the second, both in CI. The unrecognized-harness render of `guide code` holds every harness block and stays outside the test: nothing bounds its size. An operator shell, which has no output cap, receives it. So does a session whose environment carries the markers of several harnesses; setting `ALIGNDEV_ASSISTANT_HARNESS` restores its own render. The global assistant instructions that the dispatcher appends from `~/.alignfirst/ASSISTANTS.md` fall outside these limits: their author keeps them short.
+
+When a guide reaches its limit, the limit stays. Challenge every other part of the guide: there is often a way to make it sharper and more concise, and to make its instructions more precise at the same time.
 
 A section stays in the core, `working-session`, when most sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too. Guidance used only at delegation time lives in `code`, and guidance used only on the completion turn in `change-wrap-up`.
 

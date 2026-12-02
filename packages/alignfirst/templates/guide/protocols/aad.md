@@ -52,6 +52,8 @@ Maintain the file as a **live report** while you work.
 
 Use subagents (your subagent tool) for distinct, isolated units of work when beneficial.
 
+When you run automated checks or other development tooling, scope them to the task's needs. Reuse valid results and skip unnecessary work. Broaden for uncertain impact or project requirements.
+
 ## 4. Summarize
 
 Finalize the summary file: replace the working notes with the final content described below.

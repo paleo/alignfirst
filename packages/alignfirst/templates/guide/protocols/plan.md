@@ -65,6 +65,7 @@ The plan is a **self-explanatory prompt** for the coding agent. That agent start
 - Prefer extending the existing mechanisms.
 - Plan a clean break. Unused code is removed. Backward compatibility appears only when the user asked for it.
 - **Tests**: look first for existing tests of the kind you consider. Plan tests only when they fit the project's test setup, focused on the changed behavior.
+- **Checks**: when a plan asks for automated checks or other development tooling, scope them to the task's needs. Reuse valid results and skip unnecessary work. Broaden for uncertain impact or project requirements.
 - Leave out sections that add no actionable information: "Benefits", "Code Style Compliance", "Rationale", and the like.
 
 Be concise. Small tasks need small plans.
