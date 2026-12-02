@@ -73,10 +73,6 @@ Run `npx -y alignfirst setup`. What can I set up in this project?
 After a fresh clone:
 
 ```sh
-npm install
-npm run build
-# Prepare ignored effective .plans separately, then:
-npm run workspace -- setup
+mkdir .plans
+npx -y alignfirst workspace setup
 ```
-
-Tracked settings, nested conventions and the workspace recipe live in one `alignfirst.json`. A fresh linked worktree can run `npx -y alignfirst workspace setup` without local dependencies or build output; see [`ASSISTANTS.md`](ASSISTANTS.md) for preparation and cleanup. Existing old runtime state needs the [coordinated upgrade](docs/upgrading-multi-stack-workspaces.md) before lifecycle use.
