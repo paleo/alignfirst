@@ -25,6 +25,9 @@ The TypeScript modules in `packages/docmap/src/`, compiled to `packages/docmap/d
 | `src/cli.ts` | Argument parsing, flow orchestration, invocation adaptation, and help/guide rendering (the `--guide` body is read from `templates/guide.md`). |
 | `src/invocation.ts` | Dependency-free `@alignfirst/docmap/invocation` export: launcher/runtime evidence, verified scripts and structured command rendering for first-party CLIs. |
 | `src/node-version.ts` | Dependency-free `@alignfirst/docmap/node-version` export for the first-party CLIs: `unsupportedNodeHint()` and `runCli()`. See [Unsupported Node.js Hint](#unsupported-nodejs-hint). |
+| `src/settings-warning.ts` | Dependency-free `@alignfirst/docmap/settings-warning` export: `warnUnknownSetting()`, the unknown-key warning of the first-party settings files. |
+| `src/skills.ts` | Dependency-free `@alignfirst/docmap/skills` export: global skill roots, installed skill metadata (`version`, `cli-version`), the `skills` package launcher and `SKILLS_UPDATE_ARGS`. |
+| `src/version-mismatch.ts` | Dependency-free `@alignfirst/docmap/version-mismatch` export: `checkPinnedVersion()`, the start-up check of `alignfirst` and `aligndev` against the version pinned by the installed skills. See [agent-skills.md](agent-skills.md). |
 
 Entry point: `packages/docmap/bin/docmap.mjs` → `runCli()` imports `packages/docmap/dist/cli.js` → calls `main()` → returns an exit code.
 

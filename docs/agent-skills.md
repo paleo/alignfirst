@@ -1,11 +1,12 @@
 ---
 title: Agent Skills
-summary: How the published Agent Skills are generated in four variants from one source each, and the frontmatter contract they keep.
+summary: How the published Agent Skills are generated in four variants from one source each, the frontmatter contract they keep, and how the CLIs react to a pinned version that differs from theirs.
 read_when:
   - changing the text of a skill
   - adding or removing a skill
   - changing the skill generator or the skill variants
   - reading `metadata.version` or `metadata.cli-version` of an installed skill
+  - changing the version mismatch check, `~/.alignfirst/settings.json` or `~/.alignfirst/state.json`
 ---
 
 # Agent Skills
@@ -54,4 +55,43 @@ metadata:
 - `version` is set by hand in the source. Bump it when the wording of the skill changes.
 - `cli-version` holds `<v>`, quoted, on the line after `version`. Only the pinned variants carry it.
 
-Keep this shape: the CLI reads these fields line by line (`readSkillVersion` in `packages/alignfirst/src/skills.ts`).
+Keep this shape: the CLIs read these fields line by line (`findInstalledSkill` in `packages/docmap/src/skills.ts`).
+
+## Version Mismatch
+
+A pinned skill launches one CLI version, while the commands printed by the CLI stay unpinned. One session can then run two versions. Each CLI compares them at start, in `checkPinnedVersion` (`packages/docmap/src/version-mismatch.ts`). No code makes a registry request.
+
+### Detection
+
+- **Running version** — the version of the executing CLI.
+- **Pinned version** — the `cli-version` of the first skill, in list order, installed with a pin in the global skill roots. `alignfirst` reads its nine command skills, then the `alignfirst` skill. `aligndev` reads the `aligndev` skill.
+
+The check runs only when the CLI is launched through a package runner (`invocation.launcher === "packageRunner"`). It is skipped when no pinned skill is installed and when the running version is a prerelease. `--version` and `--help` return before it.
+
+### Setting
+
+The user file `~/.alignfirst/settings.json` holds `versionMismatch`:
+
+- `"updateSkills"`, the default — when the running version is newer, start a skills update in the background. A newer pin triggers nothing.
+- `"error"` — on any difference, stop before the command runs. The message names both versions, the pinned global install (`npm install -g <package>@<pinned>`) and the skills update command.
+- `"ignore"` — no check.
+
+An unknown key produces a warning. A file that is not a JSON object, or an invalid value, is an error that names the file. `alignfirst doctor` and `alignfirst setup` still run the check, but never stop on a mismatch and turn a settings error into a warning.
+
+### Background Update
+
+The update is a detached child with ignored stdio: `skills update --global --yes --source paleo/alignfirst` (`SKILLS_UPDATE_ARGS`), through the runner of the current invocation. The command is never delayed, its output is unchanged, and failures are silent.
+
+Attempts are recorded per package in `~/.alignfirst/state.json`, shared by both CLIs. An attempt starts only when all of these hold:
+
+- the record of this package holds fewer than three attempts for the running version (a record for another version counts as empty);
+- fifteen minutes have passed since the latest attempt of either package;
+- the state file was written with the new attempt, through a temporary file and a rename.
+
+A missing, unreadable or invalid state file counts as empty. A rewrite keeps the other package's record.
+
+### Shared Modules
+
+`aligndev` does not depend on `alignfirst`, so the shared code lives in `@alignfirst/docmap`, as dependency-free subpath exports: `skills` (skill roots, frontmatter reading, the `skills` launcher), `version-mismatch` (the check, the settings and the state) and `settings-warning`. Each CLI exposes a `startSkillsUpdate` option on `main`, so no test spawns a real update.
+
+`alignfirst doctor` shows the pin of each installed skill, or `unpinned`. It warns when the pin of a command skill or of the `alignfirst` skill differs from the running version. The `aligndev` skill pins an `aligndev` version: its pin is shown without comparison.

@@ -146,7 +146,7 @@ If you can't edit the project's `AGENTS.md` file, add an AlignFirst section to y
 
 ### Global skill diagnostics
 
-`alignfirst doctor` checks global skills in shared, Claude Code, Codex, then Pi roots. Pi defaults to `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces that Pi root with `<agent-dir>/skills`. Relative paths resolve from the command's working directory. It reports the `aligndev` skill at info level without expecting it. This check excludes project resources, package filters and trust decisions.
+`alignfirst doctor` checks global skills in shared, Claude Code, Codex, then Pi roots. Pi defaults to `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces that Pi root with `<agent-dir>/skills`. Relative paths resolve from the command's working directory. It shows the CLI version each skill pins, warns when that pin differs from the running CLI, and reports the `aligndev` skill at info level without expecting it. This check excludes project resources, package filters and trust decisions.
 
 ## Upgrade from v1, v2, or v3
 

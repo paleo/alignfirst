@@ -1,10 +1,11 @@
 import { type InvocationCommand, type Runtime, renderCommand } from "@alignfirst/docmap/invocation";
+import { skillsCommand } from "@alignfirst/docmap/skills";
 import { readFileSync } from "node:fs";
 
 import { CliError } from "../cli-error.js";
 import { renderCommandForm } from "../command-form.js";
 import type { CommandContext } from "../context.js";
-import { COMMAND_SKILLS, callerInvocation, skillsCommand } from "../skills.js";
+import { COMMAND_SKILLS, callerInvocation } from "../skills.js";
 
 export const SETUP_TOPICS: readonly SetupTopic[] = [
   {

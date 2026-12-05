@@ -34,7 +34,7 @@ This command installs the pinned variant of the current runtime; see "Variants".
 
 When a global installation fails for lack of write access, report it once and continue without the skills. Never fall back to another location. On an AlignDev OpenClaw host, the service account's skill directories are admin-owned and locked, by design.
 
-Restart the target agent after installation. Update the skills with `{{SKILLS}} update --global --yes`. Remove one with `{{SKILLS}} remove --global <skill-name> --yes`.
+Restart the target agent after installation. Update the skills with `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Remove one with `{{SKILLS}} remove --global <skill-name> --yes`.
 
 ## Variants
 
@@ -49,6 +49,20 @@ The skills above, except `paseo-alignfirst-workspace`, exist in four variants un
 
 To install another variant, run the install command with its source in place of the default one.
 
+## Version mismatch
+
+The commands printed by the CLI stay unpinned, so one session can run the pinned version and the latest one. When a package runner launches it, each CLI compares its version with the pin of the installed skills. The `versionMismatch` setting of the user file `~/.alignfirst/settings.json` selects the reaction:
+
+```json
+{ "versionMismatch": "updateSkills" }
+```
+
+- `"updateSkills"`, the default — when the running CLI is newer than the pin, update the skills in the background, at most three times per CLI version.
+- `"error"` — stop each command on any difference. `--version`, `--help`, `{{CMD}} doctor` and `{{CMD}} setup` keep working.
+- `"ignore"` — no check.
+
+Under `"error"`, the user keeps one version by installing the pinned CLI globally, as in `npm install -g alignfirst@<pinned>`; the error message gives the exact command. This is the only global CLI installation to suggest. Updating the skills also resolves a difference.
+
 ## Antigravity
 
 Antigravity also reads the shared `~/.agents/skills/`. The AlignFirst commands need the network, so they must leave Antigravity's sandbox. An interactive session asks the developer when Antigravity's own evaluation refuses a command. See "Antigravity permissions" in `{{CMD}} setup guide coding-agent-assistant`.
@@ -57,7 +71,7 @@ Antigravity also reads the shared `~/.agents/skills/`. The AlignFirst commands n
 
 Pi discovers the global `~/.agents/skills/`, where the installer writes. It also discovers `<agent-dir>/skills`, by default `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces the agent directory. Target layouts can change: confirm them in the current help or source when upgrading. Stock Pi invokes `/skill:alspec`, not `/alspec`.
 
-`{{CMD}} doctor` checks the global skill roots in order. It keeps the first installation found and deduplicates canonical roots. It reports missing command skills once any is installed, and warns about old or unknown versions. The `PI_CODING_AGENT_DIR` override accepts `~`, `~/`, absolute or relative paths and native file URLs. An empty override selects the default. A nonempty path keeps its whitespace and expands neither variables nor `~otheruser`. The check also excludes ancestor resources.
+`{{CMD}} doctor` checks the global skill roots in order. It keeps the first installation found and deduplicates canonical roots. It reports missing command skills once any is installed, and shows the pin of each skill. It warns about old or unknown versions, and about a pin that differs from the running CLI. The `PI_CODING_AGENT_DIR` override accepts `~`, `~/`, absolute or relative paths and native file URLs. An empty override selects the default. A nonempty path keeps its whitespace and expands neither variables nor `~otheruser`. The check also excludes ancestor resources.
 
 A skill alone supplies no executable Pi tools. Preserve duplicate-tool audits and the native trust and permission policies.
 
