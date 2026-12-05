@@ -119,7 +119,7 @@ describe("registered callback identity (e2e)", () => {
       const log = join(runtime, "logs", "ready.log");
       expect(started.stdout).toContain(log);
       expect(readFileSync(log, "utf-8")).toContain("FIXTURE_READY");
-      expect(existsSync(join(nested, ".local-wt"))).toBe(false);
+      expect(existsSync(join(nested, ".data"))).toBe(false);
       expect(spawns(fx).map((event) => event.cwd)).toEqual([root]);
       expect(devEntries(fx)[0]).toMatchObject({ name: ctx.name, worktree: root });
       expect(callbacks(fx).filter((event) => event.event === "start")).toEqual([

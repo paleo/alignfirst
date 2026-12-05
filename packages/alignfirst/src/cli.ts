@@ -1,9 +1,15 @@
 import {
+  type Invocation,
   type LaunchEvidence,
   invocationCommand,
   readLaunchEvidence,
   resolveInvocation,
 } from "@alignfirst/docmap/invocation";
+import {
+  checkPinnedVersion,
+  SettingsError,
+  type SkillsUpdateStarter,
+} from "@alignfirst/docmap/version-mismatch";
 import { renderWorkspaceCommands } from "@alignfirst/workspace";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -26,6 +32,9 @@ import { runTicket } from "./commands/ticket.js";
 import type { CommandContext, Output } from "./context.js";
 import { resolveProjectConfig } from "./project-config.js";
 import { layoutOf } from "./project-layout.js";
+import { COMMAND_SKILLS } from "./skills.js";
+
+const VERSION_EXEMPT_COMMANDS = ["doctor", "setup"];
 
 export interface MainOptions {
   argv?: string[];
@@ -35,6 +44,8 @@ export interface MainOptions {
   home?: string;
   stdout?: Output;
   stderr?: Output;
+  /** Test seam: replaces the detached background skills update. */
+  startSkillsUpdate?: SkillsUpdateStarter;
 }
 
 export async function main(options?: MainOptions): Promise<number> {
@@ -79,6 +90,7 @@ export async function main(options?: MainOptions): Promise<number> {
       ctx.stdout.write(renderHelp(ctx));
       return 0;
     }
+    checkVersionMismatch(ctx, invocation, command, options?.startSkillsUpdate);
     if (!["config", "doctor", "setup", "workspace", "dev"].includes(command)) {
       ctx.projectConfig = resolveProjectConfig(layoutOf(ctx));
     }
@@ -89,6 +101,35 @@ export async function main(options?: MainOptions): Promise<number> {
     ctx.stderr.write(`${error.message}\n`);
     return 1;
   }
+}
+
+// Under `doctor` and `setup`, a mismatch never blocks and an invalid settings file only warns.
+function checkVersionMismatch(
+  ctx: CommandContext,
+  invocation: Invocation,
+  command: string,
+  startUpdate: SkillsUpdateStarter | undefined,
+): void {
+  const exempt = VERSION_EXEMPT_COMMANDS.includes(command);
+  let message: string | undefined;
+  try {
+    message = checkPinnedVersion({
+      packageName: "alignfirst",
+      runningVersion: ctx.version,
+      skills: [...COMMAND_SKILLS, "alignfirst"],
+      invocation,
+      home: ctx.home,
+      cwd: ctx.cwd,
+      env: ctx.env,
+      startUpdate,
+    });
+  } catch (error) {
+    if (!(error instanceof SettingsError)) throw error;
+    if (!exempt) throw new CliError(`Error: ${error.message}`);
+    ctx.stderr.write(`Warning: ${error.message}\n`);
+    return;
+  }
+  if (message !== undefined && !exempt) throw new CliError(message);
 }
 
 function readPackageVersion(): string {

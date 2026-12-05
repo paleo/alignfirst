@@ -8,7 +8,7 @@ Supported systems: Linux and macOS, and Windows through WSL.
 
 ## Agent skills
 
-Nine Agent Skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They run with Node.js or Bun. Install them globally:
+Nine Agent Skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. Install them globally. Each skill runs, through Node.js, the CLI version it was released with:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
@@ -17,17 +17,72 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec
 ```
 
+<details>
+<summary>Other variants: unpinned CLI, Bun</summary>
+
+Unpinned CLI version:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec
+```
+
+With Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec
+```
+
+Unpinned CLI version, with Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec
+```
+
+</details>
+
 Install the `alignfirst` skill when a project's `AGENTS.md` does not run `npx alignfirst context`; it lets the agent recognize a protocol named in prose:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
 ```
 
+<details>
+<summary>Other variants: unpinned CLI, Bun</summary>
+
+Unpinned CLI version:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global --skill alignfirst
+```
+
+With Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill alignfirst
+```
+
+Unpinned CLI version, with Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global --skill alignfirst
+```
+
+</details>
+
 ## Protocols
 
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
 
-| Workflow | Command | Result |
+| Protocols | Command | Result |
 | --- | --- | --- |
 | Specification | `/alspec <request>` | Discuss and write a technical specification. |
 | Planning | `/alplan` | Turn a specification into one or more implementation plans. |
@@ -94,7 +149,7 @@ Run `alignfirst --help` for command usage or `alignfirst guide` to choose a prot
 
 ## Multi-stack workspaces and configuration
 
-Use `npx -y alignfirst workspace` or `bunx --bun alignfirst workspace` for Node, Python and other stacks. No project wrapper or local dependency is needed. Prepare usable effective plans and selected runtime storage before setup. Local runtime requires ignored/untracked `.local-wt/`; companion runtime creates no checkout runtime directories or links. Without a manifest, readiness is protocol-ready; no install/build, ports or services are implied.
+Use `npx -y alignfirst workspace` or `bunx --bun alignfirst workspace` for Node, Python and other stacks. No project wrapper or local dependency is needed. Prepare usable effective plans and selected runtime storage before setup. Local runtime lives in `.data/`, where the kernel owns the ignored, untracked `logs/` and `workspace-registry/`; companion runtime creates no checkout runtime directories or links. Without a manifest, readiness is protocol-ready; no install/build, ports or services are implied.
 
 One selected `alignfirst.json`/`.jsonc` holds `schemaVersion: 1`, optional URI-valued `$schema`, nested `conventions`, `plans`, the deprecated `assistantInstructionsFile`, `workspace` and `devServer`. JSON is strict; JSONC permits comments/trailing commas. Ambiguity, unknown properties and unsupported schemas fail without fallback. One complete editor schema ships with AlignFirst; future breaking majors require retained in-memory converters through the CLI major. Reads never rewrite committed configuration.
 
@@ -140,7 +195,7 @@ If you can't edit the project's `AGENTS.md` file, add an AlignFirst section to y
 
 ### Global skill diagnostics
 
-`alignfirst doctor` checks global skills in shared, Claude Code, Codex, then Pi roots. Pi defaults to `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces that Pi root with `<agent-dir>/skills`. Relative paths resolve from the command's working directory. It reports the `aligndev` skill at info level without expecting it. This check excludes project resources, package filters and trust decisions.
+`alignfirst doctor` checks global skills in shared, Claude Code, Codex, then Pi roots. Pi defaults to `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces that Pi root with `<agent-dir>/skills`. Relative paths resolve from the command's working directory. It shows the CLI version each skill pins, warns when that pin differs from the running CLI, and reports the `aligndev` skill at info level without expecting it. This check excludes project resources, package filters and trust decisions.
 
 ## Upgrade from v1, v2, or v3
 

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { WorkspaceCommands } from "./invocation.js";
-import { REGISTRY_SUBDIR } from "./workspaces.js";
+import { REGISTRY_SUBDIR } from "./storage.js";
 
 // Combined guide for the manifest-backed workspace/dev commands. The prose
 // lives in `templates/guide.md` (easy to edit); the command tables stay here so we can align their

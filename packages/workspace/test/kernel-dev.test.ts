@@ -89,7 +89,7 @@ describe("dev spawn servers", () => {
     await dev(fx, config, ["up"]);
     const [entry] = devEntries(fx);
     ownProcess(entry.pids["api/name"]);
-    expect(readFileSync(join(fx.repo, ".local-wt/logs/api%2Fname.log"), "utf8")).toContain(
+    expect(readFileSync(join(fx.repo, ".data/logs/api%2Fname.log"), "utf8")).toContain(
       `${join(fx.repo, "packages/api")}\nREADY`,
     );
     await dev(fx, config, ["down"]);
@@ -176,7 +176,7 @@ describe("dev callbacks", () => {
 });
 
 function devConfig(overrides: Partial<DevServerConfig> = {}): DevServerConfig {
-  return { recipe: { kind: "defaults" }, runtimeDir: ".local-wt", servers: [], ...overrides };
+  return { recipe: { kind: "defaults" }, runtimeDir: ".data", servers: [], ...overrides };
 }
 
 function dev(

@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { resolveWorkspaceStorage } from "./storage.js";
 
 import { WorkspaceError } from "./errors.js";
 import { canonicalPath, readRepository, type GitContext } from "./git.js";
+import { kernelOwnedPaths, resolveWorkspaceStorage } from "./storage.js";
 import { findWorkspaceByPath, readWorkspaces, type WorkspacesRegistry } from "./workspaces.js";
 
 export interface WorkspaceInventory {
@@ -60,15 +60,20 @@ export function readWorkspaceInventory(
         devSetupFailure: entry?.devSetupFailure?.message ?? null,
         runtimeDir:
           runtime?.runtimeDir ??
-          (registry.storage?.in !== "companion" && (entry || existsSync(resolve(path, ".local-wt")))
-            ? resolveWorkspaceStorage({ in: "project", mainWorktree: repo.mainWorktree }, path)
-                .runtimeDir
-            : null),
+          (registry.storage?.in === "companion"
+            ? null
+            : projectRuntimeDir(repo.mainWorktree, path, entry !== undefined)),
         runtimeState: runtime?.state ?? null,
       };
     })
     .sort((a, b) => Number(b.main) - Number(a.main) || a.path.localeCompare(b.path));
   return { mainWorktree: repo.mainWorktree, workspaces };
+}
+
+/** An unregistered worktree shows a runtime only when the kernel left its own files there. */
+function projectRuntimeDir(mainWorktree: string, path: string, registered: boolean): string | null {
+  const storage = resolveWorkspaceStorage({ in: "project", mainWorktree }, path);
+  return registered || kernelOwnedPaths(storage).some(existsSync) ? storage.runtimeDir : null;
 }
 
 /** Exact-path candidates include runtime-only identities without inventing a registration. */

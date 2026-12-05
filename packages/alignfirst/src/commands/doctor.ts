@@ -5,6 +5,11 @@ import { fileURLToPath } from "node:url";
 import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
+import {
+  describeLegacyRuntime,
+  detectLegacyRuntime,
+  upgradeDataDirCommand,
+} from "../legacy-runtime.js";
 import { parseBareCommandArgs } from "../parse-args.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import { findStoppedRebase } from "../plans/rebase.js";
@@ -43,15 +48,7 @@ export function runDoctor(ctx: CommandContext, args: string[]): number {
       { level: "ok", text: `${location.path} (${resolved === undefined ? "missing" : "present"})` },
     ];
   });
-  writeSection(ctx, "Workspace", () => {
-    const report = { location: layoutOf(ctx).locations.alignfirst };
-    return [
-      {
-        level: "ok",
-        text: `${report.location.path} (${report.location.exists ? "present" : "missing"})`,
-      },
-    ];
-  });
+  writeSection(ctx, "Workspace", () => inspectWorkspace(ctx));
   writeSection(ctx, "Companion", () => inspectCompanion(ctx));
   writeSection(ctx, "AlignDev", () => [
     {
@@ -88,6 +85,20 @@ function inspectCli(ctx: CommandContext): DoctorLine[] {
       level: "ok",
       text: `${ctx.version}, ${realpathSync(invokedPath)}, launched as ${ctx.form}`,
     },
+  ];
+}
+
+function inspectWorkspace(ctx: CommandContext): DoctorLine[] {
+  const layout = layoutOf(ctx);
+  const location = layout.locations.alignfirst;
+  return [
+    { level: "ok", text: `${location.path} (${location.exists ? "present" : "missing"})` },
+    ...detectLegacyRuntime(layout.storage).map(
+      (signal): DoctorLine => ({
+        level: "warn",
+        text: `${describeLegacyRuntime(signal)}; upgrade: ${upgradeDataDirCommand(ctx.form)}`,
+      }),
+    ),
   ];
 }
 

@@ -1,8 +1,16 @@
 import { createHash } from "node:crypto";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
-import { canonicalPath } from "./git.js";
+import { canonicalPath, pathExists } from "./git.js";
 import { ConfigError } from "./errors.js";
+
+export const RUNTIME_DIR = ".data";
+export const LEGACY_RUNTIME_DIR = ".local-wt";
+export const REGISTRY_SUBDIR = "workspace-registry";
+
+const LOGS_SUBDIR = "logs";
+
+export type RuntimeDirName = typeof RUNTIME_DIR | typeof LEGACY_RUNTIME_DIR;
 
 export interface WorkspaceStorage {
   in: "project" | "companion";
@@ -10,6 +18,8 @@ export interface WorkspaceStorage {
   currentWorktree: string;
   registryDir: string;
   runtimeDir: string;
+  /** `.local-wt` in legacy mode, decided per storage base (main worktree or companion directory). */
+  runtimeDirName: RuntimeDirName;
   companionDir?: string;
 }
 
@@ -31,18 +41,38 @@ export function resolveWorkspaceStorage(
   const base = selection.in === "companion" ? companionDir : mainWorktree;
   if (base === undefined)
     throw new ConfigError("Companion runtime storage requires a companion directory.");
+  const runtimeDirName = runtimeDirNameFor(base);
   const runtimeDir =
     selection.in === "project"
-      ? join(currentWorktree, ".local-wt")
-      : join(base, ".local-wt", "worktrees", worktreeId(currentWorktree));
+      ? join(currentWorktree, runtimeDirName)
+      : join(base, runtimeDirName, "worktrees", worktreeId(currentWorktree));
   return {
     in: selection.in,
     mainWorktree,
     currentWorktree,
-    registryDir: join(base, ".local-wt", "workspace-registry"),
+    registryDir: join(base, runtimeDirName, REGISTRY_SUBDIR),
     runtimeDir,
+    runtimeDirName,
     ...(companionDir === undefined ? {} : { companionDir }),
   };
+}
+
+/** Legacy mode: the base holds a `.local-wt` registry and no `.data` registry. */
+export function runtimeDirNameFor(base: string): RuntimeDirName {
+  return pathExists(join(base, LEGACY_RUNTIME_DIR, REGISTRY_SUBDIR)) &&
+    !pathExists(join(base, RUNTIME_DIR, REGISTRY_SUBDIR))
+    ? LEGACY_RUNTIME_DIR
+    : RUNTIME_DIR;
+}
+
+/**
+ * Absolute paths the kernel owns for the resolved target. A `.data` checkout shares its runtime
+ * directory with the project, so the kernel owns only its logs and registry there.
+ */
+export function kernelOwnedPaths(storage: WorkspaceStorage): string[] {
+  if (storage.in === "companion") return [dirname(storage.registryDir)];
+  if (storage.runtimeDirName === LEGACY_RUNTIME_DIR) return [storage.runtimeDir];
+  return [join(storage.runtimeDir, LOGS_SUBDIR), join(storage.runtimeDir, REGISTRY_SUBDIR)];
 }
 
 export interface RuntimePathInput {

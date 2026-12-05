@@ -1,4 +1,6 @@
 .local
+.data/logs/
+.data/workspace-registry
 .local-wt
 .plans
 .env

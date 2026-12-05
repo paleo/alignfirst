@@ -8,11 +8,9 @@ import { readRegistry, writeRegistry } from "./registry-storage.js";
 import { withRegistryLock } from "./registry-lock.js";
 import { assertDirectoryPath, registryOwner, type RegistryOwner } from "./registry-ownership.js";
 import { canonicalPath } from "./git.js";
-import { resolveWorkspaceStorage } from "./storage.js";
+import { REGISTRY_SUBDIR, resolveWorkspaceStorage } from "./storage.js";
 import { isProcessAlive } from "./process-control.js";
 import { readStartupRegistry } from "./startup-registry.js";
-
-export const REGISTRY_SUBDIR = "workspace-registry";
 
 const WORKSPACES_FILENAME = "workspaces.json";
 const REGISTRY_VERSION = 4;

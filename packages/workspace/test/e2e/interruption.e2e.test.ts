@@ -239,7 +239,7 @@ describe("installed workspace CLI cancellation", () => {
       execFileSync("git", ["worktree", "add", "-b", "linked", linked], { cwd: fx.repo });
       expect(runCli(fx.repo, ["setup", "--path", linked]).status).toBe(0);
       if (command === "abandonedPreparation") {
-        const file = join(fx.repo, ".local-wt/workspace-registry/workspaces.json");
+        const file = join(fx.repo, ".data/workspace-registry/workspaces.json");
         const registry = JSON.parse(readFileSync(file, "utf8"));
         const entry = registry.workspaces[Object.keys(registry.workspaces)[0]];
         const deadPid = Number(
@@ -288,7 +288,7 @@ describe("installed workspace CLI cancellation", () => {
       const fx = fixture();
       expect(runCli(fx.repo, ["setup"]).status).toBe(0);
       expect(runDev(fx.repo, ["up"]).status).toBe(0);
-      const registryFile = join(fx.repo, ".local-wt", "workspace-registry", "dev-servers.json");
+      const registryFile = join(fx.repo, ".data", "workspace-registry", "dev-servers.json");
       const before: { servers: { pids: Record<string, number> }[] } = JSON.parse(
         readFileSync(registryFile, "utf8"),
       );
@@ -319,7 +319,7 @@ describe("installed workspace CLI cancellation", () => {
       execFileSync("git", ["worktree", "add", "-b", "linked", linked], { cwd: fx.repo });
       expect(runCli(fx.repo, ["setup", "--path", linked]).status).toBe(0);
       expect(runDev(linked, ["up"]).status).toBe(0);
-      const registry = join(fx.repo, ".local-wt/workspace-registry/dev-servers.json");
+      const registry = join(fx.repo, ".data/workspace-registry/dev-servers.json");
       const entries: { servers: { pids: Record<string, number> }[] } = JSON.parse(
         readFileSync(registry, "utf8"),
       );

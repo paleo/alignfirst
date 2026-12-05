@@ -29,7 +29,7 @@ describe("buildWorktreeReadyMessage", () => {
     const result = buildWorktreeReadyMessage({
       name: "repo-feat-a",
       worktreePath: "/tmp/wt",
-      runtimeDir: ".local-wt",
+      runtimeDir: ".data",
       entry,
       now: Date.parse("2026-05-17T00:00:00.000Z"),
       pm: PM,

@@ -6,7 +6,7 @@ license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.3.7"
+  version: "0.3.8"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -288,7 +288,7 @@ Every runbook states its role and its position at the top. Human steps are marke
 9. `06-security-hardening.md` — last, to protect managed resources while keeping the entire service `~/.alignfirst/` tree writable.
 10. `07-channel.md`, smoke test — operator, from the chat client.
 11. `docs/operations/use-the-apps.md` — connects the desktop apps through the SSH tunnel; operator: device and node checks. Tailscale Serve for the mobile apps is opt-in and later. Human: Tailscale login and tailnet settings; operator: Serve through a re-seed, then each device's approval.
-12. `docs/operations/add-project.md` for each managed project. Prepare the project first with `npx -y alignfirst setup guide assistant-project`. The preparation writes one selected `alignfirst.json` or `.jsonc`, including optional recipe sections, and the assistant guide `ASSISTANTS.md`. Prepare effective plans and selected runtime storage before setup in both work-files modes. Only project runtime needs ignored `.local-wt/`. For existing wrappers/state, first follow the clean-break runbook, `npx -y alignfirst setup guide upgrade-workspaces`. Project discovery then needs no registration step.
+12. `docs/operations/add-project.md` for each managed project. Prepare the project first with `npx -y alignfirst setup guide assistant-project`. The preparation writes one selected `alignfirst.json` or `.jsonc`, including optional recipe sections, and the assistant guide `ASSISTANTS.md`. Prepare effective plans and selected runtime storage before setup in both work-files modes. Only project runtime needs an ignored `.data/`. For existing wrappers/state, first follow the clean-break runbook, `npx -y alignfirst setup guide upgrade-workspaces`. Project discovery then needs no registration step.
 
 The operator records each task in `.reports/`, committed. The operations runbooks own the rest: `use-the-apps.md` (devices), `configure-assistant.md` (re-seed, secret rotation), `update-assistant.md`, `update-workspace.md`, `recover-assistant.md` (kill switch, backup, restore), `pair-dm-sender.md` (Discord).
 

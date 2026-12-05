@@ -280,7 +280,7 @@ export function renderWorkspaceHelp(commands: WorkspaceCommands = defaultCommand
     "Commands:",
     "  setup [-c|--new-branch] [<branch>] [--path <path>] [--dedupe] [--from <ref>] [--force] [-d|--detached] [--enter] [--full]",
     "      --path selects a new destination with a branch, or an exact existing root without one.",
-    "      Requires usable effective plans and ignored, untracked .local-wt runtime storage.",
+    "      Requires usable effective plans and ignored, untracked .data/logs and .data/workspace-registry.",
     "      Without a manifest, preparation is synchronous and protocol-ready only.",
     "      Set up the workspace. With <branch>, create a sibling worktree for it",
     "      (add -c to create the branch first). Without, set up the current worktree",

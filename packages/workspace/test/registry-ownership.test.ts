@@ -21,7 +21,7 @@ import { assertRegistryOwnership } from "../src/registry-ownership.js";
 import { writeRegistry } from "../src/registry-storage.js";
 import { readWorkspaces } from "../src/workspaces.js";
 
-const registryDir = ".local-wt/workspace-registry";
+const registryDir = ".data/workspace-registry";
 let scratch: string;
 let main: string;
 let foreign: string;
@@ -42,9 +42,9 @@ afterEach(() => {
 
 describe("kernel-owned file destinations", () => {
   it.each([
-    ".local-wt/workspace-registry/workspaces.json",
-    ".local-wt/workspace-registry/new-sidecar",
-    ".local-wt",
+    ".data/workspace-registry/workspaces.json",
+    ".data/workspace-registry/new-sidecar",
+    ".data",
   ])("rejects %s before invoking a producer", async (path) => {
     let produced = false;
     await expect(
@@ -97,7 +97,7 @@ describe("main registry ownership", () => {
     async (location) => {
       const registry = join(main, registryDir);
       if (location === "runtime") {
-        symlinkSync(join(foreign, ".local-wt"), join(main, ".local-wt"));
+        symlinkSync(join(foreign, ".data"), join(main, ".data"));
       } else {
         mkdirSync(registry, { recursive: true });
         const filename = location === "lock" ? "workspaces.lock" : "workspaces.json";
@@ -137,7 +137,7 @@ describe("main registry ownership", () => {
     "refuses a linked worktree's %s registry destination",
     (kind) => {
       const linked = join(scratch, "linked");
-      mkdirSync(join(linked, ".local-wt"), { recursive: true });
+      mkdirSync(join(linked, ".data"), { recursive: true });
       mkdirSync(join(main, registryDir), { recursive: true });
       if (kind === "localDirectory") mkdirSync(join(linked, registryDir));
       else
@@ -148,4 +148,16 @@ describe("main registry ownership", () => {
       expect(() => assertRegistryOwnership(main, linked, registryDir)).toThrow(WorkspaceError);
     },
   );
+});
+
+describe("companion registry layout", () => {
+  it.each([".data", ".local-wt"])("accepts a companion registry under %s", (name) => {
+    const registry = join(scratch, "companion", name, "workspace-registry");
+    expect(readWorkspaces(main, registry).workspaces).toEqual({});
+  });
+
+  it("refuses a companion registry under another runtime directory name", () => {
+    const registry = join(scratch, "companion", "runtime", "workspace-registry");
+    expect(() => readWorkspaces(main, registry)).toThrow(WorkspaceError);
+  });
 });

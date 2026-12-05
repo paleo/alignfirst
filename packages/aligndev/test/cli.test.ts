@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,20 +15,28 @@ afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
-async function run(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-  const home = mkdtempSync(join(tmpdir(), "aligndev-cli-"));
-  homes.push(home);
+async function run(
+  args: string[],
+  home = makeHome(),
+  env: NodeJS.ProcessEnv = {},
+): Promise<{ code: number; stdout: string; stderr: string }> {
   const stdout = makeSink();
   const stderr = makeSink();
   const code = await main({
     argv: ["node", "aligndev", ...args],
     cwd: home,
-    env: { HOME: home },
+    env: { ...env, HOME: home },
     home,
     stdout,
     stderr,
   });
   return { code, stdout: stdout.text(), stderr: stderr.text() };
+}
+
+function makeHome(): string {
+  const home = mkdtempSync(join(tmpdir(), "aligndev-cli-"));
+  homes.push(home);
+  return home;
 }
 
 describe("aligndev", () => {
@@ -44,5 +52,25 @@ describe("aligndev", () => {
     const result = await run(args);
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
+  });
+
+  it("blocks guide under a pinned version mismatch and keeps --version usable", async () => {
+    const home = makeHome();
+    const skill = join(home, ".agents", "skills", "aligndev");
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(
+      join(skill, "SKILL.md"),
+      '---\nmetadata:\n  version: "5.0.0"\n  cli-version: "0.0.1"\n---\n',
+    );
+    mkdirSync(join(home, ".alignfirst"));
+    writeFileSync(
+      join(home, ".alignfirst", "settings.json"),
+      JSON.stringify({ versionMismatch: "error" }),
+    );
+    const env = { npm_config_user_agent: "npm/11", npm_command: "exec" };
+    const guide = await run(["guide"], home, env);
+    expect(guide.code).toBe(1);
+    expect(guide.stderr).toContain("aligndev@0.0.1");
+    expect((await run(["--version"], home, env)).code).toBe(0);
   });
 });

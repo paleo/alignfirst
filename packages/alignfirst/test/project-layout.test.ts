@@ -527,10 +527,10 @@ describe("project layout", () => {
     });
     const automatic = resolveProjectLayout(project, home);
     expect(automatic.locations._aligndev).toEqual(automatic.locations[".plans"]);
-    expect(automatic.locations.workspaceRuntime.path).toBe(join(project, ".local-wt"));
+    expect(automatic.locations.workspaceRuntime.path).toBe(join(project, ".data"));
     expect(automatic.locations.workspaceRuntime.in).toBe("project");
     expect(automatic.selectionOrigins.workspaceRuntime).toBe("item");
-    mkdirSync(join(companion, ".local-wt"), { recursive: true });
+    mkdirSync(join(companion, ".data"), { recursive: true });
     expect(resolveProjectLayout(project, home).locations.workspaceRuntime.in).toBe("project");
     expect(automatic.locations.assistantInstructionsFile).toEqual({
       path: join(companion, "ASSISTANTS.md"),

@@ -26,6 +26,8 @@ import {
   type WorkspaceOperation,
   type WorkspaceOutput,
   type WorkspaceRecord,
+  type WorkspaceStorage,
+  LEGACY_RUNTIME_DIR,
 } from "@alignfirst/workspace";
 import { git, canonicalPath } from "@alignfirst/workspace/git";
 import { realpathSync } from "node:fs";
@@ -34,6 +36,7 @@ import { fileURLToPath } from "node:url";
 
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { legacyRuntimeWarning } from "../legacy-runtime.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import { resolveProjectConfig } from "../project-config.js";
 import {
@@ -60,6 +63,7 @@ export async function runWorkspaceCommand(ctx: CommandContext, args: string[]): 
     }
     const root = detectWorktree(ctx.cwd);
     const config = loadRecipe(ctx, root.currentWorktree, output, controller.signal, ctx.layout);
+    warnLegacyRuntime(ctx, config.storage);
     const informational = ["help", "guide", "version", "list", "status"].includes(
       parsed.command.kind,
     );
@@ -126,6 +130,11 @@ export async function runWorkspaceCommand(ctx: CommandContext, args: string[]): 
   }
 }
 
+function warnLegacyRuntime(ctx: CommandContext, storage: WorkspaceStorage | undefined): void {
+  if (storage?.runtimeDirName === LEGACY_RUNTIME_DIR)
+    ctx.stderr.write(`${legacyRuntimeWarning(ctx.form)}\n`);
+}
+
 function selectorPath(
   selector: string | undefined,
   cwd: string,
@@ -160,6 +169,7 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
     const root = detectWorktree(ctx.cwd);
     const selected = operation.host?.loadWorkspace?.(root.currentWorktree);
     if (selected === undefined) throw new WorkspaceError("Missing workspace configuration host.");
+    warnLegacyRuntime(ctx, selected.storage);
     const recipe = selected.recipe;
     const registryDir = selected.storage?.registryDir ?? registryDirFor(selected.runtimeDir);
     assertRegistryOwnership(root.mainWorktree, root.currentWorktree, registryDir);
@@ -193,7 +203,7 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
     }
     await runDevServer(
       adapted.devServer ?? {
-        runtimeDir: ".local-wt",
+        runtimeDir: selected.runtimeDir,
         storage: selected.storage,
         recipe,
         servers: [],

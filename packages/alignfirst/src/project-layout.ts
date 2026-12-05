@@ -39,7 +39,7 @@ import {
   record,
   shapeError,
 } from "./json-shape.js";
-import { warnUnknownSetting } from "./settings-warning.js";
+import { warnUnknownSetting } from "@alignfirst/docmap/settings-warning";
 import { PROJECT_CONFIG_FAMILY, readProjectConfig } from "./project-config.js";
 import type { ResolvedProjectConfig } from "./project-config-types.js";
 

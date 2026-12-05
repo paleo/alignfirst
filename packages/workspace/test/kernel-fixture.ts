@@ -73,7 +73,7 @@ export function createKernelFixture(options: KernelFixtureOptions = {}): KernelF
   mkdirSync(join(repo, ".plans"), { recursive: true });
   git(repo, "init", "--quiet", "-b", "main");
   writeFileSync(join(repo, "README.md"), "project\n");
-  writeFileSync(join(repo, ".gitignore"), "/.plans\n/.local-wt/\n");
+  writeFileSync(join(repo, ".gitignore"), "/.plans\n/.data/\n");
   if (!options.unborn) commit(repo);
   const output: string[] = [];
   const purges: PurgeContext[] = [];
@@ -136,7 +136,7 @@ export function workspaceConfig(
     recipe: { kind: "defaults" },
     hasDevServer: false,
     sharedDirs: [],
-    runtimeDir: ".local-wt",
+    runtimeDir: ".data",
     gitignoredFiles: [],
     purgeInfrastructure: ({ signal: _signal, ...ctx }) => {
       purges.push(ctx);
@@ -176,7 +176,7 @@ export async function finalize(
 }
 
 export function registryDir(fixture: KernelFixture): string {
-  return fixture.config.storage?.registryDir ?? join(fixture.repo, registryDirFor(".local-wt"));
+  return fixture.config.storage?.registryDir ?? join(fixture.repo, registryDirFor(".data"));
 }
 
 /** Selects external runtime storage under `<root>/companion` for main and every target. */
@@ -188,6 +188,17 @@ export function useCompanionRuntime(fixture: KernelFixture): string {
     fixture.repo,
   );
   return companionDir;
+}
+
+/** Selects project storage in a clone whose main worktree still holds a `.local-wt` registry. */
+export function useLegacyRuntime(fixture: KernelFixture): void {
+  writeFileSync(join(fixture.repo, ".gitignore"), "/.plans\n/.local-wt/\n");
+  commit(fixture.repo);
+  mkdirSync(join(fixture.repo, ".local-wt/workspace-registry"), { recursive: true });
+  fixture.config.storage = resolveWorkspaceStorage(
+    { in: "project", mainWorktree: fixture.repo },
+    fixture.repo,
+  );
 }
 
 export function runtimeDirOf(fixture: KernelFixture, worktree: string): string {

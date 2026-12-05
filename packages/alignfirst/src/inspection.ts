@@ -1,13 +1,14 @@
 import { renderCommand } from "@alignfirst/docmap/invocation";
-
-import type { CommandContext } from "./context.js";
 import {
-  COMMAND_SKILLS,
   findInstalledSkill,
   type InstalledSkill,
   resolveSkillRoots,
+  SKILLS_UPDATE_ARGS,
   skillsCommand,
-} from "./skills.js";
+} from "@alignfirst/docmap/skills";
+
+import type { CommandContext } from "./context.js";
+import { COMMAND_SKILLS, callerInvocation } from "./skills.js";
 
 export interface InspectionLine {
   level: "ok" | "info" | "warn" | "error";
@@ -16,12 +17,15 @@ export interface InspectionLine {
 
 export function inspectGlobalSkills(ctx: CommandContext): InspectionLine[] {
   const roots = resolveSkillRoots(ctx);
-  const update = renderCommand(skillsCommand(ctx), ["update", "--global", "--yes"]);
+  const expected: ExpectedSkill = {
+    runningVersion: ctx.version,
+    update: renderCommand(skillsCommand(callerInvocation(ctx)), SKILLS_UPDATE_ARGS),
+  };
   const alignfirst = findInstalledSkill(roots, "alignfirst");
   const alignfirstLine: InspectionLine =
     alignfirst === undefined
       ? { level: "ok", text: "alignfirst none" }
-      : describeInstalledSkill("alignfirst", alignfirst, update);
+      : describeInstalledSkill("alignfirst", alignfirst, expected);
   const aligndevLine = describeAligndevSkill(findInstalledSkill(roots, "aligndev"));
   const commands = COMMAND_SKILLS.map((name) => ({
     name,
@@ -32,13 +36,23 @@ export function inspectGlobalSkills(ctx: CommandContext): InspectionLine[] {
   return [
     alignfirstLine,
     aligndevLine,
-    ...commands.map((command) => describeCommandSkill(command, update)),
+    ...commands.map((command) => describeCommandSkill(command, expected)),
   ];
 }
 
+interface ExpectedSkill {
+  /** The `alignfirst` version a pinned command skill or `alignfirst` skill should launch. */
+  runningVersion: string;
+  update: string;
+}
+
+// The aligndev skill pins an aligndev version: it is shown without comparison.
 function describeAligndevSkill(installed: InstalledSkill | undefined): InspectionLine {
   if (installed === undefined) return { level: "info", text: "aligndev none" };
-  return { level: "info", text: `aligndev ${installed.version ?? "unknown"} (${installed.root})` };
+  return {
+    level: "info",
+    text: `aligndev ${installed.version ?? "unknown"} ${describePin(installed)} (${installed.root})`,
+  };
 }
 
 interface CommandSkill {
@@ -46,24 +60,33 @@ interface CommandSkill {
   installed: InstalledSkill | undefined;
 }
 
-function describeCommandSkill({ name, installed }: CommandSkill, update: string): InspectionLine {
+function describeCommandSkill(
+  { name, installed }: CommandSkill,
+  expected: ExpectedSkill,
+): InspectionLine {
   if (installed === undefined) return { level: "warn", text: `${name} missing` };
-  return describeInstalledSkill(name, installed, update);
+  return describeInstalledSkill(name, installed, expected);
 }
 
 function describeInstalledSkill(
   name: string,
   installed: InstalledSkill,
-  update: string,
+  { runningVersion, update }: ExpectedSkill,
 ): InspectionLine {
   const version = installed.version ?? "unknown";
   const major = majorOf(installed.version);
-  if (major === undefined || major < 4)
+  if (major === undefined || major < 5)
+    return { level: "warn", text: `${name} ${version} predates v5; update: ${update}` };
+  if (installed.cliVersion !== undefined && installed.cliVersion !== runningVersion)
     return {
       level: "warn",
-      text: `${name} ${version} predates v4; update: ${update}`,
+      text: `${name} ${version} pins alignfirst ${installed.cliVersion}, but alignfirst ${runningVersion} is running; update: ${update}`,
     };
-  return { level: "ok", text: `${name} ${version} (${installed.root})` };
+  return { level: "ok", text: `${name} ${version} ${describePin(installed)} (${installed.root})` };
+}
+
+function describePin(installed: InstalledSkill): string {
+  return installed.cliVersion === undefined ? "unpinned" : `pinned to ${installed.cliVersion}`;
 }
 
 function majorOf(version: string | undefined): number | undefined {

@@ -84,7 +84,7 @@ export type { CallbackServer, ServerContext, ServerDescriptor, SpawnServer };
 export interface DevServerConfig {
   recipe: WorkspaceRecipe;
   storage?: WorkspaceStorage;
-  /** Per-worktree runtime directory, relative to the worktree root (e.g. `.local-wt`). */
+  /** Per-worktree runtime directory, relative to the worktree root (e.g. `.data`). */
   runtimeDir: string;
   /** Maximum concurrent dev environments across worktrees. Zero or omission means unlimited. */
   maxConcurrentDevServers?: number;

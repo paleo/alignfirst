@@ -56,7 +56,7 @@ function prepareRepository(root, env) {
   mkdirSync(root, { recursive: true });
   mkdirSync(join(root, ".plans"));
   writeFileSync(join(root, ".plans/preserved.txt"), "shared plans survive\n");
-  writeFileSync(join(root, ".gitignore"), ".plans/\n.local-wt/\n");
+  writeFileSync(join(root, ".gitignore"), ".plans/\n.data/\n");
   for (const args of [
     ["init", "--quiet", "-b", "main"],
     ["add", "."],

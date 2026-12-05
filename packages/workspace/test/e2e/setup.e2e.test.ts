@@ -145,10 +145,7 @@ describe("workspace setup (e2e)", () => {
         join(repo, "alignfirst.json"),
         JSON.stringify({ schemaVersion: 1, ...shellRecipe() }),
       );
-      writeFileSync(
-        join(repo, ".gitignore"),
-        "/.plans\n/.local-wt/\napp.env\nidentity.txt\napi.pid\n",
-      );
+      writeFileSync(join(repo, ".gitignore"), "/.plans\n/.data/\napp.env\nidentity.txt\napi.pid\n");
       commit(repo, "shell recipe");
       const main = runCli(fx, ["setup", "--full", "--json"]);
       expect(main.status, main.stderr).toBe(0);

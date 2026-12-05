@@ -29,8 +29,13 @@ export type {
   ConfigFileLocation,
   WorkspaceConfigReport,
 } from "./workspace-config-types.js";
-export { resolveWorkspaceStorage, runtimeDirForTarget } from "./storage.js";
-export type { WorkspaceStorage, WorkspaceStorageSelection, RuntimePathInput } from "./storage.js";
+export { LEGACY_RUNTIME_DIR, resolveWorkspaceStorage, runtimeDirForTarget } from "./storage.js";
+export type {
+  RuntimeDirName,
+  RuntimePathInput,
+  WorkspaceStorage,
+  WorkspaceStorageSelection,
+} from "./storage.js";
 export { adaptWorkspaceManifest } from "./manifest-adapter.js";
 export type { ManifestAdapters, ManifestAdapterOptions } from "./manifest-adapter.js";
 export { executeCommand } from "./command-executor.js";

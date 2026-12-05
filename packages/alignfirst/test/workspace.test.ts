@@ -39,14 +39,14 @@ describe("alignfirst workspace recipes", () => {
     expect(setup.code, setup.stderr).toBe(0);
     const row = JSON.parse(setup.stdout).workspace;
     expect(row).toMatchObject({ recipe: "defaults", preparation: "ready", runtimeState: "active" });
-    expect(row.runtimeDir.startsWith(join(companion, ".local-wt/worktrees/"))).toBe(true);
+    expect(row.runtimeDir.startsWith(join(companion, ".data/worktrees/"))).toBe(true);
     for (const tree of [fx.repo, fx.target]) {
-      expect(existsSync(join(tree, ".local-wt"))).toBe(false);
+      expect(existsSync(join(tree, ".data"))).toBe(false);
     }
     expect(existsSync(join(fx.target, ".plans"))).toBe(false);
     expect(existsSync(join(row.runtimeDir, "workspace-registry"))).toBe(false);
     expect(readFileSync(join(fx.target, ".gitignore"), "utf8")).toBe("");
-    const registry = join(companion, ".local-wt/workspace-registry/workspaces.json");
+    const registry = join(companion, ".data/workspace-registry/workspaces.json");
     const previous = Object.values(JSON.parse(readFileSync(registry, "utf8")).runtimeOwners);
     expect((await run(fx, ["teardown", fx.target])).code).toBe(0);
     const readopted = await run(fx, ["setup", "--path", fx.target]);
@@ -100,7 +100,7 @@ describe("alignfirst workspace recipes", () => {
     const setup = await run(fx, ["setup", "-c", "topic", "--path", fx.target, "--json"]);
     expect(setup.code, setup.stderr).toBe(0);
     expect(readFileSync(join(fx.target, "selected-cwd"), "utf8")).toBe(fx.target);
-    const registry = join(fx.repo, ".local-wt/workspace-registry/workspaces.json");
+    const registry = join(fx.repo, ".data/workspace-registry/workspaces.json");
     const bytes = readFileSync(registry);
     expect(Object.values(JSON.parse(bytes.toString()).workspaces)).toEqual([
       expect.objectContaining({
@@ -119,7 +119,7 @@ describe("alignfirst workspace recipes", () => {
     const cleaned = await run(fx, ["teardown", fx.target, "--json"]);
     expect(cleaned.code, cleaned.stderr).toBe(0);
     expect(readFileSync(marker, "utf8")).toBe(fx.target);
-    expect(existsSync(join(companion, ".local-wt"))).toBe(false);
+    expect(existsSync(join(companion, ".data"))).toBe(false);
   });
 
   it("keeps help independent of Git, plans and malformed project configuration", async () => {
@@ -136,6 +136,29 @@ describe("alignfirst workspace recipes", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("legacy runtime warning", () => {
+  it.each([
+    ["workspace", "list", "--json"],
+    ["dev", "down"],
+  ])("names the upgrade topic on stderr for `%s %s` in a legacy clone only", async (...args) => {
+    const current = fixture();
+    const legacy = fixture();
+    writeFileSync(join(legacy.repo, ".gitignore"), "/.plans\n/.local-wt/\n");
+    commit(legacy.repo);
+    mkdirSync(join(legacy.repo, ".local-wt/workspace-registry"), { recursive: true });
+    const results = [
+      await runMain(args, { cwd: current.repo, home: current.home }),
+      await runMain(args, { cwd: legacy.repo, home: legacy.home }),
+    ];
+    for (const result of results) expect(result.code, result.stderr).toBe(0);
+    expect(results.map(({ stderr }) => stderr.includes("setup guide upgrade-data-dir"))).toEqual([
+      false,
+      true,
+    ]);
+    if (args.includes("--json")) expect(() => JSON.parse(results[1].stdout)).not.toThrow();
   });
 });
 
@@ -193,13 +216,13 @@ describe("workspace JSON documents read by the AlignDev playbook", () => {
         recipe: "defaults",
         ports: {},
         devSetupFailure: null,
-        runtimeDir: join(fx.target, ".local-wt"),
+        runtimeDir: join(fx.target, ".data"),
         runtimeState: null,
       },
     });
     expect(realpathSync(join(fx.target, ".plans"))).toBe(join(fx.repo, ".plans"));
-    expect(realpathSync(join(fx.target, ".local-wt/workspace-registry"))).toBe(
-      join(fx.repo, ".local-wt/workspace-registry"),
+    expect(realpathSync(join(fx.target, ".data/workspace-registry"))).toBe(
+      join(fx.repo, ".data/workspace-registry"),
     );
     expect(git(fx.target, "status", "--porcelain")).toBe("");
     const entered = await run(fx, ["setup", "-c", "other", "--enter", "--json"]);

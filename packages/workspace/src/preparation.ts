@@ -23,7 +23,13 @@ import {
   type GitContext,
 } from "./git.js";
 import type { SharedDirectoryProtection, WorkspaceHost } from "./operation.js";
-import { resolveWorkspaceStorage, type WorkspaceStorage } from "./storage.js";
+import {
+  kernelOwnedPaths,
+  LEGACY_RUNTIME_DIR,
+  REGISTRY_SUBDIR,
+  resolveWorkspaceStorage,
+  type WorkspaceStorage,
+} from "./storage.js";
 import { assertDirectoryPath } from "./registry-ownership.js";
 import type { WorktreeContext } from "./worktree.js";
 
@@ -74,7 +80,7 @@ export function assertReservedCommit(
   storage?: WorkspaceStorage,
 ): void {
   for (const name of [
-    ...(storage?.in === "companion" ? [] : [".local-wt"]),
+    ...ownedCheckoutNames(selectedStorage(source, storage)),
     ...(protection.plans.in === "project" ? [".plans"] : []),
   ]) {
     if (targetTracks(source, commit, name, includeIndex))
@@ -82,6 +88,19 @@ export function assertReservedCommit(
         `Target commit${includeIndex ? " or index" : ""} tracks ${name}. Untrack and ignore it before workspace setup.`,
       );
   }
+}
+
+/** Resolves the selected storage, or the project placement when the kernel runs without a host. */
+function selectedStorage(source: GitContext, storage?: WorkspaceStorage): WorkspaceStorage {
+  return resolveWorkspaceStorage(
+    storage ?? { in: "project", mainWorktree: readRepository(source).mainWorktree },
+    source.cwd,
+  );
+}
+
+function ownedCheckoutNames(storage: WorkspaceStorage): string[] {
+  if (storage.in === "companion") return [];
+  return kernelOwnedPaths(storage).map((path) => relative(storage.currentWorktree, path));
 }
 
 function targetTracks(
@@ -105,9 +124,14 @@ export async function planPreparation(
   sharedDirs: string[],
   filePaths: string[],
   diagnostic: (message: string) => void,
-  registryDir = join(ctx.mainWorktree, ".local-wt", "workspace-registry"),
+  registryDir?: string,
   storage?: WorkspaceStorage,
 ): Promise<Preparation> {
+  const selection = storage ?? { in: "project" as const, mainWorktree: ctx.mainWorktree };
+  const mainStorage = resolveWorkspaceStorage(selection, ctx.mainWorktree);
+  const targetStorage = resolveWorkspaceStorage(selection, ctx.currentWorktree);
+  const mainRegistry = registryDir ?? mainStorage.registryDir;
+  const mainOwned = kernelOwnedPaths(mainStorage).map(canonicalPath);
   const protection = await host.sharedDirectoryProtection(ctx.mainWorktree);
   const source = { cwd: ctx.mainWorktree, env };
   const target = { cwd: ctx.currentWorktree, env };
@@ -129,14 +153,7 @@ export async function planPreparation(
       (name === "" ||
         !isInside(ctx.mainWorktree, main) ||
         main === ctx.mainWorktree ||
-        [
-          join(ctx.mainWorktree, ".plans"),
-          storage?.in === "companion"
-            ? resolve(storage.registryDir, "..")
-            : join(ctx.mainWorktree, ".local-wt"),
-          protection.plans.path,
-          registryDir,
-        ].some(
+        [join(ctx.mainWorktree, ".plans"), ...mainOwned, protection.plans.path, mainRegistry].some(
           (reserved) =>
             isInside(canonicalPath(reserved), canonicalPath(main)) ||
             isInside(canonicalPath(main), canonicalPath(reserved)),
@@ -165,11 +182,11 @@ export async function planPreparation(
         links.push({ path: resolve(ctx.currentWorktree, name), source: main });
       continue;
     }
-    const runtime =
-      storage?.in === "companion"
-        ? resolve(storage.registryDir, "..")
-        : canonicalPath(join(ctx.mainWorktree, ".local-wt"));
-    if (isInside(runtime, canonicalPath(main)) || isInside(canonicalPath(main), runtime))
+    if (
+      mainOwned.some(
+        (owned) => isInside(owned, canonicalPath(main)) || isInside(canonicalPath(main), owned),
+      )
+    )
       throw new WorkspaceError(`Shared directory overlaps runtime storage: ${main}`);
     if (isProjectTrackedDirectory(source, main, repo.commonDir)) {
       if (name !== ".local")
@@ -181,17 +198,16 @@ export async function planPreparation(
       throw new WorkspaceError(`Source is not a usable directory: ${main}`);
     if (!ctx.isMainWorktree) links.push({ path: resolve(ctx.currentWorktree, name), source: main });
   }
-  const mainRegistry = registryDir;
   if (
     pathExists(mainRegistry) &&
     (lstatSync(mainRegistry).isSymbolicLink() || !statSync(mainRegistry).isDirectory())
   )
     throw new WorkspaceError(`Conflicting main registry destination: ${mainRegistry}`);
-  if (!ctx.isMainWorktree && storage?.in !== "companion")
-    links.push({
-      path: join(ctx.currentWorktree, ".local-wt", "workspace-registry"),
-      source: mainRegistry,
-    });
+  const registryLink =
+    !ctx.isMainWorktree && targetStorage.in === "project"
+      ? { path: join(targetStorage.runtimeDir, REGISTRY_SUBDIR), source: mainRegistry }
+      : undefined;
+  if (registryLink) links.push(registryLink);
   for (const [index, link] of links.entries()) {
     checkLink(link);
     for (const other of links.slice(index + 1)) {
@@ -202,16 +218,16 @@ export async function planPreparation(
     }
   }
   for (const path of filePaths) {
-    const destination = assertFileDestination(ctx.currentWorktree, path, registryDir);
+    const destination = assertFileDestination(ctx.currentWorktree, path, mainRegistry);
     if (
-      isInside(storage?.runtimeDir ?? resolve(ctx.currentWorktree, ".local-wt"), destination) ||
+      kernelOwnedPaths(targetStorage).some((owned) => isInside(owned, destination)) ||
       links.some((link) => isInside(link.path, destination) || isInside(destination, link.path))
     )
       throw new WorkspaceError(`File destination overlaps shared or runtime storage: ${path}`);
   }
   return {
     apply: async () => {
-      mkdirSync(storage?.runtimeDir ?? join(ctx.currentWorktree, ".local-wt"), { recursive: true });
+      mkdirSync(targetStorage.runtimeDir, { recursive: true });
       mkdirSync(mainRegistry, { recursive: true });
       for (const source of createSources) mkdirSync(source, { recursive: true });
       for (const link of links) {
@@ -221,11 +237,7 @@ export async function planPreparation(
           symlinkSync(link.source, link.path, "dir");
         }
       }
-      const shared = links.filter(
-        (link) =>
-          storage?.in === "companion" ||
-          !isInside(join(ctx.currentWorktree, ".local-wt"), link.path),
-      );
+      const shared = links.filter((link) => link !== registryLink);
       ensureExclusions(
         source,
         shared.map((link) => relative(ctx.currentWorktree, link.path)),
@@ -237,14 +249,19 @@ export async function planPreparation(
 }
 
 export function validateRuntimeStorage(source: GitContext, storage?: WorkspaceStorage): void {
-  const selected = storage && resolveWorkspaceStorage(storage, source.cwd);
-  if (selected?.in === "companion") {
+  const selected = selectedStorage(source, storage);
+  if (selected.in === "companion") {
     assertDirectoryPath(resolve(selected.registryDir, "../.."), selected.runtimeDir);
     assertDirectoryPath(resolve(selected.registryDir, "../.."), selected.registryDir);
   }
-  const path = selected?.runtimeDir ?? join(source.cwd, ".local-wt");
-  if (selected?.in !== "companion" && targetTracks(source, preparationCommit(source), ".local-wt"))
-    throw new WorkspaceError(`Runtime storage is tracked: ${path}`);
+  const path = selected.runtimeDir;
+  const tracked = ownedCheckoutNames(selected).find((name) =>
+    targetTracks(source, preparationCommit(source), name),
+  );
+  if (tracked !== undefined)
+    throw new WorkspaceError(
+      `Runtime storage is tracked: ${join(selected.currentWorktree, tracked)}`,
+    );
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (stat && (!stat.isDirectory() || stat.isSymbolicLink()))
     throw new WorkspaceError(`Runtime storage must be a local directory: ${path}`);
@@ -259,18 +276,49 @@ export function validateRuntimeStorage(source: GitContext, storage?: WorkspaceSt
         throw new WorkspaceError(`Conflicting runtime log destination: ${file}`);
     }
   }
-  // Directory-only ignore rules count before the directory exists; symlinks never do.
-  if (selected?.in !== "companion") assertIgnored(source, ".local-wt/");
+  if (selected.in === "project") assertRuntimeIgnored(source, selected);
 }
 
-function assertIgnored(source: GitContext, path: string): void {
+// Directory-only ignore rules count before the directory exists; symlinks never do.
+function assertRuntimeIgnored(source: GitContext, storage: WorkspaceStorage): void {
+  if (storage.runtimeDirName === LEGACY_RUNTIME_DIR) {
+    assertIgnored(
+      source,
+      `${LEGACY_RUNTIME_DIR}/`,
+      () =>
+        "This clone still uses the legacy .local-wt runtime: run `alignfirst setup guide upgrade-data-dir`.",
+    );
+    return;
+  }
+  const hint = () => legacyIgnoreRuleHint(source);
+  assertIgnored(source, `${storage.runtimeDirName}/logs/`, hint);
+  const registry = `${storage.runtimeDirName}/${REGISTRY_SUBDIR}`;
+  assertIgnored(
+    source,
+    storage.currentWorktree === storage.mainWorktree ? `${registry}/` : registry,
+    hint,
+  );
+}
+
+function assertIgnored(source: GitContext, path: string, hint?: () => string | undefined): void {
   try {
     git(source, "check-ignore", "-q", "--", path);
   } catch {
+    const suffix = hint?.();
     throw new WorkspaceError(
-      `Path is not ignored: ${join(source.cwd, path)}. Add effective local Git exclusions or prepare shared/companion work files before retrying; tracked ignore rules were not edited.`,
+      `Path is not ignored: ${join(source.cwd, path)}. Add effective local Git exclusions or prepare shared/companion work files before retrying; tracked ignore rules were not edited.${suffix === undefined ? "" : ` ${suffix}`}`,
     );
   }
+}
+
+/** A fresh clone resolves to `.data`, while the project may still ignore only `.local-wt/`. */
+function legacyIgnoreRuleHint(source: GitContext): string | undefined {
+  try {
+    git(source, "check-ignore", "-q", "--", `${LEGACY_RUNTIME_DIR}/`);
+  } catch {
+    return;
+  }
+  return "The ignore rules still target the legacy .local-wt runtime: run `alignfirst setup guide upgrade-data-dir`.";
 }
 
 function checkLink(link: Link): void {

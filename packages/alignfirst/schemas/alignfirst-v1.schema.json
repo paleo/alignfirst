@@ -53,6 +53,7 @@
               "$ref": "#/definitions/nonEmpty"
             },
             "agentCoauthoring": {
+              "description": "False forbids coding-agent attribution in commit messages, PR/MR descriptions and comments.",
               "type": "boolean"
             },
             "commit": {
