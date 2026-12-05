@@ -18,7 +18,7 @@ A **workspace** is a git worktree (with its branch) plus its own dev setup: syml
 
 Use `npx -y alignfirst workspace` on Node or `bunx --bun alignfirst workspace` on Bun. No project wrapper, package manifest or local JavaScript dependencies are required. The selected `alignfirst.json` or `.jsonc` supplies optional `workspace`/`devServer` recipes. Project selection is branch-local; companion selection shares the complete document without merging sections.
 
-Setup requires usable effective `.plans` and selected runtime storage before branch creation. Project runtime requires ignored, untracked `.local-wt/`; companion runtime creates no checkout directory or registry link. Prepare local/shared work files or select a companion separately. Setup never provisions plans, registers a companion or edits tracked ignore rules.
+Setup requires usable effective `.plans` and selected runtime storage before branch creation. Project runtime lives in `.data`, where the kernel owns `.data/logs/` and `.data/{{REGISTRY_SUBDIR}}/`; both must be ignored and untracked, which a `.data/` ignore rule covers. A clone that still holds `.local-wt/{{REGISTRY_SUBDIR}}` stays on `.local-wt` until upgraded with `alignfirst setup guide upgrade-data-dir`. Companion runtime creates no checkout directory or registry link. Prepare local/shared work files or select a companion separately. Setup never provisions plans, registers a companion or edits tracked ignore rules.
 
 Without a manifest, setup shares effective plans and usable untracked `.local` when present, then completes synchronously. This means protocol-ready; dependencies and applications are not prepared. Additional `sharedDirs` do not replace these defaults. Tracked `.local` stays branch-local.
 
@@ -142,14 +142,14 @@ A workspace's ports are allocated at its first dev start, stay fixed, and are li
 {{/DEV}}
 ## Directory layout
 
-- `{{RUNTIME_DIR}}/` — per-worktree runtime data (not shared). Names below are fixed by the package:
+- `{{RUNTIME_DIR}}/` — per-worktree runtime data (not shared). In a checkout, the kernel owns only the names below and the project owns the rest, including recipe files and shared directories:
 {{#DEV}}
   - `logs/` — dev-server + setup logs.
 {{/DEV}}
 {{^DEV}}
   - `logs/` — setup logs.
 {{/DEV}}
-- `{{REGISTRY_SUBDIR}}/` is shared registry storage. Project mode uses main's `.local-wt/{{REGISTRY_SUBDIR}}`, linked from local linked-worktree runtime. Companion mode addresses `<companion>/.local-wt/{{REGISTRY_SUBDIR}}` directly, with separate path-derived runtimes below `<companion>/.local-wt/worktrees/`. `alignfirst config --json` reports absolute `registryDir` and `runtimeDir`.
+- `{{REGISTRY_SUBDIR}}/` is shared registry storage. Project mode uses main's `.data/{{REGISTRY_SUBDIR}}`, linked from each linked worktree's `.data`. Companion mode addresses `<companion>/.data/{{REGISTRY_SUBDIR}}` directly, with separate path-derived runtimes below `<companion>/.data/worktrees/`; the kernel owns that whole tree. `alignfirst config --json` reports absolute `registryDir` and `runtimeDir`.
 - Scripts read `ALIGNFIRST_WORKSPACE_CONTEXT.runtimeDir` for owned sidecars. Optional `configurationDir` locates configuration-owned helpers; it does not change command cwd.
 - Before changing placement/source, clean under the old selection. There is no placement-history registry or automatic recovery of manually hidden storage.
 {{LAYOUT:shared}}

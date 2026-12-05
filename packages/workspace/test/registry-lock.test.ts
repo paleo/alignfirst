@@ -18,7 +18,7 @@ import { WorkspaceError } from "../src/errors.js";
 import { withRegistryLock } from "../src/registry-lock.js";
 import { registryDirFor } from "../src/workspaces.js";
 
-const registryDir = registryDirFor(".local-wt");
+const registryDir = registryDirFor(".data");
 /** Fails fast instead of waiting 10 seconds when a test leaves the lock held. */
 const FAST = { retryMs: 10, timeoutMs: 500 };
 

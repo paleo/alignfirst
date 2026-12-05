@@ -39,7 +39,7 @@ beforeEach(() => {
     currentWorktree: root,
     mainWorktree: root,
     isMainWorktree: true,
-    runtimeDir: join(root, ".local-wt"),
+    runtimeDir: join(root, ".data"),
   };
 });
 
@@ -76,7 +76,7 @@ describe("script ABI and executor", () => {
     ];
     for (const [phase, expected] of phases) {
       const context = scriptContext(base, phase, fields);
-      expect(context.runtimeDir).toBe(join(root, ".local-wt"));
+      expect(context.runtimeDir).toBe(join(root, ".data"));
       expect(context).not.toHaveProperty("configurationDir");
       expect(context).not.toHaveProperty("companionDir");
       const configured = scriptContext(
@@ -94,7 +94,7 @@ describe("script ABI and executor", () => {
           configured,
           "paths",
         ),
-      ).toBe(`${root}/config|${root}/missing-companion|${root}/.local-wt`);
+      ).toBe(`${root}/config|${root}/missing-companion|${root}/.data`);
       expect(existsSync(join(root, "missing-companion"))).toBe(false);
       expect(
         Object.keys(context)
@@ -386,7 +386,7 @@ describe("manifest adapters", () => {
       currentWorktree: root,
       configurationDir,
       companionDir: configurationDir,
-      runtimeDir: join(root, ".local-wt"),
+      runtimeDir: join(root, ".data"),
     });
     expect(existsSync(join(configurationDir, "helper-context.json"))).toBe(false);
   });
@@ -696,7 +696,7 @@ describe("manifest adapters", () => {
         workspace: { name: base.name, worktree: root },
         ports: { "fo-api": 8201 },
         servers: [
-          { server, port: 8201, pid: 123, logFile: join(root, ".local-wt/logs/api%2Fname.log") },
+          { server, port: 8201, pid: 123, logFile: join(root, ".data/logs/api%2Fname.log") },
           { server: proto, pid: 124 },
         ],
       })) ?? "null",
@@ -712,7 +712,7 @@ describe("manifest adapters", () => {
           kind: "spawn",
           port: 8201,
           pid: 123,
-          logFile: join(root, ".local-wt/logs/api%2Fname.log"),
+          logFile: join(root, ".data/logs/api%2Fname.log"),
         },
         { name: "__proto__", kind: "spawn", pid: 124 },
       ],

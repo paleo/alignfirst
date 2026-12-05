@@ -25,8 +25,8 @@ beforeEach(() => {
   input = {
     worktree: { currentWorktree: main, mainWorktree: main, isMainWorktree: true },
     recipe: { kind: "defaults" },
-    registryDir: join(main, ".local-wt/workspace-registry"),
-    runtimeDir: join(main, ".local-wt"),
+    registryDir: join(main, ".data/workspace-registry"),
+    runtimeDir: join(main, ".data"),
     runFiles: [],
     options: { force: true, resetPorts: false, fromFinalize: false, beforeStart: false },
   };

@@ -27,6 +27,7 @@ import {
   removeKernelFixtures,
   runKernel,
   useCompanionRuntime,
+  useLegacyRuntime,
 } from "./kernel-fixture.js";
 
 afterEach(removeKernelFixtures);
@@ -72,15 +73,15 @@ describe("preparation before mutable setup", () => {
     });
   });
 
-  it("refuses a staged .local-wt in an unborn repository without changing its index or files", async () => {
+  it("refuses staged runtime logs in an unborn repository without changing its index or files", async () => {
     const fx = createKernelFixture({ unborn: true });
-    mkdirSync(join(fx.repo, ".local-wt"));
-    writeFileSync(join(fx.repo, ".local-wt/keep"), "staged bytes");
-    git(fx.repo, "add", "-f", ".local-wt");
+    mkdirSync(join(fx.repo, ".data/logs"), { recursive: true });
+    writeFileSync(join(fx.repo, ".data/logs/keep"), "staged bytes");
+    git(fx.repo, "add", "-f", ".data/logs");
     const index = readFileSync(join(fx.repo, ".git/index"));
     await expect(runKernel(fx, ["setup"])).rejects.toThrow(WorkspaceError);
     expect(readFileSync(join(fx.repo, ".git/index"))).toEqual(index);
-    expect(readFileSync(join(fx.repo, ".local-wt/keep"), "utf8")).toBe("staged bytes");
+    expect(readFileSync(join(fx.repo, ".data/logs/keep"), "utf8")).toBe("staged bytes");
     expect(existsSync(join(registryDir(fx), "workspaces.json"))).toBe(false);
   });
 
@@ -91,10 +92,9 @@ describe("preparation before mutable setup", () => {
     "runtimeLogFileLink",
     "oldRegistry",
     "targetPlans",
-    "targetRuntime",
   ])("refuses %s before branch, destination or log writes", async (kind) => {
     const fx = createKernelFixture();
-    const local = join(fx.repo, ".local-wt");
+    const local = join(fx.repo, ".data");
     if (kind === "unignoredRuntime") {
       writeFileSync(join(fx.repo, ".gitignore"), "/.plans\n");
       commit(fx.repo);
@@ -116,8 +116,8 @@ describe("preparation before mutable setup", () => {
       );
     }
     let from: string[] = [];
-    if (kind === "targetPlans" || kind === "targetRuntime") {
-      const path = kind === "targetPlans" ? ".plans/keep" : ".local-wt/keep";
+    if (kind === "targetPlans") {
+      const path = ".plans/keep";
       mkdirSync(join(fx.repo, path, ".."), { recursive: true });
       writeFileSync(join(fx.repo, path), "target bytes");
       git(fx.repo, "add", "-f", path);
@@ -136,6 +136,62 @@ describe("preparation before mutable setup", () => {
     if (kind !== "runtimeLogsLink" && kind !== "runtimeLogFileLink")
       expect(existsSync(join(local, "logs"))).toBe(false);
     expect(readFileSync(join(fx.repo, "README.md"), "utf8")).toBe("project\n");
+  });
+
+  it.each([".data/logs", ".data/workspace-registry"])(
+    "refuses a target commit that tracks %s",
+    async (owned) => {
+      const fx = createKernelFixture();
+      const path = `${owned}/keep`;
+      mkdirSync(join(fx.repo, owned), { recursive: true });
+      writeFileSync(join(fx.repo, path), "target bytes");
+      git(fx.repo, "add", "-f", path);
+      commit(fx.repo);
+      git(fx.repo, "branch", "target-base");
+      git(fx.repo, "rm", "--quiet", path);
+      commit(fx.repo);
+      const target = targetPath(fx);
+      await expect(
+        runKernel(fx, ["setup", "-c", "topic", "--path", target, "--from", "target-base"]),
+      ).rejects.toThrow(owned);
+      expect(git(fx.repo, "branch", "--list", "topic")).toBe("");
+    },
+  );
+
+  it("accepts project files tracked under .data beside the kernel-owned subfolders", async () => {
+    const fx = createKernelFixture();
+    writeFileSync(join(fx.repo, ".gitignore"), "/.plans\n/.data/*\n!/.data/seed.json\n");
+    mkdirSync(join(fx.repo, ".data"));
+    writeFileSync(join(fx.repo, ".data/seed.json"), "{}\n");
+    commit(fx.repo);
+    const target = targetPath(fx);
+    expect(await runKernel(fx, ["setup", "-c", "topic", "--path", target])).toMatchObject({
+      status: "ready",
+    });
+    expect(readFileSync(join(target, ".data/seed.json"), "utf8")).toBe("{}\n");
+    expect(realpathSync(join(target, ".data/workspace-registry"))).toBe(registryDir(fx));
+  });
+
+  it("prepares main beside project files already held in .data", async () => {
+    const fx = createKernelFixture();
+    mkdirSync(join(fx.repo, ".data/app"), { recursive: true });
+    writeFileSync(join(fx.repo, ".data/app/db.sqlite"), "project bytes");
+    expect(await runKernel(fx, ["setup"])).toMatchObject({ status: "ready" });
+    expect(readFileSync(join(fx.repo, ".data/app/db.sqlite"), "utf8")).toBe("project bytes");
+  });
+
+  it("refuses directory-only rules for the owned subfolders in a linked worktree, where the registry is a link", async () => {
+    const fx = createKernelFixture();
+    writeFileSync(
+      join(fx.repo, ".gitignore"),
+      "/.plans\n/.data/logs/\n/.data/workspace-registry/\n",
+    );
+    commit(fx.repo);
+    expect(await runKernel(fx, ["setup"])).toMatchObject({ status: "ready" });
+    const target = targetPath(fx);
+    await expect(runKernel(fx, ["setup", "-c", "topic", "--path", target])).rejects.toThrow(
+      join(target, ".data/workspace-registry"),
+    );
   });
 
   it.each(["occupied", "existing", "dangling", "inside", "ambiguousRemote"])(
@@ -251,13 +307,13 @@ describe("shared links and file destinations", () => {
   it("retains partial links after an ignore failure and retries without replacing them", async () => {
     const fx = createKernelFixture();
     const target = addWorktree(fx, "external target", "topic");
-    writeFileSync(join(target, ".gitignore"), "/.local-wt/\n!/.plans\n");
+    writeFileSync(join(target, ".gitignore"), "/.data/\n!/.plans\n");
     await expect(runKernel(fx, ["setup", "--path", target])).rejects.toThrow(
       `setup --path '${target}'`,
     );
     expect(realpathSync(join(target, ".plans"))).toBe(join(fx.repo, ".plans"));
     const spelling = readlinkSync(join(target, ".plans"));
-    writeFileSync(join(target, ".gitignore"), "/.plans\n/.local-wt/\n");
+    writeFileSync(join(target, ".gitignore"), "/.plans\n/.data/\n");
     expect(await runKernel(fx, ["setup", "--path", target])).toMatchObject({ status: "ready" });
     expect(readlinkSync(join(target, ".plans"))).toBe(spelling);
     expect(git(target, "branch", "--show-current").trim()).toBe("topic");
@@ -266,7 +322,7 @@ describe("shared links and file destinations", () => {
   it.each([
     { name: ".plans", kind: "directory" },
     { name: ".local", kind: "brokenLink" },
-    { name: ".local-wt/workspace-registry", kind: "wrongLink" },
+    { name: ".data/workspace-registry", kind: "wrongLink" },
   ])(
     "preflights every link destination before applying any for a $kind at $name",
     async ({ name, kind }) => {
@@ -311,7 +367,7 @@ describe("shared links and file destinations", () => {
     else expect(readFileSync(join(path, "keep"), "utf8")).toBe("tracked");
   });
 
-  it.each([".plans/generated", ".local-wt/generated"])(
+  it.each([".plans/generated", ".data/logs/generated", ".data/workspace-registry/generated"])(
     "preflights file destination %s before applying any link",
     async (path) => {
       const fx = createKernelFixture();
@@ -324,24 +380,38 @@ describe("shared links and file destinations", () => {
         WorkspaceError,
       );
       expect(existsSync(target)).toBe(true);
-      for (const dir of [
-        join(target, ".plans"),
-        join(target, ".local-wt"),
-        join(fx.repo, ".local-wt"),
-      ])
+      for (const dir of [join(target, ".plans"), join(target, ".data"), join(fx.repo, ".data")])
         expect(existsSync(dir)).toBe(false);
     },
   );
 
-  it("refuses explicit sharing of reserved runtime storage", async () => {
+  it.each([".data", ".data/logs/data", ".data/workspace-registry/data"])(
+    "refuses explicit sharing of reserved runtime storage at %s",
+    async (shared) => {
+      const fx = createKernelFixture();
+      fx.config = { ...fx.config, sharedDirs: [shared] };
+      const target = targetPath(fx);
+      await expect(runKernel(fx, ["setup", "-c", "topic", "--path", target])).rejects.toThrow(
+        WorkspaceError,
+      );
+      expect(existsSync(join(target, ".plans"))).toBe(false);
+      expect(existsSync(join(fx.repo, shared))).toBe(false);
+    },
+  );
+
+  it("seeds a file and links a shared directory inside .data, beside the kernel-owned subfolders", async () => {
     const fx = createKernelFixture();
-    fx.config = { ...fx.config, sharedDirs: [".local-wt/data"] };
+    fx.config = {
+      ...fx.config,
+      sharedDirs: [".data/cache"],
+      gitignoredFiles: [{ path: ".data/app.env", source: { kind: "content", content: "seeded" } }],
+    };
     const target = targetPath(fx);
-    await expect(runKernel(fx, ["setup", "-c", "topic", "--path", target])).rejects.toThrow(
-      WorkspaceError,
-    );
-    expect(existsSync(join(target, ".plans"))).toBe(false);
-    expect(existsSync(join(fx.repo, ".local-wt/data"))).toBe(false);
+    expect(await runKernel(fx, ["setup", "-c", "topic", "--path", target])).toMatchObject({
+      status: "ready",
+    });
+    expect(readFileSync(join(target, ".data/app.env"), "utf8")).toBe("seeded");
+    expect(realpathSync(join(target, ".data/cache"))).toBe(join(fx.repo, ".data/cache"));
   });
 
   it.each(["missing", "trackedAlias", "file"])(
@@ -404,6 +474,51 @@ describe("shared links and file destinations", () => {
       expect(lstatSync(join(target, ".plans")).ino).toBe(ino);
     }
     expect(readFileSync(exclude, "utf8")).toBe("# owner without newline\n/.plans\n");
+  });
+});
+
+describe("legacy .local-wt runtime", () => {
+  it("keeps the runtime in .local-wt for a linked worktree", async () => {
+    const fx = createKernelFixture();
+    useLegacyRuntime(fx);
+    const target = targetPath(fx);
+    expect(await runKernel(fx, ["setup", "-c", "topic", "--path", target])).toMatchObject({
+      status: "ready",
+    });
+    expect(realpathSync(join(target, ".local-wt/workspace-registry"))).toBe(
+      join(fx.repo, ".local-wt/workspace-registry"),
+    );
+    expect(existsSync(join(target, ".local-wt/logs/workspace-setup.log"))).toBe(true);
+    expect(existsSync(join(target, ".data"))).toBe(false);
+  });
+
+  it.each([
+    { sharedDirs: [".local-wt/data"] },
+    {
+      gitignoredFiles: [
+        { path: ".local-wt/app.env", source: { kind: "content" as const, content: "never" } },
+      ],
+    },
+  ])("reserves the whole .local-wt directory: %o", async (overrides) => {
+    const fx = createKernelFixture();
+    useLegacyRuntime(fx);
+    fx.config = { ...fx.config, ...overrides };
+    const target = targetPath(fx);
+    await expect(runKernel(fx, ["setup", "-c", "topic", "--path", target])).rejects.toThrow(
+      WorkspaceError,
+    );
+    expect(existsSync(join(fx.repo, ".local-wt/data"))).toBe(false);
+    expect(existsSync(join(target, ".local-wt/app.env"))).toBe(false);
+  });
+
+  it("names the upgrade command when .local-wt is not ignored", async () => {
+    const fx = createKernelFixture();
+    useLegacyRuntime(fx);
+    writeFileSync(join(fx.repo, ".gitignore"), "/.plans\n/.data/\n");
+    commit(fx.repo);
+    await expect(runKernel(fx, ["setup"])).rejects.toThrow(
+      "alignfirst setup guide upgrade-data-dir",
+    );
   });
 });
 

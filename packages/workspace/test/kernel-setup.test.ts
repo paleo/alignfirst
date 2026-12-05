@@ -72,7 +72,7 @@ describe("same-basename linked worktrees", () => {
         "customized-main\nworktree=linked\n",
       );
       expect(realpathSync(join(worktree, ".shared"))).toBe(join(fx.repo, ".shared"));
-      expect(realpathSync(join(worktree, ".local-wt/workspace-registry"))).toBe(registryDir(fx));
+      expect(realpathSync(join(worktree, ".data/workspace-registry"))).toBe(registryDir(fx));
     }
     expect(readFileSync(join(fx.repo, "workspace.local"), "utf8")).toBe("customized-main\n");
     const summaries: SummaryContext[] = [];
@@ -185,7 +185,7 @@ function linkedMarkerEntry(
 function ignore(fx: KernelFixture, paths: string[]): void {
   writeFileSync(
     join(fx.repo, ".gitignore"),
-    `/.plans\n/.local-wt/\n${paths.map((path) => `/${path}`).join("\n")}\n`,
+    `/.plans\n/.data/\n${paths.map((path) => `/${path}`).join("\n")}\n`,
   );
 }
 

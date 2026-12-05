@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import { ConfigError } from "./errors.js";
+import { REGISTRY_SUBDIR, RUNTIME_DIR } from "./storage.js";
 
 export function assertFileDestination(root: string, path: string, registryDir?: string): string {
   const target = resolve(root, path);
@@ -12,8 +13,9 @@ export function assertFileDestination(root: string, path: string, registryDir?: 
   if (relative(resolve(root), target).split(sep)[0] === ".git") {
     throw new ConfigError(`Refusing Git metadata destination: ${path}.`);
   }
+  const runtimeDirName = registryDir === undefined ? RUNTIME_DIR : basename(dirname(registryDir));
   const registries = [
-    resolve(root, ".local-wt", "workspace-registry"),
+    resolve(root, runtimeDirName, REGISTRY_SUBDIR),
     ...(registryDir === undefined ? [] : [registryDir]),
   ];
   const canonical = canonicalDestination(target);

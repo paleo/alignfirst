@@ -7,12 +7,15 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceError } from "../src/errors.js";
+import { readWorkspaceInventory } from "../src/inventory.js";
+import { resolveWorkspaceStorage } from "../src/storage.js";
 import {
   allocateWorkspaceName,
   findWorkspaceByPath,
@@ -29,8 +32,17 @@ import {
   workspacesFilePath,
   writeWorkspaces,
 } from "../src/workspaces.js";
+import {
+  addWorktree,
+  createKernelFixture,
+  type KernelFixture,
+  registryDir as kernelRegistryDir,
+  removeKernelFixtures,
+  runKernel,
+  useLegacyRuntime,
+} from "./kernel-fixture.js";
 
-const registryDir = registryDirFor(".local-wt");
+const registryDir = registryDirFor(".data");
 const CREATED_AT = "2026-05-10T00:00:00.000Z";
 let root: string;
 let mainWorktree: string;
@@ -83,7 +95,7 @@ function digest(value: string) {
 
 describe("workspace registration", () => {
   it("stores version 4, required provenance and pending preparation without allocating ports", async () => {
-    expect(registryDir).toBe(".local-wt/workspace-registry");
+    expect(registryDir).toBe(".data/workspace-registry");
     expect(readWorkspaces(mainWorktree, registryDir).workspaces).toEqual({});
     expect(existsSync(join(mainWorktree, registryDir))).toBe(false);
     expect(await register("/repo/wt-a")).toEqual({ name: "wt-a", status: "pending" });
@@ -406,3 +418,66 @@ describe("path-scoped reads", () => {
     );
   });
 });
+
+describe("manual upgrade from .local-wt to .data", () => {
+  afterEach(removeKernelFixtures);
+
+  it("reads a project registry and inventory moved to .data with the same workspaces", async () => {
+    const fx = createKernelFixture();
+    useLegacyRuntime(fx);
+    const linked = addWorktree(fx, "linked", "linked");
+    await runKernel(fx, ["setup"]);
+    await runKernel(fx, ["setup"], { cwd: linked });
+    const before = readWorkspaces(fx.repo, kernelRegistryDir(fx)).workspaces;
+    for (const worktree of [fx.repo, linked])
+      renameSync(join(worktree, ".local-wt"), join(worktree, ".data"));
+    rmSync(join(linked, ".data/workspace-registry"));
+    symlinkSync(
+      join(fx.repo, ".data/workspace-registry"),
+      join(linked, ".data/workspace-registry"),
+    );
+    upgradeStoredPaths(join(fx.repo, ".data/workspace-registry"));
+    fx.config.storage = resolveWorkspaceStorage({ in: "project", mainWorktree: fx.repo }, fx.repo);
+    expect(kernelRegistryDir(fx)).toBe(join(fx.repo, ".data/workspace-registry"));
+    expect(readWorkspaces(fx.repo, kernelRegistryDir(fx)).workspaces).toEqual(before);
+    await runKernel(fx, ["list"], { cwd: linked });
+    expect(runtimeDirs(fx)).toEqual([
+      { path: fx.repo, runtimeDir: join(fx.repo, ".data") },
+      { path: linked, runtimeDir: join(linked, ".data") },
+    ]);
+  });
+
+  it("reads a companion registry and its runtime owners moved to .data", async () => {
+    const fx = createKernelFixture();
+    const companionDir = join(fx.root, "companion");
+    mkdirSync(join(companionDir, ".local-wt/workspace-registry"), { recursive: true });
+    const selection = { in: "companion" as const, mainWorktree: fx.repo, companionDir };
+    fx.config.storage = resolveWorkspaceStorage(selection, fx.repo);
+    const linked = addWorktree(fx, "linked", "linked");
+    await runKernel(fx, ["setup"], { cwd: linked });
+    const before = readWorkspaces(fx.repo, kernelRegistryDir(fx)).workspaces;
+    renameSync(join(companionDir, ".local-wt"), join(companionDir, ".data"));
+    upgradeStoredPaths(join(companionDir, ".data/workspace-registry"));
+    fx.config.storage = resolveWorkspaceStorage(selection, fx.repo);
+    const runtimeDir = resolveWorkspaceStorage(selection, linked).runtimeDir;
+    expect(runtimeDir).toContain(join(companionDir, ".data/worktrees"));
+    expect(readWorkspaces(fx.repo, kernelRegistryDir(fx)).workspaces).toEqual(before);
+    await runKernel(fx, ["list"], { cwd: linked });
+    expect(runtimeDirs(fx)).toEqual([
+      { path: fx.repo, runtimeDir: null },
+      { path: linked, runtimeDir },
+    ]);
+  });
+});
+
+function upgradeStoredPaths(registry: string): void {
+  const file = join(registry, "workspaces.json");
+  writeFileSync(file, readFileSync(file, "utf8").replaceAll("/.local-wt/", "/.data/"));
+}
+
+function runtimeDirs(fx: KernelFixture): { path: string; runtimeDir: string | null }[] {
+  return readWorkspaceInventory(
+    { cwd: fx.repo, env: fx.env },
+    kernelRegistryDir(fx),
+  ).workspaces.map(({ path, runtimeDir }) => ({ path, runtimeDir }));
+}
