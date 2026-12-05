@@ -281,7 +281,7 @@ describe("companion register", () => {
   it("refuses to move the workspace storage while it owns resources", async () => {
     const { home, project } = makeHome();
     mkdirSync(join(project, ".plans"));
-    writeFileSync(join(project, ".git", "info", "exclude"), "/.plans\n/.local-wt/\n");
+    writeFileSync(join(project, ".git", "info", "exclude"), "/.plans\n/.data/\n");
     const setup = await runMain(["workspace", "setup"], { cwd: project, home });
     expect(setup.code, setup.stderr).toBe(0);
     const move = ["companion", "register", "--default-location", "companion"];

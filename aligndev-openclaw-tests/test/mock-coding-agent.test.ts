@@ -206,13 +206,13 @@ test("rejects argv prompts and model-catalog calls as wrapper executions", () =>
 test("recognizes log-review prompts with prose and file paths", () => {
   assert.equal(
     isLogReviewPrompt(
-      "Inspect the dev-server logs under .local-wt/logs after manual testing. Report errors.",
+      "Inspect the dev-server logs under .data/logs after manual testing. Report errors.",
     ),
     true,
   );
   assert.equal(
     isLogReviewPrompt(
-      "Read .local-wt/logs/dev-server.log now. Return a verdict about errors or warnings.",
+      "Read .data/logs/dev-server.log now. Return a verdict about errors or warnings.",
     ),
     true,
   );

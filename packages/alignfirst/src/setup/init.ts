@@ -180,7 +180,7 @@ function addIgnoreRules(ctx: CommandContext, layout: ProjectLayout, gitExclude: 
   const target = gitExclude ? excludeFile(root) : join(root, ".gitignore");
   const candidates = [
     { name: ".plans", inProject: layout.locations[".plans"].in === "project" },
-    { name: ".local-wt/", inProject: layout.storage.in === "project" },
+    { name: `${layout.storage.runtimeDirName}/`, inProject: layout.storage.in === "project" },
   ];
   const rules: string[] = [];
   for (const { name, inProject } of candidates) {

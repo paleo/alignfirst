@@ -68,6 +68,7 @@
       "**",
       "!**/.agents",
       "!**/.local",
+      "!**/.data",
       "!**/.local-wt",
       "!**/.plans",
       "!**/dist",

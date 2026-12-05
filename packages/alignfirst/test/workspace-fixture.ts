@@ -29,7 +29,7 @@ export function workspaceFixture(): WorkspaceFixture {
   mkdirSync(home);
   initRepository(repo);
   mkdirSync(join(repo, ".plans"));
-  writeFileSync(join(repo, ".gitignore"), "/.plans\n/.local-wt/\n");
+  writeFileSync(join(repo, ".gitignore"), "/.plans\n/.data/\n");
   commit(repo);
   return { root, repo, home, target: join(root, "external target") };
 }

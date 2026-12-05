@@ -65,10 +65,10 @@ describe("setup init", () => {
       plans: { autoArchive: true },
     });
     expect(existsSync(join(project, ".plans"))).toBe(true);
-    expect(existsSync(join(project, ".local-wt"))).toBe(false);
+    expect(existsSync(join(project, ".data"))).toBe(false);
     expect(readFileSync(join(project, ".gitignore"), "utf-8").split("\n")).toEqual([
       ".plans",
-      ".local-wt/",
+      ".data/",
       "",
     ]);
     expect(instructionStatus(project, "AGENTS.md")).toBe("current");
@@ -82,6 +82,18 @@ describe("setup init", () => {
         readFileSync(join(project, name), "utf-8"),
       ),
     ).toEqual(files);
+  });
+
+  it("ignores the legacy .local-wt/ runtime directory in a legacy clone", async () => {
+    const project = makeProject();
+    mkdirSync(join(project, ".local-wt/workspace-registry"), { recursive: true });
+    const result = await runMain(["setup", "init"], { cwd: project });
+    expect(result.code, result.stderr).toBe(0);
+    expect(readFileSync(join(project, ".gitignore"), "utf-8").split("\n")).toEqual([
+      ".plans",
+      ".local-wt/",
+      "",
+    ]);
   });
 
   it("keeps the repository clean with a companion default location", async () => {
@@ -138,7 +150,7 @@ describe("setup init", () => {
     const result = await runMain(["setup", "init", "--git-exclude"], { cwd: project });
     expect(result.code).toBe(0);
     expect(existsSync(join(project, ".gitignore"))).toBe(false);
-    expect(git(project, "check-ignore", "--", ".plans", ".local-wt/")).toBe(".plans\n.local-wt/");
+    expect(git(project, "check-ignore", "--", ".plans", ".data/")).toBe(".plans\n.data/");
   });
 });
 
@@ -243,11 +255,30 @@ describe("setup", () => {
 });
 
 describe("setup state report", () => {
-  it("reports the directory-only .local-wt/ rule as ignored before the directory exists", async () => {
+  it("reports the directory-only .data/ rule as ignored before the directory exists", async () => {
     const project = makeProject();
-    writeFileSync(join(project, ".gitignore"), ".local-wt/\n");
+    writeFileSync(join(project, ".gitignore"), ".data/\n");
     const result = await runMain(["setup"], { cwd: project });
-    expect(result.stdout).toMatch(/^- Workspace: .*\.local-wt\/ ignored\b/m);
+    expect(result.stdout).toMatch(/^- Workspace: .*\.data\/ ignored\b/m);
+  });
+
+  it.each([
+    { clone: "a legacy clone", entry: ".local-wt/workspace-registry", runtime: /\.local-wt\/ / },
+    { clone: "a leftover .local-wt", entry: ".local-wt/logs", runtime: /\.data\/ / },
+  ])("routes $clone to the upgrade-data-dir topic", async ({ entry, runtime }) => {
+    const project = makeProject();
+    mkdirSync(join(project, entry), { recursive: true });
+    const result = await runMain(["setup"], { cwd: project });
+    expect(result.stdout).toMatch(/^- Legacy: 1 signal$/m);
+    expect(result.stdout).toMatch(/^ {2}- .*: alignfirst setup guide upgrade-data-dir$/m);
+    expect(lineOf(result.stdout, "- Workspace:")).toMatch(runtime);
+  });
+
+  it("reports no runtime legacy signal in a clone on .data", async () => {
+    const project = makeProject();
+    mkdirSync(join(project, ".data/workspace-registry"), { recursive: true });
+    const result = await runMain(["setup"], { cwd: project });
+    expect(result.stdout).toMatch(/^- Legacy: none$/m);
   });
 
   it("reports a shared .local symlink in a linked worktree as ignored", async () => {
@@ -274,6 +305,10 @@ function readSetupTemplates(): SetupTemplate[] {
   return readdirSync(SETUP_TEMPLATES, { recursive: true, encoding: "utf-8" })
     .filter((file) => file.endsWith(".md"))
     .map((file) => ({ file, content: readFileSync(join(SETUP_TEMPLATES, file), "utf-8") }));
+}
+
+function lineOf(stdout: string, prefix: string): string | undefined {
+  return stdout.split("\n").find((line) => line.startsWith(prefix));
 }
 
 function instructionStatus(project: string, file: string): string {

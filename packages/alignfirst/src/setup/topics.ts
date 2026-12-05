@@ -99,6 +99,11 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
     title: "Upgrade Multi-Stack Workspaces",
     description: "Clean break from workspace wrappers and `.alignfirst.json`.",
   },
+  {
+    name: "upgrade-data-dir",
+    title: "Upgrade the Runtime Directory to `.data`",
+    description: "Move a clone's `.local-wt` runtime directory to `.data`.",
+  },
 ];
 export const PROJECT_PATH_PLACEHOLDER = "{{PROJECT_PATH}}";
 const TOPICS_PLACEHOLDER = "{{TOPICS}}";

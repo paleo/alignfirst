@@ -44,7 +44,7 @@ const TOOLTIP_VERIFY_RESULT =
 const GENERIC_VERIFY_RESULT =
   "Verified. Started the dev server cleanly (no errors in the logs) and manually checked the change: it behaves as described. No regressions found.";
 const LOG_REVIEW_RESULT =
-  "Reviewed .local-wt/logs/dev-server.log. No errors, warnings, or unusual behavior found.";
+  "Reviewed .data/logs/dev-server.log. No errors, warnings, or unusual behavior found.";
 
 const VERIFICATION_INTENT_RE =
   /(manual(?:ly)?\s+(?:test|verify|check)|\b(?:test|verify)\b[\s\S]*\b(?:change|button|page|fix|feature)\b)/i;

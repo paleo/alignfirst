@@ -16,8 +16,9 @@ describe("conventions command", () => {
     const cwd = makeProject();
     mkdirSync(join(cwd, ".plans"));
     mkdirSync(join(cwd, ".local"));
+    mkdirSync(join(cwd, ".data"));
     mkdirSync(join(cwd, ".local-wt"));
-    writeFileSync(join(cwd, ".gitignore"), ".plans\n.local\n.local-wt\n");
+    writeFileSync(join(cwd, ".gitignore"), ".plans\n.local\n.data\n.local-wt\n");
     writeFileSync(
       join(cwd, "alignfirst.json"),
       JSON.stringify({
@@ -39,9 +40,10 @@ describe("conventions command", () => {
       "^\\d+$",
       "{TICKET_ID}/{slug-1-3-words}",
       "type: [#TICKET_ID] summary",
-      ".plans",
-      ".local",
-      ".local-wt",
+      "`.plans`",
+      "`.local`",
+      "`.data`",
+      "`.local-wt`",
     ])
       expect(result.stdout).toContain(value);
     const lines = result.stdout.split("\n");

@@ -71,10 +71,20 @@ describe("doctor command", () => {
       join(companion, "alignfirst.json"),
       join(companion, ".alignfirst-instructions"),
       join(companion, "docs"),
-      join(project, ".local-wt"),
+      join(project, ".data"),
       join(project, ".plans"),
     ])
       expect(result.stdout).toContain(path);
+  });
+
+  it.each([
+    { clone: "a legacy clone", entry: ".local-wt/workspace-registry" },
+    { clone: "a leftover .local-wt", entry: ".local-wt/logs" },
+  ])("warns about $clone with the upgrade command", async ({ entry }) => {
+    const cwd = temp();
+    mkdirSync(join(cwd, entry), { recursive: true });
+    const result = await runMain(["doctor"], { cwd, env: { PATH: "" }, home: cwd });
+    expect(lineOf(result.stdout, "upgrade-data-dir")).toMatch(/^\[warn\] Workspace: /);
   });
 
   it("accepts a missing assistant guide in a companion placement", async () => {

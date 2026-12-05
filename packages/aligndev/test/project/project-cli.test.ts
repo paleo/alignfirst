@@ -506,7 +506,7 @@ describe("project status", () => {
           in: "project",
           exists: false,
         },
-        workspaceRuntime: { path: join(project, ".local-wt"), in: "project", exists: false },
+        workspaceRuntime: { path: join(project, ".data"), in: "project", exists: false },
         docs: { path: join(project, "docs"), in: "project", exists: false },
         ".plans": { path: join(project, ".plans"), in: "project", exists: false },
         _aligndev: { path: join(project, ".plans"), in: "project", exists: false },

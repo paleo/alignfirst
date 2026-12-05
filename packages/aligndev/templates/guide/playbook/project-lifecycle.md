@@ -25,7 +25,7 @@ Creation has a hard user-input gate. Before any filesystem, Git, port-allocation
 {{#ocThread}}
    The starter is one of these messages: never copy only its task line.
 {{/ocThread}}
-5. Before delegating the bootstrap, run `{{GUIDE}} code`. Then bootstrap directly from PROJECT_PATH through `{{ALIGNDEV}} code new --message`, with no protocol. Instruct the agent to run `{{ALIGNFIRST}} setup guide assistant-project` and follow it, prepare the assistant guide and the merged configuration with effective plans and selected runtime storage, then run `{{ALIGNDEV}} project doctor` before `{{ALIGNFIRST}} workspace setup`. Only project runtime needs ignored/untracked `.local-wt/`. Stop on unhealthy inventory. Recipes are optional; defaults are protocol-ready. Document separate install/build/test commands.
+5. Before delegating the bootstrap, run `{{GUIDE}} code`. Then bootstrap directly from PROJECT_PATH through `{{ALIGNDEV}} code new --message`, with no protocol. Instruct the agent to run `{{ALIGNFIRST}} setup guide assistant-project` and follow it, prepare the assistant guide and the merged configuration with effective plans and selected runtime storage, then run `{{ALIGNDEV}} project doctor` before `{{ALIGNFIRST}} workspace setup`. Only project runtime needs an ignored `.data/`. Stop on unhealthy inventory. Recipes are optional; defaults are protocol-ready. Document separate install/build/test commands.
 {{#ocThread}}
    Apply the playbook's takeover-turn checkpoint (`{{GUIDE}}`) immediately before `{{ALIGNDEV}} code new`.
 {{/ocThread}}
@@ -68,7 +68,7 @@ On approval, the main worktree must be clean and on its default branch: stop and
 
 1. Complete `{{GUIDE}} work-files-setup` under the approved preparation, then run `{{ALIGNFIRST}} sync`. Run `{{ALIGNFIRST}} ticket --side` from PROJECT_PATH: TICKET_ID is the reported `side-N`. Capture the recorded request under it, as "Request capture" in your working-session guide describes.
 2. Create `{TICKET_ID}/alignfirst-setup` in the main worktree. This setup branch is the second main-worktree exception, next to new-project bootstrap.
-3. Run `{{GUIDE}} code`. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{ALIGNFIRST}} setup guide assistant-project` and follow it to prepare the repository for an assistant, with the user's work-files repository decision and its URL. It must prepare the assistant guide and merged `alignfirst.json` with effective plans and selected runtime storage (ignored/untracked `.local-wt/` only for project runtime), then run `{{ALIGNDEV}} project doctor` before `{{ALIGNFIRST}} workspace setup`, stopping on unhealthy inventory. Instruct the agent to commit and push the branch.
+3. Run `{{GUIDE}} code`. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{ALIGNFIRST}} setup guide assistant-project` and follow it to prepare the repository for an assistant, with the user's work-files repository decision and its URL. It must prepare the assistant guide and merged `alignfirst.json` with effective plans and selected runtime storage (an ignored `.data/` only for project runtime), then run `{{ALIGNDEV}} project doctor` before `{{ALIGNFIRST}} workspace setup`, stopping on unhealthy inventory. Instruct the agent to commit and push the branch.
 4. Have the agent create a pull request.
 5. End the turn on the PR link and state that work resumes once the PR is merged.
 
@@ -80,7 +80,7 @@ When the user reports the merge, or you observe it while checking the PR:
 2. Install dependencies and rebuild only where the incoming changes require it.
 3. When the user chose the work-files repository, clone it under `{{PROJECTS_ROOT}}` when no clone exists there, then run `{{ALIGNFIRST}} plans setup {{PROJECTS_ROOT}}/<clone>` from PROJECT_PATH. Otherwise keep the prepared plans. Then verify with `{{GUIDE}} work-files-setup`.
 4. Run `{{ALIGNDEV}} project doctor`. Stop when the inventory is unhealthy.
-5. Prepare effective plans and selected runtime storage (ignored/untracked `.local-wt/` only for project runtime), then run `{{ALIGNFIRST}} workspace setup` on main. Delegate any separately required install/build/test work.
+5. Prepare effective plans and selected runtime storage (an ignored `.data/` only for project runtime), then run `{{ALIGNFIRST}} workspace setup` on main. Delegate any separately required install/build/test work.
 6. Continue with the normal working-session flow for the original request through `{{GUIDE}} project-workspace-setup`.
 
 ### Prepare through the companion

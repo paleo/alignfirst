@@ -11,13 +11,13 @@ This repository holds the configuration of `{{SERVER_HOST}}`: runbooks under `do
 <!-- TEAM_PLANS_SECTION -->
 - `.plans/` — work files. Symlinked across worktrees, and into a clone of the work-files repository so the team shares them. Run `npx -y alignfirst sync` after changing anything under it.
 <!-- TEAM_PLANS_SECTION -->
-- `.local/`, `.local-wt/` — shared notes and per-worktree state, gitignored.
+- `.local/`, `.data/` — shared notes and per-worktree state, gitignored.
 
 ## Workspaces
 
 A **workspace** is a git worktree (with its branch) plus its own dev setup: symlinked shared directories and seeded config files. This repository is portless: nothing to start, no `dev` script.
 
-Run `npm run workspace -- --guide` for the procedures. Project-local runtime requires ignored/untracked `.local-wt/`; companion runtime uses external storage without checkout links. Teardown retains runtime/logs; remove/prune dispose verified target runtime. Clean under the old selection before changing placement or configuration source.
+Run `npm run workspace -- --guide` for the procedures. Project-local runtime requires an ignored `.data/`; companion runtime uses external storage without checkout links. Teardown retains runtime/logs; remove/prune dispose verified target runtime. Clean under the old selection before changing placement or configuration source.
 
 ## Everyday commands
 

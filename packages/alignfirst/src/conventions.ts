@@ -94,7 +94,7 @@ function renderSearches(ctx: CommandContext): string | undefined {
   const plans = layoutOf(ctx).locations[".plans"];
   const directories = [
     ...(plans.exists && plans.in === "project" ? [".plans"] : []),
-    ...[".local", ".local-wt"].filter((name) => qualifiesIgnoredDirectory(ctx.cwd, name)),
+    ...[".local", ".data", ".local-wt"].filter((name) => qualifiesIgnoredDirectory(ctx.cwd, name)),
   ];
   if (directories.length === 0) return;
   const rendered = directories.map((name) => `\`${name}\``);

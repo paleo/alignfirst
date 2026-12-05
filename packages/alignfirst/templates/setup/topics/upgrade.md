@@ -34,6 +34,7 @@ When `skills-lock.json` is present, inspect it through the current skills CLI. I
 - Standalone project skill: follow `{{CMD}} setup guide upgrade-v2`.
 - Full-content protocol skills or `plans-share`: follow `{{CMD}} setup guide upgrade-v3`.
 - Retired workspace files or registries: follow `{{CMD}} setup guide upgrade-workspaces`.
+- A legacy `.local-wt` runtime directory: follow `{{CMD}} setup guide upgrade-data-dir`.
 - AlignDev settings with `platform`, `code.profile`, `portRange` or a profile `agent`, or a `.alignfirst-projects.json` marker: apply "Convert AlignDev Harness Settings" below.
 - AlignDev settings with a `pi` profile: apply "Declare AlignDev Pi Models" below.
 - AlignDev settings with an `agy` profile, or scripts and instructions that pass a native Antigravity model name to `aligndev code`: apply "Declare AlignDev Antigravity Models" below.
