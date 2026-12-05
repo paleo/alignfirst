@@ -13,17 +13,34 @@ Requirements:
 
 ### In a Coding Agent
 
-A Claude Code, Codex, Pi or Antigravity session becomes the assistant. Install the `aligndev` skill, then restart the agent:
+A Claude Code, Codex, Pi or Antigravity session becomes the assistant. Install the `aligndev` skill, then restart the agent. The skill runs, through Node.js, the AlignDev CLI version it was released with:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global --skill aligndev
 ```
 
-The skill runs the AlignDev CLI version it was released with. Other variants install with the same command from another source:
+<details>
+<summary>Other variants: Bun, latest CLI version</summary>
 
-- Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun`
-- Latest CLI version, with Node.js: `https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned`
-- Latest CLI version, with Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned`
+With Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill aligndev
+```
+
+Latest CLI version, with Node.js:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global --skill aligndev
+```
+
+Latest CLI version, with Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global --skill aligndev
+```
+
+</details>
 
 Open a session in your project and ask:
 

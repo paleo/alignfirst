@@ -8,7 +8,7 @@ Supported systems: Linux and macOS, and Windows through WSL.
 
 ## Agent skills
 
-Nine Agent Skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They run with Node.js or Bun. Install them globally:
+Nine Agent Skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. Install them globally. Each skill runs, through Node.js, the CLI version it was released with:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
@@ -17,17 +17,66 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec
 ```
 
-Each skill runs the CLI version it was released with. Other variants install with the same command from another source:
+<details>
+<summary>Other variants: Bun, latest CLI version</summary>
 
-- Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun`
-- Latest CLI version, with Node.js: `https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned`
-- Latest CLI version, with Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned`
+With Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec
+```
+
+Latest CLI version, with Node.js:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec
+```
+
+Latest CLI version, with Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec
+```
+
+</details>
 
 Install the `alignfirst` skill when a project's `AGENTS.md` does not run `npx alignfirst context`; it lets the agent recognize a protocol named in prose:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
 ```
+
+<details>
+<summary>Other variants: Bun, latest CLI version</summary>
+
+With Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill alignfirst
+```
+
+Latest CLI version, with Node.js:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global --skill alignfirst
+```
+
+Latest CLI version, with Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global --skill alignfirst
+```
+
+</details>
 
 ## Protocols
 

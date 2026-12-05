@@ -52,6 +52,8 @@ export default {
     MD025: { front_matter_title: "" },
     // A skill's front matter `name` stands for its title.
     MD041: { front_matter_title: "^\\s*(title|name)\\s*[:=]" },
+    // Collapsible sections in the READMEs.
+    MD033: { allowed_elements: ["details", "summary"] },
     MD029: { style: "one_or_ordered" },
     MD035: { style: "---" },
     MD046: { style: "fenced" },

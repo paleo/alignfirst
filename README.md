@@ -6,7 +6,7 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
 ## Command skills
 
-Ten Agent Skill stubs expose the CLIs as commands, such as `/alspec` in Claude Code and `$alspec` in Codex. Nine run the AlignFirst CLI ([details](packages/alignfirst/README.md#protocols)); `aligndev` turns the session into an AlignDev assistant through the AlignDev CLI ([details](packages/aligndev/README.md)). Install them globally:
+Ten Agent Skill stubs expose the CLIs as commands, such as `/alspec` in Claude Code and `$alspec` in Codex. Nine run the AlignFirst CLI ([details](packages/alignfirst/README.md#protocols)); `aligndev` turns the session into an AlignDev assistant through the AlignDev CLI ([details](packages/aligndev/README.md)). Install them globally. Each skill runs, through Node.js, the CLI version it was released with:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
@@ -15,11 +15,37 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec --skill aligndev
 ```
 
-Each skill runs the CLI version it was released with. Other variants install with the same command from another source:
+<details>
+<summary>Other variants: Bun, latest CLI version</summary>
 
-- Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun`
-- Latest CLI version, with Node.js: `https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned`
-- Latest CLI version, with Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned`
+With Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec --skill aligndev
+```
+
+Latest CLI version, with Node.js:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec --skill aligndev
+```
+
+Latest CLI version, with Bun:
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec --skill aligndev
+```
+
+</details>
 
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
 
