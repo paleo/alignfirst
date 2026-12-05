@@ -68,7 +68,8 @@ describe("setup init", () => {
     expect(existsSync(join(project, ".data"))).toBe(false);
     expect(readFileSync(join(project, ".gitignore"), "utf-8").split("\n")).toEqual([
       ".plans",
-      ".data/",
+      ".data/logs/",
+      ".data/workspace-registry",
       "",
     ]);
     expect(instructionStatus(project, "AGENTS.md")).toBe("current");
@@ -82,6 +83,25 @@ describe("setup init", () => {
         readFileSync(join(project, name), "utf-8"),
       ),
     ).toEqual(files);
+  });
+
+  it("ignores only the kernel-owned .data paths, including a linked worktree's registry link", async () => {
+    const project = makeProject();
+    expect((await runMain(["setup", "init"], { cwd: project })).code).toBe(0);
+    git(project, "add", ".gitignore");
+    git(project, "commit", "--quiet", "-m", "ignore runtime");
+    mkdirSync(join(project, ".data/workspace-registry"), { recursive: true });
+    const linked = join(dirname(project), "linked");
+    git(project, "worktree", "add", "--quiet", "-b", "linked", linked);
+    mkdirSync(join(linked, ".data"));
+    symlinkSync(
+      join(project, ".data/workspace-registry"),
+      join(linked, ".data/workspace-registry"),
+    );
+    writeFileSync(join(linked, ".data/seed.json"), "{}");
+    expect(git(linked, "status", "--porcelain", "--untracked-files=all", "--", ".data")).toBe(
+      "?? .data/seed.json",
+    );
   });
 
   it("ignores the legacy .local-wt/ runtime directory in a legacy clone", async () => {
@@ -150,7 +170,9 @@ describe("setup init", () => {
     const result = await runMain(["setup", "init", "--git-exclude"], { cwd: project });
     expect(result.code).toBe(0);
     expect(existsSync(join(project, ".gitignore"))).toBe(false);
-    expect(git(project, "check-ignore", "--", ".plans", ".data/")).toBe(".plans\n.data/");
+    expect(
+      git(project, "check-ignore", "--", ".plans", ".data/logs/", ".data/workspace-registry"),
+    ).toBe(".plans\n.data/logs/\n.data/workspace-registry");
   });
 });
 
@@ -255,16 +277,21 @@ describe("setup", () => {
 });
 
 describe("setup state report", () => {
-  it("reports the directory-only .data/ rule as ignored before the directory exists", async () => {
-    const project = makeProject();
-    writeFileSync(join(project, ".gitignore"), ".data/\n");
-    const result = await runMain(["setup"], { cwd: project });
-    expect(result.stdout).toMatch(/^- Workspace: .*\.data\/ ignored\b/m);
-  });
+  it.each([[".data/logs/\n.data/workspace-registry\n"], [".data/\n"]])(
+    "reports the kernel-owned .data paths as ignored before they exist: %j",
+    async (rules) => {
+      const project = makeProject();
+      writeFileSync(join(project, ".gitignore"), rules);
+      const result = await runMain(["setup"], { cwd: project });
+      expect(lineOf(result.stdout, "- Workspace:")).toContain(
+        ".data/logs/ ignored; .data/workspace-registry ignored",
+      );
+    },
+  );
 
   it.each([
     { clone: "a legacy clone", entry: ".local-wt/workspace-registry", runtime: /\.local-wt\/ / },
-    { clone: "a leftover .local-wt", entry: ".local-wt/logs", runtime: /\.data\/ / },
+    { clone: "a leftover .local-wt", entry: ".local-wt/logs", runtime: /\.data\/logs\/ / },
   ])("routes $clone to the upgrade-data-dir topic", async ({ entry, runtime }) => {
     const project = makeProject();
     mkdirSync(join(project, entry), { recursive: true });

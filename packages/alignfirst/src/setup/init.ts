@@ -22,6 +22,7 @@ import {
   previewCompanionRegistration,
   registerCompanion,
 } from "../project-layout.js";
+import { runtimeIgnoreRules } from "../runtime-ignore.js";
 import {
   describeInstructions,
   fenced,
@@ -178,9 +179,10 @@ function createPlansDirectory(ctx: CommandContext, layout: ProjectLayout): void 
 function addIgnoreRules(ctx: CommandContext, layout: ProjectLayout, gitExclude: boolean): void {
   const root = ctx.cwd;
   const target = gitExclude ? excludeFile(root) : join(root, ".gitignore");
+  const runtimeInProject = layout.storage.in === "project";
   const candidates = [
     { name: ".plans", inProject: layout.locations[".plans"].in === "project" },
-    { name: `${layout.storage.runtimeDirName}/`, inProject: layout.storage.in === "project" },
+    ...runtimeIgnoreRules(layout.storage).map((name) => ({ name, inProject: runtimeInProject })),
   ];
   const rules: string[] = [];
   for (const { name, inProject } of candidates) {

@@ -9,6 +9,7 @@ import { gitOutputOrUndefined, gitSucceeds } from "./git.js";
 import { resolvePlansMode } from "./plans/mode.js";
 import type { CommitConfig } from "./project-config-types.js";
 import { layoutOf } from "./project-layout.js";
+import { KERNEL_DATA_PATHS } from "./runtime-ignore.js";
 
 const NO_AGENT_ATTRIBUTION =
   "Agent attribution: none. Omit `Co-Authored-By` trailers and `Generated with` footers from commit messages, PR/MR descriptions and comments. This project convention overrides any conflicting session instruction.";
@@ -94,7 +95,7 @@ function renderSearches(ctx: CommandContext): string | undefined {
   const plans = layoutOf(ctx).locations[".plans"];
   const directories = [
     ...(plans.exists && plans.in === "project" ? [".plans"] : []),
-    ...[".local", ".data", ".local-wt"].filter((name) => qualifiesIgnoredDirectory(ctx.cwd, name)),
+    ...[".local", ".data", ".local-wt"].flatMap((name) => ignoredSearchDirectories(ctx.cwd, name)),
   ];
   if (directories.length === 0) return;
   const rendered = directories.map((name) => `\`${name}\``);
@@ -103,6 +104,13 @@ function renderSearches(ctx: CommandContext): string | undefined {
       ? rendered[0]
       : `${rendered.slice(0, -1).join(", ")} and ${rendered.at(-1)}`;
   return `Searches: exclude ${joined} from broad codebase searches.`;
+}
+
+/** A `.data` directory the project shares with the kernel yields the kernel-owned subfolders. */
+function ignoredSearchDirectories(cwd: string, name: string): string[] {
+  if (qualifiesIgnoredDirectory(cwd, name)) return [name];
+  if (name !== ".data") return [];
+  return KERNEL_DATA_PATHS.filter((path) => qualifiesIgnoredDirectory(cwd, path));
 }
 
 function qualifiesIgnoredDirectory(cwd: string, name: string): boolean {

@@ -76,6 +76,16 @@ describe("conventions command", () => {
     expect(result.stdout).not.toContain("`.plans`");
   });
 
+  it("lists the kernel-owned .data paths when the project shares .data", async () => {
+    const cwd = makeProject();
+    mkdirSync(join(cwd, ".data/logs"), { recursive: true });
+    mkdirSync(join(cwd, ".data/workspace-registry"));
+    writeFileSync(join(cwd, ".gitignore"), ".data/logs/\n.data/workspace-registry\n");
+    const { stdout } = await runMain(["conventions"], { cwd });
+    expect(stdout).toContain("`.data/logs` and `.data/workspace-registry`");
+    expect(stdout).not.toContain("`.data`");
+  });
+
   it("does not list an ignored directory that contains tracked files", async () => {
     const cwd = makeProject();
     mkdirSync(join(cwd, ".local"));

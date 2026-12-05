@@ -24,6 +24,7 @@ import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import type { ProjectConfig } from "../project-config-types.js";
 import { layoutOf, projectRoot, registryPath } from "../project-layout.js";
+import { runtimeIgnoreRules } from "../runtime-ignore.js";
 import {
   describeInstructions,
   describeLegacySections,
@@ -132,7 +133,10 @@ function inspectWorkFiles(ctx: CommandContext, root: string): string[] {
  */
 function ignoreState(root: string, dirName: string): string {
   const isLink = lstatSync(join(root, dirName), { throwIfNoEntry: false })?.isSymbolicLink();
-  const pathspec = isLink ? dirName : `${dirName}/`;
+  return pathspecIgnoreState(root, isLink ? dirName : `${dirName}/`);
+}
+
+function pathspecIgnoreState(root: string, pathspec: string): string {
   const { status, stderr } = spawnSync("git", ["-C", root, "check-ignore", "-q", "--", pathspec], {
     encoding: "utf-8",
   });
@@ -151,9 +155,9 @@ function inspectWorkspace(ctx: CommandContext, root: string): string[] {
   const config = layout.projectConfig?.config;
   const declared = config?.workspace !== undefined || config?.devServer !== undefined;
   const facts = [declared ? "recipe declared" : "no recipe"];
-  const { in: placement, runtimeDirName } = layout.storage;
-  if (placement === "project")
-    facts.push(`${runtimeDirName}/ ${ignoreState(root, runtimeDirName)}`);
+  if (layout.storage.in === "project")
+    for (const rule of runtimeIgnoreRules(layout.storage))
+      facts.push(`${rule} ${pathspecIgnoreState(root, rule)}`);
   if (existsSync(join(root, ".local"))) facts.push(`.local/ ${ignoreState(root, ".local")}`);
   return [facts.join("; ")];
 }
