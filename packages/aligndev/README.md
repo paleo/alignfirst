@@ -20,7 +20,7 @@ npx skills add https://github.com/paleo/alignfirst --global --skill aligndev
 ```
 
 <details>
-<summary>Other variants: for Bun and with unpinned CLI</summary>
+<summary>Other variants: unpinned CLI, Bun</summary>
 
 #### Unpinned CLI version
 

@@ -18,7 +18,7 @@ npx skills add https://github.com/paleo/alignfirst --global \
 ```
 
 <details>
-<summary>Other variants: for Bun and with unpinned CLI</summary>
+<summary>Other variants: unpinned CLI, Bun</summary>
 
 Unpinned CLI version:
 
@@ -56,7 +56,7 @@ npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
 ```
 
 <details>
-<summary>Other variants: for Bun and with unpinned CLI</summary>
+<summary>Other variants: unpinned CLI, Bun</summary>
 
 Unpinned CLI version:
 

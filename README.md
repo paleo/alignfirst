@@ -6,6 +6,8 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
 ## Install the command skills
 
+By default, the skills pin the CLI version they were released with.
+
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
   --skill alspec --skill alplan --skill al --skill almerge \
@@ -14,7 +16,7 @@ npx skills add https://github.com/paleo/alignfirst --global \
 ```
 
 <details>
-<summary>Other variants: for Bun and with unpinned CLI</summary>
+<summary>Other variants: unpinned CLI, Bun</summary>
 
 ### Unpinned CLI version
 
