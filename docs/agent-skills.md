@@ -25,14 +25,14 @@ Each generated skill exists in four variants. A skill keeps its `name` and its p
 
 | Variant | Directory | Launcher |
 | --- | --- | --- |
-| Pinned, Node.js | `skills/` | `npx alignfirst@<v>` |
+| Pinned, Node.js | `skills/` | `npx -y alignfirst@<v>` |
 | Pinned, Bun | `skills-variants/bun/` | `bunx --bun alignfirst@<v>` |
 | Unpinned, Node.js | `skills-variants/unpinned/` | `npx -y alignfirst` |
 | Unpinned, Bun | `skills-variants/bun-unpinned/` | `bunx --bun alignfirst` |
 
 `<v>` is the `version` of `packages/alignfirst/package.json`, or of `packages/aligndev/package.json` for the `aligndev` skill. Each variant ends with a line telling how to switch to the other runtime.
 
-The pinned Node.js launcher omits `-y`, because Snyk flags `npx -y` in a skill as critical (finding E004). Without a terminal, which is how agent harnesses run commands, `npx` installs a missing version silently. In an interactive terminal, it asks for confirmation after each release.
+Every `npx` launcher carries `-y`. When stdin is a terminal and the requested version is not cached, `npx` asks for confirmation, which a pinned skill would meet after each release. Some agent harnesses, such as Antigravity, run commands in a pseudo-terminal.
 
 The `skills` CLI discovers only `skills/` from the repository root, so the pinned Node.js variant is the default. Another variant installs from its tree URL, such as `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun`. `alignfirst setup guide skills` renders the install command of the caller's runtime (`renderSkillsInstall` in `packages/alignfirst/src/setup/topics.ts`).
 

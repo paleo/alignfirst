@@ -15,4 +15,4 @@ Follow the `aligndev` playbook if it is already in context. Otherwise, run `bunx
 
 This command relies on the host environment, which a restricted shell can block.
 
-With Node.js instead of Bun, replace `bunx --bun` with `npx`.
+With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.

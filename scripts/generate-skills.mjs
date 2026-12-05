@@ -10,15 +10,15 @@ const METADATA_VERSION_LINE = /^metadata:\n(?:[ \t]+.*\n)*?([ \t]+)version:.*\n/
 const VARIANTS = [
   {
     dir: "skills",
-    runner: "npx",
+    runner: "npx -y",
     pinned: true,
-    closing: "With Bun instead of Node.js, replace `npx` with `bunx --bun`.",
+    closing: "With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.",
   },
   {
     dir: "skills-variants/bun",
     runner: "bunx --bun",
     pinned: true,
-    closing: "With Node.js instead of Bun, replace `bunx --bun` with `npx`.",
+    closing: "With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.",
   },
   {
     dir: "skills-variants/unpinned",

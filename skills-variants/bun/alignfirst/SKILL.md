@@ -18,4 +18,4 @@ When no protocol is specified, run `bunx --bun alignfirst@0.23.1 guide` to choos
 
 To install, configure or upgrade AlignFirst tooling in a project, run `bunx --bun alignfirst@0.23.1 setup` and follow it.
 
-With Node.js instead of Bun, replace `bunx --bun` with `npx`.
+With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.

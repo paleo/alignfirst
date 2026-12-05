@@ -11,8 +11,8 @@ metadata:
   repository: https://github.com/paleo/alignfirst
 ---
 
-Follow the `aligndev` playbook if it is already in context. Otherwise, run `npx aligndev@0.37.2 guide` and follow it.
+Follow the `aligndev` playbook if it is already in context. Otherwise, run `npx -y aligndev@0.37.2 guide` and follow it.
 
 This command relies on the host environment, which a restricted shell can block.
 
-With Bun instead of Node.js, replace `npx` with `bunx --bun`.
+With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.

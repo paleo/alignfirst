@@ -13,4 +13,4 @@ metadata:
 
 Follow the `aad` protocol guide if it is already in context. Otherwise, run `bunx --bun alignfirst@0.23.1 guide aad` and follow it; the output includes the ticket directory and work file rules. Do not use your own plan mode.
 
-With Node.js instead of Bun, replace `bunx --bun` with `npx`.
+With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.

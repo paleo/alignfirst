@@ -15,4 +15,4 @@ Run `bunx --bun alignfirst@0.23.1 ticket <ticket-id> --catchup` to load the tick
 
 Then follow the user's instructions. Without instructions, return a short synthesis: what was requested, decided, done, and left open.
 
-With Node.js instead of Bun, replace `bunx --bun` with `npx`.
+With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.
