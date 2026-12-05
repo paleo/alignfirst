@@ -131,7 +131,8 @@ Configuration (written only when no alignfirst.json or alignfirst.jsonc exists):
   --commit-style conventionalCommit conventions.git.commit.style
   --commit-ticket-reference <bracketed|bracketedHash>
                                     conventions.git.commit.ticketReference
-  --no-agent-coauthoring            conventions.git.agentCoauthoring: false
+  --no-agent-coauthoring            conventions.git.agentCoauthoring: false. No agent attribution
+                                    in commit messages, PR/MR descriptions or comments.
   --plans-folder <name>             plans.repositoryFolder
 
 Companion:

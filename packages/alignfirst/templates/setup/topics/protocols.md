@@ -38,7 +38,7 @@ Run one command from the main-worktree root, with the settled conventions. The b
 | `--branch-template <template>` | `conventions.git.branchNameTemplate` |
 | `--commit-style conventionalCommit` | `conventions.git.commit.style` |
 | `--commit-ticket-reference <reference>` | `conventions.git.commit.ticketReference`, `bracketed` or `bracketedHash`; requires `--commit-style` |
-| `--no-agent-coauthoring` | `conventions.git.agentCoauthoring: false`: no coding-agent attribution in commits |
+| `--no-agent-coauthoring` | `conventions.git.agentCoauthoring: false`: no coding-agent attribution in commit messages, PR/MR descriptions and comments |
 | `--plans-folder <name>` | `plans.repositoryFolder`: the project's folder in a work-files repository |
 | `--default-location`, `--item` | Register a companion first; see `{{CMD}} setup guide companion` |
 | `--git-exclude` | Write ignore rules root-anchored to `.git/info/exclude` instead of `.gitignore` |

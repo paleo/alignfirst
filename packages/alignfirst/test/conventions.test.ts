@@ -44,6 +44,21 @@ describe("conventions command", () => {
       ".local-wt",
     ])
       expect(result.stdout).toContain(value);
+    const lines = result.stdout.split("\n");
+    const commitsIndex = lines.findIndex((line) => line.startsWith("Commits:"));
+    expect(lines[commitsIndex]).not.toContain("attribution");
+    expect(lines[commitsIndex + 1]).toMatch(/^Agent attribution:/);
+  });
+
+  it("renders the agent attribution rule without a commit configuration", async () => {
+    const cwd = makeProject();
+    writeFileSync(
+      join(cwd, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, conventions: { git: { agentCoauthoring: false } } }),
+    );
+    const { stdout } = await runMain(["conventions"], { cwd });
+    expect(stdout).toMatch(/^Agent attribution:/m);
+    expect(stdout).not.toMatch(/^Commits:/m);
   });
 
   it("gives the absolute path of a companion .plans and leaves it out of the searches", async () => {
