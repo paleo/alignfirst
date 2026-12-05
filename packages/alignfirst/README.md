@@ -18,7 +18,16 @@ npx skills add https://github.com/paleo/alignfirst --global \
 ```
 
 <details>
-<summary>Other variants: Bun, latest CLI version</summary>
+<summary>Other variants: for Bun and with unpinned CLI</summary>
+
+Unpinned CLI version:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec
+```
 
 With Bun:
 
@@ -29,16 +38,7 @@ bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-varia
   --skill alcatchupaad --skill alcatchupspec
 ```
 
-Latest CLI version, with Node.js:
-
-```sh
-npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global \
-  --skill alspec --skill alplan --skill al --skill almerge \
-  --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec
-```
-
-Latest CLI version, with Bun:
+Unpinned CLI version, with Bun:
 
 ```sh
 bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global \
@@ -56,7 +56,13 @@ npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
 ```
 
 <details>
-<summary>Other variants: Bun, latest CLI version</summary>
+<summary>Other variants: for Bun and with unpinned CLI</summary>
+
+Unpinned CLI version:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global --skill alignfirst
+```
 
 With Bun:
 
@@ -64,13 +70,7 @@ With Bun:
 bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill alignfirst
 ```
 
-Latest CLI version, with Node.js:
-
-```sh
-npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global --skill alignfirst
-```
-
-Latest CLI version, with Bun:
+Unpinned CLI version, with Bun:
 
 ```sh
 bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global --skill alignfirst
@@ -82,7 +82,7 @@ bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-varia
 
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
 
-| Workflow | Command | Result |
+| Protocols | Command | Result |
 | --- | --- | --- |
 | Specification | `/alspec <request>` | Discuss and write a technical specification. |
 | Planning | `/alplan` | Turn a specification into one or more implementation plans. |

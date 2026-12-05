@@ -20,21 +20,21 @@ npx skills add https://github.com/paleo/alignfirst --global --skill aligndev
 ```
 
 <details>
-<summary>Other variants: Bun, latest CLI version</summary>
+<summary>Other variants: for Bun and with unpinned CLI</summary>
 
-With Bun:
-
-```sh
-bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill aligndev
-```
-
-Latest CLI version, with Node.js:
+#### Unpinned CLI version
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global --skill aligndev
 ```
 
-Latest CLI version, with Bun:
+#### With Bun
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill aligndev
+```
+
+#### Unpinned CLI version, with Bun
 
 ```sh
 bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global --skill aligndev
