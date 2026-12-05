@@ -15,6 +15,12 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec --skill aligndev
 ```
 
+Each skill runs the CLI version it was released with. Other variants install with the same command from another source:
+
+- Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun`
+- Latest CLI version, with Node.js: `https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned`
+- Latest CLI version, with Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned`
+
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
 
 | Workflow | Command | Result |

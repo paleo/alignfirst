@@ -17,6 +17,12 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec
 ```
 
+Each skill runs the CLI version it was released with. Other variants install with the same command from another source:
+
+- Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun`
+- Latest CLI version, with Node.js: `https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned`
+- Latest CLI version, with Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned`
+
 Install the `alignfirst` skill when a project's `AGENTS.md` does not run `npx alignfirst context`; it lets the agent recognize a protocol named in prose:
 
 ```sh

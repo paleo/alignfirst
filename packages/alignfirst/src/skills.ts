@@ -1,4 +1,5 @@
 import {
+  type Invocation,
   type InvocationCommand,
   packageCommand,
   readLaunchEvidence,
@@ -74,13 +75,18 @@ function readSkillVersion(path: string): string | undefined {
   return /^\s+version:\s*"?([^"\r\n]+)"?\s*$/m.exec(metadata)?.[1]?.trim();
 }
 
-/** The `skills` package launcher, through the package runner that launched this CLI. */
-export function skillsCommand(ctx: CommandContext): InvocationCommand {
-  const invocation =
+/** How this CLI was launched: the context's invocation, or one resolved from the process. */
+export function callerInvocation(ctx: CommandContext): Invocation {
+  return (
     ctx.invocation ??
     resolveInvocation(
       { packageName: "alignfirst", binaryName: "alignfirst" },
       { ...readLaunchEvidence(), env: ctx.env, cwd: ctx.cwd },
-    );
+    )
+  );
+}
+
+/** The `skills` package launcher, through the package runner that launched this CLI. */
+export function skillsCommand(invocation: Invocation): InvocationCommand {
   return packageCommand(invocation, { packageName: "skills", binaryName: "skills" }, "skills");
 }

@@ -6,12 +6,13 @@ license: CC0 1.0
 compatibility: Requires Node.js or Bun, and Git.
 metadata:
   author: Paleo
-  version: "1.0.5"
+  version: "5.0.0"
+  cli-version: "0.37.2"
   repository: https://github.com/paleo/alignfirst
 ---
 
-Follow the `aligndev` playbook if it is already in context. Otherwise, run `npx -y aligndev guide` and follow it.
+Follow the `aligndev` playbook if it is already in context. Otherwise, run `npx aligndev@0.37.2 guide` and follow it.
 
 This command relies on the host environment, which a restricted shell can block.
 
-With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.
+With Bun instead of Node.js, replace `npx` with `bunx --bun`.

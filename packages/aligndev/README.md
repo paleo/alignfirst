@@ -19,6 +19,12 @@ A Claude Code, Codex, Pi or Antigravity session becomes the assistant. Install t
 npx skills add https://github.com/paleo/alignfirst --global --skill aligndev
 ```
 
+The skill runs the AlignDev CLI version it was released with. Other variants install with the same command from another source:
+
+- Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun`
+- Latest CLI version, with Node.js: `https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned`
+- Latest CLI version, with Bun: `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned`
+
 Open a session in your project and ask:
 
 > Run `npx -y alignfirst setup guide coding-agent-assistant` and prepare this project for AlignDev.

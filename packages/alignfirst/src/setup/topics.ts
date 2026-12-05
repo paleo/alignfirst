@@ -1,10 +1,10 @@
-import { type InvocationCommand, renderCommand } from "@alignfirst/docmap/invocation";
+import { type InvocationCommand, type Runtime, renderCommand } from "@alignfirst/docmap/invocation";
 import { readFileSync } from "node:fs";
 
 import { CliError } from "../cli-error.js";
 import { renderCommandForm } from "../command-form.js";
 import type { CommandContext } from "../context.js";
-import { COMMAND_SKILLS, skillsCommand } from "../skills.js";
+import { COMMAND_SKILLS, callerInvocation, skillsCommand } from "../skills.js";
 
 export const SETUP_TOPICS: readonly SetupTopic[] = [
   {
@@ -104,7 +104,10 @@ const TOPICS_PLACEHOLDER = "{{TOPICS}}";
 const SKILLS_PLACEHOLDER = "{{SKILLS}}";
 const SKILLS_INSTALL_PLACEHOLDER = "{{SKILLS_INSTALL}}";
 const SAMPLE_MANIFEST_PLACEHOLDER = "{{SAMPLE_MANIFEST}}";
-const SKILLS_REPOSITORY = "https://github.com/paleo/alignfirst";
+const SKILLS_SOURCES = {
+  node: "https://github.com/paleo/alignfirst",
+  bun: "https://github.com/paleo/alignfirst/tree/main/skills-variants/bun",
+} as const;
 const SKILLS_PER_LINE = 4;
 
 export interface SetupTopic {
@@ -127,11 +130,12 @@ export function renderTopicList(): string {
 /** Renders every placeholder of the template contract except `{{PROJECT_PATH}}`. */
 export function renderSetupTemplate(ctx: CommandContext, path: string): string {
   const template = renderCommandForm(readSetupTemplate(path), ctx.form);
-  const skills = skillsCommand(ctx);
+  const invocation = callerInvocation(ctx);
+  const skills = skillsCommand(invocation);
   return template
     .replaceAll(TOPICS_PLACEHOLDER, () => renderTopicList())
     .replaceAll(SKILLS_PLACEHOLDER, () => skills.base)
-    .replaceAll(SKILLS_INSTALL_PLACEHOLDER, () => renderSkillsInstall(skills))
+    .replaceAll(SKILLS_INSTALL_PLACEHOLDER, () => renderSkillsInstall(skills, invocation.runtime))
     .replaceAll(SAMPLE_MANIFEST_PLACEHOLDER, () => readSetupTemplate("examples/alignfirst.json"));
 }
 
@@ -139,8 +143,10 @@ function readSetupTemplate(path: string): string {
   return readFileSync(new URL(`../../templates/setup/${path}`, import.meta.url), "utf-8").trimEnd();
 }
 
-function renderSkillsInstall(launcher: InvocationCommand): string {
-  const install = renderCommand(launcher, ["add", SKILLS_REPOSITORY, "--global", "--yes"]);
+/** Installs the pinned variant of the caller's runtime. */
+function renderSkillsInstall(launcher: InvocationCommand, runtime: Runtime): string {
+  const source = SKILLS_SOURCES[runtime];
+  const install = renderCommand(launcher, ["add", source, "--global", "--yes"]);
   const skills = [...COMMAND_SKILLS, "aligndev"].map((name) => `--skill ${name}`);
   const lines = [install, "--agent <host>"];
   for (let i = 0; i < skills.length; i += SKILLS_PER_LINE)

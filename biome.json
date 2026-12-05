@@ -80,6 +80,8 @@
       "!**/skills-lock.json",
       "!migrations",
       "!skills",
+      "!skills-variants",
+      "!scripts/skill-sources",
       "!packages/docmap/test/fixtures"
     ]
   },

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { main } from "../src/cli.js";
 import { diagnoseInstructions } from "../src/setup/instructions.js";
 import { SETUP_TOPICS } from "../src/setup/topics.js";
 import {
@@ -19,6 +20,7 @@ import {
   git,
   initRepository,
   makeCompanionProject,
+  makeSink,
   makeTempDir,
   runMain,
 } from "./helpers.js";
@@ -192,6 +194,26 @@ describe("setup guide", () => {
     const launchers = guides.match(/(?:npx -y|pnpm dlx|bunx(?: --bun)?) [\w@/-]+/g) ?? [];
     expect(launchers).toContain(skills);
     expect(launchers.filter((launcher) => !allowed.has(launcher))).toEqual([]);
+  });
+
+  it.each([
+    ["node", "https://github.com/paleo/alignfirst"],
+    ["bun", "https://github.com/paleo/alignfirst/tree/main/skills-variants/bun"],
+  ] as const)("installs the pinned skills variant of the %s runtime", async (runtime, source) => {
+    const cwd = temp();
+    const env = { PATH: "" };
+    const stdout = makeSink();
+    const code = await main({
+      argv: ["runtime", "alignfirst", "setup", "guide", "skills"],
+      cwd,
+      home: cwd,
+      env,
+      evidence: { runtime, env, cwd, executable: "/runtime" },
+      stdout,
+      stderr: makeSink(),
+    });
+    expect(code).toBe(0);
+    expect(stdout.text()).toContain(`skills add ${source} --global`);
   });
 
   it("names only registered topics in the templates", () => {
