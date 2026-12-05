@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { type Invocation, type InvocationCommand, renderCommand } from "./invocation.js";
@@ -14,6 +14,7 @@ import {
 const VERSION_MISMATCH_VALUES = ["updateSkills", "error", "ignore"] as const;
 const MAX_ATTEMPTS_PER_VERSION = 3;
 const ATTEMPT_INTERVAL_MS = 15 * 60 * 1000;
+const LOCK_STALE_MS = 60 * 1000;
 const RELEASE_PATTERN = /^(\d+)\.(\d+)\.(\d+)$/;
 
 export type CliPackageName = "alignfirst" | "aligndev";
@@ -34,7 +35,7 @@ export interface PinnedVersionCheck {
 
 export type SkillsUpdateStarter = (command: InvocationCommand, args: readonly string[]) => void;
 
-export interface AlignfirstSettings {
+interface AlignfirstSettings {
   versionMismatch?: VersionMismatchSetting;
 }
 
@@ -71,10 +72,6 @@ export function checkPinnedVersion(input: PinnedVersionCheck): string | undefine
   return;
 }
 
-export function settingsPath(home: string): string {
-  return join(home, ".alignfirst", "settings.json");
-}
-
 function readSettings(home: string): AlignfirstSettings {
   const file = settingsPath(home);
   const value = readSettingsJson(file);
@@ -93,6 +90,10 @@ function readSettings(home: string): AlignfirstSettings {
     settings.versionMismatch = entry;
   }
   return settings;
+}
+
+function settingsPath(home: string): string {
+  return join(home, ".alignfirst", "settings.json");
 }
 
 function readSettingsJson(file: string): unknown {
@@ -171,14 +172,56 @@ function parseRelease(version: string): number[] | undefined {
 }
 
 function tryUpdateSkills(input: PinnedVersionCheck): void {
-  const { packageName, runningVersion, home } = input;
+  const file = join(input.home, ".alignfirst", "state.json");
+  const lock = `${file}.lock`;
+  if (!acquireLock(lock)) return;
+  let recorded: boolean;
+  try {
+    recorded = recordAttempt(file, input);
+  } finally {
+    rmSync(lock, { force: true });
+  }
+  if (!recorded) return;
+  const start = input.startUpdate ?? ((command, args) => spawnDetached(command, args, input));
+  start(skillsCommand(input.invocation), SKILLS_UPDATE_ARGS);
+}
+
+/**
+ * Serializes concurrent CLI starts with an exclusive create. A lock older than `LOCK_STALE_MS`
+ * comes from a crashed process and is replaced. False when another process holds the lock.
+ */
+function acquireLock(lock: string): boolean {
+  try {
+    mkdirSync(dirname(lock), { recursive: true });
+    if (createExclusive(lock)) return true;
+    if (Date.now() - statSync(lock).mtimeMs < LOCK_STALE_MS) return false;
+    rmSync(lock, { force: true });
+    return createExclusive(lock);
+  } catch {
+    return false;
+  }
+}
+
+/** False when the file exists. */
+function createExclusive(file: string): boolean {
+  try {
+    writeFileSync(file, `${process.pid}\n`, { flag: "wx" });
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EEXIST") return false;
+    throw error;
+  }
+}
+
+/** Writes the new attempt to the state file. False when throttled or on a write failure. */
+function recordAttempt(file: string, input: PinnedVersionCheck): boolean {
+  const { packageName, runningVersion } = input;
   const now = input.now ?? new Date();
-  const file = join(home, ".alignfirst", "state.json");
   const state = readState(file);
-  if (!canAttempt(state, packageName, runningVersion, now)) return;
+  if (!canAttempt(state, packageName, runningVersion, now)) return false;
   const previous = state.skillsUpdate?.[packageName];
   const attempts = previous?.version === runningVersion ? previous.attempts : 0;
-  const next: AlignfirstState = {
+  return writeState(file, {
     ...state,
     skillsUpdate: {
       ...state.skillsUpdate,
@@ -188,10 +231,7 @@ function tryUpdateSkills(input: PinnedVersionCheck): void {
         lastAttemptAt: now.toISOString(),
       },
     },
-  };
-  if (!writeState(file, next)) return;
-  const start = input.startUpdate ?? ((command, args) => spawnDetached(command, args, input));
-  start(skillsCommand(input.invocation), SKILLS_UPDATE_ARGS);
+  });
 }
 
 /** A missing, unreadable or invalid state file counts as empty; so does an invalid record. */

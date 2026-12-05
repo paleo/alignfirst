@@ -285,26 +285,40 @@ function assertRuntimeIgnored(source: GitContext, storage: WorkspaceStorage): vo
     assertIgnored(
       source,
       `${LEGACY_RUNTIME_DIR}/`,
-      "This clone still uses the legacy .local-wt runtime: run `alignfirst setup guide upgrade-data-dir`.",
+      () =>
+        "This clone still uses the legacy .local-wt runtime: run `alignfirst setup guide upgrade-data-dir`.",
     );
     return;
   }
-  assertIgnored(source, `${storage.runtimeDirName}/logs/`);
+  const hint = () => legacyIgnoreRuleHint(source);
+  assertIgnored(source, `${storage.runtimeDirName}/logs/`, hint);
   const registry = `${storage.runtimeDirName}/${REGISTRY_SUBDIR}`;
   assertIgnored(
     source,
     storage.currentWorktree === storage.mainWorktree ? `${registry}/` : registry,
+    hint,
   );
 }
 
-function assertIgnored(source: GitContext, path: string, hint?: string): void {
+function assertIgnored(source: GitContext, path: string, hint?: () => string | undefined): void {
   try {
     git(source, "check-ignore", "-q", "--", path);
   } catch {
+    const suffix = hint?.();
     throw new WorkspaceError(
-      `Path is not ignored: ${join(source.cwd, path)}. Add effective local Git exclusions or prepare shared/companion work files before retrying; tracked ignore rules were not edited.${hint === undefined ? "" : ` ${hint}`}`,
+      `Path is not ignored: ${join(source.cwd, path)}. Add effective local Git exclusions or prepare shared/companion work files before retrying; tracked ignore rules were not edited.${suffix === undefined ? "" : ` ${suffix}`}`,
     );
   }
+}
+
+/** A fresh clone resolves to `.data`, while the project may still ignore only `.local-wt/`. */
+function legacyIgnoreRuleHint(source: GitContext): string | undefined {
+  try {
+    git(source, "check-ignore", "-q", "--", `${LEGACY_RUNTIME_DIR}/`);
+  } catch {
+    return;
+  }
+  return "The ignore rules still target the legacy .local-wt runtime: run `alignfirst setup guide upgrade-data-dir`.";
 }
 
 function checkLink(link: Link): void {

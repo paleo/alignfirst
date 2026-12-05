@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -140,6 +148,20 @@ describe("checkPinnedVersion", () => {
     check();
     expect(starts).toHaveLength(count);
     if (count === 1) expect(readState().skillsUpdate?.aligndev).toEqual(aligndev);
+  });
+
+  it.each([
+    ["starts nothing while another start holds the lock", 0, 0],
+    ["replaces a lock left by a crashed start", 2, 1],
+  ])("%s", (_case, lockAgeMinutes, count) => {
+    installSkill("alspec", "0.23.1");
+    mkdirSync(join(home, ".alignfirst"));
+    const lock = join(home, ".alignfirst", "state.json.lock");
+    writeFileSync(lock, "");
+    const mtime = new Date(Date.now() - lockAgeMinutes * MINUTE);
+    utimesSync(lock, mtime, mtime);
+    check();
+    expect(starts).toHaveLength(count);
   });
 
   it("starts nothing when the state file cannot be written", () => {

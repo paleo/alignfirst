@@ -32,6 +32,8 @@ Each generated skill exists in four variants. A skill keeps its `name` and its p
 
 `<v>` is the `version` of `packages/alignfirst/package.json`, or of `packages/aligndev/package.json` for the `aligndev` skill. Each variant ends with a line telling how to switch to the other runtime.
 
+The pinned Node.js launcher omits `-y`, because Snyk flags `npx -y` in a skill as critical (finding E004). Without a terminal, which is how agent harnesses run commands, `npx` installs a missing version silently. In an interactive terminal, it asks for confirmation after each release.
+
 The `skills` CLI discovers only `skills/` from the repository root, so the pinned Node.js variant is the default. Another variant installs from its tree URL, such as `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun`. `alignfirst setup guide skills` renders the install command of the caller's runtime (`renderSkillsInstall` in `packages/alignfirst/src/setup/topics.ts`).
 
 ## Sources and Generator
@@ -82,11 +84,15 @@ An unknown key produces a warning. A file that is not a JSON object, or an inval
 
 The update is a detached child with ignored stdio: `skills update --global --yes --source paleo/alignfirst` (`SKILLS_UPDATE_ARGS`), through the runner of the current invocation. The command is never delayed, its output is unchanged, and failures are silent.
 
+The check thus doubles as the skills updater. Running a CLI newer than the pin brings the installed skills up to the latest release.
+
 Attempts are recorded per package in `~/.alignfirst/state.json`, shared by both CLIs. An attempt starts only when all of these hold:
 
 - the record of this package holds fewer than three attempts for the running version (a record for another version counts as empty);
 - fifteen minutes have passed since the latest attempt of either package;
 - the state file was written with the new attempt, through a temporary file and a rename.
+
+An exclusive lock file, `~/.alignfirst/state.json.lock`, serializes this decision across CLIs starting at the same time. A start that finds the lock held skips the update. A lock older than one minute comes from a crashed process and is replaced.
 
 A missing, unreadable or invalid state file counts as empty. A rewrite keeps the other package's record.
 

@@ -29,14 +29,7 @@ export type {
   ConfigFileLocation,
   WorkspaceConfigReport,
 } from "./workspace-config-types.js";
-export {
-  kernelOwnedPaths,
-  LEGACY_RUNTIME_DIR,
-  resolveWorkspaceStorage,
-  RUNTIME_DIR,
-  runtimeDirForTarget,
-  runtimeDirNameFor,
-} from "./storage.js";
+export { LEGACY_RUNTIME_DIR, resolveWorkspaceStorage, runtimeDirForTarget } from "./storage.js";
 export type {
   RuntimeDirName,
   RuntimePathInput,

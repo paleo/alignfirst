@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { lstatSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { canonicalPath } from "./git.js";
+import { canonicalPath, pathExists } from "./git.js";
 import { ConfigError } from "./errors.js";
 
 export const RUNTIME_DIR = ".data";
@@ -60,25 +59,10 @@ export function resolveWorkspaceStorage(
 
 /** Legacy mode: the base holds a `.local-wt` registry and no `.data` registry. */
 export function runtimeDirNameFor(base: string): RuntimeDirName {
-  return entryExists(join(base, LEGACY_RUNTIME_DIR, REGISTRY_SUBDIR)) &&
-    !entryExists(join(base, RUNTIME_DIR, REGISTRY_SUBDIR))
+  return pathExists(join(base, LEGACY_RUNTIME_DIR, REGISTRY_SUBDIR)) &&
+    !pathExists(join(base, RUNTIME_DIR, REGISTRY_SUBDIR))
     ? LEGACY_RUNTIME_DIR
     : RUNTIME_DIR;
-}
-
-function entryExists(path: string): boolean {
-  try {
-    lstatSync(path);
-    return true;
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error.code === "ENOENT" || error.code === "ENOTDIR")
-    )
-      return false;
-    throw error;
-  }
 }
 
 /**

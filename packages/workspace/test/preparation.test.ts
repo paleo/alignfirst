@@ -520,6 +520,15 @@ describe("legacy .local-wt runtime", () => {
       "alignfirst setup guide upgrade-data-dir",
     );
   });
+
+  it("names the upgrade command when a fresh clone still ignores only .local-wt", async () => {
+    const fx = createKernelFixture();
+    writeFileSync(join(fx.repo, ".gitignore"), "/.plans\n/.local-wt/\n");
+    commit(fx.repo);
+    await expect(runKernel(fx, ["setup"])).rejects.toThrow(
+      "alignfirst setup guide upgrade-data-dir",
+    );
+  });
 });
 
 describe("protected deletion", () => {

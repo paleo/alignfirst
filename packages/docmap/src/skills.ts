@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { type Invocation, type InvocationCommand, packageCommand } from "./invocation.js";
 
-export const SKILL_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"] as const;
+const SKILL_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"] as const;
 export const SKILLS_UPDATE_ARGS: readonly string[] = [
   "update",
   "--global",
