@@ -13,6 +13,11 @@
     "schemaVersion": {
       "const": 1
     },
+    "cliVersion": {
+      "description": "Exact alignfirst version required to run in this project, such as 1.2.3. Any other version fails.",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-(0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$"
+    },
     "plans": {
       "type": "object",
       "additionalProperties": false,

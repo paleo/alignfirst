@@ -7,6 +7,7 @@ import {
   HARNESSES,
   resolveAssistantHarness,
 } from "./assistant-harness.js";
+import { CLI_VERSION_PATTERN } from "./cli-version-pin.js";
 import { CODING_AGENTS, type CodingAgent, createAgentAdapter } from "./code/coding-agent.js";
 import { resolveEfforts } from "./code/efforts.js";
 import { CONFIG_DIRECTORY_VARIABLES } from "./code/harness-environment.js";
@@ -109,13 +110,14 @@ export interface CodeConfig extends CodingProfile {
 }
 
 interface ConfigFile {
+  cliVersion?: string;
   projectsRoot?: string;
   code?: CodeSettings;
 }
 
 /** `alignfirst` is the caller's alignfirst command form, cited by migration hints. */
 export function loadConfig(home: string, alignfirst: string): LoadedConfig {
-  const path = join(home, ".alignfirst", "aligndev.settings.json");
+  const path = settingsPath(home);
   const value = existsSync(path) ? parseConfigFile(path, alignfirst) : absentConfig(home);
   const code = value.code ?? {};
   for (const [name, profile] of Object.entries(code.profiles ?? {})) {
@@ -152,6 +154,10 @@ export function loadConfig(home: string, alignfirst: string): LoadedConfig {
         }),
     code,
   };
+}
+
+export function settingsPath(home: string): string {
+  return join(home, ".alignfirst", "aligndev.settings.json");
 }
 
 function absentConfig(home: string): ConfigFile {
@@ -191,6 +197,7 @@ function configShape(alignfirst: string): Check<ConfigFile> {
   );
   return object<ConfigFile>(
     {
+      cliVersion: optional(matching(CLI_VERSION_PATTERN)),
       projectsRoot: optional(nonEmptyString),
       code: optional(codeShape),
     },

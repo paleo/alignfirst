@@ -84,6 +84,7 @@ describe("project config", () => {
     const full = {
       schemaVersion: 1,
       $schema: "https://cdn.jsdelivr.net/npm/alignfirst/schemas/alignfirst-v1.schema.json",
+      cliVersion: "1.2.3-beta.1",
       conventions: {
         ticketIdPattern: "^\\d+$",
         git: {
@@ -109,6 +110,9 @@ describe("project config", () => {
     [null, undefined],
     [{ schemaVersion: 2 }, "schemaVersion"],
     [{ schemaVersion: 1, $schema: "not a URI" }, "$schema"],
+    [{ schemaVersion: 1, cliVersion: "^1.0.0" }, "cliVersion"],
+    [{ schemaVersion: 1, cliVersion: "01.2.3" }, "cliVersion"],
+    [{ schemaVersion: 1, cliVersion: "1.2.3-." }, "cliVersion"],
     [{ schemaVersion: 1, plans: { autoArchive: "PRIVATE" } }, "autoArchive"],
     [{ schemaVersion: 1, conventions: { git: { commit: { style: "other" } } } }, "style"],
     [{ schemaVersion: 1, conventions: { git: { commit: {} } } }, "style"],

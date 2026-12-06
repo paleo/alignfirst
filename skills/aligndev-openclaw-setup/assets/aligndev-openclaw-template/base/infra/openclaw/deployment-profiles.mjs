@@ -156,7 +156,7 @@ function readSettings(settingsFile) {
   } catch {
     throw new Error(`${settingsFile}: must contain valid JSON`);
   }
-  const settings = settingsObject(value, ["projectsRoot", "code"], "");
+  const settings = settingsObject(value, ["cliVersion", "projectsRoot", "code"], "");
   if (
     settings.projectsRoot !== undefined &&
     (typeof settings.projectsRoot !== "string" || settings.projectsRoot.length === 0)

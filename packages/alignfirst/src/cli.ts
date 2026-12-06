@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 
 import { CliError } from "./cli-error.js";
+import { assertPinnedVersion } from "./cli-pin.js";
 import { runAssistantInstructions } from "./commands/assistant-instructions.js";
 import { runCompanion } from "./commands/companion.js";
 import { runConfig } from "./commands/config.js";
@@ -26,6 +27,16 @@ import { runTicket } from "./commands/ticket.js";
 import type { CommandContext, Output } from "./context.js";
 import { resolveProjectConfig } from "./project-config.js";
 import { layoutOf } from "./project-layout.js";
+
+// They stay available under any version, to diagnose and repair a pin.
+const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup"];
+
+// They prepare a worktree before its dependencies are installed, or stop the services of another
+// worktree. Workspace setup and cross-worktree stops launch them with the caller's CLI.
+const PIN_EXEMPT_SUBCOMMANDS = new Map([
+  ["workspace", ["setup", "wait", "__finalize"]],
+  ["dev", ["setup", "down"]],
+]);
 
 export interface MainOptions {
   argv?: string[];
@@ -79,6 +90,7 @@ export async function main(options?: MainOptions): Promise<number> {
       ctx.stdout.write(renderHelp(ctx));
       return 0;
     }
+    if (!isPinExempt(command, args)) assertPinnedVersion(ctx);
     if (!["config", "doctor", "setup", "workspace", "dev"].includes(command)) {
       ctx.projectConfig = resolveProjectConfig(layoutOf(ctx));
     }
@@ -89,6 +101,15 @@ export async function main(options?: MainOptions): Promise<number> {
     ctx.stderr.write(`${error.message}\n`);
     return 1;
   }
+}
+
+function isPinExempt(command: string, args: string[]): boolean {
+  if (PIN_EXEMPT_COMMANDS.includes(command)) return true;
+  // `workspace` accepts `--json` at any position.
+  const subcommand = args.find((arg) => arg !== "--json");
+  return (
+    subcommand !== undefined && PIN_EXEMPT_SUBCOMMANDS.get(command)?.includes(subcommand) === true
+  );
 }
 
 function readPackageVersion(): string {

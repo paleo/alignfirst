@@ -81,6 +81,7 @@ OpenClaw sessions delegate to `service-pi`. A Codex session on that account is d
 
 ## Root keys
 
+- `cliVersion` — the exact `aligndev` version required on the machine; see `{{CMD}} setup guide pin`.
 - `projectsRoot` — projects directory, required by the OpenClaw playbook and, under a coding-agent assistant, by project creation, onboarding and removal. `~/` uses the configured home; relative paths resolve against the settings directory.
 - `code.profiles` — named profiles, each with a required `harness`. Names and references are exact, nonblank strings. Profiles have no inheritance or merging.
 - `code.fallbackProfile` — the profile used when the assistant has no profile and its harness has no built-in defaults: an `openclaw` harness without an `openclaw` profile, or an unrecognized harness.

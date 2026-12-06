@@ -6,6 +6,8 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
 ## Install the command skills
 
+**Important:** Snyk randomly flags some of these skills on skills.sh; see [why you are protected despite the Snyk red flags](packages/alignfirst/README.md#why-you-are-protected-despite-the-snyk-red-flags).
+
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
   --skill alspec --skill alplan --skill al --skill almerge \

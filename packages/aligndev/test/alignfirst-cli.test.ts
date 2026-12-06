@@ -17,6 +17,7 @@ import { resolveCommandForms } from "../src/command-form.js";
 
 const warnings = [
   "Warning: ignoring unknown companion registry setting projects[<entry>].aligndev.extra. Remove it or check its spelling.",
+  "Warning: ignoring unknown alignfirst global setting extra. Remove it or check its spelling.",
   "Warning: developerInstructions is deprecated in /project/alignfirst.json; use assistantInstructionsFile instead. assistantInstructionsFile takes precedence when both are set.",
   "Warning: developerInstructions is deprecated in companion registry projects[<entry>].items; use assistantInstructionsFile instead. assistantInstructionsFile takes precedence when both are set.",
   "Warning: developer-instructions is deprecated; use assistant-instructions instead.",

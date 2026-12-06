@@ -192,11 +192,37 @@ interface CompanionEntry extends RegistryEntry {
 }
 
 export function layoutOf(ctx: CommandContext): ProjectLayout {
-  ctx.layout ??= resolveProjectLayout(ctx.cwd, ctx.home);
+  ctx.layout ??= layoutForSelection(configSelectionOf(ctx));
   return ctx.layout;
 }
 
+/** The selected configuration file, located without reading it. */
+export function configSelectionOf(ctx: CommandContext): ConfigSelection {
+  ctx.configSelection ??= selectConfig(ctx.cwd, ctx.home);
+  return ctx.configSelection;
+}
+
+/** Clears the cached layout after a change of the companion registry. */
+export function forgetLayout(ctx: CommandContext): void {
+  ctx.layout = undefined;
+  ctx.configSelection = undefined;
+}
+
 export function resolveProjectLayout(cwd: string, home: string): ProjectLayout {
+  return layoutForSelection(selectConfig(cwd, home));
+}
+
+export interface ConfigSelection {
+  /** The selected configuration file, or its creation destination. */
+  alignfirst: ItemLocation;
+  root: string;
+  companion: CompanionLayout | null;
+  aligndev: AligndevProjectSettings | null;
+  selectionOrigins: Record<ItemName, SelectionOrigin>;
+  mainWorktree: string | undefined;
+}
+
+function selectConfig(cwd: string, home: string): ConfigSelection {
   const registry = readRegistry(home);
   const mainWorktree = findMainWorktree(cwd);
   const realHome = realOrResolved(home);
@@ -204,7 +230,7 @@ export function resolveProjectLayout(cwd: string, home: string): ProjectLayout {
     registry && mainWorktree !== undefined
       ? findEntry(registry, mainWorktree, realHome)
       : undefined;
-  return layoutForEntry(cwd, { registry, entry, mainWorktree, realHome });
+  return selectionForEntry(cwd, { registry, entry, mainWorktree, realHome });
 }
 
 interface LayoutSource {
@@ -214,13 +240,31 @@ interface LayoutSource {
   realHome: string;
 }
 
-function layoutForEntry(
+function selectionForEntry(
   cwd: string,
   { registry, entry, mainWorktree, realHome }: LayoutSource,
-): ProjectLayout {
+): ConfigSelection {
   const companion = registry && entry ? resolveCompanion(registry, entry, realHome) : null;
   const root = projectRoot(cwd);
   const alignfirst = locateConfigFamily(root, companion);
+  return {
+    alignfirst,
+    root,
+    companion,
+    aligndev: entry?.project.aligndev ?? null,
+    selectionOrigins: selectionOriginsFor(entry?.project),
+    mainWorktree,
+  };
+}
+
+function layoutForSelection({
+  alignfirst,
+  root,
+  companion,
+  aligndev,
+  selectionOrigins,
+  mainWorktree,
+}: ConfigSelection): ProjectLayout {
   const projectConfig = alignfirst.exists
     ? { ...readProjectConfig(alignfirst.path), source: alignfirst.in }
     : undefined;
@@ -233,11 +277,11 @@ function layoutForEntry(
     root,
   );
   return {
-    aligndev: entry?.project.aligndev ?? null,
+    aligndev,
     companion,
     root,
     projectConfig,
-    selectionOrigins: selectionOriginsFor(entry?.project),
+    selectionOrigins,
     storage,
     locations: resolveLocations(
       root,
@@ -650,12 +694,14 @@ export function previewCompanionRegistration(
   options: CompanionRegistrationOptions,
 ): ProjectLayout {
   const plan = planRegistration(cwd, home, options);
-  return layoutForEntry(cwd, {
-    registry: plan.registry,
-    entry: { key: plan.entry.key, project: plan.project },
-    mainWorktree: plan.mainWorktree,
-    realHome: plan.realHome,
-  });
+  return layoutForSelection(
+    selectionForEntry(cwd, {
+      registry: plan.registry,
+      entry: { key: plan.entry.key, project: plan.project },
+      mainWorktree: plan.mainWorktree,
+      realHome: plan.realHome,
+    }),
+  );
 }
 
 type LockedRegistration =

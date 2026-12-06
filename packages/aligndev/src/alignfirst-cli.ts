@@ -52,6 +52,7 @@ function isSettingsWarning(line: string): boolean {
   if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(line)) return false;
   return (
     /^Warning: ignoring unknown companion registry setting /u.test(line) ||
+    /^Warning: ignoring unknown alignfirst global setting /u.test(line) ||
     /^Warning: developerInstructions is deprecated in .+; use assistantInstructionsFile instead\. assistantInstructionsFile takes precedence when both are set\.$/u.test(
       line,
     ) ||

@@ -122,3 +122,11 @@ export function boolean(value: unknown, path: string): boolean {
   if (typeof value !== "boolean") throw shapeError(path, "be a boolean");
   return value;
 }
+
+export function matching(pattern: RegExp): Check<string> {
+  return (value, path) => {
+    if (typeof value !== "string" || !pattern.test(value))
+      throw shapeError(path, `match ${String(pattern)}`);
+    return value;
+  };
+}

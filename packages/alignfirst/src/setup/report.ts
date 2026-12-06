@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
+import { basename, delimiter, join } from "node:path";
 
 import { CliError } from "../cli-error.js";
+import { inspectCliPins } from "../cli-pin.js";
 import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
@@ -38,6 +39,7 @@ const LOCKFILES = [
   ["bun.lockb", "bun"],
 ] as const;
 const PASEO_SKILL = "paseo-alignfirst-workspace";
+const CODING_AGENT_EXECUTABLES = ["claude", "codex", "pi", "agy"];
 
 interface LegacySignal {
   signal: string;
@@ -48,6 +50,11 @@ interface LegacySignal {
 export function writeStateReport(ctx: CommandContext): void {
   const root = projectRoot(ctx.cwd);
   ctx.stdout.write("# Project state\n\n");
+  writeItem(ctx, "CLI", () => [
+    inspectCliPins(ctx)
+      .map(({ text }) => text)
+      .join("; "),
+  ]);
   writeItem(ctx, "Git", () => inspectGitState(ctx));
   writeItem(ctx, "Instructions", () => inspectInstructionState(ctx));
   writeItem(ctx, "Configuration", () => inspectConfiguration(ctx));
@@ -59,6 +66,7 @@ export function writeStateReport(ctx: CommandContext): void {
   writeItem(ctx, "Conventions", () => inspectConventions(ctx, root));
   writeItem(ctx, "Legacy", () => inspectLegacy(ctx, root));
   writeItem(ctx, "Global skills", () => inspectSkillsState(ctx));
+  writeItem(ctx, "AlignDev", () => inspectAligndev(ctx));
   writeItem(ctx, "Paseo", () => inspectPaseo(root));
 }
 
@@ -280,6 +288,72 @@ function inspectSkillsState(ctx: CommandContext): string[] {
     ...inspectGlobalSkills(ctx).map(({ text }) => text),
     paseoText,
   ];
+}
+
+/** Lenient: AlignDev validates its own settings. */
+function inspectAligndev(ctx: CommandContext): string[] {
+  const agents = findOnPath(ctx.env.PATH, CODING_AGENT_EXECUTABLES);
+  return [
+    ...describeAligndevSettings(join(ctx.home, ".alignfirst", "aligndev.settings.json")),
+    `coding agents on PATH: ${agents.length === 0 ? "none" : agents.join(", ")}`,
+  ];
+}
+
+function describeAligndevSettings(path: string): string[] {
+  if (!existsSync(path)) return ["settings absent"];
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(path, "utf-8"));
+  } catch {
+    return [`settings ${path} (unreadable)`];
+  }
+  if (!isPlainObject(value)) return [`settings ${path} (unreadable)`];
+  const profiles =
+    isPlainObject(value.code) && isPlainObject(value.code.profiles) ? value.code.profiles : {};
+  return [
+    `settings ${path}`,
+    ...Object.entries(profiles).map(([name, profile]) => describeAligndevProfile(name, profile)),
+  ];
+}
+
+function describeAligndevProfile(name: string, profile: unknown): string {
+  const settings = isPlainObject(profile) ? profile : {};
+  const harness =
+    typeof settings.harness === "string"
+      ? settings.harness
+      : typeof settings.agent === "string"
+        ? settings.agent
+        : "unknown";
+  return `profile ${name}: ${harness}${settings.disabled === true ? " (disabled)" : ""}`;
+}
+
+function findOnPath(path: string | undefined, names: string[]): string[] {
+  if (path === undefined) return [];
+  const directories = withoutLeadingLauncherBins(path.split(delimiter)).filter((dir) => dir !== "");
+  return names.filter((name) => directories.some((dir) => isExecutableFile(join(dir, name))));
+}
+
+// AlignDev launches its agents without the bin directories that npm prepends to PATH. Keep this
+// rule in sync with `withoutLeadingLauncherBins` in aligndev's `src/code/run-agent.ts`.
+function withoutLeadingLauncherBins(entries: string[]): string[] {
+  const first = entries.findIndex((entry) => !isLauncherBin(entry));
+  return first === -1 ? [] : entries.slice(first);
+}
+
+function isLauncherBin(entry: string): boolean {
+  const directory = entry.replace(/[\\/]+$/, "");
+  return (
+    basename(directory) === "node-gyp-bin" || /(?:^|[\\/])node_modules[\\/]\.bin$/.test(directory)
+  );
+}
+
+function isExecutableFile(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
 }
 
 function inspectPaseo(root: string): string[] {

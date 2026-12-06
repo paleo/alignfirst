@@ -17,6 +17,7 @@ import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { validateProjectConfig } from "../project-config.js";
 import {
   type CompanionRegistrationOptions,
+  forgetLayout,
   type ItemName,
   layoutOf,
   type ProjectLayout,
@@ -140,7 +141,7 @@ async function applyCompanion(ctx: CommandContext, options: SetupInitOptions): P
   const registration = await registerCompanion(ctx.cwd, ctx.home, selections).catch(
     rethrowAsCliError,
   );
-  ctx.layout = undefined;
+  forgetLayout(ctx);
   const status = registration.added ? "created" : registration.updated ? "updated" : "unchanged";
   writeStep(ctx, "Companion", status, registration.dir);
 }
