@@ -24,7 +24,7 @@ Main can be adopted before its initial commit. Staged plans or runtime paths, sh
 
 With project placement, each worktree keeps its runtime in `.data/`. Setup creates it when absent. The kernel owns two subfolders, which must be ignored and untracked: `.data/logs/` holds the setup and dev-server logs, and `.data/workspace-registry/` lives in main, where each linked worktree links to it. The rest of `.data` belongs to the project: it may track files there, seed recipe files or link shared directories. Since `.data` is ignored, a new file there is tracked with `git add -f`.
 
-When the runtime is project-local, `setup init` adds a single ignore rule: `.data`. The report shows whether `.data` is ignored. A project that ignores `.data/logs/` and `.data/workspace-registry` replaces these two rules with `.data`. A tracked `.gitignore` rule needs the user's approval. When project files must stay unchanged, `--git-exclude` writes root-anchored rules to `.git/info/exclude` instead. Local exclusions still change Git metadata.
+When the runtime is project-local, `setup init` adds a single ignore rule: `.data`. The report shows whether `.data` is ignored. It counts only a rule that also matches a symlink, so `.data/` reads as not ignored. A project that ignores `.data/logs/` and `.data/workspace-registry` replaces these two rules with `.data`. A tracked `.gitignore` rule needs the user's approval. When project files must stay unchanged, `--git-exclude` writes root-anchored rules to `.git/info/exclude` instead. Local exclusions still change Git metadata.
 
 With the companion's `workspaceRuntime` effectively `companion`, the registry is `<companion>/.data/workspace-registry`, and each real worktree gets a path-derived runtime directory under `<companion>/.data/worktrees/`. This creates no checkout runtime directory, placeholder, registry link or runtime ignore rule. Companion placement does not suppress explicit shared-directory links, project hooks, generated application files or Git operations. Generated-file entries stay confined to the checkout.
 
@@ -34,7 +34,7 @@ Preserve and repair conflicting or redirected registry state before retrying.
 
 ### Shared `.local`
 
-Setup shares main's untracked `.local/` by default; `workspace.sharedDirs` does not list it. A tracked `.local` stays branch-local. When `.local/` exists, the report shows whether Git ignores it. Before adding an ignore rule, verify that `git ls-files -- .local` is empty, and report any tracked or staged conflict. Never create `.local`.
+Setup shares main's untracked `.local/` by default; `workspace.sharedDirs` does not list it. A tracked `.local` stays branch-local. When `.local/` exists, the report shows whether Git ignores it through a rule that also matches a symlink, such as `.local`. Before adding that rule, verify that `git ls-files -- .local` is empty, and report any tracked or staged conflict. Never create `.local`.
 
 ## Configuration
 

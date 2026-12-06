@@ -101,11 +101,27 @@ describe("setup init", () => {
     expect(git(linked, "status", "--porcelain", "--untracked-files=all", "--", ".data")).toBe("");
   });
 
-  it.each([[".data"], [".data/"]])("keeps an existing %j rule", async (rule) => {
+  it.each([[".plans\n.data\n"], ["/.plans\n/.data\n"]])(
+    "keeps the existing rules %j",
+    async (rules) => {
+      const project = makeProject();
+      writeFileSync(join(project, ".gitignore"), rules);
+      expect((await runMain(["setup", "init"], { cwd: project })).code).toBe(0);
+      expect(readFileSync(join(project, ".gitignore"), "utf-8")).toBe(rules);
+    },
+  );
+
+  it.each([
+    { clone: "a .data clone", runtime: ".data", entry: ".data" },
+    { clone: "a legacy clone", runtime: ".local-wt", entry: ".local-wt/workspace-registry" },
+  ])("adds bare rules beside directory-only rules in $clone", async ({ runtime, entry }) => {
     const project = makeProject();
-    writeFileSync(join(project, ".gitignore"), `.plans\n${rule}\n`);
+    mkdirSync(join(project, ".plans"));
+    mkdirSync(join(project, entry), { recursive: true });
+    const rules = `.plans/\n${runtime}/\n`;
+    writeFileSync(join(project, ".gitignore"), rules);
     expect((await runMain(["setup", "init"], { cwd: project })).code).toBe(0);
-    expect(readFileSync(join(project, ".gitignore"), "utf-8")).toBe(`.plans\n${rule}\n`);
+    expect(readFileSync(join(project, ".gitignore"), "utf-8")).toBe(`${rules}.plans\n${runtime}\n`);
   });
 
   it("ignores the legacy .local-wt runtime directory in a legacy clone", async () => {
@@ -174,7 +190,7 @@ describe("setup init", () => {
     const result = await runMain(["setup", "init", "--git-exclude"], { cwd: project });
     expect(result.code).toBe(0);
     expect(existsSync(join(project, ".gitignore"))).toBe(false);
-    expect(git(project, "check-ignore", "--", ".plans", ".data/")).toBe(".plans\n.data/");
+    expect(git(project, "check-ignore", "--", ".plans", ".data")).toBe(".plans\n.data");
   });
 });
 
@@ -279,19 +295,26 @@ describe("setup", () => {
 });
 
 describe("setup state report", () => {
-  it.each([[".data\n"], [".data/\n"]])(
-    "reports the .data runtime directory as ignored before it exists: %j",
-    async (rules) => {
-      const project = makeProject();
-      writeFileSync(join(project, ".gitignore"), rules);
-      const result = await runMain(["setup"], { cwd: project });
-      expect(lineOf(result.stdout, "- Workspace:")).toContain(".data/ ignored");
-    },
-  );
+  it.each([
+    { rules: ".plans\n.data\n.local\n", state: "ignored" },
+    { rules: "/.plans\n/.data\n/.local\n", state: "ignored" },
+    { rules: ".plans/\n.data/\n.local/\n", state: "not ignored" },
+  ])("reports the rules $rules as $state", async ({ rules, state }) => {
+    const project = makeProject();
+    writeFileSync(join(project, ".gitignore"), rules);
+    mkdirSync(join(project, ".plans"));
+    mkdirSync(join(project, ".local"));
+    const absent = await runMain(["setup"], { cwd: project });
+    expect(lineOf(absent.stdout, "- Workspace:")).toContain(`.data ${state}; .local ${state}`);
+    expect(lineOf(absent.stdout, "- Work files:")).toMatch(new RegExp(`\\), ${state}$`));
+    mkdirSync(join(project, ".data"));
+    const present = await runMain(["setup"], { cwd: project });
+    expect(lineOf(present.stdout, "- Workspace:")).toContain(`.data ${state};`);
+  });
 
   it.each([
-    { clone: "a legacy clone", entry: ".local-wt/workspace-registry", runtime: /\.local-wt\/ / },
-    { clone: "a leftover .local-wt", entry: ".local-wt/logs", runtime: /\.data\/ / },
+    { clone: "a legacy clone", entry: ".local-wt/workspace-registry", runtime: /\.local-wt not / },
+    { clone: "a leftover .local-wt", entry: ".local-wt/logs", runtime: /\.data not / },
   ])("routes $clone to the upgrade-data-dir topic", async ({ entry, runtime }) => {
     const project = makeProject();
     mkdirSync(join(project, entry), { recursive: true });
@@ -318,7 +341,7 @@ describe("setup state report", () => {
     git(project, "worktree", "add", "--quiet", "-b", "linked", linked);
     symlinkSync(join(project, ".local"), join(linked, ".local"));
     const result = await runMain(["setup"], { cwd: linked });
-    expect(result.stdout).toMatch(/^- Workspace: .*\.local\/ ignored$/m);
+    expect(result.stdout).toMatch(/^- Workspace: .*\.local ignored$/m);
   });
 });
 
