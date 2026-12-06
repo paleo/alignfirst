@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, lstatSync, readFileSync, statSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 
 import { CliError } from "../cli-error.js";
 import { inspectCliPins } from "../cli-pin.js";
@@ -348,8 +348,22 @@ function describeAligndevProfile(name: string, profile: unknown): string {
 
 function findOnPath(path: string | undefined, names: string[]): string[] {
   if (path === undefined) return [];
-  const directories = path.split(delimiter).filter((dir) => dir !== "");
+  const directories = withoutLeadingLauncherBins(path.split(delimiter)).filter((dir) => dir !== "");
   return names.filter((name) => directories.some((dir) => isExecutableFile(join(dir, name))));
+}
+
+// AlignDev launches its agents without the bin directories that npm prepends to PATH. Keep this
+// rule in sync with `withoutLeadingLauncherBins` in aligndev's `src/code/run-agent.ts`.
+function withoutLeadingLauncherBins(entries: string[]): string[] {
+  const first = entries.findIndex((entry) => !isLauncherBin(entry));
+  return first === -1 ? [] : entries.slice(first);
+}
+
+function isLauncherBin(entry: string): boolean {
+  const directory = entry.replace(/[\\/]+$/, "");
+  return (
+    basename(directory) === "node-gyp-bin" || /(?:^|[\\/])node_modules[\\/]\.bin$/.test(directory)
+  );
 }
 
 function isExecutableFile(path: string): boolean {

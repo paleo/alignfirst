@@ -104,13 +104,14 @@ describe("settings shape", () => {
     expect(readFileSync(path, "utf8")).toBe(text);
   });
 
-  it("accepts an exact cliVersion without a warning and rejects a range", () => {
+  it("accepts an exact cliVersion without a warning", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(() => loadConfig(makeHome({ cliVersion: "1.2.3-rc.1" }), "alignfirst")).not.toThrow();
     expect(warn).not.toHaveBeenCalled();
-    expect(() => loadConfig(makeHome({ cliVersion: "^1.2.3" }), "alignfirst")).toThrow(
-      "cliVersion",
-    );
+  });
+
+  it.each(["^1.2.3", "01.2.3", "1.2.3-."])("rejects the cliVersion %s", (cliVersion) => {
+    expect(() => loadConfig(makeHome({ cliVersion }), "alignfirst")).toThrow("cliVersion");
   });
 
   it("rejects the old filename only when the current file is absent", () => {

@@ -67,6 +67,10 @@ describe("aligndev version pin", () => {
     expect((await run(["--version"], { cliVersion: OTHER_VERSION })).code).toBe(0);
   });
 
+  it("keeps code status available with a malformed pin", async () => {
+    expect((await run(["code", "status", "--help"], { cliVersion: "latest" })).code).toBe(0);
+  });
+
   it("runs a command under the pinned version", async () => {
     expect((await run(["guide"], { cliVersion: packageVersion() })).code).toBe(0);
   });

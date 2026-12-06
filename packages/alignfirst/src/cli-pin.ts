@@ -10,7 +10,8 @@ import { isPlainObject, matching, object, optional, parseShape } from "./json-sh
 import { configSelectionOf } from "./project-layout.js";
 import { warnUnknownSetting } from "./settings-warning.js";
 
-const CLI_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+const CLI_VERSION_PATTERN =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
 
 const globalSettingsShape = object<GlobalSettings>(
   { cliVersion: optional(matching(CLI_VERSION_PATTERN)) },
@@ -34,8 +35,8 @@ interface GlobalSettings {
 
 /** Fails when the effective pin requires another version than the running one. */
 export function assertPinnedVersion(ctx: CommandContext): void {
-  const pins = readCliPins(ctx);
-  const pin = pins.project ?? pins.global;
+  // The global file is read only when needed: a broken one does not block a project pin.
+  const pin = readProjectPin(ctx) ?? readGlobalPin(ctx.home);
   if (pin === undefined || pin.version === ctx.version) return;
   throw new CliError(
     `Error: alignfirst ${ctx.version} is running, but ${pin.file} pins cliVersion ${pin.version}. See \`${ctx.form} setup guide pin\`.`,

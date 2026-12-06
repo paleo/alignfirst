@@ -78,6 +78,30 @@ describe("alignfirst CLI version pin", () => {
     writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: packageVersion });
     expect((await runMain(["conventions"], { cwd, home })).code).toBe(0);
   });
+
+  it("ignores a broken global settings file under a matching project pin", async () => {
+    const cwd = temp();
+    const home = temp();
+    mkdirSync(join(home, ".alignfirst"));
+    writeFileSync(join(home, ".alignfirst", "settings.json"), "{");
+    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: packageVersion });
+    expect((await runMain(["conventions"], { cwd, home })).code).toBe(0);
+  });
+
+  // Workspace setup and cross-worktree stops launch them with the caller's CLI.
+  it.each([
+    [["workspace", "setup"]],
+    [["workspace", "--json", "wait"]],
+    [["workspace", "__finalize"]],
+    [["dev", "setup"]],
+    [["dev", "down"]],
+  ])("runs %j under another version than the pin", async (args) => {
+    const cwd = temp();
+    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
+    // The temporary directory is no Git repository, so the command fails after the check.
+    const result = await runMain(args, { cwd });
+    expect(result.stderr).not.toContain(OTHER_VERSION);
+  });
 });
 
 function writeProjectConfig(dir: string, config: object): string {

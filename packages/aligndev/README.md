@@ -48,11 +48,11 @@ Then ask that agent:
 
 On skills.sh, Snyk flags the skills because each one runs an unpinned package through `npx -y`. This is expected: a skill is a stub, and its instructions come from the npm package.
 
-GitHub Actions builds and signs every release, and npm certifies the source commit it was built from. Anyone can audit the exact code that runs: the Provenance box of the npm page shows it. Provenance proves where a package comes from; it covers the AlignFirst tarballs only.
+GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from. Anyone can audit the exact code of a release: the Provenance box of its npm page shows it. Provenance proves where a package comes from; it covers the AlignFirst tarballs only, and opt-in preview versions carry none.
 
 ### Pin the version
 
-By default, the runner follows each release. A pin lets you choose when to update. Ask your agent:
+By default, the runner follows each release. A pin installs an exact version where the runner finds it, so you choose when to update. Ask your agent:
 
 > Run `npx -y alignfirst setup guide pin`. Pin AlignFirst and AlignDev globally.
 

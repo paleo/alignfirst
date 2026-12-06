@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { isPlainObject } from "./json-shape.js";
 import { readPackageVersion } from "./package-version.js";
 
-export const CLI_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+export const CLI_VERSION_PATTERN =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
 
 /**
  * Reads the raw settings, before validation. An absent or unreadable file holds no pin:

@@ -73,11 +73,15 @@ async function runCommand(ctx: CliContext, argv: string[]): Promise<number> {
     ctx.stderr.write(`${error}\n\n${renderHelp(ctx.forms.aligndev)}`);
     return 1;
   }
-  try {
+  // The pin lives in the settings: a command that reads no settings, such as `code status`, skips
+  // the check and stays available while the settings need repair.
+  const loadSettings = () => {
     assertPinnedVersion(settingsPath(ctx.home), ctx.forms.alignfirst);
-    if (command === "code")
-      return await runCode(tokens, () => loadConfig(ctx.home, ctx.forms.alignfirst), ctx);
-    const config = loadConfig(ctx.home, ctx.forms.alignfirst);
+    return loadConfig(ctx.home, ctx.forms.alignfirst);
+  };
+  try {
+    if (command === "code") return await runCode(tokens, loadSettings, ctx);
+    const config = loadSettings();
     if (command === "project") return runProject(tokens, config, ctx);
     return runGuide(tokens, config, ctx);
   } catch (error) {

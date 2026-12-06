@@ -7,7 +7,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -332,7 +332,12 @@ describe("setup state report", () => {
     const bin = temp();
     for (const name of ["claude", "pi"]) writeFileSync(join(bin, name), "", { mode: 0o755 });
     writeFileSync(join(bin, "agy"), "", { mode: 0o644 });
-    const result = await runMain(["setup"], { cwd: project, home, env: { PATH: bin } });
+    // AlignDev drops the bin directories a package runner prepends.
+    const runnerBin = join(temp(), "node_modules", ".bin");
+    mkdirSync(runnerBin, { recursive: true });
+    writeFileSync(join(runnerBin, "codex"), "", { mode: 0o755 });
+    const PATH = [runnerBin, bin].join(delimiter);
+    const result = await runMain(["setup"], { cwd: project, home, env: { PATH } });
     const item = itemLines(result.stdout, "AlignDev");
     expect(item.find((line) => line.includes("work"))).toContain("codex");
     const agents = item.find((line) => line.includes("claude"));

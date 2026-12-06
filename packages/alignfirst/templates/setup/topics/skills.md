@@ -16,7 +16,7 @@ The command skills keep `disable-model-invocation: true`: only a human invokes t
 
 ## Snyk findings
 
-On skills.sh, Snyk flags the skills because each one runs an unpinned package through `npx -y`. The finding is expected: a skill is a stub, and its instructions come from the npm package. GitHub Actions builds and signs every release, and npm certifies the source commit it was built from, so anyone can audit the exact code that runs. The Provenance box of the npm page shows it. Provenance proves where the package comes from and covers the AlignFirst tarballs only. A pin lets the user choose when to update; see `{{CMD}} setup guide pin`.
+On skills.sh, Snyk flags the skills because each one runs an unpinned package through `npx -y`. The finding is expected: a skill is a stub, and its instructions come from the npm package. GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from, so anyone can audit the exact code of a release. The Provenance box of its npm page shows it. Provenance proves where the package comes from and covers the AlignFirst tarballs only; preview versions carry none. A pin installs an exact version where the runner finds it, so the user chooses when to update; see `{{CMD}} setup guide pin`.
 
 ## Availability
 
