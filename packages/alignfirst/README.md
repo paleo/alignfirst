@@ -1,6 +1,6 @@
 # alignfirst
 
-The AlignFirst CLI provides collaborative software-development workflows, work files, and documentation discovery. Work files are organized by ticket and kept either git-ignored in the project or synchronized through a work-files repository.
+The AlignFirst CLI provides collaborative software-development workflows, work files, and documentation discovery.
 
 See the [product page](https://alignfirst.paroi.tech/skills) for a demonstration.
 
@@ -8,7 +8,7 @@ Supported systems: Linux and macOS, and Windows through WSL.
 
 ## Agent skills
 
-Nine Agent Skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They run with Node.js or Bun. Install them globally:
+Nine agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They run with Node.js or Bun. Install them globally:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
@@ -74,24 +74,27 @@ Run `npx -y alignfirst setup`. What AlignFirst tooling could we add in this proj
 
 The guide installs the selected components and configures the repository.
 
-## Set up a project manually
+## Companion directories
 
-1. From the main-worktree root, run `setup init` with the project's conventions:
+A companion directory holds a project's AlignFirst files (`alignfirst.json`/`.jsonc`, `.plans`, `docs`, project instructions) outside its repository.
 
-   ```sh
-   npx -y alignfirst setup init \
-     --ticket-pattern '^[A-Z]+-\d+$' \
-     --default-branch main \
-     --branch-template '{TICKET_ID}/{slug-1-3-words}' \
-     --commit-style conventionalCommit \
-     --commit-ticket-reference bracketed
-   ```
+Ask your agent:
 
-   It writes `alignfirst.json` ([format](https://github.com/paleo/alignfirst/blob/main/packages/alignfirst/templates/setup/topics/configuration.md)), creates `.plans/` and ignores it, and adds the bootstrap section to `AGENTS.md`. `npx -y alignfirst setup init --help` lists the flags.
+```text
+Run `npx -y alignfirst setup`. Use a companion directory, no footprint please.
+```
 
-2. Check the bootstrap section. `npx -y alignfirst setup instructions` reports its status and prints the canonical text.
+### Loading the AlignFirst context
 
-Without `alignfirst.json`, a `### Conventions` sub-section under the bootstrap section of `AGENTS.md` remains supported.
+If you can't edit the project's `AGENTS.md` file, add an AlignFirst section to your global agent instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, or the equivalent). When the project's companion registration has `defaultLocation: "companion"`, `npx -y alignfirst setup instructions` prints that section with the project's path.
+
+### Diagnostics
+
+Run:
+
+```
+npx alignfirst doctor
+```
 
 ## CLI commands
 
@@ -112,56 +115,6 @@ Without `alignfirst.json`, a `### Conventions` sub-section under the bootstrap s
 - `dev` — Prepare declared ports/run files/infrastructure and start, stop or inspect managed services.
 
 Run `alignfirst --help` for command usage or `alignfirst guide` to choose a protocol. `alignfirst guide <protocol>` prints the selected protocol followed by the ticket directory and work file rules. Add `--protocol-only` when those rules are already in context.
-
-## Multi-stack workspaces and configuration
-
-Use `npx -y alignfirst workspace` or `bunx --bun alignfirst workspace` for Node, Python and other stacks. No project wrapper or local dependency is needed. Prepare usable effective plans and selected runtime storage before setup. Local runtime lives in `.data/`, where the kernel owns the untracked `logs/` and `workspace-registry/`. A single `.data` rule ignores them; companion runtime creates no checkout runtime directories or links. Without a manifest, readiness is protocol-ready; no install/build, ports or services are implied.
-
-One selected `alignfirst.json`/`.jsonc` holds `schemaVersion: 1`, optional URI-valued `$schema`, nested `conventions`, `plans`, the deprecated `assistantInstructionsFile`, `workspace` and `devServer`. JSON is strict; JSONC permits comments/trailing commas. Ambiguity, unknown properties and unsupported schemas fail without fallback. One complete editor schema ships with AlignFirst; future breaking majors require retained in-memory converters through the CLI major. Reads never rewrite committed configuration.
-
-`config --json` returns the full configuration with canonical field names, logical locations, selection origins and workspace metadata including absolute `registryDir`/`runtimeDir`. `config --json <dir>...` prints `{ "reports": [...] }`, one `{ path, report }` or `{ path, error }` entry per directory, in the order given. It evaluates neither scripts nor environment bindings. Keep credentials in environment variables or ignored files; authored literals may appear in reports/logs. Companion selection chooses the entire configuration without section merging. Port ranges belong only in `devServer.ports`.
-
-`context` and `assistant-instructions` include workspace guidance. A declared `workspace` or `devServer` selects configured-workspace guidance; otherwise they show a workspace-guide pointer. Development-server commands appear only when `devServer` is declared.
-
-`context` places this guidance after optional project instructions and before Docmap. Embedded Docmap asks readers to read task-relevant documents and omits the bare invocation example.
-
-`assistant-instructions` prints guidance, then the assistant guide in an `<assistant-instructions scope="project">` block with its absolute path. The guide is the optional `ASSISTANTS.md`. A missing or blank guide prints guidance alone. An unreadable guide fails before any output. So does a guide path that a symbolic link leads out of its project or companion root, even before the file exists; other commands ignore that link. It does not load coding-agent context, Docmap or protocols.
-
-The configuration property `assistantInstructionsFile` and its older alias `developerInstructions` are deprecated. They still name a guide under another name, and reads warn on stderr. `alignfirst setup guide upgrade` describes the rename. The companion registry item keeps its `developerInstructions` alias, with a warning. Reads expose `assistantInstructionsFile` without rewriting either file; a defined `assistantInstructionsFile` takes precedence, including when invalid. The legacy `developer-instructions` command prints the same output as `assistant-instructions` and warns.
-
-External owners adopt through setup and run teardown before their own deletion. Failed cleanup retains identity for retry. See [workspace setup](https://github.com/paleo/alignfirst/blob/main/packages/alignfirst/templates/setup/topics/workspace.md) and [the clean-break upgrade runbook](https://github.com/paleo/alignfirst/blob/main/docs/upgrading-multi-stack-workspaces.md) before converting old wrappers/settings/state.
-
-## Companion directories
-
-A companion directory holds a project's AlignFirst files (`alignfirst.json`/`.jsonc`, `.plans`, `docs`, project instructions) outside its repository. Protocols and Docmap can leave repository files untouched; runtime can also live externally. `defaultLocation` supplies per-registration placement below explicit item settings. Logical `assistantInstructionsFile` selects the root of the assistant guide; `workspaceRuntime` uses companion storage only when effectively companion, while project/auto stays local. Ordinary auto selects existing companion files, then project files, then the companion destination. Commands, generated application files and shared directories may still write project files. Each project has its own, declared in `~/.alignfirst/companions/registry.json`.
-
-Ask your agent:
-
-```text
-Run `npx -y alignfirst setup`. Use a companion directory, no footprint please.
-```
-
-The same registry can select a named AlignDev profile without a companion:
-
-```json
-{
-  "projects": {
-    "~/projects/client-api": { "aligndev": { "profile": "claude-work" } }
-  }
-}
-```
-
-Edit this selection by hand. A profile-only entry leaves project files in place, including in linked worktrees. `config --json` reports `aligndev` independently of `companion`; `config` and `doctor` show the selection. Named-profile resolution belongs to AlignDev's settings contract.
-
-`companion register` preserves a selection when adding a directory. `companion unregister` removes companion fields and preserves the selection; remove the remaining profile-only entry through a separate registry edit.
-
-### Loading the AlignFirst context
-
-If you can't edit the project's `AGENTS.md` file, add an AlignFirst section to your global agent instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, or the equivalent). When the project's companion registration has `defaultLocation: "companion"`, `npx -y alignfirst setup instructions` prints that section with the project's path.
-
-### Global skill diagnostics
-
-`alignfirst doctor` checks global skills in shared, Claude Code, Codex, then Pi roots. Pi defaults to `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces that Pi root with `<agent-dir>/skills`. Relative paths resolve from the command's working directory. It reports the `aligndev` skill at info level without expecting it. This check excludes project resources, package filters and trust decisions.
 
 ## Upgrade from v1, v2, or v3
 
