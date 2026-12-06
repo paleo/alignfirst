@@ -1,5 +1,11 @@
 # @alignfirst/workspace
 
+## 0.43.0
+
+### Minor Changes
+
+- fa0386f: Moved the workspace runtime directory to `.data`: in a checkout, the kernel owns only `.data/logs` and `.data/workspace-registry`, and the rest of `.data` belongs to the project. A clone that still holds `.local-wt/workspace-registry` stays on `.local-wt` until its manual upgrade.
+
 ## 0.42.3
 
 ### Patch Changes

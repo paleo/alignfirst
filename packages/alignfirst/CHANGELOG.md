@@ -1,5 +1,18 @@
 # alignfirst
 
+## 0.24.0
+
+### Minor Changes
+
+- fa0386f: `setup init` now ignores `.data/logs/` and `.data/workspace-registry`, and the conventions name these paths, or `.data` when the whole directory is ignored. A clone still on `.local-wt` gets a warning and the `upgrade-data-dir` setup topic. The AlignDev playbook names `.data`.
+- fa0386f: Made the setup guide install the Bun variant of the skills for a Bun caller.
+
+### Patch Changes
+
+- fa0386f: Moved the agent attribution rule to its own convention line, which now covers PR/MR descriptions and comments; the AlignDev playbook now points to `alignfirst setup`.
+- Updated dependencies [fa0386f]
+  - @alignfirst/workspace@0.43.0
+
 ## 0.23.1
 
 ### Patch Changes
