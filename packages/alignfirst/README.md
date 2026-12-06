@@ -6,7 +6,7 @@ See the [product page](https://alignfirst.paroi.tech/skills) for a demonstration
 
 Supported systems: Linux and macOS, and Windows through WSL.
 
-## Agent skills
+## Agent skill commands
 
 Nine agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They run with Node.js or Bun. Install them globally:
 
@@ -29,26 +29,11 @@ bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-varia
 
 </details>
 
-Install the `alignfirst` skill when a project's `AGENTS.md` does not run `npx alignfirst context`; it lets the agent recognize a protocol named in prose:
+### Why you are protected despite the Snyk red flags
 
-```sh
-npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
-```
+On skills.sh, Snyk randomly flags some of these skills because they run an unpinned package through `npx -y`. Our skills are stubs, and the instructions come from the npm package. The red flags from Snyk are new. I'm going to wait before bringing out the heavy artillery because right now Snyk's audits aren't consistent, maybe it'll pass.
 
-<details>
-<summary>With Bun</summary>
-
-```sh
-bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill alignfirst
-```
-
-</details>
-
-## Why you are protected despite the Snyk red flags
-
-On skills.sh, Snyk flags the skills because each one runs an unpinned package through `npx -y`. This is expected: a skill is a stub, and its instructions come from the npm package.
-
-GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from. Anyone can audit the exact code of a release: the Provenance box of its npm page shows it. Provenance proves where a package comes from; it covers the AlignFirst tarballs only, and opt-in preview versions carry none.
+GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from. Anyone can audit the exact code of a release: the **Provenance** box of its [npm page](https://www.npmjs.com/package/alignfirst) shows it.
 
 ### Pin the version
 
@@ -127,6 +112,23 @@ npx alignfirst doctor
 - `dev` — Prepare declared ports/run files/infrastructure and start, stop or inspect managed services.
 
 Run `alignfirst --help` for command usage or `alignfirst guide` to choose a protocol. `alignfirst guide <protocol>` prints the selected protocol followed by the ticket directory and work file rules. Add `--protocol-only` when those rules are already in context.
+
+## The `alignfirst` skill (optional)
+
+Install the `alignfirst` skill when a project's `AGENTS.md` does not run `npx alignfirst context`; it lets the agent recognize a protocol named in prose:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
+```
+
+<details>
+<summary>With Bun</summary>
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill alignfirst
+```
+
+</details>
 
 ## Upgrade from v1, v2, or v3
 
