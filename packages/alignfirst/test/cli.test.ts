@@ -1,8 +1,10 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { makeCompanionProject, makeTempDir, packageVersion, runMain } from "./helpers.js";
+
+const OTHER_VERSION = "0.0.1-pinned";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -42,6 +44,47 @@ describe("alignfirst CLI", () => {
     expect(result.stderr).toContain(join(home, ".alignfirst", "companions", "registry.json"));
   });
 });
+
+describe("alignfirst CLI version pin", () => {
+  it("fails project commands under another version than the project pin", async () => {
+    const cwd = temp();
+    const file = writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
+    const result = await runMain(["conventions"], { cwd });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(packageVersion);
+    expect(result.stderr).toContain(OTHER_VERSION);
+    expect(result.stderr).toContain(file);
+    for (const args of [["--version"], ["config"], ["doctor"]])
+      expect((await runMain(args, { cwd })).code).toBe(0);
+  });
+
+  it("reports the mismatch before validating the rest of the project configuration", async () => {
+    const cwd = temp();
+    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION, futureField: true });
+    const result = await runMain(["conventions"], { cwd });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(OTHER_VERSION);
+  });
+
+  it("lets the project pin take precedence over the global pin", async () => {
+    const cwd = temp();
+    const home = temp();
+    mkdirSync(join(home, ".alignfirst"));
+    writeFileSync(
+      join(home, ".alignfirst", "settings.json"),
+      JSON.stringify({ cliVersion: OTHER_VERSION }),
+    );
+    expect((await runMain(["conventions"], { cwd, home })).code).toBe(1);
+    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: packageVersion });
+    expect((await runMain(["conventions"], { cwd, home })).code).toBe(0);
+  });
+});
+
+function writeProjectConfig(dir: string, config: object): string {
+  const file = join(dir, "alignfirst.json");
+  writeFileSync(file, JSON.stringify(config));
+  return file;
+}
 
 function temp(): string {
   const dir = makeTempDir();

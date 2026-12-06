@@ -23,6 +23,11 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
     description: "Install the global command skills.",
   },
   {
+    name: "pin",
+    title: "Pin the CLI Version",
+    description: "Run a fixed CLI version, without automatic updates.",
+  },
+  {
     name: "work-files",
     title: "Work-Files Repository",
     description: "Share `.plans` through a separate team repository.",

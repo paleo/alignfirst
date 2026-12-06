@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 
 import { CliError } from "./cli-error.js";
+import { assertPinnedVersion } from "./cli-pin.js";
 import { runAssistantInstructions } from "./commands/assistant-instructions.js";
 import { runCompanion } from "./commands/companion.js";
 import { runConfig } from "./commands/config.js";
@@ -26,6 +27,9 @@ import { runTicket } from "./commands/ticket.js";
 import type { CommandContext, Output } from "./context.js";
 import { resolveProjectConfig } from "./project-config.js";
 import { layoutOf } from "./project-layout.js";
+
+// They stay available under any version, to diagnose and repair a pin.
+const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup"];
 
 export interface MainOptions {
   argv?: string[];
@@ -79,6 +83,7 @@ export async function main(options?: MainOptions): Promise<number> {
       ctx.stdout.write(renderHelp(ctx));
       return 0;
     }
+    if (!PIN_EXEMPT_COMMANDS.includes(command)) assertPinnedVersion(ctx);
     if (!["config", "doctor", "setup", "workspace", "dev"].includes(command)) {
       ctx.projectConfig = resolveProjectConfig(layoutOf(ctx));
     }

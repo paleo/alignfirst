@@ -11,7 +11,8 @@ import {
 import { type QuotaReader, readQuota } from "./code/quota.js";
 import { type CommandForms, resolveCommandForms } from "./command-form.js";
 import { ASSISTANT_HARNESS_VARIABLE, HARNESSES } from "./assistant-harness.js";
-import { loadConfig } from "./config.js";
+import { assertPinnedVersion } from "./cli-version-pin.js";
+import { loadConfig, settingsPath } from "./config.js";
 import { createMemory, type Memory } from "./memory/memory.js";
 import { errorMessage } from "./errors.js";
 import { runGuide } from "./guide/guide-cli.js";
@@ -73,6 +74,7 @@ async function runCommand(ctx: CliContext, argv: string[]): Promise<number> {
     return 1;
   }
   try {
+    assertPinnedVersion(settingsPath(ctx.home), ctx.forms.alignfirst);
     if (command === "code")
       return await runCode(tokens, () => loadConfig(ctx.home, ctx.forms.alignfirst), ctx);
     const config = loadConfig(ctx.home, ctx.forms.alignfirst);

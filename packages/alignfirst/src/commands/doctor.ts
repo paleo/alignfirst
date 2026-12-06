@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
+import { inspectCliPins } from "../cli-pin.js";
 import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
@@ -40,6 +41,7 @@ export function runDoctor(ctx: CommandContext, args: string[]): number {
   const usage = `Usage: ${ctx.form} doctor\n`;
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
   writeSection(ctx, "CLI", () => inspectCli(ctx));
+  writeSection(ctx, "CLI version", () => inspectCliPins(ctx));
   let resolved: ResolvedProjectConfig | undefined;
   writeSection(ctx, "alignfirst", () => {
     const location = layoutOf(ctx).locations.alignfirst;

@@ -14,6 +14,10 @@ When preparing a project for an assistant, skip the skills and the global bootst
 
 The command skills keep `disable-model-invocation: true`: only a human invokes them. Humans type `/name` in Claude Code, Antigravity, GitHub Copilot and Cursor, `$name` in Codex, and `/skill:name` in Pi, such as `/skill:alspec`. Skills reuse the guides already in context, and each named guide includes the ticket directory and work-file rules.
 
+## Snyk findings
+
+On skills.sh, Snyk flags the skills because each one runs an unpinned package through `npx -y`. The finding is expected: a skill is a stub, and its instructions come from the npm package. GitHub Actions builds and signs every release, and npm certifies the source commit it was built from, so anyone can audit the exact code that runs. The Provenance box of the npm page shows it. Provenance proves where the package comes from and covers the AlignFirst tarballs only. A pin lets the user choose when to update; see `{{CMD}} setup guide pin`.
+
 ## Availability
 
 The report's global skills line shows what is installed on disk. The session's skill list shows what is available in this session: a name missing from the list is unavailable here, even when it is on disk. When the host exposes no list, availability is unknown. This check needs no filesystem scan and no installer.

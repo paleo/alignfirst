@@ -320,6 +320,26 @@ describe("setup state report", () => {
     const result = await runMain(["setup"], { cwd: linked });
     expect(result.stdout).toMatch(/^- Workspace: .*\.local\/ ignored$/m);
   });
+
+  it("reports the AlignDev profiles and the coding agents on PATH", async () => {
+    const project = makeProject();
+    const home = temp();
+    mkdirSync(join(home, ".alignfirst"));
+    writeFileSync(
+      join(home, ".alignfirst", "aligndev.settings.json"),
+      JSON.stringify({ code: { profiles: { work: { harness: "codex" } } } }),
+    );
+    const bin = temp();
+    for (const name of ["claude", "pi"]) writeFileSync(join(bin, name), "", { mode: 0o755 });
+    writeFileSync(join(bin, "agy"), "", { mode: 0o644 });
+    const result = await runMain(["setup"], { cwd: project, home, env: { PATH: bin } });
+    const item = itemLines(result.stdout, "AlignDev");
+    expect(item.find((line) => line.includes("work"))).toContain("codex");
+    const agents = item.find((line) => line.includes("claude"));
+    expect(agents).toContain("pi");
+    expect(agents).not.toContain("agy");
+    expect(agents).not.toContain("codex");
+  });
 });
 
 interface SetupTemplate {
@@ -332,6 +352,14 @@ function readSetupTemplates(): SetupTemplate[] {
   return readdirSync(SETUP_TEMPLATES, { recursive: true, encoding: "utf-8" })
     .filter((file) => file.endsWith(".md"))
     .map((file) => ({ file, content: readFileSync(join(SETUP_TEMPLATES, file), "utf-8") }));
+}
+
+/** The lines of a report item: its first line and its nested lines. */
+function itemLines(stdout: string, item: string): string[] {
+  const lines = stdout.split("\n");
+  const start = lines.findIndex((line) => line.startsWith(`- ${item}:`));
+  const end = lines.findIndex((line, index) => index > start && !line.startsWith("  "));
+  return lines.slice(start, end);
 }
 
 function lineOf(stdout: string, prefix: string): string | undefined {

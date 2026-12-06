@@ -6,6 +6,8 @@ export interface ProjectConfig extends WorkspaceManifest {
   schemaVersion: 1;
   /** Optional schema URI for editor validation; runtime validation uses the bundled v1 schema. */
   $schema?: string;
+  /** Exact alignfirst version required in this project; any other version fails before running. */
+  cliVersion?: string;
   /** Ticket and Git guidance rendered by context and protocol commands; omit for built-in guidance. */
   conventions?: ConventionsConfig;
   /** Shared work-file organization and sync policy; omit to retain default behavior. */

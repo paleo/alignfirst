@@ -25,6 +25,8 @@ bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-varia
 
 </details>
 
+Snyk flags these skills on skills.sh; see [why you are protected despite the Snyk red flags](packages/alignfirst/README.md#why-you-are-protected-despite-the-snyk-red-flags).
+
 ## Skills
 
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).

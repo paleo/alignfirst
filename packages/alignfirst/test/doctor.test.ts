@@ -106,6 +106,17 @@ describe("doctor command", () => {
     expect(result.stdout).toContain("4.2.3");
   });
 
+  it("reports a project pin that differs from the running version as an error", async () => {
+    const cwd = temp();
+    writeFileSync(
+      join(cwd, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, cliVersion: "0.0.1-pinned" }),
+    );
+    const result = await runMain(["doctor"], { cwd, env: { PATH: "" }, home: cwd });
+    expect(result.code).toBe(0);
+    expect(levelOf(result.stdout, "0.0.1-pinned")).toBe("error");
+  });
+
   it("reports the configured default branch and installed skill version", async () => {
     const cwd = temp();
     writeFileSync(

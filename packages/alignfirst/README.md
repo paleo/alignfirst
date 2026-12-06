@@ -44,6 +44,18 @@ bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-varia
 
 </details>
 
+## Why you are protected despite the Snyk red flags
+
+On skills.sh, Snyk flags the skills because each one runs an unpinned package through `npx -y`. This is expected: a skill is a stub, and its instructions come from the npm package.
+
+GitHub Actions builds and signs every release, and npm certifies the source commit it was built from. Anyone can audit the exact code that runs: the Provenance box of the npm page shows it. Provenance proves where a package comes from; it covers the AlignFirst tarballs only.
+
+### Pin the version
+
+By default, the runner follows each release. A pin lets you choose when to update. Ask your agent:
+
+> Run `npx -y alignfirst setup guide pin`. Pin AlignFirst in this project.
+
 ## Protocols
 
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
@@ -117,7 +129,7 @@ Run `alignfirst --help` for command usage or `alignfirst guide` to choose a prot
 
 Use `npx -y alignfirst workspace` or `bunx --bun alignfirst workspace` for Node, Python and other stacks. No project wrapper or local dependency is needed. Prepare usable effective plans and selected runtime storage before setup. Local runtime lives in `.data/`, where the kernel owns the ignored, untracked `logs/` and `workspace-registry/`; companion runtime creates no checkout runtime directories or links. Without a manifest, readiness is protocol-ready; no install/build, ports or services are implied.
 
-One selected `alignfirst.json`/`.jsonc` holds `schemaVersion: 1`, optional URI-valued `$schema`, nested `conventions`, `plans`, the deprecated `assistantInstructionsFile`, `workspace` and `devServer`. JSON is strict; JSONC permits comments/trailing commas. Ambiguity, unknown properties and unsupported schemas fail without fallback. One complete editor schema ships with AlignFirst; future breaking majors require retained in-memory converters through the CLI major. Reads never rewrite committed configuration.
+One selected `alignfirst.json`/`.jsonc` holds `schemaVersion: 1`, optional URI-valued `$schema`, the optional exact `cliVersion` pin, nested `conventions`, `plans`, the deprecated `assistantInstructionsFile`, `workspace` and `devServer`. JSON is strict; JSONC permits comments/trailing commas. Ambiguity, unknown properties and unsupported schemas fail without fallback. One complete editor schema ships with AlignFirst; future breaking majors require retained in-memory converters through the CLI major. Reads never rewrite committed configuration.
 
 `config --json` returns the full configuration with canonical field names, logical locations, selection origins and workspace metadata including absolute `registryDir`/`runtimeDir`. `config --json <dir>...` prints `{ "reports": [...] }`, one `{ path, report }` or `{ path, error }` entry per directory, in the order given. It evaluates neither scripts nor environment bindings. Keep credentials in environment variables or ignored files; authored literals may appear in reports/logs. Companion selection chooses the entire configuration without section merging. Port ranges belong only in `devServer.ports`.
 

@@ -104,6 +104,15 @@ describe("settings shape", () => {
     expect(readFileSync(path, "utf8")).toBe(text);
   });
 
+  it("accepts an exact cliVersion without a warning and rejects a range", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(() => loadConfig(makeHome({ cliVersion: "1.2.3-rc.1" }), "alignfirst")).not.toThrow();
+    expect(warn).not.toHaveBeenCalled();
+    expect(() => loadConfig(makeHome({ cliVersion: "^1.2.3" }), "alignfirst")).toThrow(
+      "cliVersion",
+    );
+  });
+
   it("rejects the old filename only when the current file is absent", () => {
     const home = makeHome();
     mkdirSync(join(home, ".alignfirst"));

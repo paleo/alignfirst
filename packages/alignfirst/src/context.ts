@@ -1,7 +1,7 @@
 import type { Invocation, InvocationCommand } from "@alignfirst/docmap/invocation";
 import type { WorkspaceCommands } from "@alignfirst/workspace";
 import type { ResolvedProjectConfig } from "./project-config-types.js";
-import type { ProjectLayout } from "./project-layout.js";
+import type { ConfigSelection, ProjectLayout } from "./project-layout.js";
 
 export interface Output {
   write(text: string): void;
@@ -24,4 +24,5 @@ export interface CommandContext extends Streams {
   version: string;
   projectConfig?: ResolvedProjectConfig;
   layout?: ProjectLayout;
+  configSelection?: ConfigSelection;
 }
