@@ -5,7 +5,7 @@ license: CC0 1.0
 compatibility: Requires Node.js or Bun. The merge and review protocols also require Git.
 metadata:
   author: Paleo
-  version: "5.0.0"
+  version: "4.0.3"
   repository: https://github.com/paleo/alignfirst
 ---
 

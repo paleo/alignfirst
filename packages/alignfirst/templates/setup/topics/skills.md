@@ -1,6 +1,6 @@
 # Install the Skills
 
-Each skill runs a pinned CLI version through `npx`, or through `bunx` with Bun; the CLI needs no separate installation. For a skills-only request, install the skills and leave the project unchanged. Configure the project only when the user also wants the repository to adopt AlignFirst (`{{CMD}} setup guide protocols`).
+The skills invoke the CLI through `npx`, or through `bunx` with Bun; they need no separate CLI installation. For a skills-only request, install the skills and leave the project unchanged. Configure the project only when the user also wants the repository to adopt AlignFirst (`{{CMD}} setup guide protocols`).
 
 When preparing a project for an assistant, skip the skills and the global bootstrap line; see `{{CMD}} setup guide assistant-project`.
 
@@ -26,7 +26,7 @@ The skills are installed globally only. With the user's approval, run:
 {{SKILLS_INSTALL}}
 ```
 
-This command installs the pinned variant of the current runtime; see "Variants". Replace `<host>` with the user's coding host: `claude-code`, `codex`, `pi` or `antigravity-cli`. Repeat `--agent` for several hosts, as in `--agent claude-code --agent codex`. To list the package's skills without installing them:
+This command installs the variant of the current runtime; see "Variants". Replace `<host>` with the user's coding host: `claude-code`, `codex`, `pi` or `antigravity-cli`. Repeat `--agent` for several hosts, as in `--agent claude-code --agent codex`. To list the package's skills without installing them:
 
 ```sh
 {{SKILLS}} add https://github.com/paleo/alignfirst --list </dev/null
@@ -38,30 +38,14 @@ Restart the target agent after installation. Update the skills with `{{SKILLS}} 
 
 ## Variants
 
-The skills above, except `paseo-alignfirst-workspace`, exist in four variants under the same names. A pinned variant runs the CLI version released with it; updating the skills updates the pin. An unpinned variant runs the latest CLI version; it serves users who distribute the skills by other means than the `skills` CLI. `paseo-alignfirst-workspace` comes from the default source only.
+The skills above, except `paseo-alignfirst-workspace`, exist in a Node.js and a Bun variant under the same names. `paseo-alignfirst-workspace` comes from the default source only.
 
 | Variant | Source |
 | --- | --- |
-| Pinned, Node.js | `https://github.com/paleo/alignfirst` |
-| Pinned, Bun | `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun` |
-| Unpinned, Node.js | `https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned` |
-| Unpinned, Bun | `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned` |
+| Node.js | `https://github.com/paleo/alignfirst` |
+| Bun | `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun` |
 
 To install another variant, run the install command with its source in place of the default one.
-
-## Version mismatch
-
-The commands printed by the CLI stay unpinned, so one session can run the pinned version and the latest one. When a package runner launches it, each CLI compares its version with the pin of the installed skills. The `versionMismatch` setting of the user file `~/.alignfirst/settings.json` selects the reaction:
-
-```json
-{ "versionMismatch": "updateSkills" }
-```
-
-- `"updateSkills"`, the default — when the running CLI is newer than the pin, update the skills in the background, at most three times per CLI version.
-- `"error"` — stop each command on any difference. `--version`, `--help`, `{{CMD}} doctor` and `{{CMD}} setup` keep working.
-- `"ignore"` — no check.
-
-Under `"error"`, the user keeps one version by installing the pinned CLI globally, as in `npm install -g alignfirst@<pinned>`; the error message gives the exact command. This is the only global CLI installation to suggest. Updating the skills also resolves a difference.
 
 ## Antigravity
 
@@ -71,7 +55,7 @@ Antigravity also reads the shared `~/.agents/skills/`. The AlignFirst commands n
 
 Pi discovers the global `~/.agents/skills/`, where the installer writes. It also discovers `<agent-dir>/skills`, by default `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces the agent directory. Target layouts can change: confirm them in the current help or source when upgrading. Stock Pi invokes `/skill:alspec`, not `/alspec`.
 
-`{{CMD}} doctor` checks the global skill roots in order. It keeps the first installation found and deduplicates canonical roots. It reports missing command skills once any is installed, and shows the pin of each skill. It warns about old or unknown versions, and about a pin that differs from the running CLI. The `PI_CODING_AGENT_DIR` override accepts `~`, `~/`, absolute or relative paths and native file URLs. An empty override selects the default. A nonempty path keeps its whitespace and expands neither variables nor `~otheruser`. The check also excludes ancestor resources.
+`{{CMD}} doctor` checks the global skill roots in order. It keeps the first installation found and deduplicates canonical roots. It reports missing command skills once any is installed, and warns about old or unknown versions. The `PI_CODING_AGENT_DIR` override accepts `~`, `~/`, absolute or relative paths and native file URLs. An empty override selects the default. A nonempty path keeps its whitespace and expands neither variables nor `~otheruser`. The check also excludes ancestor resources.
 
 A skill alone supplies no executable Pi tools. Preserve duplicate-tool audits and the native trust and permission policies.
 

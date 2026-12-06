@@ -5,17 +5,16 @@ license: CC0 1.0
 compatibility: Requires Node.js or Bun. The merge and review protocols also require Git.
 metadata:
   author: Paleo
-  version: "5.0.0"
-  cli-version: "0.23.1"
+  version: "4.0.3"
   repository: https://github.com/paleo/alignfirst
 ---
 
-Follow the requested protocol if its guide is already in context. Otherwise, run `bunx --bun alignfirst@0.23.1 guide <protocol>` and follow it. Each named guide includes the ticket directory and work file rules; add `--protocol-only` when they are already in context.
+Follow the requested protocol if its guide is already in context. Otherwise, run `bunx --bun alignfirst guide <protocol>` and follow it. Each named guide includes the ticket directory and work file rules; add `--protocol-only` when they are already in context.
 
-Protocol aliases: `alspec` → `spec`, `alplan` → `plan`, `al` or `AAD` → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. The `alcatchup` alias runs `bunx --bun alignfirst@0.23.1 ticket --catchup` and then follows the user's instructions; `alcatchupaad` and `alcatchupspec` run it before the `aad` or `spec` protocol.
+Protocol aliases: `alspec` → `spec`, `alplan` → `plan`, `al` or `AAD` → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. The `alcatchup` alias runs `bunx --bun alignfirst ticket --catchup` and then follows the user's instructions; `alcatchupaad` and `alcatchupspec` run it before the `aad` or `spec` protocol.
 
-When no protocol is specified, run `bunx --bun alignfirst@0.23.1 guide` to choose one. For workflow explanations, run `bunx --bun alignfirst@0.23.1 guide overview`.
+When no protocol is specified, run `bunx --bun alignfirst guide` to choose one. For workflow explanations, run `bunx --bun alignfirst guide overview`.
 
-To install, configure or upgrade AlignFirst tooling in a project, run `bunx --bun alignfirst@0.23.1 setup` and follow it.
+To install, configure or upgrade AlignFirst tooling in a project, run `bunx --bun alignfirst setup` and follow it.
 
 With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.

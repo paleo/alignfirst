@@ -22,7 +22,7 @@
     "test:openclaw": "npm run test:openclaw --workspaces --if-present && npm run test:openclaw-integration --workspace @alignfirst/service-openclaw-plugin && npm run test:openclaw-templates && npm test --prefix aligndev-openclaw-tests",
     "test:openclaw-templates": "node --test scripts/test/deployment-*.test.mjs scripts/test/openclaw-setup-skill-links.test.mjs",
     "changeset": "changeset",
-    "ci:version": "changeset version && node scripts/generate-skills.mjs && npm i",
+    "ci:version": "changeset version && npm i",
     "release:smoke": "node scripts/release-smoke.mjs",
     "ci:publish": "npm run clear && npm run build && npm run lint && npm run test && npm pkg delete scripts --workspaces && npm run release:smoke && changeset publish"
   },

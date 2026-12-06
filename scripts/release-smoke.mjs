@@ -102,11 +102,8 @@ function verifyInvocationConsumers(root) {
        import { createCommand, renderCommand } from "@alignfirst/docmap/invocation";
        assert.equal(renderCommand(createCommand("bunx", ["--bun", "alignfirst"])),
          "bunx --bun alignfirst");
-       for (const module of ["invocation", "settings-warning", "skills", "version-mismatch"])
-         assert.equal(realpathSync(fileURLToPath(import.meta.resolve(\`@alignfirst/docmap/\${module}\`))),
-           join(process.cwd(), \`node_modules/@alignfirst/docmap/dist/\${module}.js\`));
-       const { checkPinnedVersion } = await import("@alignfirst/docmap/version-mismatch");
-       assert.equal(typeof checkPinnedVersion, "function");
+       assert.equal(realpathSync(fileURLToPath(import.meta.resolve("@alignfirst/docmap/invocation"))),
+         join(process.cwd(), "node_modules/@alignfirst/docmap/dist/invocation.js"));
        for (const consumer of ["alignfirst", "aligndev"]) {
          const parent = pathToFileURL(join(process.cwd(), "node_modules", consumer, "package.json"));
          assert.equal(realpathSync(fileURLToPath(import.meta.resolve("@alignfirst/workspace", parent))),

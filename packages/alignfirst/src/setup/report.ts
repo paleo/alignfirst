@@ -1,4 +1,3 @@
-import { findInstalledSkill, resolveSkillRoots } from "@alignfirst/docmap/skills";
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +24,7 @@ import { resolvePlansMode } from "../plans/mode.js";
 import type { ProjectConfig } from "../project-config-types.js";
 import { layoutOf, projectRoot, registryPath } from "../project-layout.js";
 import { runtimeIgnoreRules } from "../runtime-ignore.js";
+import { findInstalledSkill, resolveSkillRoots } from "../skills.js";
 import {
   describeInstructions,
   describeLegacySections,

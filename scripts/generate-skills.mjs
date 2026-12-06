@@ -6,30 +6,15 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SOURCES_DIR = join(ROOT, "scripts", "skill-sources");
 const VARIANTS_DIR = join(ROOT, "skills-variants");
 const CLI_PLACEHOLDER = "{{CLI}}";
-const METADATA_VERSION_LINE = /^metadata:\n(?:[ \t]+.*\n)*?([ \t]+)version:.*\n/m;
 const VARIANTS = [
   {
     dir: "skills",
     runner: "npx -y",
-    pinned: true,
     closing: "With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.",
   },
   {
     dir: "skills-variants/bun",
     runner: "bunx --bun",
-    pinned: true,
-    closing: "With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.",
-  },
-  {
-    dir: "skills-variants/unpinned",
-    runner: "npx -y",
-    pinned: false,
-    closing: "With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.",
-  },
-  {
-    dir: "skills-variants/bun-unpinned",
-    runner: "bunx --bun",
-    pinned: false,
     closing: "With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.",
   },
 ];
@@ -45,33 +30,20 @@ function renderSkills() {
     const name = file.slice(0, -".md".length);
     const source = readFileSync(join(SOURCES_DIR, file), "utf8");
     const packageName = name === "aligndev" ? "aligndev" : "alignfirst";
-    const cli = { packageName, version: readPackageVersion(packageName) };
     for (const variant of VARIANTS)
       skills.push({
         path: join(ROOT, variant.dir, name, "SKILL.md"),
-        content: renderSkill(file, source, variant, cli),
+        content: renderSkill(file, source, variant, packageName),
       });
   }
   return skills;
 }
 
-function readPackageVersion(packageName) {
-  const path = join(ROOT, "packages", packageName, "package.json");
-  return JSON.parse(readFileSync(path, "utf8")).version;
-}
-
-function renderSkill(file, source, variant, cli) {
+function renderSkill(file, source, variant, packageName) {
   if (!source.includes(CLI_PLACEHOLDER))
     throw new Error(`${file}: no ${CLI_PLACEHOLDER} placeholder`);
-  const versionLine = METADATA_VERSION_LINE.exec(source);
-  if (versionLine === null) throw new Error(`${file}: no version line in metadata`);
-  const launcher = variant.pinned
-    ? `${variant.runner} ${cli.packageName}@${cli.version}`
-    : `${variant.runner} ${cli.packageName}`;
-  const insertAt = versionLine.index + versionLine[0].length;
-  const pin = variant.pinned ? `${versionLine[1]}cli-version: "${cli.version}"\n` : "";
-  const text = source.slice(0, insertAt) + pin + source.slice(insertAt);
-  return `${text.replaceAll(CLI_PLACEHOLDER, launcher).trimEnd()}\n\n${variant.closing}\n`;
+  const launcher = `${variant.runner} ${packageName}`;
+  return `${source.replaceAll(CLI_PLACEHOLDER, launcher).trimEnd()}\n\n${variant.closing}\n`;
 }
 
 function checkSkills(skills) {

@@ -27,7 +27,7 @@ The project state above is the inspection: rely on it instead of probing the rep
 - Protocols, skills, Docmap and workspaces are adopted independently. Global skills, Docmap or a workspace alone do not opt the repository into the protocols.
 - Require a clean working tree immediately before project mutations. Read-only discovery needs none.
 - Obtain the user's approval before any global installation. A recommendation implies no global installation, no live registry mutation and no edit in an external repository.
-- Never suggest a global installation of the AlignFirst CLI. Use `{{CMD}}`. The one exception is the pinned global install that `versionMismatch: "error"` expects; see `{{CMD}} setup guide skills`.
+- Never suggest a global installation of the AlignFirst CLI. Use `{{CMD}}`.
 - Install current stable packages and the current Node LTS. Inspect an installed package's declared runtime and peer compatibility before use.
 - Honor the project's runtime and package manager. Translate application commands to the confirmed toolchain. Preserve the project's runtime requirements and the isolation between the system and the project.
 - Review source and security changes before operator-controlled maintenance. An unversioned installation does not authorize unattended updates.

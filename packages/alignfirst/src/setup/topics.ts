@@ -1,11 +1,10 @@
 import { type InvocationCommand, type Runtime, renderCommand } from "@alignfirst/docmap/invocation";
-import { skillsCommand } from "@alignfirst/docmap/skills";
 import { readFileSync } from "node:fs";
 
 import { CliError } from "../cli-error.js";
 import { renderCommandForm } from "../command-form.js";
 import type { CommandContext } from "../context.js";
-import { COMMAND_SKILLS, callerInvocation } from "../skills.js";
+import { COMMAND_SKILLS, callerInvocation, skillsCommand } from "../skills.js";
 
 export const SETUP_TOPICS: readonly SetupTopic[] = [
   {
@@ -149,7 +148,7 @@ function readSetupTemplate(path: string): string {
   return readFileSync(new URL(`../../templates/setup/${path}`, import.meta.url), "utf-8").trimEnd();
 }
 
-/** Installs the pinned variant of the caller's runtime. */
+/** Installs the variant of the caller's runtime. */
 function renderSkillsInstall(launcher: InvocationCommand, runtime: Runtime): string {
   const source = SKILLS_SOURCES[runtime];
   const install = renderCommand(launcher, ["add", source, "--global", "--yes"]);

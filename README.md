@@ -6,8 +6,6 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
 ## Install the command skills
 
-By default, the skills pin the CLI version they were released with.
-
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
   --skill alspec --skill alplan --skill al --skill almerge \
@@ -16,30 +14,10 @@ npx skills add https://github.com/paleo/alignfirst --global \
 ```
 
 <details>
-<summary>Other variants: unpinned CLI, Bun</summary>
-
-### Unpinned CLI version
-
-```sh
-npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global \
-  --skill alspec --skill alplan --skill al --skill almerge \
-  --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill aligndev
-```
-
-### With Bun
+<summary>With Bun</summary>
 
 ```sh
 bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
-  --skill alspec --skill alplan --skill al --skill almerge \
-  --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill aligndev
-```
-
-### Unpinned CLI version, with Bun
-
-```sh
-bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
   --skill alcatchupaad --skill alcatchupspec --skill aligndev

@@ -8,7 +8,7 @@ Supported systems: Linux and macOS, and Windows through WSL.
 
 ## Agent skills
 
-Nine Agent Skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. Install them globally. Each skill runs, through Node.js, the CLI version it was released with:
+Nine Agent Skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They run with Node.js or Bun. Install them globally:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
@@ -18,30 +18,10 @@ npx skills add https://github.com/paleo/alignfirst --global \
 ```
 
 <details>
-<summary>Other variants: unpinned CLI, Bun</summary>
-
-Unpinned CLI version:
-
-```sh
-npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global \
-  --skill alspec --skill alplan --skill al --skill almerge \
-  --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec
-```
-
-With Bun:
+<summary>With Bun</summary>
 
 ```sh
 bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
-  --skill alspec --skill alplan --skill al --skill almerge \
-  --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec
-```
-
-Unpinned CLI version, with Bun:
-
-```sh
-bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
   --skill alcatchupaad --skill alcatchupspec
@@ -56,24 +36,10 @@ npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
 ```
 
 <details>
-<summary>Other variants: unpinned CLI, Bun</summary>
-
-Unpinned CLI version:
-
-```sh
-npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/unpinned --global --skill alignfirst
-```
-
-With Bun:
+<summary>With Bun</summary>
 
 ```sh
 bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill alignfirst
-```
-
-Unpinned CLI version, with Bun:
-
-```sh
-bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun-unpinned --global --skill alignfirst
 ```
 
 </details>
@@ -195,7 +161,7 @@ If you can't edit the project's `AGENTS.md` file, add an AlignFirst section to y
 
 ### Global skill diagnostics
 
-`alignfirst doctor` checks global skills in shared, Claude Code, Codex, then Pi roots. Pi defaults to `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces that Pi root with `<agent-dir>/skills`. Relative paths resolve from the command's working directory. It shows the CLI version each skill pins, warns when that pin differs from the running CLI, and reports the `aligndev` skill at info level without expecting it. This check excludes project resources, package filters and trust decisions.
+`alignfirst doctor` checks global skills in shared, Claude Code, Codex, then Pi roots. Pi defaults to `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces that Pi root with `<agent-dir>/skills`. Relative paths resolve from the command's working directory. It reports the `aligndev` skill at info level without expecting it. This check excludes project resources, package filters and trust decisions.
 
 ## Upgrade from v1, v2, or v3
 

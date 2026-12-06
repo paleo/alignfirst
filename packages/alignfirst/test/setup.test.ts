@@ -233,7 +233,7 @@ describe("setup guide", () => {
   it.each([
     ["node", "https://github.com/paleo/alignfirst"],
     ["bun", "https://github.com/paleo/alignfirst/tree/main/skills-variants/bun"],
-  ] as const)("installs the pinned skills variant of the %s runtime", async (runtime, source) => {
+  ] as const)("installs the skills variant of the %s runtime", async (runtime, source) => {
     const cwd = temp();
     const env = { PATH: "" };
     const stdout = makeSink();

@@ -1,26 +1,24 @@
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { main } from "../src/cli.js";
+import type { CommandContext } from "../src/context.js";
 import {
   nestedCompanionDirs,
   sharedCompanionDirs,
   strayRegistryKeys,
 } from "../src/project-layout.js";
-import {
-  makeCompanionProject,
-  makeSink,
-  makeTempDir,
-  packageVersion,
-  runMain,
-  writeRegistry,
-} from "./helpers.js";
+import { findInstalledSkill, resolveSkillRoots } from "../src/skills.js";
+import { makeCompanionProject, makeSink, makeTempDir, runMain, writeRegistry } from "./helpers.js";
 
 const dirs: string[] = [];
+const DEFAULT_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -130,31 +128,63 @@ describe("doctor command", () => {
     const absent = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
     expect(levelOf(absent.stdout, "aligndev")).toBe("info");
 
-    installSkill(root, "aligndev", "1.0.1", "0.0.1");
+    installSkill(root, "aligndev", "1.0.1");
     const present = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
     expect(levelOf(present.stdout, "aligndev 1.0.1")).toBe("info");
     expect(present.stdout).toContain(root);
   });
+});
 
-  it("warns about a pin that differs from the running version", async () => {
+describe("resolveSkillRoots", () => {
+  it.each([
+    ["unset", undefined, (home: string) => join(home, ".pi", "agent")],
+    ["empty", "", (home: string) => join(home, ".pi", "agent")],
+    ["bare tilde", "~", (home: string) => home],
+    ["tilde", "~/custom agent", (home: string) => join(home, "custom agent")],
+    ["file URL", pathToFileURL("/opt/custom agent").href, () => join("/opt", "custom agent")],
+    [
+      "relative, without shell expansion",
+      "~otheruser/$HOME",
+      (_home: string, cwd: string) => join(cwd, "~otheruser", "$HOME"),
+    ],
+  ])("resolves the Pi root from the supplied context: %s", (_case, value, agentDir) => {
+    vi.stubEnv("PI_CODING_AGENT_DIR", join(temp(), "ambient-agent"));
+    vi.stubEnv("HOME", temp());
     const home = temp();
-    const root = join(home, ".agents", "skills");
-    installSkill(root, "alspec", "5.0.0", packageVersion);
-    installSkill(root, "alplan", "5.0.0", "0.0.1");
-    installSkill(root, "al", "5.0.0");
-    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-    expect(levelOf(result.stdout, "alspec 5.0.0")).toBe("ok");
-    expect(lineOf(result.stdout, "alspec 5.0.0")).toContain(packageVersion);
-    expect(levelOf(result.stdout, "alplan 5.0.0")).toBe("warn");
-    expect(lineOf(result.stdout, "alplan 5.0.0")).toContain("0.0.1");
-    expect(levelOf(result.stdout, " al 5.0.0")).toBe("ok");
+    const cwd = temp();
+    const roots = resolveSkillRoots(makeContext(home, cwd, { PI_CODING_AGENT_DIR: value }));
+    expect(roots).toEqual([
+      ...DEFAULT_ROOTS.map((root) => join(home, root)),
+      join(agentDir(home, cwd), "skills"),
+    ]);
   });
 
-  it("warns about a skill that predates v5", async () => {
+  it("replaces only the default Pi root and preserves shared/Claude/Codex precedence", () => {
     const home = temp();
-    installSkill(join(home, ".agents", "skills"), "alspec", "4.9.0", packageVersion);
-    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-    expect(levelOf(result.stdout, "alspec 4.9.0")).toBe("warn");
+    installSkill(join(home, ".pi", "agent", "skills"), "alplan", "4.0.0");
+    installSkill(join(home, ".claude", "skills"), "al", "4.0.1");
+    installSkill(join(home, ".codex", "skills"), "al", "4.0.2");
+    const custom = join(home, "custom");
+    const roots = resolveSkillRoots(makeContext(home, home, { PI_CODING_AGENT_DIR: custom }));
+    expect(roots).toEqual([
+      ...DEFAULT_ROOTS.map((root) => join(home, root)),
+      join(custom, "skills"),
+    ]);
+    expect(findInstalledSkill(roots, "al")).toEqual({
+      root: join(home, ".claude", "skills"),
+      version: "4.0.1",
+    });
+    expect(findInstalledSkill(roots, "alplan")).toBeUndefined();
+  });
+
+  it("deduplicates canonical roots without changing precedence and tolerates missing roots", () => {
+    const home = temp();
+    mkdirSync(join(home, ".agents", "skills"), { recursive: true });
+    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+    symlinkSync(join(home, ".agents", "skills"), join(home, ".pi", "agent", "skills"));
+    expect(resolveSkillRoots(makeContext(home, home, {}))).toEqual(
+      DEFAULT_ROOTS.map((root) => join(home, root)),
+    );
   });
 });
 
@@ -210,15 +240,26 @@ function lineOf(stdout: string, fragment: string): string | undefined {
   return stdout.split("\n").find((candidate) => candidate.includes(fragment));
 }
 
+function makeContext(home: string, cwd: string, env: NodeJS.ProcessEnv): CommandContext {
+  return {
+    home,
+    cwd,
+    env,
+    form: "alignfirst",
+    version: "0.0.0",
+    stdout: makeSink(),
+    stderr: makeSink(),
+  };
+}
+
 function companionsDir(home: string): string {
   return join(realpathSync(home), ".alignfirst", "companions");
 }
 
-function installSkill(root: string, name: string, version: string, cliVersion?: string): void {
+function installSkill(root: string, name: string, version: string): void {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
-  const pin = cliVersion === undefined ? "" : `  cli-version: "${cliVersion}"\n`;
-  writeFileSync(join(dir, "SKILL.md"), `---\nmetadata:\n  version: "${version}"\n${pin}---\n`);
+  writeFileSync(join(dir, "SKILL.md"), `---\nmetadata:\n  version: "${version}"\n---\n`);
 }
 
 function temp(): string {

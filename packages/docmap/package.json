@@ -29,9 +29,6 @@
     ".": "./dist/cli.js",
     "./invocation": "./dist/invocation.js",
     "./node-version": "./dist/node-version.js",
-    "./settings-warning": "./dist/settings-warning.js",
-    "./skills": "./dist/skills.js",
-    "./version-mismatch": "./dist/version-mismatch.js",
     "./package.json": "./package.json"
   },
   "files": [

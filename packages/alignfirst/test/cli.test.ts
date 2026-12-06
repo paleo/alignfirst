@@ -1,11 +1,8 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { main } from "../src/cli.js";
-import { makeCompanionProject, makeSink, makeTempDir, packageVersion, runMain } from "./helpers.js";
-
-const NPX_ENV = { npm_config_user_agent: "npm/11", npm_command: "exec" };
+import { makeCompanionProject, makeTempDir, packageVersion, runMain } from "./helpers.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -45,49 +42,6 @@ describe("alignfirst CLI", () => {
     expect(result.stderr).toContain(join(home, ".alignfirst", "companions", "registry.json"));
   });
 });
-
-describe("pinned version check", () => {
-  it("blocks a command under error while --version, doctor and setup still run", async () => {
-    const home = temp();
-    installPinnedSkill(home, "0.0.1");
-    mkdirSync(join(home, ".alignfirst"));
-    writeFileSync(
-      join(home, ".alignfirst", "settings.json"),
-      JSON.stringify({ versionMismatch: "error" }),
-    );
-    const blocked = await runMain(["conventions"], { cwd: home, home, env: NPX_ENV });
-    expect(blocked.code).toBe(1);
-    expect(blocked.stderr).toContain("alignfirst@0.0.1");
-    for (const args of [["--version"], ["doctor"], ["setup"]])
-      expect((await runMain(args, { cwd: home, home, env: NPX_ENV })).code, args[0]).toBe(0);
-  });
-
-  it("starts one background skills update under the default setting", async () => {
-    const home = temp();
-    installPinnedSkill(home, "0.0.1");
-    const updates: string[][] = [];
-    const code = await main({
-      argv: ["node", "alignfirst", "conventions"],
-      cwd: home,
-      env: NPX_ENV,
-      home,
-      stdout: makeSink(),
-      stderr: makeSink(),
-      startSkillsUpdate: (command, args) => updates.push([...command.args, ...args]),
-    });
-    expect(code).toBe(0);
-    expect(updates).toHaveLength(1);
-  });
-});
-
-function installPinnedSkill(home: string, cliVersion: string): void {
-  const dir = join(home, ".agents", "skills", "alspec");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "SKILL.md"),
-    `---\nmetadata:\n  version: "5.0.0"\n  cli-version: "${cliVersion}"\n---\n`,
-  );
-}
 
 function temp(): string {
   const dir = makeTempDir();

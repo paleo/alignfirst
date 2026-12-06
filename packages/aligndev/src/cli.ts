@@ -1,9 +1,4 @@
 import { type LaunchEvidence, readLaunchEvidence } from "@alignfirst/docmap/invocation";
-import {
-  checkPinnedVersion,
-  SettingsError,
-  type SkillsUpdateStarter,
-} from "@alignfirst/docmap/version-mismatch";
 import { homedir } from "node:os";
 
 import { runCode } from "./code/code-cli.js";
@@ -36,8 +31,6 @@ export interface MainOptions {
   modelResolver?: ExecutableModelResolver;
   modelLists?: ModelLists;
   quotaReader?: QuotaReader;
-  /** Test seam: replaces the detached background skills update. */
-  startSkillsUpdate?: SkillsUpdateStarter;
 }
 
 interface CliContext {
@@ -52,7 +45,6 @@ interface CliContext {
   modelLists: ModelLists;
   quotaReader: QuotaReader;
   memory: Memory;
-  startSkillsUpdate?: SkillsUpdateStarter;
 }
 
 export async function main(options?: MainOptions): Promise<number> {
@@ -74,11 +66,6 @@ async function runCommand(ctx: CliContext, argv: string[]): Promise<number> {
     ctx.stdout.write(`${readPackageVersion()}\n`);
     return 0;
   }
-  const mismatch = checkVersionMismatch(ctx);
-  if (mismatch !== undefined) {
-    ctx.stderr.write(`${mismatch}\n`);
-    return 1;
-  }
   if (command !== "code" && command !== "project" && command !== "guide") {
     const error =
       command === undefined ? "Error: no command given." : `Error: unknown command "${command}".`;
@@ -94,25 +81,6 @@ async function runCommand(ctx: CliContext, argv: string[]): Promise<number> {
   } catch (error) {
     ctx.stderr.write(`${errorMessage(error)}\n`);
     return 1;
-  }
-}
-
-// The blocking message of a version mismatch or an invalid settings file.
-function checkVersionMismatch(ctx: CliContext): string | undefined {
-  try {
-    return checkPinnedVersion({
-      packageName: "aligndev",
-      runningVersion: readPackageVersion(),
-      skills: ["aligndev"],
-      invocation: ctx.forms.invocation,
-      home: ctx.home,
-      cwd: ctx.cwd,
-      env: ctx.env,
-      startUpdate: ctx.startSkillsUpdate,
-    });
-  } catch (error) {
-    if (!(error instanceof SettingsError)) throw error;
-    return `Error: ${error.message}`;
   }
 }
 
@@ -185,6 +153,5 @@ function resolveContext(options: MainOptions | undefined): CliContext {
     modelLists: options?.modelLists ?? createModelLists(memory),
     quotaReader: options?.quotaReader ?? readQuota,
     memory,
-    startSkillsUpdate: options?.startSkillsUpdate,
   };
 }

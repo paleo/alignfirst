@@ -6,9 +6,6 @@ export const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 export const sharedCliArtifacts = [
   "packages/docmap/dist/cli.js",
   "packages/docmap/dist/invocation.js",
-  "packages/docmap/dist/settings-warning.js",
-  "packages/docmap/dist/skills.js",
-  "packages/docmap/dist/version-mismatch.js",
   "packages/workspace/dist/index.js",
   "packages/workspace/dist/git.js",
   "packages/workspace/dist/config.js",
