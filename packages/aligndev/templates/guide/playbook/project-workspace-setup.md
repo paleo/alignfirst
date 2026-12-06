@@ -59,7 +59,7 @@ When the thread's name must change, the announcement carries the rename, as "Thr
 
 Run `{{ALIGNFIRST}} workspace --guide` from PROJECT_PATH.
 
-**Existing-workplace preparation:** run `{{ALIGNFIRST}} workspace setup --path <exact-worktree-root> --json` yourself before reporting readiness or delegating. Repair a reported problem and retry; relay a failure and delete nothing. Work-files preparation requires the separate authorization in `{{GUIDE}} work-files-setup`. When setup requires `.data/logs/` or `.data/workspace-registry` to be ignored and the tracked ignore rules must stay unchanged, add a local Git exclusion, with approval.
+**Existing-workplace preparation:** run `{{ALIGNFIRST}} workspace setup --path <exact-worktree-root> --json` yourself before reporting readiness or delegating. Repair a reported problem and retry; relay a failure and delete nothing. Work-files preparation requires the separate authorization in `{{GUIDE}} work-files-setup`. When setup requires `.data` to be ignored and the tracked ignore rules must stay unchanged, add a local Git exclusion, with approval.
 
 Select the base ref from the project or user instructions, otherwise use the base branch's configured upstream. Use the local base ref when the repository has no remote; ask when the choice is unclear. Fetch its remote from PROJECT_PATH with `git fetch --prune <remote>` when applicable, and retain the selected base ref for creation and synchronization. Then check what exists for the branch the user selected, otherwise for TICKET_ID:
 

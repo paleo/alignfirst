@@ -87,7 +87,7 @@ Paths are relative to `assets/aligndev-openclaw-template/`. `<surface>` stands f
 
 Three roles share the server: the support session, the operator in the sudo admin account, and the unprivileged service account. Root actions stay with a reviewed operator, and the assistant gets no sudo. The admin repository holds the runbooks that rebuild the server.
 
-- `base/README.md`, `base/AGENTS.md`, `base/ASSISTANTS.md`, `base/package.json`, `base/alignfirst.jsonc`, `base/.gitignore`
+- `base/README.md`, `base/AGENTS.md`, `base/package.json`, `base/alignfirst.jsonc`, `base/.gitignore`
 - `base/docs/overview.md`
 - `base/docs/installations/01-server-setup.md`, `base/docs/installations/02-admin-repository.md`, `base/docs/installations/03-toolchain.md`
 

@@ -1,6 +1,13 @@
 {
   "schemaVersion": 1,
-  "conventions": { "ticketIdPattern": "^ABC-\\d+$" },
+  "conventions": {
+    "ticketIdPattern": "^ABC-\\d+$",
+    "git": {
+      "defaultBranch": "main",
+      "branchNameTemplate": "{TICKET_ID}/{type}",
+      "commit": { "style": "conventionalCommit", "ticketReference": "bracketed" }
+    }
+  },
   "workspace": {
     "finalize": [
       {

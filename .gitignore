@@ -1,7 +1,5 @@
 .local
-.data/logs/
-.data/workspace-registry
-.local-wt
+.data
 .plans
 .env
 node_modules
