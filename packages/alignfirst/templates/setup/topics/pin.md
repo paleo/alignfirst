@@ -51,7 +51,7 @@ To unpin, remove `cliVersion`. The install can stay.
 - A project without a `package.json` relies on the global install, so one machine holds one version for all such projects.
 - `pnpm dlx` and `yarn dlx` always download a release, so they fail the check in a pinned project. `npx` and `bunx` find the local install.
 - Under fnm or nvm, a global install belongs to one Node.js version.
-- A worktree without installed dependencies runs the global install or the latest release. `workspace setup` works there; other commands fail the check until the dependencies are installed.
+- A worktree without installed dependencies runs the global install or the latest release. `workspace setup` works there; a command that enforces the pin can fail until the dependencies are installed.
 - Workspace setup and cross-worktree stops run the caller's version in the target worktree, even when the target pins another one.
 - `workspace remove`, run on the current worktree, continues in the main worktree under the caller's version. When the main worktree pins another version, run it from the main worktree.
 - A release older than the field rejects it in the project configuration.

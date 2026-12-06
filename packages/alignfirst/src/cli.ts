@@ -33,10 +33,10 @@ const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup"];
 
 // They prepare a worktree before its dependencies are installed, or stop the services of another
 // worktree. Workspace setup and cross-worktree stops launch them with the caller's CLI.
-const PIN_EXEMPT_SUBCOMMANDS: Record<string, string[]> = {
-  workspace: ["setup", "wait", "__finalize"],
-  dev: ["setup", "down"],
-};
+const PIN_EXEMPT_SUBCOMMANDS = new Map([
+  ["workspace", ["setup", "wait", "__finalize"]],
+  ["dev", ["setup", "down"]],
+]);
 
 export interface MainOptions {
   argv?: string[];
@@ -107,7 +107,9 @@ function isPinExempt(command: string, args: string[]): boolean {
   if (PIN_EXEMPT_COMMANDS.includes(command)) return true;
   // `workspace` accepts `--json` at any position.
   const subcommand = args.find((arg) => arg !== "--json");
-  return subcommand !== undefined && PIN_EXEMPT_SUBCOMMANDS[command]?.includes(subcommand) === true;
+  return (
+    subcommand !== undefined && PIN_EXEMPT_SUBCOMMANDS.get(command)?.includes(subcommand) === true
+  );
 }
 
 function readPackageVersion(): string {

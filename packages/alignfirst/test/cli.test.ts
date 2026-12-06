@@ -46,6 +46,15 @@ describe("alignfirst CLI", () => {
 });
 
 describe("alignfirst CLI version pin", () => {
+  it.each(["constructor", "toString", "hasOwnProperty"])(
+    "reports %s setup as an unknown command",
+    async (command) => {
+      const result = await runMain([command, "setup"], { cwd: temp() });
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(command);
+    },
+  );
+
   it("fails project commands under another version than the project pin", async () => {
     const cwd = temp();
     const file = writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
