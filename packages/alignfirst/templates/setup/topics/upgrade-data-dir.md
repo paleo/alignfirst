@@ -11,7 +11,7 @@ Commands are Unix-style. Adapt them for another shell.
 ## Runbook
 
 1. Run from the main worktree. Stop every dev server of the clone with `{{CMD}} dev down --all`. Record the worktrees with `{{CMD}} workspace list`.
-2. In `.gitignore`, replace the `.local-wt/` rule with two rules, `.data/logs/` and `.data/workspace-registry` (without a trailing slash), then commit `.gitignore` alone. A clone whose `.gitignore` already carries these rules skips this step. Rules kept in `.git/info/exclude` are replaced there, without a commit.
+2. Replace the `.local-wt` rule, with or without its trailing slash, with a single `.data` rule. Remove any `.data/logs/` or `.data/workspace-registry` rule. In `.gitignore`, commit this change alone. A rule kept in `.git/info/exclude` is replaced there, without a commit.
 3. In the main worktree, move `logs/`, `workspace-registry/` and every other file from `.local-wt` to `.data`. When `.data` already holds a `logs` or `workspace-registry` entry, stop and resolve the conflict with the user.
 4. In each linked worktree, move the files the same way. Replace the moved `workspace-registry` link with one toward the main worktree's registry: `ln -s <main>/.data/workspace-registry .data/workspace-registry`. A linked worktree whose branch lacks the step 2 commit still ignores `.local-wt/` only, so the moved runtime shows as untracked there: bring the commit into that branch (merge, rebase or cherry-pick) before committing in it or running `{{CMD}} workspace setup`.
 5. In `<main>/.data/workspace-registry/workspaces.json`, replace `/.local-wt/` with `/.data/` in the stored absolute paths: `storage.registryDir`, and each `runtimeOwners[*].runtimeDir`. Leave the worktree paths unchanged.

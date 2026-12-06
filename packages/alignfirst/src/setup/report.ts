@@ -23,7 +23,6 @@ import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import type { ProjectConfig } from "../project-config-types.js";
 import { layoutOf, projectRoot, registryPath } from "../project-layout.js";
-import { runtimeIgnoreRules } from "../runtime-ignore.js";
 import { findInstalledSkill, resolveSkillRoots } from "../skills.js";
 import {
   describeInstructions,
@@ -155,9 +154,10 @@ function inspectWorkspace(ctx: CommandContext, root: string): string[] {
   const config = layout.projectConfig?.config;
   const declared = config?.workspace !== undefined || config?.devServer !== undefined;
   const facts = [declared ? "recipe declared" : "no recipe"];
-  if (layout.storage.in === "project")
-    for (const rule of runtimeIgnoreRules(layout.storage))
-      facts.push(`${rule} ${pathspecIgnoreState(root, rule)}`);
+  if (layout.storage.in === "project") {
+    const runtime = layout.storage.runtimeDirName;
+    facts.push(`${runtime}/ ${ignoreState(root, runtime)}`);
+  }
   if (existsSync(join(root, ".local"))) facts.push(`.local/ ${ignoreState(root, ".local")}`);
   return [facts.join("; ")];
 }

@@ -115,7 +115,7 @@ Run `alignfirst --help` for command usage or `alignfirst guide` to choose a prot
 
 ## Multi-stack workspaces and configuration
 
-Use `npx -y alignfirst workspace` or `bunx --bun alignfirst workspace` for Node, Python and other stacks. No project wrapper or local dependency is needed. Prepare usable effective plans and selected runtime storage before setup. Local runtime lives in `.data/`, where the kernel owns the ignored, untracked `logs/` and `workspace-registry/`; companion runtime creates no checkout runtime directories or links. Without a manifest, readiness is protocol-ready; no install/build, ports or services are implied.
+Use `npx -y alignfirst workspace` or `bunx --bun alignfirst workspace` for Node, Python and other stacks. No project wrapper or local dependency is needed. Prepare usable effective plans and selected runtime storage before setup. Local runtime lives in `.data/`, where the kernel owns the untracked `logs/` and `workspace-registry/`. A single `.data` rule ignores them; companion runtime creates no checkout runtime directories or links. Without a manifest, readiness is protocol-ready; no install/build, ports or services are implied.
 
 One selected `alignfirst.json`/`.jsonc` holds `schemaVersion: 1`, optional URI-valued `$schema`, nested `conventions`, `plans`, the deprecated `assistantInstructionsFile`, `workspace` and `devServer`. JSON is strict; JSONC permits comments/trailing commas. Ambiguity, unknown properties and unsupported schemas fail without fallback. One complete editor schema ships with AlignFirst; future breaking majors require retained in-memory converters through the CLI major. Reads never rewrite committed configuration.
 
