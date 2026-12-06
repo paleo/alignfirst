@@ -117,7 +117,7 @@ The command returns the lowest free block inside the deployment's dev-server ran
 
 ## Check the inventory
 
-After writing the merged configuration, prepare usable effective plans and selected runtime storage. Only project-local runtime requires ignored, untracked `.local-wt/`; companion runtime creates no checkout directory or link. Before workspace setup, run the read-only inventory gate:
+After writing the merged configuration, prepare usable effective plans and selected runtime storage. Only project-local runtime requires an ignored `.data/`; companion runtime creates no checkout directory or link. Before workspace setup, run the read-only inventory gate:
 
 ```sh
 sudo -H -u {{SERVICE_USER}} bash -lc 'npx -y aligndev project doctor'

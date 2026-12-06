@@ -69,7 +69,7 @@ export function createFixtureRepo(
     writeFileSync(join(repo, "workspace.template"), "committed-template\n");
   writeFileSync(
     join(repo, ".gitignore"),
-    `${["/.plans", "/.local", "/.local-wt/", ...(options.sharedDirs ?? []).map((dir) => `/${dir}`), "workspace.local", "ports.env", "ports.txt", "finalized.txt", "finalize-context.json", "*-runs.jsonl", "finalize-pids.jsonl", "finalize-owners.jsonl"].join("\n")}\n`,
+    `${["/.plans", "/.local", "/.data/", ...(options.sharedDirs ?? []).map((dir) => `/${dir}`), "workspace.local", "ports.env", "ports.txt", "finalized.txt", "finalize-context.json", "*-runs.jsonl", "finalize-pids.jsonl", "finalize-owners.jsonl"].join("\n")}\n`,
   );
   writeFileSync(join(repo, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, ...manifest }));
   if (options.companionRuntime || options.companionRecipe) {
@@ -542,7 +542,7 @@ function registryPath(repo: string): string {
       "companion";
   return join(
     external ? join(dirname(repo), "companion") : repo,
-    ".local-wt",
+    ".data",
     "workspace-registry",
     "workspaces.json",
   );

@@ -3,9 +3,11 @@ import { renderCommand } from "@alignfirst/docmap/invocation";
 import type { CommandContext } from "./context.js";
 import {
   COMMAND_SKILLS,
+  callerInvocation,
   findInstalledSkill,
   type InstalledSkill,
   resolveSkillRoots,
+  SKILLS_UPDATE_ARGS,
   skillsCommand,
 } from "./skills.js";
 
@@ -16,7 +18,7 @@ export interface InspectionLine {
 
 export function inspectGlobalSkills(ctx: CommandContext): InspectionLine[] {
   const roots = resolveSkillRoots(ctx);
-  const update = renderCommand(skillsCommand(ctx), ["update", "--global", "--yes"]);
+  const update = renderCommand(skillsCommand(callerInvocation(ctx)), SKILLS_UPDATE_ARGS);
   const alignfirst = findInstalledSkill(roots, "alignfirst");
   const alignfirstLine: InspectionLine =
     alignfirst === undefined

@@ -26,7 +26,7 @@ The skills are installed globally only. With the user's approval, run:
 {{SKILLS_INSTALL}}
 ```
 
-Replace `<host>` with the user's coding host: `claude-code`, `codex`, `pi` or `antigravity-cli`. Repeat `--agent` for several hosts, as in `--agent claude-code --agent codex`. To list the package's skills without installing them:
+This command installs the variant of the current runtime; see "Variants". Replace `<host>` with the user's coding host: `claude-code`, `codex`, `pi` or `antigravity-cli`. Repeat `--agent` for several hosts, as in `--agent claude-code --agent codex`. To list the package's skills without installing them:
 
 ```sh
 {{SKILLS}} add https://github.com/paleo/alignfirst --list </dev/null
@@ -34,7 +34,18 @@ Replace `<host>` with the user's coding host: `claude-code`, `codex`, `pi` or `a
 
 When a global installation fails for lack of write access, report it once and continue without the skills. Never fall back to another location. On an AlignDev OpenClaw host, the service account's skill directories are admin-owned and locked, by design.
 
-Restart the target agent after installation. Update the skills with `{{SKILLS}} update --global --yes`. Remove one with `{{SKILLS}} remove --global <skill-name> --yes`.
+Restart the target agent after installation. Update the skills with `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Remove one with `{{SKILLS}} remove --global <skill-name> --yes`.
+
+## Variants
+
+The skills above, except `paseo-alignfirst-workspace`, exist in a Node.js and a Bun variant under the same names. `paseo-alignfirst-workspace` comes from the default source only.
+
+| Variant | Source |
+| --- | --- |
+| Node.js | `https://github.com/paleo/alignfirst` |
+| Bun | `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun` |
+
+To install another variant, run the install command with its source in place of the default one.
 
 ## Antigravity
 

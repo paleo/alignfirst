@@ -66,7 +66,7 @@ describe("remove", () => {
     expect(git(fx.repo, "worktree", "list", "--porcelain")).toBe(worktrees);
     expect(git(fx.repo, "show-ref")).toBe(refs);
     expect(entryAt(fx, linked)).toBeUndefined();
-    expect(existsSync(join(linked, ".local-wt/logs/workspace-setup.log"))).toBe(true);
+    expect(existsSync(join(linked, ".data/logs/workspace-setup.log"))).toBe(true);
     await runKernel(fx, ["remove", linked, "--force"]);
     expect(existsSync(linked)).toBe(false);
     expect(git(fx.repo, "branch", "--list", "review")).toContain("review");
@@ -113,7 +113,7 @@ describe("prune", () => {
     await runKernel(fx, ["setup"], { cwd: linked });
     await runKernel(fx, ["setup"], { cwd: sibling });
     const runtime = runtimeDirOf(fx, linked);
-    expect(existsSync(join(linked, ".local-wt"))).toBe(false);
+    expect(existsSync(join(linked, ".data"))).toBe(false);
     await runKernel(fx, ["teardown", linked]);
     await runKernel(fx, ["teardown", linked]);
     expect(fx.purges).toHaveLength(1);

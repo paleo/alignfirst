@@ -1,0 +1,18 @@
+---
+name: alignfirst
+description: "Collaborative problem-solving protocols. Read when the user names AlignFirst or a protocol alias: alspec, alplan, AAD, alcatchup, alcatchupaad, alcatchupspec, almerge, alreview, or aldescription."
+license: CC0 1.0
+compatibility: Requires Node.js or Bun. The merge and review protocols also require Git.
+metadata:
+  author: Paleo
+  version: "4.0.3"
+  repository: https://github.com/paleo/alignfirst
+---
+
+Follow the requested protocol if its guide is already in context. Otherwise, run `{{CLI}} guide <protocol>` and follow it. Each named guide includes the ticket directory and work file rules; add `--protocol-only` when they are already in context.
+
+Protocol aliases: `alspec` → `spec`, `alplan` → `plan`, `al` or `AAD` → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. The `alcatchup` alias runs `{{CLI}} ticket --catchup` and then follows the user's instructions; `alcatchupaad` and `alcatchupspec` run it before the `aad` or `spec` protocol.
+
+When no protocol is specified, run `{{CLI}} guide` to choose one. For workflow explanations, run `{{CLI}} guide overview`.
+
+To install, configure or upgrade AlignFirst tooling in a project, run `{{CLI}} setup` and follow it.

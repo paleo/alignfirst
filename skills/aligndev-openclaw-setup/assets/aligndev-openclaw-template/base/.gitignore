@@ -1,5 +1,5 @@
 .local
-.local-wt
+.data
 .plans
 node_modules
 infra/openclaw/.env

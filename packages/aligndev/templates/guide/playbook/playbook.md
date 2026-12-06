@@ -92,6 +92,10 @@ Project bootstrap (creation and repository onboarding), workspace cleanup, base-
 
 Users may name a protocol by its skill alias. Translate it to the `{{ALIGNDEV}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`.
 
+## AlignFirst tooling
+
+To install, configure or upgrade AlignFirst tooling in a project, have the agent run `{{ALIGNFIRST}} setup` and follow it, without a protocol.
+
 ## Who "the user" is depends on where the instruction lives
 
 You are an autonomous programmer. Instructions reach you from two places, and "the user" names a different person in each:

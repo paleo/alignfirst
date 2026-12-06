@@ -28,14 +28,14 @@ describe("work-files preflight", () => {
       if (kind === "trackedPlans") {
         writeFileSync(join(fx.repo, ".plans/note"), "tracked");
         git(fx.repo, "add", "-f", ".plans");
-      } else writeFileSync(join(fx.repo, ".gitignore"), "/.local-wt/\n");
+      } else writeFileSync(join(fx.repo, ".gitignore"), "/.data/\n");
       commit(fx.repo);
       const result = await run(fx, ["setup", "-c", "topic", "--path", fx.target, "--json"]);
       expect(result.code, result.stderr).toBe(1);
       expect(result.stdout).toBe("");
       expect(existsSync(fx.target)).toBe(false);
       expect(git(fx.repo, "branch", "--list", "topic")).toBe("");
-      expect(existsSync(join(fx.repo, ".local-wt/logs"))).toBe(false);
+      expect(existsSync(join(fx.repo, ".data/logs"))).toBe(false);
     },
   );
 
@@ -62,7 +62,7 @@ describe("work-files preflight", () => {
     const fx = fixture();
     writeFileSync(
       join(fx.repo, "alignfirst.json"),
-      JSON.stringify({ schemaVersion: 1, workspace: { sharedDirs: [".local-wt/data"] } }),
+      JSON.stringify({ schemaVersion: 1, workspace: { sharedDirs: [".data/logs"] } }),
     );
     commit(fx.repo);
     const result = await run(fx, ["setup", "-c", "topic", "--path", fx.target, "--json"]);
@@ -108,9 +108,9 @@ describe("registry ownership at the public boundary", () => {
   it("preserves registry bytes before rejecting a run-file destination through an alias", async () => {
     const fx = fixture();
     expect((await run(fx, ["setup"])).code).toBe(0);
-    const registry = join(fx.repo, ".local-wt/workspace-registry/workspaces.json");
+    const registry = join(fx.repo, ".data/workspace-registry/workspaces.json");
     const bytes = readFileSync(registry);
-    symlinkSync(join(fx.repo, ".local-wt/workspace-registry"), join(fx.repo, "alias"));
+    symlinkSync(join(fx.repo, ".data/workspace-registry"), join(fx.repo, "alias"));
     const marker = join(fx.root, "producer-ran");
     const manifest = {
       schemaVersion: 1,
@@ -148,11 +148,11 @@ describe("registry ownership at the public boundary", () => {
     expect(result.code).toBe(1);
     expect(existsSync(marker)).toBe(false);
     expect(readFileSync(registry)).toEqual(bytes);
-    manifest.devServer.runFiles[0].path = ".local-wt/application.json";
+    manifest.devServer.runFiles[0].path = ".data/application.json";
     writeFileSync(file, JSON.stringify(manifest));
     const sidecar = await runMain(["dev", "setup"], { cwd: fx.repo, home: fx.home });
     expect(sidecar.code, sidecar.stderr).toBe(0);
-    expect(readFileSync(join(fx.repo, ".local-wt/application.json"), "utf8")).toBe("{}");
+    expect(readFileSync(join(fx.repo, ".data/application.json"), "utf8")).toBe("{}");
   });
 
   it("rejects a linked registry belonging to another repository before dispatch", async () => {
@@ -160,11 +160,11 @@ describe("registry ownership at the public boundary", () => {
     const foreign = fixture();
     expect((await run(foreign, ["setup"])).code).toBe(0);
     expect((await run(fx, ["setup", "-c", "topic", "--path", fx.target])).code).toBe(0);
-    const victim = join(foreign.repo, ".local-wt/workspace-registry/workspaces.json");
+    const victim = join(foreign.repo, ".data/workspace-registry/workspaces.json");
     const bytes = readFileSync(victim);
-    const link = join(fx.target, ".local-wt/workspace-registry");
+    const link = join(fx.target, ".data/workspace-registry");
     rmSync(link);
-    symlinkSync(join(foreign.repo, ".local-wt/workspace-registry"), link);
+    symlinkSync(join(foreign.repo, ".data/workspace-registry"), link);
     for (const args of [
       ["workspace", "list", "--json"],
       ["dev", "down"],

@@ -109,6 +109,21 @@ describe("config command", () => {
     expect(readdirSync(cwd)).toEqual(before);
   });
 
+  it.each([
+    { clone: "current", runtime: ".data" },
+    { clone: "legacy", runtime: ".local-wt" },
+  ])("reports the $runtime runtime paths of a $clone clone", async ({ clone, runtime }) => {
+    const cwd = temp();
+    if (clone === "legacy")
+      mkdirSync(join(cwd, ".local-wt/workspace-registry"), { recursive: true });
+    const result = await runMain(["config", "--json"], { cwd });
+    expect(result.code, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).workspace).toMatchObject({
+      registryDir: join(cwd, runtime, "workspace-registry"),
+      runtimeDir: join(cwd, runtime),
+    });
+  });
+
   it("accepts the published manifest example", async () => {
     const root = temp();
     const home = join(root, "home");
@@ -185,7 +200,7 @@ describe("config command", () => {
     expect(result.stdout).toContain("touch");
     expect(result.stdout).not.toContain("NOT_AUTHORED");
     expect(existsSync(sentinel)).toBe(false);
-    expect(existsSync(join(cwd, ".local-wt"))).toBe(false);
+    expect(existsSync(join(cwd, ".data"))).toBe(false);
   });
 
   it("selects the whole merged family independently of profile and reports conventions-only capability", async () => {
@@ -261,13 +276,13 @@ describe("config command", () => {
         location: { path: join(companion, "alignfirst.json"), in: "companion", exists: true },
         portRange: { first: 28100, last: 28199 },
         hasDevServer: true,
-        registryDir: join(companion, ".local-wt/workspace-registry"),
+        registryDir: join(companion, ".data/workspace-registry"),
       },
     });
     expect(report.workspace.runtimeDir).toBe(report.locations.workspaceRuntime.path);
     expect(report.workspace.runtimeDir).toMatch(/\/worktrees\/app-[a-f0-9]{64}$/);
-    expect(existsSync(join(companion, ".local-wt"))).toBe(false);
-    expect(existsSync(join(project, ".local-wt"))).toBe(false);
+    expect(existsSync(join(companion, ".data"))).toBe(false);
+    expect(existsSync(join(project, ".data"))).toBe(false);
   });
 
   it("reports a profile-only selection without creating a companion", async () => {

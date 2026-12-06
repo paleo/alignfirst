@@ -100,7 +100,7 @@ describe("externally created same-basename worktrees", () => {
       expect(waited.status, waited.stderr).toBe(0);
       expect(entryAt(fx, fx.second).entry.preparationOwner).toBeUndefined();
       for (const target of [fx.first, fx.second])
-        expect(existsSync(join(target, ".local-wt"))).toBe(false);
+        expect(existsSync(join(target, ".data"))).toBe(false);
       for (const target of [fx.first, fx.second])
         expect(entryAt(fx, target).entry.status).toBe("ready");
     },

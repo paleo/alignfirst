@@ -88,7 +88,7 @@ describe("teardown", () => {
     expect(lstatSync(registryDir(fx)).isDirectory()).toBe(true);
     expect(entryAt(fx, fx.repo)).toBeUndefined();
     expect(entryAt(fx, linked)).toEqual(original);
-    expect(realpathSync(join(linked, ".local-wt/workspace-registry"))).toBe(registryDir(fx));
+    expect(realpathSync(join(linked, ".data/workspace-registry"))).toBe(registryDir(fx));
     expect(realpathSync(join(linked, ".plans"))).toBe(join(fx.repo, ".plans"));
     expect(git(fx.repo, "worktree", "list", "--porcelain")).toBe(worktrees);
     await runKernel(fx, ["teardown"]);
@@ -178,7 +178,7 @@ describe("teardown", () => {
     let setups = 0;
     const dev = (args: string[]) =>
       runDevServer(
-        { recipe: DEFAULTS, runtimeDir: ".local-wt", servers: [], setup: () => void ++setups },
+        { recipe: DEFAULTS, runtimeDir: ".data", servers: [], setup: () => void ++setups },
         { ...fx.operation, cwd: linked, command: parseDevArgs(args) },
       );
     await dev(["down"]);
@@ -286,10 +286,8 @@ function preservationSnapshot(fx: KernelFixture, worktree: string): object {
   return {
     readme: readFileSync(join(worktree, "README.md"), "utf8"),
     dependency: readFileSync(join(worktree, "node_modules/retained"), "utf8"),
-    log: readFileSync(join(worktree, ".local-wt/logs/workspace-setup.log"), "utf8"),
-    links: [".plans", ".local-wt/workspace-registry"].map((link) =>
-      readlinkSync(join(worktree, link)),
-    ),
+    log: readFileSync(join(worktree, ".data/logs/workspace-setup.log"), "utf8"),
+    links: [".plans", ".data/workspace-registry"].map((link) => readlinkSync(join(worktree, link))),
     worktrees: git(fx.repo, "worktree", "list", "--porcelain"),
     refs: git(fx.repo, "show-ref"),
     status: git(worktree, "status", "--porcelain", "--untracked-files=all"),

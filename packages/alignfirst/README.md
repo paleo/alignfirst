@@ -17,17 +17,38 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec
 ```
 
+<details>
+<summary>With Bun</summary>
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec
+```
+
+</details>
+
 Install the `alignfirst` skill when a project's `AGENTS.md` does not run `npx alignfirst context`; it lets the agent recognize a protocol named in prose:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
 ```
 
+<details>
+<summary>With Bun</summary>
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill alignfirst
+```
+
+</details>
+
 ## Protocols
 
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
 
-| Workflow | Command | Result |
+| Protocols | Command | Result |
 | --- | --- | --- |
 | Specification | `/alspec <request>` | Discuss and write a technical specification. |
 | Planning | `/alplan` | Turn a specification into one or more implementation plans. |
@@ -94,7 +115,7 @@ Run `alignfirst --help` for command usage or `alignfirst guide` to choose a prot
 
 ## Multi-stack workspaces and configuration
 
-Use `npx -y alignfirst workspace` or `bunx --bun alignfirst workspace` for Node, Python and other stacks. No project wrapper or local dependency is needed. Prepare usable effective plans and selected runtime storage before setup. Local runtime requires ignored/untracked `.local-wt/`; companion runtime creates no checkout runtime directories or links. Without a manifest, readiness is protocol-ready; no install/build, ports or services are implied.
+Use `npx -y alignfirst workspace` or `bunx --bun alignfirst workspace` for Node, Python and other stacks. No project wrapper or local dependency is needed. Prepare usable effective plans and selected runtime storage before setup. Local runtime lives in `.data/`, where the kernel owns the ignored, untracked `logs/` and `workspace-registry/`; companion runtime creates no checkout runtime directories or links. Without a manifest, readiness is protocol-ready; no install/build, ports or services are implied.
 
 One selected `alignfirst.json`/`.jsonc` holds `schemaVersion: 1`, optional URI-valued `$schema`, nested `conventions`, `plans`, the deprecated `assistantInstructionsFile`, `workspace` and `devServer`. JSON is strict; JSONC permits comments/trailing commas. Ambiguity, unknown properties and unsupported schemas fail without fallback. One complete editor schema ships with AlignFirst; future breaking majors require retained in-memory converters through the CLI major. Reads never rewrite committed configuration.
 

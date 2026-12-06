@@ -4,9 +4,7 @@ Companion products for AI-assisted software work. They can be used independently
 
 Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
-## Command skills
-
-Ten Agent Skill stubs expose the CLIs as commands, such as `/alspec` in Claude Code and `$alspec` in Codex. Nine run the AlignFirst CLI ([details](packages/alignfirst/README.md#protocols)); `aligndev` turns the session into an AlignDev assistant through the AlignDev CLI ([details](packages/aligndev/README.md)). Install them globally:
+## Install the command skills
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
@@ -15,9 +13,23 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec --skill aligndev
 ```
 
+<details>
+<summary>With Bun</summary>
+
+```sh
+bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
+  --skill alspec --skill alplan --skill al --skill almerge \
+  --skill alreview --skill aldescription --skill alcatchup \
+  --skill alcatchupaad --skill alcatchupspec --skill aligndev
+```
+
+</details>
+
+## Skills
+
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
 
-| Workflow | Command | Result |
+| Protocols | Command | Result |
 | --- | --- | --- |
 | Specification | `/alspec <request>` | Discuss and write a technical specification. |
 | Planning | `/alplan` | Turn a specification into one or more implementation plans. |

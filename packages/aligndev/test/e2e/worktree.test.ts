@@ -181,7 +181,7 @@ function makeFixture(mode: Mode): Fixture {
     ALIGNFIRST_ARCHIVE_THRESHOLD_DAYS: "99999",
   };
   git(base, env, "init", "--quiet", "--initial-branch=main", repo);
-  writeFileSync(join(repo, ".gitignore"), "/.plans\n/.local\n/.local-wt/\n");
+  writeFileSync(join(repo, ".gitignore"), "/.plans\n/.local\n/.data/\n");
   git(repo, env, "add", ".gitignore");
   git(repo, env, "commit", "--quiet", "-m", "initial");
   const plans = join(repo, ".plans");

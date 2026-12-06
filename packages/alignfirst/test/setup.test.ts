@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { main } from "../src/cli.js";
 import { diagnoseInstructions } from "../src/setup/instructions.js";
 import { SETUP_TOPICS } from "../src/setup/topics.js";
 import {
@@ -19,6 +20,7 @@ import {
   git,
   initRepository,
   makeCompanionProject,
+  makeSink,
   makeTempDir,
   runMain,
 } from "./helpers.js";
@@ -63,10 +65,11 @@ describe("setup init", () => {
       plans: { autoArchive: true },
     });
     expect(existsSync(join(project, ".plans"))).toBe(true);
-    expect(existsSync(join(project, ".local-wt"))).toBe(false);
+    expect(existsSync(join(project, ".data"))).toBe(false);
     expect(readFileSync(join(project, ".gitignore"), "utf-8").split("\n")).toEqual([
       ".plans",
-      ".local-wt/",
+      ".data/logs/",
+      ".data/workspace-registry",
       "",
     ]);
     expect(instructionStatus(project, "AGENTS.md")).toBe("current");
@@ -80,6 +83,37 @@ describe("setup init", () => {
         readFileSync(join(project, name), "utf-8"),
       ),
     ).toEqual(files);
+  });
+
+  it("ignores only the kernel-owned .data paths, including a linked worktree's registry link", async () => {
+    const project = makeProject();
+    expect((await runMain(["setup", "init"], { cwd: project })).code).toBe(0);
+    git(project, "add", ".gitignore");
+    git(project, "commit", "--quiet", "-m", "ignore runtime");
+    mkdirSync(join(project, ".data/workspace-registry"), { recursive: true });
+    const linked = join(dirname(project), "linked");
+    git(project, "worktree", "add", "--quiet", "-b", "linked", linked);
+    mkdirSync(join(linked, ".data"));
+    symlinkSync(
+      join(project, ".data/workspace-registry"),
+      join(linked, ".data/workspace-registry"),
+    );
+    writeFileSync(join(linked, ".data/seed.json"), "{}");
+    expect(git(linked, "status", "--porcelain", "--untracked-files=all", "--", ".data")).toBe(
+      "?? .data/seed.json",
+    );
+  });
+
+  it("ignores the legacy .local-wt/ runtime directory in a legacy clone", async () => {
+    const project = makeProject();
+    mkdirSync(join(project, ".local-wt/workspace-registry"), { recursive: true });
+    const result = await runMain(["setup", "init"], { cwd: project });
+    expect(result.code, result.stderr).toBe(0);
+    expect(readFileSync(join(project, ".gitignore"), "utf-8").split("\n")).toEqual([
+      ".plans",
+      ".local-wt/",
+      "",
+    ]);
   });
 
   it("keeps the repository clean with a companion default location", async () => {
@@ -136,7 +170,9 @@ describe("setup init", () => {
     const result = await runMain(["setup", "init", "--git-exclude"], { cwd: project });
     expect(result.code).toBe(0);
     expect(existsSync(join(project, ".gitignore"))).toBe(false);
-    expect(git(project, "check-ignore", "--", ".plans", ".local-wt/")).toBe(".plans\n.local-wt/");
+    expect(
+      git(project, "check-ignore", "--", ".plans", ".data/logs/", ".data/workspace-registry"),
+    ).toBe(".plans\n.data/logs/\n.data/workspace-registry");
   });
 });
 
@@ -194,6 +230,26 @@ describe("setup guide", () => {
     expect(launchers.filter((launcher) => !allowed.has(launcher))).toEqual([]);
   });
 
+  it.each([
+    ["node", "https://github.com/paleo/alignfirst"],
+    ["bun", "https://github.com/paleo/alignfirst/tree/main/skills-variants/bun"],
+  ] as const)("installs the skills variant of the %s runtime", async (runtime, source) => {
+    const cwd = temp();
+    const env = { PATH: "" };
+    const stdout = makeSink();
+    const code = await main({
+      argv: ["runtime", "alignfirst", "setup", "guide", "skills"],
+      cwd,
+      home: cwd,
+      env,
+      evidence: { runtime, env, cwd, executable: "/runtime" },
+      stdout,
+      stderr: makeSink(),
+    });
+    expect(code).toBe(0);
+    expect(stdout.text()).toContain(`skills add ${source} --global`);
+  });
+
   it("names only registered topics in the templates", () => {
     const names = new Set(SETUP_TOPICS.map(({ name }) => name));
     for (const { file, content } of readSetupTemplates()) {
@@ -221,11 +277,35 @@ describe("setup", () => {
 });
 
 describe("setup state report", () => {
-  it("reports the directory-only .local-wt/ rule as ignored before the directory exists", async () => {
+  it.each([[".data/logs/\n.data/workspace-registry\n"], [".data/\n"]])(
+    "reports the kernel-owned .data paths as ignored before they exist: %j",
+    async (rules) => {
+      const project = makeProject();
+      writeFileSync(join(project, ".gitignore"), rules);
+      const result = await runMain(["setup"], { cwd: project });
+      expect(lineOf(result.stdout, "- Workspace:")).toContain(
+        ".data/logs/ ignored; .data/workspace-registry ignored",
+      );
+    },
+  );
+
+  it.each([
+    { clone: "a legacy clone", entry: ".local-wt/workspace-registry", runtime: /\.local-wt\/ / },
+    { clone: "a leftover .local-wt", entry: ".local-wt/logs", runtime: /\.data\/logs\/ / },
+  ])("routes $clone to the upgrade-data-dir topic", async ({ entry, runtime }) => {
     const project = makeProject();
-    writeFileSync(join(project, ".gitignore"), ".local-wt/\n");
+    mkdirSync(join(project, entry), { recursive: true });
     const result = await runMain(["setup"], { cwd: project });
-    expect(result.stdout).toMatch(/^- Workspace: .*\.local-wt\/ ignored\b/m);
+    expect(result.stdout).toMatch(/^- Legacy: 1 signal$/m);
+    expect(result.stdout).toMatch(/^ {2}- .*: alignfirst setup guide upgrade-data-dir$/m);
+    expect(lineOf(result.stdout, "- Workspace:")).toMatch(runtime);
+  });
+
+  it("reports no runtime legacy signal in a clone on .data", async () => {
+    const project = makeProject();
+    mkdirSync(join(project, ".data/workspace-registry"), { recursive: true });
+    const result = await runMain(["setup"], { cwd: project });
+    expect(result.stdout).toMatch(/^- Legacy: none$/m);
   });
 
   it("reports a shared .local symlink in a linked worktree as ignored", async () => {
@@ -252,6 +332,10 @@ function readSetupTemplates(): SetupTemplate[] {
   return readdirSync(SETUP_TEMPLATES, { recursive: true, encoding: "utf-8" })
     .filter((file) => file.endsWith(".md"))
     .map((file) => ({ file, content: readFileSync(join(SETUP_TEMPLATES, file), "utf-8") }));
+}
+
+function lineOf(stdout: string, prefix: string): string | undefined {
+  return stdout.split("\n").find((line) => line.startsWith(prefix));
 }
 
 function instructionStatus(project: string, file: string): string {

@@ -49,7 +49,7 @@ beforeEach(() => {
     },
   };
   config = {
-    runtimeDir: ".local-wt",
+    runtimeDir: ".data",
     sharedDirs: [],
     gitignoredFiles: [],
     recipe: { kind: "defaults" },
@@ -194,7 +194,7 @@ describe("installed CLI boundary", () => {
     ]);
     expect(currentEntry()?.status).toBe("ready");
     expect(currentEntry()?.devSetupFailure).toBeDefined();
-    expect(existsSync(join(root, ".local-wt/logs/workspace-setup.progress"))).toBe(false);
+    expect(existsSync(join(root, ".data/logs/workspace-setup.progress"))).toBe(false);
   });
 
   it("dispatches a stop child through the installed CLI in the actual target cwd", async () => {

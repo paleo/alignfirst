@@ -1,8 +1,9 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { WorkspaceError } from "./errors.js";
 import { canonicalPath } from "./git.js";
+import { LEGACY_RUNTIME_DIR, REGISTRY_SUBDIR, RUNTIME_DIR } from "./storage.js";
 
 export interface RegistryOwner {
   in: "project" | "companion";
@@ -15,10 +16,7 @@ export function registryOwner(mainWorktree: string, registryDir: string): Regist
   const main = canonicalPath(mainWorktree);
   const directory = resolve(main, registryDir);
   const placement = isWithin(main, directory) ? "project" : "companion";
-  if (
-    placement === "companion" &&
-    directory !== join(dirname(dirname(directory)), ".local-wt", "workspace-registry")
-  )
+  if (placement === "companion" && !isRuntimeRegistry(directory))
     throw new WorkspaceError(
       `Invalid companion registry layout: ${directory}. Use the resolved selected storage destination.`,
     );
@@ -27,6 +25,14 @@ export function registryOwner(mainWorktree: string, registryDir: string): Regist
     mainWorktree: main,
     registryDir: directory,
   };
+}
+
+function isRuntimeRegistry(directory: string): boolean {
+  const runtimeDirName = basename(dirname(directory));
+  return (
+    basename(directory) === REGISTRY_SUBDIR &&
+    (runtimeDirName === RUNTIME_DIR || runtimeDirName === LEGACY_RUNTIME_DIR)
+  );
 }
 
 export function assertRegistryOwnership(

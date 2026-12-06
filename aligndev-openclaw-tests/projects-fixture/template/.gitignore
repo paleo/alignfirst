@@ -1,5 +1,5 @@
 node_modules/
 .local
-.local-wt
+.data
 .plans
 local.env

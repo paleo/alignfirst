@@ -168,9 +168,9 @@ describe("external runtime ownership", () => {
       basename(first.runtimeDir),
       basename(second.runtimeDir),
     ]);
-    expect(existsSync(join(main, ".local-wt"))).toBe(false);
+    expect(existsSync(join(main, ".data"))).toBe(false);
     expect(existsSync(join(first.runtimeDir, "workspace-registry"))).toBe(false);
-    expect(runtimeDirForTarget({ runtimeDir: ".local-wt", storage }, sibling.currentWorktree)).toBe(
+    expect(runtimeDirForTarget({ runtimeDir: ".data", storage }, sibling.currentWorktree)).toBe(
       second.runtimeDir,
     );
     expect(setupLogPath(second.runtimeDir)).toBe(
@@ -179,6 +179,16 @@ describe("external runtime ownership", () => {
     expect(setupProgressPath(second.runtimeDir)).toBe(
       join(second.runtimeDir, "logs/workspace-setup.progress"),
     );
+  });
+
+  it("claims and asserts runtime ownership below a legacy .local-wt companion tree", async () => {
+    mkdirSync(join(root, "companion/.local-wt/workspace-registry"), { recursive: true });
+    const legacy = resolveWorkspaceStorage(storage, storage.currentWorktree);
+    const runtime = await activeTarget(legacy);
+    expect(runtime.runtimeDir).toBe(
+      join(root, "companion/.local-wt/worktrees", basename(storage.runtimeDir)),
+    );
+    expect(() => assertRuntimeOwnership(legacy)).not.toThrow();
   });
 
   it("rejects a foreign repository even with an empty workspace map before sidecar reads or locks", async () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { type GuideLayout, renderGuide } from "../src/guide.js";
 const LAYOUT: GuideLayout = {
-  runtimeDir: ".local-wt",
+  runtimeDir: ".data",
   sharedDirs: [".shared"],
   hasDevServer: true,
 };

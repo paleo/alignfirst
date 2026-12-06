@@ -281,7 +281,7 @@ function assertStorage(storage: WorkspaceStorage): void {
     if (root !== canonicalPath(root))
       throw new WorkspaceError(`Runtime storage root moved: ${root}.`);
     assertDirectoryPath(root, storage.runtimeDir);
-    if (dirname(storage.runtimeDir) !== resolve(root, ".local-wt/worktrees"))
+    if (dirname(storage.runtimeDir) !== resolve(root, storage.runtimeDirName, "worktrees"))
       throw pendingError(storage);
   }
 }

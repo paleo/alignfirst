@@ -44,7 +44,7 @@ describe("findOrphanNames", () => {
     const root = mkdtempSync(join(tmpdir(), "orphan-list-"));
     try {
       execFileSync("git", ["init", "-q", root]);
-      const registryDir = registryDirFor(".local-wt");
+      const registryDir = registryDirFor(".data");
       const data = registry();
       data.workspaces["wt-b"].status = "pending";
       writeWorkspaces(root, registryDir, {
@@ -56,7 +56,7 @@ describe("findOrphanNames", () => {
       let purges = 0;
       await runWorkspace(
         {
-          runtimeDir: ".local-wt",
+          runtimeDir: ".data",
           sharedDirs: [],
           gitignoredFiles: [],
           recipe: { kind: "defaults" },

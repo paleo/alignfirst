@@ -38,7 +38,7 @@ Run one command from the main-worktree root, with the settled conventions. The b
 | `--branch-template <template>` | `conventions.git.branchNameTemplate` |
 | `--commit-style conventionalCommit` | `conventions.git.commit.style` |
 | `--commit-ticket-reference <reference>` | `conventions.git.commit.ticketReference`, `bracketed` or `bracketedHash`; requires `--commit-style` |
-| `--no-agent-coauthoring` | `conventions.git.agentCoauthoring: false`: no coding-agent attribution in commits |
+| `--no-agent-coauthoring` | `conventions.git.agentCoauthoring: false`: no coding-agent attribution in commit messages, PR/MR descriptions and comments |
 | `--plans-folder <name>` | `plans.repositoryFolder`: the project's folder in a work-files repository |
 | `--default-location`, `--item` | Register a companion first; see `{{CMD}} setup guide companion` |
 | `--git-exclude` | Write ignore rules root-anchored to `.git/info/exclude` instead of `.gitignore` |
@@ -49,7 +49,7 @@ The command is idempotent. It validates everything before the first change, then
 1. **Companion.** Registers the companion when `--default-location` is given.
 2. **Configuration.** Writes `alignfirst.json` when the selected location holds no configuration file: `schemaVersion: 1`, the conventions given as flags, and `plans` with `autoArchive: true`. A flag left out leaves its field out. An existing configuration stays unchanged, and the command warns about the flags it did not apply; edit the file by hand instead (`{{CMD}} setup guide configuration`).
 3. **Work files.** Creates the effective `.plans` directory when it is missing. When the product repository tracks files in it, the command fails before any change; see `{{CMD}} setup guide work-files`.
-4. **Ignore rules.** Ignores `.plans` when it resolves inside the project, and `.local-wt/` when the workspace runtime is project-local, each only when Git does not already ignore it.
+4. **Ignore rules.** Ignores `.plans` when it resolves inside the project, and `.data/logs/` and `.data/workspace-registry` when the workspace runtime is project-local (`.local-wt/` in a legacy clone), each only when Git does not already ignore it.
 5. **Instructions.** Inserts the bootstrap section, as `{{CMD}} setup instructions --write` does.
 
 When the team has a work-files repository, continue with `{{CMD}} setup guide work-files`.

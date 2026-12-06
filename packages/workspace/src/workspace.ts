@@ -52,7 +52,6 @@ import { followLogFile, LOG_TAIL_LINES, replayTail } from "./log-polling.js";
 import { findOrphanNames } from "./orphans.js";
 import { defaultCommands, devCmd, installedCliCommand, wsCmd } from "./invocation.js";
 import type { WorkspaceOperation, WorkspaceOutput } from "./operation.js";
-import type { WorkspaceStorage } from "./storage.js";
 import type { WorkspaceManifest } from "./workspace-config-types.js";
 import { executeCommand } from "./command-executor.js";
 import {
@@ -65,7 +64,12 @@ import { stopTarget } from "./target-stop.js";
 import { formatPorts } from "./ports.js";
 import { isProcessAlive, stopProcessGroup } from "./process-control.js";
 import { assertRegistryOwnership } from "./registry-ownership.js";
-import { runtimeDirForTarget, resolveWorkspaceStorage } from "./storage.js";
+import {
+  REGISTRY_SUBDIR,
+  runtimeDirForTarget,
+  resolveWorkspaceStorage,
+  type WorkspaceStorage,
+} from "./storage.js";
 import {
   assertRuntimeOwnership,
   claimRuntimeInRegistry,
@@ -88,7 +92,6 @@ import {
   findWorkspaceByPath,
   type RuntimeOwner,
   readWorkspaces,
-  REGISTRY_SUBDIR,
   registerWorkspace,
   registryDirFor,
   resolveCurrentWorkspace,
@@ -122,7 +125,7 @@ export interface WorkspaceConfig {
   /** Directories symlinked from the main worktree. */
   sharedDirs: string[];
   /**
-   * Per-worktree runtime directory, relative to the worktree root (e.g. `.local-wt`).
+   * Per-worktree runtime directory, relative to the worktree root (e.g. `.data`).
    * Holds the setup log and dev-server logs.
    */
   runtimeDir: string;

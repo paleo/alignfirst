@@ -150,7 +150,7 @@ export function pathExists(path: string): boolean {
     lstatSync(path);
     return true;
   } catch (error) {
-    if (isNodeError(error) && error.code === "ENOENT") return false;
+    if (isNodeError(error) && (error.code === "ENOENT" || error.code === "ENOTDIR")) return false;
     throw error;
   }
 }

@@ -75,7 +75,7 @@ function prepareProject() {
   );
   writeFileSync(
     join(root, ".gitignore"),
-    "node_modules/\n.plans/\n.local-wt/\nartifacts/\n.workers/\nowned-worktree/\n*.jsonl\n",
+    "node_modules/\n.plans/\n.data/\nartifacts/\n.workers/\nowned-worktree/\n*.jsonl\n",
   );
   check("git-init", "git", ["init", "-b", "main"]);
   check("git-add", "git", ["add", "."]);
@@ -374,7 +374,7 @@ function workspaceLifecycle() {
 function prepareWorkspaceFixture(project, probes) {
   mkdirSync(join(project, ".plans"), { recursive: true });
   writeFileSync(join(project, ".plans/preserved.txt"), "preserve plans");
-  writeFileSync(join(project, ".gitignore"), ".plans/\n.local-wt/\n");
+  writeFileSync(join(project, ".gitignore"), ".plans/\n.data/\n");
   writeFileSync(
     join(project, "probe.mjs"),
     `import {appendFileSync,readFileSync,writeFileSync} from 'node:fs';

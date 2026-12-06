@@ -30,7 +30,7 @@ import type {
 } from "./file-entries.js";
 import type { WorkspaceOutput } from "./operation.js";
 import { detectCommonJsError, patchEnvFile } from "./helpers.js";
-import { runtimeDirForTarget, type WorkspaceStorage } from "./storage.js";
+import { RUNTIME_DIR, runtimeDirForTarget, type WorkspaceStorage } from "./storage.js";
 import {
   interpolate,
   resolveCommand,
@@ -93,7 +93,7 @@ function adaptWorkspace(
   options: ManifestAdapterOptions,
 ): ManifestWorkspaceHooks {
   return {
-    runtimeDir: ".local-wt",
+    runtimeDir: options.storage?.runtimeDirName ?? RUNTIME_DIR,
     sharedDirs: settings.sharedDirs ?? [],
     signal: options.signal,
     gitignoredFiles: (settings.gitignoredFiles ?? []).map((entry) =>
@@ -170,7 +170,7 @@ function adaptDev(
   options: ManifestAdapterOptions,
 ): DevServerConfig {
   return {
-    runtimeDir: ".local-wt",
+    runtimeDir: options.storage?.runtimeDirName ?? RUNTIME_DIR,
     recipe: options.recipe,
     signal: options.signal,
     ports: dev.ports,
@@ -345,7 +345,8 @@ function adaptFile<C extends AdapterFileContext>(
     optional: entry.optional,
     source: adaptFileSource<C>(entry, `${prefix}Content`, options),
     patch: adaptFilePatch<C>(entry, `${prefix}Patch`, options),
-    validateDestination: (ctx) => assertDistinctDestinations(ctx.currentWorktree, paths),
+    validateDestination: (ctx) =>
+      assertDistinctDestinations(ctx.currentWorktree, paths, options.storage?.registryDir),
   };
 }
 
@@ -500,7 +501,7 @@ function adapterContext(
       configurationDir: options.configurationDir,
       companionDir: options.companionDir,
       runtimeDir: runtimeDirForTarget(
-        { runtimeDir: ".local-wt", storage: options.storage },
+        { runtimeDir: options.storage?.runtimeDirName ?? RUNTIME_DIR, storage: options.storage },
         base.currentWorktree,
       ),
     },

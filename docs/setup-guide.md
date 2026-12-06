@@ -53,7 +53,7 @@ To add a topic:
 | `{{CMD}}` | The caller's invocation form, such as `npx -y alignfirst` or `bunx --bun alignfirst` |
 | `{{TOPICS}}` | The topic list from the registry |
 | `{{SKILLS}}` | The `skills` CLI through the caller's package runner, such as `npx -y skills` or `pnpm dlx skills` |
-| `{{SKILLS_INSTALL}}` | The `skills add` command for every command skill plus `aligndev`, with `--agent <host>`; templates add the code fence |
+| `{{SKILLS_INSTALL}}` | The `skills add` command for every command skill plus `aligndev`, with `--agent <host>`, from the variant of the caller's runtime (see [agent-skills.md](agent-skills.md)); templates add the code fence |
 | `{{SAMPLE_MANIFEST}}` | The content of `examples/alignfirst.json` |
 | `{{PROJECT_PATH}}` | The main-worktree path, in `snippets/global-bootstrap.md` only |
 

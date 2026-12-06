@@ -74,7 +74,7 @@ Remove the old AlignFirst section from `AGENTS.md` or `CLAUDE.md`; the bootstrap
 Replace the full protocol content with CLI-backed stubs:
 
 ```sh
-{{SKILLS}} update --global --yes
+{{SKILLS}} update --global --yes --source paleo/alignfirst
 ```
 
 `{{CMD}} setup guide skills` covers new installations.

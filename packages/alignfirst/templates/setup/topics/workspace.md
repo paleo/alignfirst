@@ -22,11 +22,13 @@ Main can be adopted before its initial commit. Staged plans or runtime paths, sh
 
 ### Runtime storage
 
-With project placement, each worktree has its own `.local-wt/`, ignored, untracked and free of conflicting files or symlinks. Setup creates it when absent. Its kernel-owned `workspace-registry/` subtree lives in main; each linked worktree links only to its own main's registry.
+With project placement, each worktree keeps its runtime in `.data/`. Setup creates it when absent. The kernel owns two subfolders, which must be ignored and untracked: `.data/logs/` holds the setup and dev-server logs, and `.data/workspace-registry/` lives in main, where each linked worktree links to it. The rest of `.data` belongs to the project: it may track files there, seed recipe files or link shared directories.
 
-`setup init` adds the `.local-wt/` ignore rule when the runtime is project-local, and the report shows whether it is ignored. A tracked `.gitignore` rule needs the user's approval. When project files must stay unchanged, `--git-exclude` writes a root-anchored rule to `.git/info/exclude` instead. Local exclusions still change Git metadata.
+When the runtime is project-local, `setup init` adds two ignore rules: `.data/logs/` and `.data/workspace-registry`. The registry rule has no trailing slash, because Git never matches a directory-only rule against the registry link of a linked worktree. The report shows whether each path is ignored. A tracked `.gitignore` rule needs the user's approval. When project files must stay unchanged, `--git-exclude` writes root-anchored rules to `.git/info/exclude` instead. Local exclusions still change Git metadata.
 
-With the companion's `workspaceRuntime` effectively `companion`, the registry is `<companion>/.local-wt/workspace-registry`, and each real worktree gets a path-derived runtime directory under `<companion>/.local-wt/worktrees/`. This creates no checkout runtime directory, placeholder, registry link or runtime ignore rule. Companion placement does not suppress explicit shared-directory links, project hooks, generated application files or Git operations. Generated-file entries stay confined to the checkout.
+With the companion's `workspaceRuntime` effectively `companion`, the registry is `<companion>/.data/workspace-registry`, and each real worktree gets a path-derived runtime directory under `<companion>/.data/worktrees/`. This creates no checkout runtime directory, placeholder, registry link or runtime ignore rule. Companion placement does not suppress explicit shared-directory links, project hooks, generated application files or Git operations. Generated-file entries stay confined to the checkout.
+
+A clone whose main worktree, or companion directory, still holds `.local-wt/workspace-registry` stays on the legacy `.local-wt` runtime directory, with the former whole-directory rules, until upgraded with `{{CMD}} setup guide upgrade-data-dir`.
 
 Preserve and repair conflicting or redirected registry state before retrying.
 
