@@ -111,6 +111,19 @@ describe("setup init", () => {
     },
   );
 
+  it("keeps the .data rule when the project tracks a file in .data", async () => {
+    const project = makeProject();
+    const rules = ".plans\n.data\n";
+    writeFileSync(join(project, ".gitignore"), rules);
+    mkdirSync(join(project, ".data"));
+    writeFileSync(join(project, ".data/seed.json"), "{}");
+    git(project, "add", "-f", ".data/seed.json");
+    expect((await runMain(["setup", "init"], { cwd: project })).code).toBe(0);
+    expect(readFileSync(join(project, ".gitignore"), "utf-8")).toBe(rules);
+    const report = await runMain(["setup"], { cwd: project });
+    expect(lineOf(report.stdout, "- Workspace:")).toContain(".data ignored");
+  });
+
   it.each([
     { clone: "a .data clone", runtime: ".data", entry: ".data" },
     { clone: "a legacy clone", runtime: ".local-wt", entry: ".local-wt/workspace-registry" },
