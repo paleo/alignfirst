@@ -192,6 +192,22 @@ describe("setup init", () => {
     expect(existsSync(join(project, ".gitignore"))).toBe(false);
     expect(git(project, "check-ignore", "--", ".plans", ".data")).toBe(".plans\n.data");
   });
+
+  it("counts an excluded bare rule behind a directory-only .gitignore rule", async () => {
+    const project = makeProject();
+    mkdirSync(join(project, ".data"));
+    writeFileSync(join(project, ".gitignore"), ".plans/\n.data/\n");
+    const exclude = join(project, ".git/info/exclude");
+    for (let run = 0; run < 2; ++run)
+      expect((await runMain(["setup", "init", "--git-exclude"], { cwd: project })).code).toBe(0);
+    expect(
+      readFileSync(exclude, "utf-8")
+        .split("\n")
+        .filter((line) => line.startsWith("/")),
+    ).toEqual(["/.plans", "/.data"]);
+    const report = await runMain(["setup"], { cwd: project });
+    expect(lineOf(report.stdout, "- Workspace:")).toContain(".data ignored");
+  });
 });
 
 describe("setup instructions", () => {
@@ -299,6 +315,7 @@ describe("setup state report", () => {
     { rules: ".plans\n.data\n.local\n", state: "ignored" },
     { rules: "/.plans\n/.data\n/.local\n", state: "ignored" },
     { rules: ".plans/\n.data/\n.local/\n", state: "not ignored" },
+    { rules: ".plans\n!.plans\n.data\n!.data\n.local\n!.local\n", state: "not ignored" },
   ])("reports the rules $rules as $state", async ({ rules, state }) => {
     const project = makeProject();
     writeFileSync(join(project, ".gitignore"), rules);
