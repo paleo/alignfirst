@@ -92,7 +92,7 @@ If you can't edit the project's `AGENTS.md` file, add an AlignFirst section to y
 
 Run:
 
-```
+```sh
 npx alignfirst doctor
 ```
 
