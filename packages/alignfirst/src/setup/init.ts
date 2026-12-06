@@ -11,7 +11,8 @@ import { dirname, join, resolve } from "node:path";
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
-import { assertMainWorktreeRoot, gitOutput, gitSucceeds } from "../git.js";
+import { assertMainWorktreeRoot, gitOutput } from "../git.js";
+import { ignoreState } from "../ignore-state.js";
 import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { validateProjectConfig } from "../project-config.js";
 import {
@@ -22,7 +23,6 @@ import {
   previewCompanionRegistration,
   registerCompanion,
 } from "../project-layout.js";
-import { runtimeIgnoreRules } from "../runtime-ignore.js";
 import {
   describeInstructions,
   fenced,
@@ -175,20 +175,22 @@ function createPlansDirectory(ctx: CommandContext, layout: ProjectLayout): void 
   writeStep(ctx, "Work files", exists ? "unchanged" : "created", path);
 }
 
-/** Adds a rule only for a path that Git does not already ignore. */
+/**
+ * Adds a bare rule for a path that Git does not already ignore through a rule that also matches a
+ * symlink.
+ */
 function addIgnoreRules(ctx: CommandContext, layout: ProjectLayout, gitExclude: boolean): void {
   const root = ctx.cwd;
   const target = gitExclude ? excludeFile(root) : join(root, ".gitignore");
-  const runtimeInProject = layout.storage.in === "project";
   const candidates = [
     { name: ".plans", inProject: layout.locations[".plans"].in === "project" },
-    ...runtimeIgnoreRules(layout.storage).map((name) => ({ name, inProject: runtimeInProject })),
+    { name: layout.storage.runtimeDirName, inProject: layout.storage.in === "project" },
   ];
   const rules: string[] = [];
   for (const { name, inProject } of candidates) {
     const step = `Ignore ${name}`;
     if (!inProject) writeStep(ctx, step, "skipped");
-    else if (gitSucceeds(root, "check-ignore", "-q", "--", name)) writeStep(ctx, step, "unchanged");
+    else if (ignoreState(root, name) === "ignored") writeStep(ctx, step, "unchanged");
     else {
       rules.push(gitExclude ? `/${name}` : name);
       writeStep(ctx, step, "created", target);

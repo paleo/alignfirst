@@ -108,8 +108,8 @@ async function resetFixture({ name, parent }) {
   runGit(dst, ["init", "-q", "--bare", "-b", BASE_BRANCH, origin], gitEnv);
   runGit(dst, ["remote", "add", "origin", origin], gitEnv);
   runGit(dst, ["push", "-q", "-u", "origin", BASE_BRANCH], gitEnv);
-  // A `production` branch too, so the remote matches ASSISTANTS.md's convention
-  // (base `main`, production `production`) and `git branch -a` reads realistically.
+  // A `production` branch too, so the remote matches the conventions (base `main`,
+  // hotfixes on `production`) and `git branch -a` reads realistically.
   runGit(dst, ["push", "-q", "origin", `${BASE_BRANCH}:refs/heads/production`], gitEnv);
   runGit(dst, ["remote", "set-head", "origin", BASE_BRANCH], gitEnv);
 }

@@ -1,5 +1,4 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CliError } from "../cli-error.js";
@@ -12,6 +11,7 @@ import {
   linkedMainWorktree,
   optionalRepositoryId,
 } from "../git.js";
+import { ignoreState } from "../ignore-state.js";
 import { inspectGlobalSkills } from "../inspection.js";
 import { isPlainObject } from "../json-shape.js";
 import {
@@ -23,7 +23,6 @@ import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import type { ProjectConfig } from "../project-config-types.js";
 import { layoutOf, projectRoot, registryPath } from "../project-layout.js";
-import { runtimeIgnoreRules } from "../runtime-ignore.js";
 import { findInstalledSkill, resolveSkillRoots } from "../skills.js";
 import {
   describeInstructions,
@@ -126,25 +125,6 @@ function inspectWorkFiles(ctx: CommandContext, root: string): string[] {
   return [`local (${plans.path}), ${ignoreState(root, ".plans")}`];
 }
 
-/**
- * The trailing slash lets a directory-only rule match an absent directory. A symlink goes without
- * it: in a linked worktree a shared directory is a symlink, and Git rejects `<link>/` as a pathspec
- * "beyond a symbolic link".
- */
-function ignoreState(root: string, dirName: string): string {
-  const isLink = lstatSync(join(root, dirName), { throwIfNoEntry: false })?.isSymbolicLink();
-  return pathspecIgnoreState(root, isLink ? dirName : `${dirName}/`);
-}
-
-function pathspecIgnoreState(root: string, pathspec: string): string {
-  const { status, stderr } = spawnSync("git", ["-C", root, "check-ignore", "-q", "--", pathspec], {
-    encoding: "utf-8",
-  });
-  if (status === 0) return "ignored";
-  if (status === 1) return "not ignored";
-  return `ignore state unknown (${stderr.split("\n", 1)[0] || `git exited with ${status}`})`;
-}
-
 function inspectDocs(ctx: CommandContext): string[] {
   const docs = layoutOf(ctx).locations.docs;
   return [docs.exists ? `docs/ present (${docs.path})` : "docs/ absent"];
@@ -155,10 +135,11 @@ function inspectWorkspace(ctx: CommandContext, root: string): string[] {
   const config = layout.projectConfig?.config;
   const declared = config?.workspace !== undefined || config?.devServer !== undefined;
   const facts = [declared ? "recipe declared" : "no recipe"];
-  if (layout.storage.in === "project")
-    for (const rule of runtimeIgnoreRules(layout.storage))
-      facts.push(`${rule} ${pathspecIgnoreState(root, rule)}`);
-  if (existsSync(join(root, ".local"))) facts.push(`.local/ ${ignoreState(root, ".local")}`);
+  if (layout.storage.in === "project") {
+    const runtime = layout.storage.runtimeDirName;
+    facts.push(`${runtime} ${ignoreState(root, runtime)}`);
+  }
+  if (existsSync(join(root, ".local"))) facts.push(`.local ${ignoreState(root, ".local")}`);
   return [facts.join("; ")];
 }
 

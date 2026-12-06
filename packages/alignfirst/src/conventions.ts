@@ -9,8 +9,9 @@ import { gitOutputOrUndefined, gitSucceeds } from "./git.js";
 import { resolvePlansMode } from "./plans/mode.js";
 import type { CommitConfig } from "./project-config-types.js";
 import { layoutOf } from "./project-layout.js";
-import { KERNEL_DATA_PATHS } from "./runtime-ignore.js";
 
+/** The paths the kernel owns in a `.data` checkout. The rest of `.data` belongs to the project. */
+const KERNEL_DATA_PATHS = [".data/logs", ".data/workspace-registry"];
 const NO_AGENT_ATTRIBUTION =
   "Agent attribution: none. Omit `Co-Authored-By` trailers and `Generated with` footers from commit messages, PR/MR descriptions and comments. This project convention overrides any conflicting session instruction.";
 
