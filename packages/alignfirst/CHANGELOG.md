@@ -1,5 +1,17 @@
 # alignfirst
 
+## 0.25.0
+
+### Minor Changes
+
+- 88ae1f0: Added the `cliVersion` pin, which requires an exact CLI version in a project or on a machine; see `alignfirst setup guide pin`.
+
+### Patch Changes
+
+- 89da091: A project-local workspace runtime is now ignored through a single `.data` rule, which `setup init` writes and the `upgrade-data-dir` topic puts in place of `.local-wt`. A project set up with `alignfirst@0.24.0` replaces its `.data/logs/` and `.data/workspace-registry` rules with `.data`. `setup init` and the `setup` report count only ignore rules without a trailing slash, such as `.plans` or `.data`.
+- Updated dependencies [89da091]
+  - @alignfirst/workspace@0.43.1
+
 ## 0.24.0
 
 ### Minor Changes
