@@ -1,6 +1,6 @@
 {
   "name": "aligndev",
-  "version": "0.37.3",
+  "version": "0.38.0",
   "license": "CC0-1.0",
   "author": "Thomas MUR",
   "description": "The AlignDev CLI: the assistant's playbook, coding-agent delegation, and project inventory.",
@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@alignfirst/docmap": "~0.13.1",
-    "@alignfirst/workspace": "~0.43.0"
+    "@alignfirst/workspace": "~0.43.1"
   },
   "devDependencies": {
     "@types/node": "~26.6.11",
