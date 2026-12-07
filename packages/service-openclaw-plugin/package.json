@@ -1,7 +1,7 @@
 {
   "name": "@alignfirst/service-openclaw-plugin",
   "version": "0.5.5",
-  "description": "OpenClaw capabilities for AlignDev.",
+  "description": "OpenClaw capabilities for AlignFirst Assistant.",
   "keywords": [
     "alignfirst",
     "openclaw",

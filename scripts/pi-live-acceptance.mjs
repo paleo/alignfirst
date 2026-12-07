@@ -60,21 +60,20 @@ function run() {
         "PI_PACKAGE_DIR",
         "PI_MANAGED_INSTALL_ROOT",
         "npm_config_user_agent",
+        "ALIGNFIRST_DELEGATED_AGENT",
       ].includes(key)
     )
       delete env[key];
   }
-  const tarballs = ["docmap", "alignfirst", "aligndev", "pi-subagent", "pi-background"].map(
-    (name) => {
-      const output = JSON.parse(
-        execFileSync("npm", ["pack", "--json", "--pack-destination", root], {
-          cwd: join(repository, "packages", name),
-          encoding: "utf8",
-        }),
-      );
-      return join(root, (Array.isArray(output) ? output[0] : Object.values(output)[0]).filename);
-    },
-  );
+  const tarballs = ["docmap", "alignfirst", "pi-subagent", "pi-background"].map((name) => {
+    const output = JSON.parse(
+      execFileSync("npm", ["pack", "--json", "--pack-destination", root], {
+        cwd: join(repository, "packages", name),
+        encoding: "utf8",
+      }),
+    );
+    return join(root, (Array.isArray(output) ? output[0] : Object.values(output)[0]).filename);
+  });
   writeFileSync(join(root, "package.json"), '{"private":true,"type":"module"}\n');
   execFileSync(
     "npm",
@@ -106,7 +105,7 @@ function run() {
   );
   mkdirSync(join(root, "home/.alignfirst"));
   writeFileSync(
-    join(root, "home/.alignfirst/aligndev.settings.json"),
+    join(root, "home/.alignfirst/settings.json"),
     JSON.stringify({
       code: {
         profiles: {

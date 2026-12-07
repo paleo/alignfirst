@@ -3,7 +3,7 @@
   "version": "0.25.0",
   "license": "CC0-1.0",
   "author": "Thomas MUR",
-  "description": "The AlignFirst CLI: protocols, work files and docs in one command.",
+  "description": "The AlignFirst CLI: protocols, work files, docs and the AlignFirst Assistant in one command.",
   "keywords": [
     "alignfirst",
     "cli",

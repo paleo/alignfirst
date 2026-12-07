@@ -1,6 +1,6 @@
 # alignfirst
 
-The AlignFirst CLI provides collaborative software-development workflows, work files, and documentation discovery.
+The AlignFirst CLI provides collaborative software-development workflows, work files, documentation discovery, and the AlignFirst Assistant.
 
 See the [product page](https://alignfirst.paroi.tech/skills) for a demonstration.
 
@@ -8,13 +8,13 @@ Supported systems: Linux and macOS, and Windows through WSL.
 
 ## Agent skill commands
 
-Nine agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They run with Node.js or Bun. Install them globally:
+Ten agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They run with Node.js or Bun. Install them globally:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec
+  --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
 <details>
@@ -24,7 +24,7 @@ npx skills add https://github.com/paleo/alignfirst --global \
 bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec
+  --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
 </details>
@@ -33,13 +33,15 @@ bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-varia
 
 On skills.sh, Snyk randomly flags some of these skills because they run an unpinned package through `npx -y`. Our skills are stubs, and the instructions come from the npm package. The red flags from Snyk are new. I'm going to wait before bringing out the heavy artillery because right now Snyk's audits aren't consistent, maybe it'll pass.
 
-GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from. Anyone can audit the exact code of a release: the **Provenance** box of its [npm page](https://www.npmjs.com/package/alignfirst) shows it.
+GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from. Anyone can audit the exact code of a release: the **Provenance** box of its [npm page](https://www.npmjs.com/package/alignfirst) shows it. Opt-in preview versions carry no provenance.
 
 ### Pin the version
 
 By default, the runner follows each release. A pin installs an exact version where the runner finds it, so you choose when to update. Ask your agent:
 
 > Run `npx -y alignfirst setup guide pin`. Pin AlignFirst in this project.
+
+A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 
 ## Protocols
 
@@ -60,6 +62,40 @@ These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:`
 To implement a plan, start a fresh agent context and ask it to execute the plan file.
 
 AlignFirst stores the work files of a ticket, such as specifications, plans and summaries, in `.plans/<ticket-id>/`. It normally derives the ticket ID from the request or branch and asks when none is available. Files use a cycle letter and sequence number, such as `A1-spec.md` and `A2-plan.md`.
+
+## AlignFirst Assistant
+
+Autonomous software development. You say what you want; the assistant drives the coding agents and brings you the decisions. See the [product page](https://alignfirst.paroi.tech/aligndev) for an overview.
+
+The `assistant`, `code` and `project` commands of the CLI serve the assistant: it runs them, you never do. The model memory of `code models` needs Node.js 22.13 or later, or Bun.
+
+### In a Coding Agent
+
+A Claude Code, Codex, Pi or Antigravity session becomes the assistant through the `alassistant` skill, installed with the command skills above. Restart the agent after installation, then open a session in your project and ask:
+
+> Run `npx -y alignfirst setup guide coding-agent-assistant` and prepare this project for the AlignFirst Assistant.
+
+Invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi.
+
+### As an OpenClaw Bot
+
+The assistant runs on a server, under its own name in Slack or Discord. Install the setup skill for the coding agent that will prepare the deployment:
+
+```sh
+npx skills add https://github.com/paleo/alignfirst --global --skill openclaw-alignfirst-assistant
+```
+
+Then ask that agent:
+
+> Create an AlignFirst Assistant on OpenClaw.
+
+On OpenClaw, write to the bot in its channel: each task gets its own thread.
+
+### Working with the Assistant
+
+Say what you want, the way you would to a developer on your team. The assistant isolates each task in its own workspace and hands the coding to an AI coding agent, which follows the AlignFirst protocols: specify, plan, implement. It reads the agent's work, tests it, asks you what only you can decide, and opens the pull request.
+
+A session started on a ticket branch works on that ticket in place. Started on `main`, it drives several tasks, each in its own worktree.
 
 ## Set up a project (with your agent)
 
@@ -106,10 +142,13 @@ npx alignfirst doctor
 - `companion register` — Register the current project in the companion registry. `--dir` sets its companion directory; `--create-dir` also creates it. `--default-location` sets the registration's default location; `--item <name>=<location>` sets one item and is repeatable.
 - `companion unregister` — Remove the current project from the companion registry. `--remove-dir` also removes its companion directory.
 - `config` — Report the effective project configuration, the companion directory and the location of each AlignFirst file.
-- `assistant-instructions` — Print project guidance and the project's assistant guide.
 - `doctor` — Diagnose an AlignFirst setup.
 - `workspace` — Create/adopt, list, inspect, wait for, teardown, remove or prune workspaces. `workspace --guide` describes effective capabilities.
 - `dev` — Prepare declared ports/run files/infrastructure and start, stop or inspect managed services.
+- `assistant guide` — Print the AlignFirst Assistant's playbook, or one of its runbooks.
+- `assistant context` — Print the project conventions, the workspace guidance and the project's assistant instructions.
+- `code` — Start, resume and track the coding-agent sessions the assistant delegates to; report quotas and models.
+- `project` — List the host's projects and report their status, issues and ports.
 
 Run `alignfirst --help` for command usage or `alignfirst guide` to choose a protocol. `alignfirst guide <protocol>` prints the selected protocol followed by the ticket directory and work file rules. Add `--protocol-only` when those rules are already in context.
 

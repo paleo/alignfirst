@@ -12,7 +12,7 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 npx skills add https://github.com/paleo/alignfirst --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill aligndev
+  --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
 <details>
@@ -22,7 +22,7 @@ npx skills add https://github.com/paleo/alignfirst --global \
 bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill aligndev
+  --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
 </details>
@@ -42,7 +42,7 @@ These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:`
 | Catch up | `/alcatchup` | Load the current ticket history and continue. |
 | Catch up and AAD | `/alcatchupaad <request>` | Load ticket history, then start AAD. |
 | Catch up and spec | `/alcatchupspec <request>` | Load ticket history, then start specification. |
-| AlignDev | `/aligndev <request>` | Switch your session to an AlignDev assistant. |
+| AlignFirst Assistant | `/alassistant <request>` | Turn your session into an assistant that delegates the coding to agent sessions. |
 
 ## `alignfirst` CLI
 
@@ -56,13 +56,13 @@ The `alignfirst` CLI provides the AlignFirst workflows. See [the CLI README](pac
 
 `alignfirst workspace` and `alignfirst dev`, backed by `@alignfirst/workspace`, prepare and run language-neutral Git-worktree environments without consumer JavaScript wrappers. See [packages/workspace/README.md](packages/workspace/README.md).
 
-## AlignDev CLI
+## AlignFirst Assistant
 
-`aligndev` turns a Claude Code, Codex, Pi or Antigravity session, or an OpenClaw bot, into an **assistant**: you talk to it, and it delegates the coding to an AI coding agent through the AlignFirst protocols. See [packages/aligndev/README.md](packages/aligndev/README.md).
+The AlignFirst Assistant turns a Claude Code, Codex, Pi or Antigravity session, or an OpenClaw bot, into an **assistant**: you talk to it, and it delegates the coding to an AI coding agent through the AlignFirst protocols. It runs through the `alignfirst` CLI. See [the AlignFirst Assistant](packages/alignfirst/README.md#alignfirst-assistant).
 
-### AlignDev for OpenClaw
+### AlignFirst Assistant for OpenClaw
 
-AlignDev for OpenClaw deploys the assistant as an OpenClaw bot. One deployment is a dedicated service account running it under its own name and channel identity. See [As an OpenClaw Bot](packages/aligndev/README.md#as-an-openclaw-bot).
+AlignFirst Assistant for OpenClaw deploys the assistant as an OpenClaw bot. One deployment is a dedicated service account running it under its own name and channel identity. See [As an OpenClaw Bot](packages/alignfirst/README.md#as-an-openclaw-bot).
 
 [`@alignfirst/service-openclaw-plugin`](packages/service-openclaw-plugin/README.md) supplies an assistant's OpenClaw capabilities under plugin ID `alignfirst-service`. Its first capability, thread handoff, durably activates the ordinary thread session after confirmed native starter delivery.
 

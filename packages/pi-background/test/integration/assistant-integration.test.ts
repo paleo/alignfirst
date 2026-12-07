@@ -23,7 +23,7 @@ beforeAll(() => {
 
 afterAll(() => rmSync(packedRoot, { recursive: true, force: true }));
 
-describe("real AlignDev CLI through manifest-loaded background in public Pi runtime", () => {
+describe("real AlignFirst CLI through manifest-loaded background in public Pi runtime", () => {
   it("retains exact companion files and quiet deterministic results for out-of-order worktrees", async () => {
     const h = await fixture();
     try {
@@ -90,8 +90,7 @@ async function fixture() {
   const home = join(h.cwd, "home");
   const bin = join(h.cwd, "bin");
   mkdirSync(bin);
-  for (const name of ["alignfirst", "aligndev"])
-    symlinkSync(join(root, `packages/${name}/bin/${name}.mjs`), join(bin, name));
+  symlinkSync(join(root, "packages/alignfirst/bin/alignfirst.mjs"), join(bin, "alignfirst"));
   writeFileSync(
     join(bin, "pi"),
     `#!${process.execPath}\nimport ${JSON.stringify(codingAgent)};\n`,
@@ -105,12 +104,13 @@ async function fixture() {
   for (const key of Object.keys(process.env)) {
     if (key.startsWith("npm_")) vi.stubEnv(key, undefined);
   }
-  for (const key of ["NODE_OPTIONS", "NODE_PATH"]) vi.stubEnv(key, undefined);
+  for (const key of ["NODE_OPTIONS", "NODE_PATH", "ALIGNFIRST_DELEGATED_AGENT"])
+    vi.stubEnv(key, undefined);
   vi.stubEnv("GIT_CONFIG_GLOBAL", join(h.cwd, "gitconfig"));
   writeFileSync(join(h.cwd, "gitconfig"), "");
   // The background tool runs in a Pi assistant, whichever session runs this suite.
-  vi.stubEnv("ALIGNDEV_ASSISTANT_HARNESS", "pi");
-  writeJson(join(home, ".alignfirst/aligndev.settings.json"), {
+  vi.stubEnv("ALIGNFIRST_ASSISTANT_HARNESS", "pi");
+  writeJson(join(home, ".alignfirst/settings.json"), {
     code: { profiles: { "pi-fixture": { harness: "pi" } } },
   });
   const project = join(h.cwd, "project");
@@ -136,13 +136,13 @@ async function fixture() {
   const companion = join(home, "companion");
   writeJson(join(home, ".alignfirst/companions/registry.json"), {
     projects: {
-      [project]: { dir: companion, items: { ".plans": "project", _aligndev: "companion" } },
+      [project]: { dir: companion, items: { ".plans": "project", _sessions: "companion" } },
     },
   });
   const cli = (args: string[], cwd: string) =>
-    execFileSync(join(bin, "aligndev"), args, { cwd, encoding: "utf8" });
+    execFileSync(join(bin, "alignfirst"), args, { cwd, encoding: "utf8" });
   expect(cli(["--version"], project).trim()).toBe(
-    JSON.parse(readFileSync(join(root, "packages/aligndev/package.json"), "utf8")).version,
+    JSON.parse(readFileSync(join(root, "packages/alignfirst/package.json"), "utf8")).version,
   );
   expect(execFileSync("which", ["alignfirst"], { encoding: "utf8" }).trim()).toBe(
     join(bin, "alignfirst"),
@@ -161,7 +161,7 @@ async function fixture() {
         await h.call({
           action: "start",
           cwd,
-          command: `aligndev code new --quiet --meta '${key}' -m 'CASE:${mode}:${gate}'`,
+          command: `alignfirst code new --quiet --meta '${key}' -m 'CASE:${mode}:${gate}'`,
         }),
       );
       return { ...job, key, gate };

@@ -3,7 +3,6 @@ import { requireBuiltArtifacts, sharedCliArtifacts } from "../../scripts/test/bu
 
 requireBuiltArtifacts([
   ...sharedCliArtifacts,
-  "packages/aligndev/dist/cli.js",
   "packages/pi-background/dist/index.js",
   "packages/pi-background/index.js",
   "packages/pi-background/package.json",

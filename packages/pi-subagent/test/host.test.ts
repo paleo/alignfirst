@@ -133,13 +133,13 @@ describe("actual Pi 1.3.0 headless parent", () => {
       );
       expect(
         parents.some((file) =>
-          readFileSync(join(captures, file), "utf8").includes("TRANSIENT-PARENT-ALIGNDEV-ROLE"),
+          readFileSync(join(captures, file), "utf8").includes("TRANSIENT-PARENT-ASSISTANT-ROLE"),
         ),
       ).toBe(true);
       for (const child of children) {
         const text = readFileSync(join(captures, child), "utf8");
         expect(text).not.toContain("PARENT-PRIVATE-CONVERSATION");
-        expect(text).not.toContain("TRANSIENT-PARENT-ALIGNDEV-ROLE");
+        expect(text).not.toContain("TRANSIENT-PARENT-ASSISTANT-ROLE");
         expect(text).toContain("GENERIC-PROJECT-PROFILE");
       }
       expect(

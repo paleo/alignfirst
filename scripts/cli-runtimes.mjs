@@ -23,7 +23,7 @@ const consumer = join(output, "consumer");
 const tools = join(output, "tools");
 const bunSource = process.env.BUN_BIN;
 const npm = join(dirname(process.execPath), "npm");
-const packages = ["docmap", "workspace", "alignfirst", "aligndev", "openclaw-test"];
+const packages = ["docmap", "workspace", "alignfirst", "openclaw-test"];
 let ownsOutput = false;
 
 try {
@@ -40,7 +40,7 @@ try {
       "home",
       "tmp",
       "consumer-runtime-child",
-      "aligndev-owned-worktree",
+      "assistant-owned-worktree",
       "isolated bun workspace",
       "isolated bun linked with spaces",
     ]) {

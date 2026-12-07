@@ -1,10 +1,11 @@
 ---
 title: Setup Guide
-summary: How the `alignfirst setup` guide is stored, rendered and maintained — templates, topic registry, placeholders, the bootstrap section and the OpenClaw skill.
+summary: How the `alignfirst setup` guide is stored, rendered and maintained — templates, topic registry, placeholders, the bootstrap section, the assistant guide templates and the OpenClaw skill.
 read_when:
   - changing a setup topic or the setup entry guide
   - adding a setup topic
   - changing the canonical bootstrap section or its diagnosis
+  - changing a template of `alignfirst assistant guide`
   - changing the skill `aligndev-openclaw-setup`
 ---
 
@@ -34,7 +35,7 @@ The source is in `packages/alignfirst/src/setup/`: `topics.ts` (registry and ren
 
 ## Topic Registry
 
-`SETUP_TOPICS` in `src/setup/topics.ts` declares each topic's `name`, `title` (the template's `#` heading) and one-line `description`. The entry guide's topic list, the `setup guide` list and the unknown-topic error render from it.
+`SETUP_TOPICS` in `src/setup/topics.ts` declares each topic's `name`, `title` (the template's `#` heading) and one-line `description`. The entry guide's topic list, the `setup guide` list and the unknown-topic error render from it. `TOPIC_ALIASES` keeps a renamed topic reachable under its former name, such as `aligndev-settings` for `settings`, until version 1; the lists show only the new name.
 
 To add a topic:
 
@@ -53,17 +54,17 @@ To add a topic:
 | `{{CMD}}` | The caller's invocation form, such as `npx -y alignfirst` or `bunx --bun alignfirst` |
 | `{{TOPICS}}` | The topic list from the registry |
 | `{{SKILLS}}` | The `skills` CLI through the caller's package runner, such as `npx -y skills` or `pnpm dlx skills` |
-| `{{SKILLS_INSTALL}}` | The `skills add` command for every command skill plus `aligndev`, with `--agent <host>`, from the variant of the caller's runtime (see [agent-skills.md](agent-skills.md)); templates add the code fence |
+| `{{SKILLS_INSTALL}}` | The `skills add` command for every command skill plus `alassistant`, with `--agent <host>`, from the variant of the caller's runtime (see [agent-skills.md](agent-skills.md)); templates add the code fence |
 | `{{SAMPLE_MANIFEST}}` | The content of `examples/alignfirst.json` |
 | `{{PROJECT_PATH}}` | The main-worktree path, in `snippets/global-bootstrap.md` only |
 
 ## Writing Rules
 
 - **One home per concept.** A fact lives in one topic. Other topics point to it.
-- **Pointers are commands.** Write `` `{{CMD}} setup guide <topic>` ``, and quote a section title when the pointer targets a section. Error messages in the packages cite topics the same way, such as "Convert the Companion Registry" in `alignfirst setup guide upgrade`. A message renders the caller's form when its package knows it, as AlignDev does; otherwise it writes `alignfirst`. Keep those titles stable.
-- **Launchers are placeholders.** Write `{{CMD}}` for `alignfirst` and `{{SKILLS}}` for the `skills` CLI. A literal launcher states a fixed fact, such as the `aligndev` skill running `npx -y aligndev guide`.
+- **Pointers are commands.** Write `` `{{CMD}} setup guide <topic>` ``, and quote a section title when the pointer targets a section. Error messages in the packages cite topics the same way, such as "Convert the Companion Registry" in `alignfirst setup guide upgrade`. A message renders the caller's form when it knows it; otherwise it writes `alignfirst`. Keep those titles stable.
+- **Launchers are placeholders.** Write `{{CMD}}` for `alignfirst` and `{{SKILLS}}` for the `skills` CLI. A literal launcher states a fixed fact, such as the explicit Bun form `bunx --bun alignfirst`.
 - **Mechanical steps are commands.** When a command performs a step (`setup init`, `setup instructions --write`, `companion register --item`), the topic gives the command instead of the manual procedure.
-- **Never restate another guide.** A fact already stated by `workspace --guide`, `docmap --guide` or `aligndev guide` is pointed to.
+- **Never restate another guide.** A fact already stated by `workspace --guide`, `docmap --guide` or `assistant guide` is pointed to.
 - **No pointer to a README.** A README addresses human readers. A guide states what its reader needs, or points to a command. `test/setup.test.ts` fails on a link to a README and on the words "package README".
 
 ## The Bootstrap Section
@@ -73,6 +74,19 @@ To add a topic:
 The same diagnosis feeds the `Instructions` item of the `setup` report, the `Instructions` step of `setup init`, and the `Instructions` section of `doctor`: `ok` for `current` and `global`, `info` for `absent`, `warn` for `differs` and `ambiguous`.
 
 Changing the snippet's wording turns every existing section into `differs`. This repository's `AGENTS.md` carries the canonical section: `node packages/alignfirst/bin/alignfirst.mjs setup instructions` must report it as current.
+
+## The Assistant Guide
+
+`alignfirst assistant guide` renders a second family of templates, `packages/alignfirst/templates/assistant/`: the playbook under `playbook/`, and the `code` and `project` guides. The renderer is `src/assistant/guide/`; [AlignFirst Assistant Architecture](assistant-architecture.md) describes its topics and variant blocks. Its placeholders:
+
+| Placeholder | Rendered as |
+| --- | --- |
+| `{{CMD}}` | The caller's invocation form, rendered last |
+| `{{GUIDE}}` | `<form> assistant guide`, followed by `--channel <surface>` on an OpenClaw surface |
+| `{{BACKGROUND_COMMAND_JSON}}` | The JSON string of a quiet background `<form> code new --message-file … --meta …` |
+| `{{PROJECTS_ROOT}}` | The `project.root` setting, as written |
+
+The `code` guide adds the values of the selected profile, such as `{{PROFILE}}` and `{{DEFAULT_MODEL}}`.
 
 ## The OpenClaw Skill
 

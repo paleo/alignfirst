@@ -1,7 +1,7 @@
 {
   "id": "alignfirst-service",
   "name": "AlignFirst Service",
-  "description": "OpenClaw capabilities for AlignDev.",
+  "description": "OpenClaw capabilities for AlignFirst Assistant.",
   "activation": { "onStartup": true },
   "contracts": { "tools": ["thread_handoff"] },
   "configSchema": {

@@ -29,20 +29,19 @@ function renderSkills() {
   for (const file of files.sort()) {
     const name = file.slice(0, -".md".length);
     const source = readFileSync(join(SOURCES_DIR, file), "utf8");
-    const packageName = name === "aligndev" ? "aligndev" : "alignfirst";
     for (const variant of VARIANTS)
       skills.push({
         path: join(ROOT, variant.dir, name, "SKILL.md"),
-        content: renderSkill(file, source, variant, packageName),
+        content: renderSkill(file, source, variant),
       });
   }
   return skills;
 }
 
-function renderSkill(file, source, variant, packageName) {
+function renderSkill(file, source, variant) {
   if (!source.includes(CLI_PLACEHOLDER))
     throw new Error(`${file}: no ${CLI_PLACEHOLDER} placeholder`);
-  const launcher = `${variant.runner} ${packageName}`;
+  const launcher = `${variant.runner} alignfirst`;
   return `${source.replaceAll(CLI_PLACEHOLDER, launcher).trimEnd()}\n\n${variant.closing}\n`;
 }
 

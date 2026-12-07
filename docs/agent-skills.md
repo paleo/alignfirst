@@ -14,7 +14,7 @@ The repository publishes Agent Skills through the `skills` CLI (`npx skills add 
 
 ## Generated and Hand-Written Skills
 
-Eleven skills are generated: `alspec`, `alplan`, `al`, `alcatchup`, `alcatchupaad`, `alcatchupspec`, `almerge`, `alreview`, `aldescription`, `alignfirst` and `aligndev`. They run a CLI command, `aligndev` for the `aligndev` skill and `alignfirst` for the others.
+Twelve skills are generated: `alspec`, `alplan`, `al`, `alcatchup`, `alcatchupaad`, `alcatchupspec`, `almerge`, `alreview`, `aldescription`, `alignfirst`, `alassistant` and `aligndev`. Each runs a command of the `alignfirst` package. `alassistant` starts the AlignFirst Assistant through `alignfirst assistant guide`. `aligndev` is the final version of the former assistant skill: it sends the agent to `alignfirst setup` to replace it with `alassistant`, and stays in the repository until version 1, outside the default installation.
 
 Two skills are hand-written, in `skills/` only: `paseo-alignfirst-workspace` and `aligndev-openclaw-setup`. The second keeps its own version rule; see "The OpenClaw Skill" in [setup-guide.md](setup-guide.md).
 
@@ -37,7 +37,7 @@ The `skills` CLI discovers only `skills/` from the repository root, so the Node.
 
 The source of a skill is `scripts/skill-sources/<name>.md`. It holds the frontmatter and the body, with `{{CLI}}` in place of each launcher and package, and without the closing runtime line. The name is never `SKILL.md`, so no skill installer discovers a source.
 
-`node scripts/generate-skills.mjs` writes the 22 files. With `--check`, it writes nothing and lists each outdated or missing file, and each `SKILL.md` under `skills-variants/` without a source; it then exits 1. `npm run lint` runs the check.
+`node scripts/generate-skills.mjs` writes the 24 files. With `--check`, it writes nothing and lists each outdated or missing file, and each `SKILL.md` under `skills-variants/` without a source; it then exits 1. `npm run lint` runs the check.
 
 The generated files are committed. Never edit one: change its source, then regenerate.
 

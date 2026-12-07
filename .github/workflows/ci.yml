@@ -37,7 +37,7 @@ jobs:
       - if: env.RELEASE_PR != 'true'
         run: npm test
       - if: env.RELEASE_PR != 'true'
-        run: npm run test:integration --workspace @alignfirst/pi-background --workspace @alignfirst/workspace --workspace aligndev
+        run: npm run test:integration --workspace @alignfirst/pi-background --workspace @alignfirst/workspace --workspace alignfirst
 
   node-22:
     runs-on: ubuntu-latest
@@ -57,8 +57,8 @@ jobs:
           node-version: 22
       - if: env.RELEASE_PR != 'true'
         name: Build invocation provider before CLI consumers
-        run: npm run build --workspace @alignfirst/docmap --workspace @alignfirst/workspace && npm run build --workspace alignfirst --workspace aligndev --workspace @alignfirst/pi-subagent --workspace @alignfirst/pi-background
+        run: npm run build --workspace @alignfirst/docmap --workspace @alignfirst/workspace && npm run build --workspace alignfirst --workspace @alignfirst/pi-subagent --workspace @alignfirst/pi-background
       - if: env.RELEASE_PR != 'true'
-        run: npm test --workspace @alignfirst/docmap --workspace alignfirst --workspace aligndev --workspace @alignfirst/workspace --workspace @alignfirst/pi-subagent --workspace @alignfirst/pi-background
+        run: npm test --workspace @alignfirst/docmap --workspace alignfirst --workspace @alignfirst/workspace --workspace @alignfirst/pi-subagent --workspace @alignfirst/pi-background
       - if: env.RELEASE_PR != 'true'
-        run: npm run test:integration --workspace @alignfirst/pi-background --workspace @alignfirst/workspace --workspace aligndev
+        run: npm run test:integration --workspace @alignfirst/pi-background --workspace @alignfirst/workspace --workspace alignfirst

@@ -21,7 +21,7 @@ const outcomes = [];
 const cli = join(root, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
 const cwd = join(root, "project");
 const traces = [];
-const cases = { subagents, ordinaryCompletion, aligndev, failureCancellation, cliLifecycle };
+const cases = { subagents, ordinaryCompletion, assistant, failureCancellation, cliLifecycle };
 
 mkdirSync(join(cwd, ".plans"), { recursive: true });
 
@@ -222,7 +222,7 @@ async function ordinaryCompletion() {
   }
 }
 
-async function aligndev() {
+async function assistant() {
   const project = join(root, "git-project");
   const worktree = join(root, "git-worktree");
   const git = (...args) =>
@@ -252,10 +252,10 @@ async function aligndev() {
     await h
       .session()
       .prompt(
-        `Use background start from ${project} exactly once: aligndev code new --quiet --meta '${key}' -m 'Do not use tools or modify files. Reply exactly LIVE-CODING-RESULT.' Retain the id, key and worktree. Acknowledge with ACK-CODING and end your turn. Do not poll. When its completion arrives validate the handle using background status. Then run aligndev code status --meta '${key}' --result from this worktree using bash. Retain that exact sessionFile path and verify it again with aligndev code status <exact-file> --result. Do not read the transcript. If result is LIVE-CODING-RESULT, run the authorized dependent verification printf FOLLOWUP-OK through bash, then reply exactly CODING-FOLLOWUP-OK. Do not start another coding run.`,
+        `Use background start from ${project} exactly once: alignfirst code new --quiet --meta '${key}' -m 'Do not use tools or modify files. Reply exactly LIVE-CODING-RESULT.' Retain the id, key and worktree. Acknowledge with ACK-CODING and end your turn. Do not poll. When its completion arrives validate the handle using background status. Then run alignfirst code status --meta '${key}' --result from this worktree using bash. Retain that exact sessionFile path and verify it again with alignfirst code status <exact-file> --result. Do not read the transcript. If result is LIVE-CODING-RESULT, run the authorized dependent verification printf FOLLOWUP-OK through bash, then reply exactly CODING-FOLLOWUP-OK. Do not start another coding run.`,
       );
     await waitFor(() => h.finals.some((value) => value.trim() === "CODING-FOLLOWUP-OK"));
-    const status = execFileSync("aligndev", ["code", "status", "--meta", key, "--result"], {
+    const status = execFileSync("alignfirst", ["code", "status", "--meta", key, "--result"], {
       cwd: project,
       encoding: "utf8",
     });
@@ -270,7 +270,7 @@ async function aligndev() {
       ),
     );
     outcomes.push(
-      "live persistent parent → background → quiet AlignDev Pi child → exact status/result → authorized dependent verification",
+      "live persistent parent → background → quiet assistant Pi child → exact status/result → authorized dependent verification",
     );
   } finally {
     await h.close();
@@ -282,7 +282,7 @@ async function aligndev() {
     await h2
       .session()
       .prompt(
-        `Start two background jobs, retaining distinct handles and meta keys. First from ${project}: aligndev code new --quiet --meta '${slow}' -m 'Run bash sleep 20, then reply exactly SLOW-RESULT.' Second from ${worktree}: aligndev code new --quiet --meta '${fast}' -m 'Do not use tools. Ask the parent exactly: Which fixture option should I choose?' Acknowledge ACK-TWO and end the turn. No polling. On each completion validate its background status and retrieve aligndev code status --meta <its-key> --result from its original worktree, retaining the exact path. Relay the final question as a question; do not answer it or start another coding run. Report SLOW-RECEIVED when the slow result arrives.`,
+        `Start two background jobs, retaining distinct handles and meta keys. First from ${project}: alignfirst code new --quiet --meta '${slow}' -m 'Run bash sleep 20, then reply exactly SLOW-RESULT.' Second from ${worktree}: alignfirst code new --quiet --meta '${fast}' -m 'Do not use tools. Ask the parent exactly: Which fixture option should I choose?' Acknowledge ACK-TWO and end the turn. No polling. On each completion validate its background status and retrieve alignfirst code status --meta <its-key> --result from its original worktree, retaining the exact path. Relay the final question as a question; do not answer it or start another coding run. Report SLOW-RECEIVED when the slow result arrives.`,
       );
     await waitFor(() => h2.finals.some((value) => value.includes("SLOW-RECEIVED")));
     assert(h2.finals.some((value) => value.includes("Which fixture option should I choose?")));
@@ -306,11 +306,11 @@ async function aligndev() {
         event.args.action === "start",
     );
     assert.equal(starts.length, 2, "A final question must not start an unauthorized coding retry");
-    const a = execFileSync("aligndev", ["code", "status", "--meta", slow, "--result"], {
+    const a = execFileSync("alignfirst", ["code", "status", "--meta", slow, "--result"], {
       cwd: project,
       encoding: "utf8",
     });
-    const b = execFileSync("aligndev", ["code", "status", "--meta", fast, "--result"], {
+    const b = execFileSync("alignfirst", ["code", "status", "--meta", fast, "--result"], {
       cwd: worktree,
       encoding: "utf8",
     });
@@ -331,12 +331,12 @@ async function failureCancellation() {
     try {
       const command =
         mode === "auth"
-          ? `PI_CODING_AGENT_DIR='${missing}' aligndev code new --quiet --meta '${key}' -m 'Reply AUTH-MUST-NOT-SUCCEED.'`
-          : `aligndev code new --quiet --meta '${key}' -m 'Run bash sleep 60 before replying CANCEL-MUST-NOT-COMPLETE.'`;
+          ? `PI_CODING_AGENT_DIR='${missing}' alignfirst code new --quiet --meta '${key}' -m 'Reply AUTH-MUST-NOT-SUCCEED.'`
+          : `alignfirst code new --quiet --meta '${key}' -m 'Run bash sleep 60 before replying CANCEL-MUST-NOT-COMPLETE.'`;
       await h
         .session()
         .prompt(
-          `Start exactly one background coding job from this worktree with command ${JSON.stringify(command)}. Retain id/key. ${mode === "cancel" ? `After the start returns run bash sleep 5 so the CLI can initialize, then cancel through background stop. Retrieve its result with aligndev code status --meta ${key} --result and reply exactly CANCEL-REPORTED.` : `End the launch turn with AUTH-ACK. On completion validate background status, retrieve aligndev code status --meta ${key} --result, then reply exactly AUTH-REPORTED.`} Do not restart or retry coding. Do not inspect or change credentials.`,
+          `Start exactly one background coding job from this worktree with command ${JSON.stringify(command)}. Retain id/key. ${mode === "cancel" ? `After the start returns run bash sleep 5 so the CLI can initialize, then cancel through background stop. Retrieve its result with alignfirst code status --meta ${key} --result and reply exactly CANCEL-REPORTED.` : `End the launch turn with AUTH-ACK. On completion validate background status, retrieve alignfirst code status --meta ${key} --result, then reply exactly AUTH-REPORTED.`} Do not restart or retry coding. Do not inspect or change credentials.`,
         );
       await waitFor(() =>
         h.finals.some((value) => value.trim() === `${mode.toUpperCase()}-REPORTED`),
@@ -348,7 +348,7 @@ async function failureCancellation() {
           event.args.action === "start",
       );
       assert.equal(starts.length, 1, "Failure/cancellation must not start a coding retry");
-      const status = execFileSync("aligndev", ["code", "status", "--meta", key, "--result"], {
+      const status = execFileSync("alignfirst", ["code", "status", "--meta", key, "--result"], {
         cwd,
         encoding: "utf8",
       });

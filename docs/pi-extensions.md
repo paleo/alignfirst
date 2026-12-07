@@ -9,7 +9,7 @@ read_when:
 
 # Pi Extensions
 
-Two independently installable MIT packages extend Pi without requiring AlignFirst, AlignDev, git or each other:
+Two independently installable MIT packages extend Pi without requiring AlignFirst, git or each other:
 
 | Package | Source | Responsibility |
 | --- | --- | --- |
@@ -20,9 +20,9 @@ Each package declares only root `index.js` in `pi.extensions`. That published fi
 
 ## Integration boundary
 
-[AlignDev](aligndev-architecture.md) chooses the child adapter, protocols, prompt, worktree and durable run identity. A persistent Pi assistant launches ordinary `aligndev code new/resume ... --quiet --meta <unique-run-key>` through `background`. The assistant retains the original worktree, generic handle, unique key, exact resolved run-file path and child conversation ID separately. On a completion notice it checks handle ownership, then retrieves `code status <exact-file> --result`, resolving by the unique meta key only when the path is not yet known. The CLI owns companion resolution and reconciliation. Result-only output excludes the transcript but has no numeric final-text cap.
+[The AlignFirst Assistant](assistant-architecture.md) chooses the child adapter, protocols, prompt, worktree and durable run identity. A persistent Pi assistant launches ordinary `alignfirst code new/resume ... --quiet --meta <unique-run-key>` through `background`. The assistant retains the original worktree, generic handle, unique key, exact resolved run-file path and child conversation ID separately. On a completion notice it checks handle ownership, then retrieves `code status <exact-file> --result`, resolving by the unique meta key only when the path is not yet known. The CLI owns companion resolution and reconciliation. Result-only output excludes the transcript but has no numeric final-text cap.
 
-The assistant's harness and the agent's harness are independent. The assistant never replaces `aligndev code` with a direct `subagent` call. A Pi coding child can use synchronous subagents, including in headless operation, with normal provider configuration and saved project trust. Installing the AlignDev skill supplies instructions only. See `npx -y alignfirst setup guide coding-agent-assistant`.
+The assistant's harness and the agent's harness are independent. The assistant never replaces `alignfirst code` with a direct `subagent` call. A Pi coding child can use synchronous subagents, including in headless operation, with normal provider configuration and saved project trust. Installing the `alassistant` skill supplies instructions only. See `npx -y alignfirst setup guide coding-agent-assistant`.
 
 ## Runtime ownership and cleanup
 
@@ -44,7 +44,7 @@ Once submitted, a message is **Pi-owned**. Native follow-ups can survive interru
 
 Both packages require **Node.js 22.19.0 or later**. Ordinary unit suites, the `pi-background` integration suite and the packed release smoke pass on **Linux / Node 26.13.1 / Pi 1.7.0**. CLI-runtime and live acceptance were excluded from this upgrade. Earlier Pi 1.3.0 deterministic package/host tests ran on **Linux**, **Node 26.8.1**, **Node 24.22.0** and **Node 22.23.3**, with local scripted providers. The exact Node 22.19.0 floor has not been exercised. macOS and Windows through WSL are supported targets awaiting platform acceptance; native Windows is refused before launch. Host peer ranges of `*` follow Pi packaging rules and do not certify future versions.
 
-The historical deterministic matrices cover public tools, bounded results, ownership races, real descendants, headless subagents, native idle/busy delivery and lifecycle replacement. Earlier release smoke installed each packed extension independently and together against Pi 1.3.0. Cross-product tests launch the real AlignDev CLI through a packed background extension, with controlled child streams and companion-backed worktrees.
+The historical deterministic matrices cover public tools, bounded results, ownership races, real descendants, headless subagents, native idle/busy delivery and lifecycle replacement. Earlier release smoke installed each packed extension independently and together against Pi 1.3.0. Cross-product tests launch the real AlignFirst CLI through a packed background extension, with controlled child streams and companion-backed worktrees.
 
 Historical live acceptance with Terra exercised headless single/parallel delegation, idle and busy completion without further human input, quiet AlignDev Pi children, exact result retrieval and dependent verification, out-of-order worktrees, question relay, authentication failure and explicit cancellation without coding retry. Real terminal quit and `/reload` checks verify cleanup after a model-launched job. These observations establish the tested workflow, not general model obedience. Pi work does not certify or migrate the outstanding Claude/Codex/OpenClaw completion paths.
 
@@ -69,7 +69,7 @@ npm run lint --workspace @alignfirst/pi-subagent
 npm run lint --workspace @alignfirst/pi-background
 ```
 
-`packages/pi-background/test/integration/aligndev-integration.test.ts` runs through `test:integration` and packs the prebuilt background extension. Complete the root `npm run build` first, including for filtered files. Integration preflight checks provisioning only; rebuild after source changes. It exercises exact companion files and quiet results for out-of-order worktrees, and a stop that reaps a TERM-resistant coding child. Fixture-local executables reject accidental npx/registry fallback.
+`packages/pi-background/test/integration/assistant-integration.test.ts` runs through `test:integration` and packs the prebuilt background extension. Complete the root `npm run build` first, including for filtered files. Integration preflight checks provisioning only; rebuild after source changes. It exercises exact companion files and quiet results for out-of-order worktrees, and a stop that reaps a TERM-resistant coding child. Fixture-local executables reject accidental npx/registry fallback.
 
 After builds, run the packed-distribution gate:
 
@@ -85,6 +85,6 @@ Live tests stay outside `npm test`, CI and release smoke. Opt in explicitly afte
 node scripts/pi-live-acceptance.mjs --run
 ```
 
-The runner packs and installs disposable artifacts, resolves the required `PI_ACCEPTANCE_MODEL` selector from Pi's catalog and checks existing authentication. The selector comes from the environment or, failing that, from the git-ignored `scripts/.env`. A missing selector, an unavailable model or a missing credential fails the command. It copies only the selected provider's stored credential into a mode-0600 temporary auth file and removes the isolated installation in `finally`. Sanitized evidence is retained in the printed directory. The terminal lifecycle probe requires Linux and Python 3. To repeat one group, set `PI_ACCEPTANCE_CASE` to `subagents`, `ordinaryCompletion`, `aligndev`, `failureCancellation` or `cliLifecycle`.
+The runner packs and installs disposable artifacts, resolves the required `PI_ACCEPTANCE_MODEL` selector from Pi's catalog and checks existing authentication. The selector comes from the environment or, failing that, from the git-ignored `scripts/.env`. A missing selector, an unavailable model or a missing credential fails the command. It copies only the selected provider's stored credential into a mode-0600 temporary auth file and removes the isolated installation in `finally`. Sanitized evidence is retained in the printed directory. The terminal lifecycle probe requires Linux and Python 3. To repeat one group, set `PI_ACCEPTANCE_CASE` to `subagents`, `ordinaryCompletion`, `assistant`, `failureCancellation` or `cliLifecycle`.
 
 Use disposable HOME and Pi settings/session directories and explicitly loaded extensions. Do not modify installed extensions, global trust/settings or expose credentials to test discovery. Follow [Releasing](releasing.md#adding-a-package-name) for the owner's new-name bootstrap and trusted-publisher prerequisites; documentation does not authorize publication.

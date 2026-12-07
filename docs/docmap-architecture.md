@@ -30,11 +30,11 @@ Entry point: `packages/docmap/bin/docmap.mjs` → `runCli()` imports `packages/d
 
 ### Unsupported Node.js Hint
 
-The `alignfirst`, `aligndev` and `docmap` bins guide a user on a Node.js below the package's `engines` minimum, only when something fails. `unsupportedNodeHint(packageJson)` returns one line naming the running version, the minimum and the `bunx --bun` alternative. It returns `undefined` under Bun, on a supported Node.js, or when `engines.node` is not a plain `>=x.y.z`.
+The `alignfirst` and `docmap` bins guide a user on a Node.js below the package's `engines` minimum, only when something fails. `unsupportedNodeHint(packageJson)` returns one line naming the running version, the minimum and the `bunx --bun` alternative. It returns `undefined` under Bun, on a supported Node.js, or when `engines.node` is not a plain `>=x.y.z`.
 
 Each bin passes its CLI to `runCli()` through a dynamic import, so a CLI that fails to load still gets the hint. `runCli()` writes the hint to stderr after a nonzero exit code or a crash. On a supported Node.js, a crash propagates unchanged. The module must run on Node.js 18: it uses no newer API.
 
-A CLI that runs another first-party CLI sets `ALIGNFIRST_NODE_HINT=off` in the child's environment, so the user sees only the parent's hint. `aligndev` does so for every `alignfirst` child.
+`ALIGNFIRST_NODE_HINT=off` silences the hint. A CLI that runs another first-party CLI sets it in the child's environment, so the user sees only the parent's hint. No first-party CLI runs another one today.
 
 ## Listable Files
 

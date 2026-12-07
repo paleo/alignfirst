@@ -15,12 +15,12 @@ When the user asks to create a PR:
 1. **Pre-flight checks.** Keep them proportionate to the change; all must pass before proceeding.
    - Run `npm run lint:fix`, `npm run build` and `npm run typecheck`.
    - Run `npm test --workspace <name>` for each package the branch changes. Skip a package whose tests already passed on its current code. The three channel mock packages have no `test` script; the OpenClaw row below covers them.
-   - Leave the full unit suite and the integration suites of `pi-background`, `workspace` and `aligndev` to the CI.
+   - Leave the full unit suite and the integration suites of `pi-background`, `workspace` and `alignfirst` to the CI.
    - The CI runs only the light OpenClaw unit suites. Run the other OpenClaw suites only when the branch changes the code they cover:
 
      | Changed code | Check |
      | --- | --- |
-     | OpenClaw packages, AlignDev OpenClaw code, `skills/aligndev-openclaw-setup/` or `aligndev-openclaw-tests/` | `npm run test:openclaw`, or its relevant part (see [Offline helper checks](aligndev-openclaw/running-openclaw-tests.md#offline-helper-checks)) |
+     | OpenClaw packages, the OpenClaw code of the AlignFirst Assistant, `skills/aligndev-openclaw-setup/` or `aligndev-openclaw-tests/` | `npm run test:openclaw`, or its relevant part (see [Offline helper checks](aligndev-openclaw/running-openclaw-tests.md#offline-helper-checks)) |
 
 2. **Ensure a changeset exists** when the branch touches `packages/`. Check for at least one changeset file in `.changeset/` (excluding `README.md`); if none exists, create one following [writing-a-changeset.md](writing-a-changeset.md), and include it in the commit.
 3. **Commit and push.** Commit any uncommitted changes, including files modified by `lint:fix`. Then push the branch.

@@ -4,7 +4,7 @@ The everyday workflow of this repository. Run `npm run docmap` for the design do
 
 ## Stack and layout
 
-An npm-workspaces monorepo of TypeScript packages (ESM only, `strict: true`), published under `@alignfirst/*`, plus the unscoped `alignfirst` and `aligndev`. Each package lives in `packages/<name>`; the AlignDev for OpenClaw tests live at the repository root, and agent skills live in `skills/`. Development uses Node 26, declared in `.nvmrc`. Lint and format with Biome and markdownlint-cli2, test with Vitest, release with Changesets.
+An npm-workspaces monorepo of TypeScript packages (ESM only, `strict: true`), published under `@alignfirst/*`, plus the unscoped `alignfirst` and the final notice-only `aligndev`. Each package lives in `packages/<name>`; the AlignFirst Assistant for OpenClaw tests live at the repository root, and agent skills live in `skills/`. Development uses Node 26, declared in `.nvmrc`. Lint and format with Biome and markdownlint-cli2, test with Vitest, release with Changesets.
 
 ## Workspaces
 
@@ -48,7 +48,7 @@ In the main worktree, `.plans` is a symlink to the `alignfirst/` folder in a clo
 
 After building, run `npm run release:smoke -- --cli-only`. It installs checkout tarballs, including the workspace kernel, into an isolated CLI tree, checks each CLI's version and module resolution, and runs the default workspace lifecycle (setup, child workspace, list, teardown, remove) in a package-free disposable consumer.
 
-Run `BUN_BIN=$(command -v bun) npm run test:cli-runtimes` with Bun **1.4.4** and usable `bwrap`. Missing prerequisites fail acceptance rather than skip a tier. `CLI_RUNTIME_KEEP=1` retains disposable consumers; the runner prints the artifact directory with exact commands and executable/runtime/cwd audit records. The restricted tier runs `alignfirst` through `bunx --bun` with Node absent from PATH. The isolated tier hides every Node installation in a `bwrap` sandbox, then runs under Bun the alignfirst, aligndev and companion lifecycles, one workspace lifecycle and the openclaw-test harness lifecycle. Harness checks use a fake Docker executable and offline native shims, not production services or providers.
+Run `BUN_BIN=$(command -v bun) npm run test:cli-runtimes` with Bun **1.4.4** and usable `bwrap`. Missing prerequisites fail acceptance rather than skip a tier. `CLI_RUNTIME_KEEP=1` retains disposable consumers; the runner prints the artifact directory with exact commands and executable/runtime/cwd audit records. The restricted tier runs `alignfirst` through `bunx --bun` with Node absent from PATH. The isolated tier hides every Node installation in a `bwrap` sandbox, then runs under Bun the alignfirst, assistant and companion lifecycles, one workspace lifecycle and the openclaw-test harness lifecycle. Harness checks use a fake Docker executable and offline native shims, not production services or providers.
 
 ## OpenClaw regression policy
 

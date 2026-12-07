@@ -16,7 +16,7 @@ const configSchema = buildJsonPluginConfigSchema({
 export default definePluginEntry({
   id: "alignfirst-service",
   name: "AlignFirst Service",
-  description: "OpenClaw capabilities for AlignDev.",
+  description: "OpenClaw capabilities for AlignFirst Assistant.",
   configSchema,
   register: registerThreadHandoff,
 });

@@ -79,7 +79,7 @@ Rules:
 ## Pinned packages
 
 - `@types/node`: `26.x`. It follows the Node version of `.nvmrc`.
-- `openclaw`: `2026.10.9`, exact in every place, which also keeps npm off the `extended-stable` line. OpenClaw 2026.11 retires `agents.defaults.heartbeat` in favor of editable automations, and requires a migration of the plugin policy for Skill Workshop: the gateway refuses the configuration of the plugin integration tests, and the harness configuration sets the same key. The deployment seed and the `aligndev code` completion wake rely on the heartbeat, so the move belongs to a dedicated [OpenClaw upgrade](../aligndev-openclaw/upgrading-openclaw.md).
+- `openclaw`: `2026.10.9`, exact in every place, which also keeps npm off the `extended-stable` line. OpenClaw 2026.11 retires `agents.defaults.heartbeat` in favor of editable automations, and requires a migration of the plugin policy for Skill Workshop: the gateway refuses the configuration of the plugin integration tests, and the harness configuration sets the same key. The deployment seed and the `alignfirst code` completion wake rely on the heartbeat, so the move belongs to a dedicated [OpenClaw upgrade](../aligndev-openclaw/upgrading-openclaw.md).
 - `zod` in `openclaw-channel-mock-core`: the exact Zod version of the OpenClaw host, as development and peer dependency, even when a newer Zod exists. See its [compatibility contract](../../packages/openclaw-channel-mock-core/README.md).
 
 ## Resetting `node_modules` and the lock file

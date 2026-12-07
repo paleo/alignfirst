@@ -90,7 +90,7 @@ A development task that changes one project needs a TICKET_ID. A project's or de
 
 Project bootstrap (creation and repository onboarding), workspace cleanup, base-branch refresh, and other operational work use no AlignFirst protocol and create no ticket context. A ticket ID may still identify the workspaces involved.
 
-Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`.
+Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`. This list is closed: `alassistant` is the skill that starts this playbook, never a protocol.
 
 ## AlignFirst tooling
 
