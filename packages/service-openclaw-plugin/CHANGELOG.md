@@ -1,5 +1,11 @@
 # @alignfirst/service-openclaw-plugin
 
+## 0.5.6
+
+### Patch Changes
+
+- ef4f0bc: Improved documentation about the AlignFirst Assistant, formerly AlignDev.
+
 ## 0.5.5
 
 ### Patch Changes

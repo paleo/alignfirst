@@ -1,6 +1,6 @@
 {
   "name": "aligndev",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "license": "CC0-1.0",
   "author": "Thomas MUR",
   "description": "Replaced by the alignfirst CLI. This final release prints an upgrade notice.",

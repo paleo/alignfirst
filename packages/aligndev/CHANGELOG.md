@@ -1,5 +1,11 @@
 # aligndev
 
+## 0.39.0
+
+### Minor Changes
+
+- ef4f0bc: Final release: `aligndev` is merged into `alignfirst` as the AlignFirst Assistant. Every command prints an upgrade notice and fails; run `npx -y alignfirst setup` (or `bunx --bun alignfirst setup` with Bun) to upgrade.
+
 ## 0.38.0
 
 ### Minor Changes
