@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
+import { RUNBOOKS } from "../assistant/guide/topics.js";
 import { CliError } from "../cli-error.js";
 import { renderCommandForm } from "../command-form.js";
 import { commitSubject, renderConventions } from "../conventions.js";
@@ -12,6 +12,7 @@ import { resolvePlansMode } from "../plans/mode.js";
 import { detectTicketFromBranch, type TicketDetection } from "../plans/ticket.js";
 import { layoutOf } from "../project-layout.js";
 import { PROTOCOLS, type Protocol } from "../protocols.js";
+import { readTemplate } from "../templates.js";
 
 const TICKET_CMD_PLACEHOLDER = "{{TICKET_CMD}}";
 const TICKET_DETECTION_PLACEHOLDER = "{{TICKET_DETECTION}}";
@@ -44,12 +45,22 @@ interface GuidePlaceholders {
 }
 
 export function runGuide(ctx: CommandContext, args: string[]): number {
+  assertNoRunbook(ctx, args);
   const usage = renderUsage(ctx);
   const options = parseGuideArgs(ctx, args, usage);
   if (options === undefined) return 0;
   const guide = renderGuide(ctx, options);
   ctx.stdout.write(`${renderCommandForm(guide, ctx.form).trimEnd()}\n`);
   return 0;
+}
+
+// Detected among all the arguments, before the strict parsing rejects the assistant's options.
+function assertNoRunbook(ctx: CommandContext, args: string[]): void {
+  const runbook = args.find((arg) => RUNBOOKS.includes(arg));
+  if (runbook === undefined) return;
+  throw new CliError(
+    `"${runbook}" is an assistant runbook. Run \`${ctx.form} assistant guide ${runbook}\`.`,
+  );
 }
 
 function renderUsage(ctx: CommandContext): string {
@@ -241,5 +252,5 @@ function readProtocolTemplate(protocol: Protocol): string {
 }
 
 function readGuideTemplate(path: string): string {
-  return readFileSync(new URL(`../../templates/guide/${path}`, import.meta.url), "utf-8").trimEnd();
+  return readTemplate(`guide/${path}`).trimEnd();
 }

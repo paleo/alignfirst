@@ -10,7 +10,7 @@ import { isPlainObject, matching, object, optional, parseShape } from "./json-sh
 import { configSelectionOf } from "./project-layout.js";
 import { warnUnknownSetting } from "./settings-warning.js";
 
-const CLI_VERSION_PATTERN =
+export const CLI_VERSION_PATTERN =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
 
 const globalSettingsShape = object<GlobalSettings>(

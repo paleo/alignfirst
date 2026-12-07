@@ -69,11 +69,7 @@ export function runTicket(ctx: CommandContext, args: string[]): number {
   const usage = renderUsage(ctx);
   const parsed = parseTicketArgs(ctx, args, usage);
   if (parsed === undefined) return 0;
-  const layout = layoutOf(ctx);
-  const plans = layout.locations[".plans"];
-  assertPlansGate(ctx.cwd, plans, ctx.form, ctx.home);
-  const result = resolveTicket(plans.path, parsed);
-  if (!parsed.side && !parsed.dryRun) restoreSessionTreeTicket(layout, result.id);
+  const result = resolveTicket(ctx, parsed);
   if (parsed.catchup) {
     ctx.stdout.write(renderCatchup(ctx.cwd, result, renderReport(ctx, parsed, result)));
     return 0;
@@ -86,6 +82,18 @@ export function runTicket(ctx: CommandContext, args: string[]): number {
     ctx.stdout.write(`${JSON.stringify(jsonReport(ctx, parsed, result), undefined, 2)}\n`);
   else ctx.stdout.write(renderReport(ctx, parsed, result));
   return 0;
+}
+
+/** Creates or restores the directories of ticket `id`, as `<form> ticket <id>` does. */
+export function openTicket(ctx: CommandContext, id: string): ResolvedTicketDir {
+  validateTicketId(id);
+  return openTicketDirectories(ctx, id);
+}
+
+/** Opens ticket `id`, then returns the output of `<form> ticket <id> --catchup`. */
+export function renderTicketCatchup(ctx: CommandContext, id: string): string {
+  const ticket = openTicket(ctx, id);
+  return renderCatchup(ctx.cwd, ticket, renderReport(ctx, { side: false, dryRun: false }, ticket));
 }
 
 function renderUsage(ctx: CommandContext): string {
@@ -240,10 +248,22 @@ function resolveTicketId(
   );
 }
 
-function resolveTicket(plansPath: string, options: TicketOptions): ResolvedTicketDir {
-  if (options.side && !options.dryRun)
-    return { id: options.id, dir: join(plansPath, options.id), state: "created", entries: [] };
-  return resolveTicketDir(plansPath, options.id, { dryRun: options.dryRun });
+function resolveTicket(ctx: CommandContext, options: TicketOptions): ResolvedTicketDir {
+  if (!options.side && !options.dryRun) return openTicketDirectories(ctx, options.id);
+  const plans = layoutOf(ctx).locations[".plans"];
+  assertPlansGate(ctx.cwd, plans, ctx.form, ctx.home);
+  if (!options.dryRun)
+    return { id: options.id, dir: join(plans.path, options.id), state: "created", entries: [] };
+  return resolveTicketDir(plans.path, options.id, { dryRun: true });
+}
+
+function openTicketDirectories(ctx: CommandContext, id: string): ResolvedTicketDir {
+  const layout = layoutOf(ctx);
+  const plans = layout.locations[".plans"];
+  assertPlansGate(ctx.cwd, plans, ctx.form, ctx.home);
+  const ticket = resolveTicketDir(plans.path, id, { dryRun: false });
+  restoreSessionTreeTicket(layout, id);
+  return ticket;
 }
 
 function writeNextReport(
@@ -296,7 +316,7 @@ function jsonReport(
 
 function renderReport(
   ctx: CommandContext,
-  options: TicketOptions,
+  options: Pick<TicketOptions, "side" | "dryRun" | "branch">,
   result: ResolvedTicketDir,
 ): string {
   const reservation = options.side && options.dryRun ? " (would be reserved)" : "";

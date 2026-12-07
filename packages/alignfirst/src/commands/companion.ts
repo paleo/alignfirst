@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { CliError } from "../cli-error.js";
+import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { parseCommandArgs } from "../parse-args.js";
 import {
@@ -29,8 +29,7 @@ export async function runCompanion(ctx: CommandContext, args: string[]): Promise
         throw new CliError(`Unknown or missing companion command.\n\n${companionUsage(ctx)}`);
     }
   } catch (error) {
-    if (error instanceof CliError) throw error;
-    throw new CliError(error instanceof Error ? error.message : String(error));
+    throw toCliError(error);
   }
 }
 

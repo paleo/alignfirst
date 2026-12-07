@@ -10,11 +10,16 @@ import { parseBareCommandArgs, parseCommandArgs } from "../parse-args.js";
 import { archiveThresholdDays, archiveTicket, autoArchive } from "../plans/archive.js";
 import { assertPlansNotProjectTracked, isTicketName } from "../plans/layout.js";
 import { linkPlans } from "../plans/link.js";
-import { resolvePlansMode } from "../plans/mode.js";
+import { type PlansMode, resolvePlansMode } from "../plans/mode.js";
 import { findStoppedRebase, renderStoppedRebase } from "../plans/rebase.js";
-import { layoutOf } from "../project-layout.js";
+import { type ItemLocation, layoutOf } from "../project-layout.js";
 
 const RESERVED_PLANS_FOLDERS = new Set([".git", ".plans", "_archives"]);
+
+export interface PlansCheck {
+  plans: ItemLocation;
+  mode: PlansMode;
+}
 
 export function runPlans(ctx: CommandContext, args: string[]): number {
   const [command, ...rest] = args;
@@ -153,12 +158,7 @@ function runCheck(ctx: CommandContext, args: string[]): number {
     return 0;
   }
   if (positionals.length !== 0) throw new CliError(usage.trimEnd());
-  const plans = layoutOf(ctx).locations[".plans"];
-  const mode = resolvePlansMode(ctx.cwd, plans, ctx.form, ctx.home);
-  if (mode.kind === "shared") {
-    const stopped = findStoppedRebase(mode.repoToplevel);
-    if (stopped !== undefined) throw new CliError(renderStoppedRebase(stopped, ctx.form));
-  }
+  const { plans, mode } = checkEffectivePlans(ctx);
   if (values.json) {
     const report = {
       mode: mode.kind,
@@ -171,6 +171,17 @@ function runCheck(ctx: CommandContext, args: string[]): number {
   if (mode.kind === "shared") ctx.stdout.write(".plans is linked to the work-files repository.\n");
   else ctx.stdout.write(".plans is a local directory (local mode): synchronization is disabled.\n");
   return 0;
+}
+
+/** The check of `<form> plans check`: effective `.plans` passes the gate, without a stopped rebase. */
+export function checkEffectivePlans(ctx: CommandContext): PlansCheck {
+  const plans = layoutOf(ctx).locations[".plans"];
+  const mode = resolvePlansMode(ctx.cwd, plans, ctx.form, ctx.home);
+  if (mode.kind === "shared") {
+    const stopped = findStoppedRebase(mode.repoToplevel);
+    if (stopped !== undefined) throw new CliError(renderStoppedRebase(stopped, ctx.form));
+  }
+  return { plans, mode };
 }
 
 function runAutoArchive(ctx: CommandContext, args: string[]): number {

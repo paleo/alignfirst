@@ -1,10 +1,10 @@
 import { type InvocationCommand, type Runtime, renderCommand } from "@alignfirst/docmap/invocation";
-import { readFileSync } from "node:fs";
 
 import { CliError } from "../cli-error.js";
 import { renderCommandForm } from "../command-form.js";
 import type { CommandContext } from "../context.js";
 import { COMMAND_SKILLS, callerInvocation, skillsCommand } from "../skills.js";
+import { readTemplate } from "../templates.js";
 
 export const SETUP_TOPICS: readonly SetupTopic[] = [
   {
@@ -150,7 +150,7 @@ export function renderSetupTemplate(ctx: CommandContext, path: string): string {
 }
 
 function readSetupTemplate(path: string): string {
-  return readFileSync(new URL(`../../templates/setup/${path}`, import.meta.url), "utf-8").trimEnd();
+  return readTemplate(`setup/${path}`).trimEnd();
 }
 
 /** Installs the variant of the caller's runtime. */

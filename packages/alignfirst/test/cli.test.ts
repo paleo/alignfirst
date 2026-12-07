@@ -2,7 +2,14 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { makeCompanionProject, makeTempDir, packageVersion, runMain } from "./helpers.js";
+import { writeInitialSessionFile } from "../src/code/session-file.js";
+import {
+  makeCompanionProject,
+  makeTempDir,
+  packageVersion,
+  runMain,
+  writeConfig,
+} from "./helpers.js";
 
 const OTHER_VERSION = "0.0.1-pinned";
 
@@ -43,6 +50,64 @@ describe("alignfirst CLI", () => {
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(join(home, ".alignfirst", "companions", "registry.json"));
   });
+});
+
+describe("assistant commands", () => {
+  it("rejects an unknown assistant command", async () => {
+    const result = await runMain(["assistant", "status"], { cwd: temp() });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+  });
+
+  it.each([
+    [["guide", "code"], "assistant guide code"],
+    [["guide", "--channel", "slack", "code"], "assistant guide code"],
+    [["guide", "working-session"], "assistant guide working-session"],
+    [["assistant", "guide", "spec"], "guide spec"],
+    [["assistant", "guide", "overview"], "guide overview"],
+  ])("refuses %j and names the other guide", async (args, other) => {
+    const result = await runMain(args, { cwd: temp() });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain(`alignfirst ${other}\``);
+  });
+
+  it("runs code quota, project list and assistant guide outside a Git project", async () => {
+    const cwd = temp();
+    const home = temp();
+    writeConfig(home, { code: { harness: "claude" } });
+    const codeOverrides = { quotaReader: async () => "synthetic limits" };
+    const quota = await runMain(["code", "quota"], { cwd, home, codeOverrides });
+    expect(quota.code, quota.stderr).toBe(0);
+    expect(quota.stdout).toContain("synthetic limits");
+    const list = await runMain(["project", "list", "--json"], { cwd, home });
+    expect(list.code, list.stderr).toBe(0);
+    expect(JSON.parse(list.stdout).projects).toEqual([]);
+    const guide = await runMain(["assistant", "guide"], { cwd, home });
+    expect(guide.code, guide.stderr).toBe(0);
+  });
+});
+
+describe("delegated coding agent", () => {
+  const DELEGATED = { ALIGNFIRST_DELEGATED_AGENT: "1" };
+
+  it.each([[["code", "status", "--help"]], [["code", "quota"]], [["assistant", "guide"]]])(
+    "refuses %j",
+    async (args) => {
+      const result = await runMain(args, { cwd: temp(), env: DELEGATED });
+      expect(result.code).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain("reserved for the assistant");
+    },
+  );
+
+  it.each([[["assistant", "context"]], [["project", "list"]], [["guide", "spec"]]])(
+    "allows %j",
+    async (args) => {
+      const result = await runMain(args, { cwd: temp(), env: DELEGATED });
+      expect(result.code, result.stderr).toBe(0);
+    },
+  );
 });
 
 describe("alignfirst CLI version pin", () => {
@@ -95,6 +160,39 @@ describe("alignfirst CLI version pin", () => {
     writeFileSync(join(home, ".alignfirst", "settings.json"), "{");
     writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: packageVersion });
     expect((await runMain(["conventions"], { cwd, home })).code).toBe(0);
+  });
+
+  it("reads code status under another version than the pin", async () => {
+    const cwd = temp();
+    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
+    writeInitialSessionFile(join(cwd, ".plans", "_aligndev", "20260829-115529.md"), {
+      status: "succeeded",
+      agent: "claude",
+      profile: null,
+      protocol: null,
+      ticket: null,
+      model: null,
+      effort: null,
+      sessionId: "pinned-session",
+      command: "alignfirst code new",
+      meta: null,
+      pid: null,
+      pidStartTime: null,
+      machineId: null,
+      cwd,
+      startedAt: "2026-08-29T11:55:29.000Z",
+      endedAt: "2026-08-29T11:56:29.000Z",
+      exitReason: "completed",
+      contextTokens: null,
+      contextCompacted: false,
+      contextTokensError: null,
+    });
+    const status = await runMain(["code", "status", "--no-ticket"], { cwd, home: temp() });
+    expect(status.code, status.stderr).toBe(0);
+    expect(status.stdout).toContain("sessionId: pinned-session");
+    const quota = await runMain(["code", "quota"], { cwd, home: temp() });
+    expect(quota.code).toBe(1);
+    expect(quota.stderr).toContain(OTHER_VERSION);
   });
 
   // Workspace setup and cross-worktree stops launch them with the caller's CLI.

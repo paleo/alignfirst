@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { renderCommandForm } from "../command-form.js";
@@ -7,6 +7,7 @@ import { renderConventionsSection } from "../conventions.js";
 import { readInstructions } from "../instructions.js";
 import { parseBareCommandArgs } from "../parse-args.js";
 import { layoutOf } from "../project-layout.js";
+import { readTemplate } from "../templates.js";
 import { renderWorkspaceGuidance } from "../workspace-guidance.js";
 import { runDocmap } from "./docmap.js";
 
@@ -38,9 +39,5 @@ function writeDocmapSection(ctx: CommandContext): number {
 }
 
 function renderContextTemplate(ctx: CommandContext, name: string): string {
-  const template = readFileSync(
-    new URL(`../../templates/context/${name}`, import.meta.url),
-    "utf-8",
-  );
-  return renderCommandForm(template, ctx.form);
+  return renderCommandForm(readTemplate(`context/${name}`), ctx.form);
 }

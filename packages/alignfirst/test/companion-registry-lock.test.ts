@@ -252,7 +252,8 @@ function startLockWriter(label: string): LockWriter {
     const [source, path, root, label] = process.argv.slice(1);
     registerHooks({
       resolve(specifier, context, nextResolve) {
-        if (specifier === "./cli-error.js") specifier = "./cli-error.ts";
+        if (specifier.startsWith("./") && specifier.endsWith(".js"))
+          specifier = specifier.slice(0, -3) + ".ts";
         return nextResolve(specifier, context);
       },
     });

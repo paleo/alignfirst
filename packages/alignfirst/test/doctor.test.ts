@@ -137,7 +137,7 @@ describe("doctor command", () => {
     const root = join(home, ".agents", "skills");
     installSkill(root, "alspec", "4.0.0");
     const absent = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-    expect(levelOf(absent.stdout, "aligndev")).toBe("info");
+    expect(levelOf(absent.stdout, "Skills: aligndev")).toBe("info");
 
     installSkill(root, "aligndev", "1.0.1");
     const present = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
