@@ -30,7 +30,7 @@ import {
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = join(
   repository,
-  "skills/aligndev-openclaw-setup/assets/aligndev-openclaw-template/base/infra/openclaw",
+  "skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/base/infra/openclaw",
 );
 const outcomes = {
   success: {},
@@ -728,8 +728,8 @@ function fixture(callback) {
   const home = join(root, "home");
   const infra = join(root, "admin/infra/openclaw");
   const bin = join(root, "doubles");
-  const settingsFile = join(infra, "aligndev.settings.json");
-  const deployed = join(home, ".alignfirst/aligndev.settings.json");
+  const settingsFile = join(infra, "alignfirst.settings.json");
+  const deployed = join(home, ".alignfirst/settings.json");
   const journal = join(root, "journal");
   const f = {
     root,

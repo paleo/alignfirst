@@ -27,7 +27,7 @@ import {
 
 const template = fileURLToPath(
   new URL(
-    "../../skills/aligndev-openclaw-setup/assets/aligndev-openclaw-template/",
+    "../../skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/",
     import.meta.url,
   ),
 );
@@ -112,7 +112,7 @@ test("rendered bootstrap precedes seed replacement and profile-only backup", () 
       );
     }
     assert.equal(
-      readFileSync(join(staging, ".alignfirst/aligndev.settings.json"), "utf8"),
+      readFileSync(join(staging, ".alignfirst/settings.json"), "utf8"),
       f.originalSettings,
       "Mapped backup cannot replace the original legacy recovery point",
     );
@@ -205,7 +205,7 @@ function fixture(agent, callback) {
     bin: join(root, "bin"),
     journal: join(root, "journal"),
     native: join(root, "home", agent === "codex" ? ".codex" : ".claude"),
-    deployed: join(root, "home/.alignfirst/aligndev.settings.json"),
+    deployed: join(root, "home/.alignfirst/settings.json"),
     infra: join(root, "admin/infra/openclaw"),
     originalSettings: `${JSON.stringify(legacySettings[agent], null, 2)}\n`,
   };
@@ -232,7 +232,9 @@ function fixture(agent, callback) {
           .replaceAll("/usr/bin/node", process.execPath),
       );
     }
-    f.reviewedSettings = JSON.parse(readFileSync(join(f.infra, "aligndev.settings.json"), "utf8"));
+    f.reviewedSettings = JSON.parse(
+      readFileSync(join(f.infra, "alignfirst.settings.json"), "utf8"),
+    );
     put(f.deployed, f.originalSettings);
     for (const [path, text] of Object.entries({
       "seed/old-seed-only": "original seed\n",

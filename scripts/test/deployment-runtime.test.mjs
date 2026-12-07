@@ -18,12 +18,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { renderPiLauncher } from "../../skills/aligndev-openclaw-setup/assets/aligndev-openclaw-template/base/infra/openclaw/node-runtime/pi-launcher.mjs";
+import { renderPiLauncher } from "../../skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/base/infra/openclaw/node-runtime/pi-launcher.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const runtime = join(
   repository,
-  "skills/aligndev-openclaw-setup/assets/aligndev-openclaw-template/base/infra/openclaw/node-runtime",
+  "skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/base/infra/openclaw/node-runtime",
 );
 const host = join(repository, "node_modules/@earendil-works/pi-coding-agent");
 const guard = join(repository, "scripts/test/fixtures/deployment-deny-network.mjs");
@@ -262,7 +262,7 @@ for (const agent of ["codex", "pi"]) {
   });
 }
 
-test("runtime checker runs both AlignFirst CLIs through npx", () => {
+test("runtime checker runs the AlignFirst CLI through npx", () => {
   withFixture((fixture) => {
     const bin = join(fixture.root, "bin");
     const calls = join(fixture.root, "npx-calls");
@@ -283,10 +283,7 @@ test("runtime checker runs both AlignFirst CLIs through npx", () => {
       DEFAULT_NODE: "26.0.0",
       PINNED_NODE: "24.0.0",
     });
-    assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n").sort(), [
-      "-y aligndev --version",
-      "-y alignfirst --version",
-    ]);
+    assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["-y alignfirst --version"]);
   });
 });
 

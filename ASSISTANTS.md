@@ -36,7 +36,7 @@ Run the complete `npm run build` from the repository root before checks. Integra
 | `npm run build` | Build every package |
 | `npm test` | Test every package (`npm test --workspace <name>` for one) |
 | `npm run test:integration --workspace <name>` | Run a package's integration suite after the root build |
-| `npm run test:openclaw` | Run the OpenClaw suites that `npm test` and `test:integration` leave out ([details](docs/aligndev-openclaw/running-openclaw-tests.md#offline-helper-checks)) |
+| `npm run test:openclaw` | Run the OpenClaw suites that `npm test` and `test:integration` leave out ([details](docs/openclaw-assistant/running-openclaw-tests.md#offline-helper-checks)) |
 | `npm run lint` / `npm run lint:fix` | Check / fix with Biome and markdownlint-cli2 |
 | `npm run docmap` | Browse the project documentation |
 | `npm run workspace -- <command>` | Manage worktree workspaces (`--guide` for the procedures) |
@@ -52,4 +52,4 @@ Run `BUN_BIN=$(command -v bun) npm run test:cli-runtimes` with Bun **1.4.4** and
 
 ## OpenClaw regression policy
 
-Editing the OpenClaw playbook instructions is in scope of any task and requires no scenario run. After upgrades, select a few representative scenarios for the changed behavior. The full matrix is never the default. Investigate and fix unexpected errors before expanding coverage, and record the reason for any additional scenarios, surfaces or iterations. Conversation-model tests use Terra only; the judge uses Haiku through OpenRouter. See [Running the OpenClaw Tests](docs/aligndev-openclaw/running-openclaw-tests.md#scenario-selection) for selection and commands.
+Editing the OpenClaw playbook instructions is in scope of any task and requires no scenario run. After upgrades, select a few representative scenarios for the changed behavior. The full matrix is never the default. Investigate and fix unexpected errors before expanding coverage, and record the reason for any additional scenarios, surfaces or iterations. Conversation-model tests use Terra only; the judge uses Haiku through OpenRouter. See [Running the OpenClaw Tests](docs/openclaw-assistant/running-openclaw-tests.md#scenario-selection) for selection and commands.

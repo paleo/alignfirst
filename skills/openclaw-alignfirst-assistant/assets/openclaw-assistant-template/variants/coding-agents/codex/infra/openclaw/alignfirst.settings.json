@@ -1,0 +1,19 @@
+{
+  "project": { "root": "~/projects" },
+  "code": {
+    "profiles": {
+      "openclaw": { "harness": "openclaw", "defaultAgentProfile": "service-codex" },
+      "service-codex": {
+        "harness": "codex",
+        "configDir": null,
+        "skipPermissions": true,
+        "unset": [
+          "OPENAI_API_KEY",
+          "CODEX_API_KEY",
+          "CODEX_MANAGED_PACKAGE_ROOT",
+          "CODEX_MANAGED_BY_NPM"
+        ]
+      }
+    }
+  }
+}

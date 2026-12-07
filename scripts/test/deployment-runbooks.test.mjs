@@ -25,7 +25,7 @@ import {
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const template = join(
   repository,
-  "skills/aligndev-openclaw-setup/assets/aligndev-openclaw-template",
+  "skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template",
 );
 const networkGuard = fileURLToPath(
   new URL("fixtures/deployment-deny-network.mjs", import.meta.url),
@@ -188,7 +188,7 @@ test("install inventory crosses private account boundaries and fails closed with
         codex: "CODEX_HOME",
         pi: "PI_CODING_AGENT_DIR",
       }[command];
-      const settingsPath = join(f.admin, "infra/openclaw/aligndev.settings.json");
+      const settingsPath = join(f.admin, "infra/openclaw/alignfirst.settings.json");
       const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
       const profile = settings.code.profiles[selectedProfile(settings)];
       const guard = join(f.root, "private-home.mjs");
@@ -283,7 +283,7 @@ function fixture(agent, surface, callback) {
   const admin = join(root, "home/operator/admin");
   const bin = join(root, "stand-ins");
   const libexec = join(root, "opt/fixture/libexec");
-  const deployed = join(home, ".alignfirst/aligndev.settings.json");
+  const deployed = join(home, ".alignfirst/settings.json");
   const native = join(
     home,
     agent === "pi" ? ".pi/agent" : agent === "codex" ? ".codex" : ".claude",
@@ -306,7 +306,7 @@ function fixture(agent, surface, callback) {
       writeFileSync(path, rendered);
     }
     mkdirSync(dirname(deployed), { recursive: true });
-    cpSync(join(admin, "infra/openclaw/aligndev.settings.json"), deployed);
+    cpSync(join(admin, "infra/openclaw/alignfirst.settings.json"), deployed);
     mkdirSync(join(home, ".openclaw/workspace"), { recursive: true });
     writeFileSync(join(home, ".openclaw/openclaw.json"), "{}\n");
     writeFileSync(journal, `create\troot\t700\t${dirname(admin)}\n`);

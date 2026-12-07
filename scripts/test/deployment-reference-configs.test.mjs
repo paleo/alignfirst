@@ -14,14 +14,14 @@ const references = [
     name: "OpenClaw deployment template",
     directory: join(
       repository,
-      "skills/aligndev-openclaw-setup/assets/aligndev-openclaw-template/base",
+      "skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/base",
     ),
     filename: "alignfirst.jsonc",
     portRange: null,
   },
   {
     name: "OpenClaw projects fixture",
-    directory: join(repository, "aligndev-openclaw-tests/projects-fixture/template"),
+    directory: join(repository, "openclaw-assistant-tests/projects-fixture/template"),
     filename: "alignfirst.json",
     portRange: { first: 6500, last: 6519 },
   },

@@ -1,0 +1,14 @@
+{
+  "project": { "root": "~/projects" },
+  "code": {
+    "profiles": {
+      "openclaw": { "harness": "openclaw", "defaultAgentProfile": "service-claude" },
+      "service-claude": {
+        "harness": "claude",
+        "configDir": null,
+        "skipPermissions": true,
+        "unset": ["ANTHROPIC_API_KEY"]
+      }
+    }
+  }
+}

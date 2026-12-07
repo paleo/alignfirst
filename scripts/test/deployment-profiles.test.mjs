@@ -20,15 +20,15 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import {
-  loadConfig,
   resolveCodeConfig,
   resolveQuotaConfig,
-} from "../../packages/aligndev/dist/config.js";
+} from "../../packages/alignfirst/dist/code/code-config.js";
+import { assistantSettingsOf } from "../../packages/alignfirst/dist/settings.js";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const template = join(
   repository,
-  "skills/aligndev-openclaw-setup/assets/aligndev-openclaw-template",
+  "skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template",
 );
 const guard = fileURLToPath(new URL("./fixtures/deployment-deny-network.mjs", import.meta.url));
 const tokens = {
@@ -156,9 +156,9 @@ const rejections = [
     },
   ],
   [
-    "null projectsRoot",
+    "null project.root",
     ({ fixture }) => {
-      fixture.settings.projectsRoot = null;
+      fixture.settings.project.root = null;
     },
   ],
   ["no openclaw profile", ({ code, assistant }) => delete code.profiles[assistant]],
@@ -312,7 +312,7 @@ for (const [overlay, surface] of [
         writeFileSync(nativeSettings, '{"theme":"dark"}\n');
         const functions = seedFunctions(fixture);
         const script =
-          'source "$1"; DIR="$2"; load_modules; load_deployment_profiles; configure_coding_agent; install_aligndev_config; configure_coding_agent';
+          'source "$1"; DIR="$2"; load_modules; load_deployment_profiles; configure_coding_agent; install_alignfirst_settings; configure_coding_agent';
         run(fixture, "git", ["init", "--quiet"]);
         const args = ["-euc", script, "fixture", functions, fixture.infra];
         run(fixture, "bash", args);
@@ -368,7 +368,7 @@ test("native-default inventory keeps absolute paths and real resolver modes for 
         CODEX_HOME: "/inherited-wrong-account",
         CLAUDE_CONFIG_DIR: "/inherited-wrong-account",
       };
-      const loaded = loadConfig(fixture.home);
+      const loaded = assistantSettingsOf({ home: fixture.home, form: "alignfirst" });
       const reset = resolveCodeConfig(loaded, caller, { explicit: selected });
       const explicit = resolveCodeConfig(loaded, caller, { explicit: "explicit" });
       assert.equal(reset.configDir, null);
@@ -604,7 +604,7 @@ test("seed rejects a mismatched overlay before writing instructions or installed
       "bash",
       [
         "-euc",
-        'source "$1"; DIR="$2"; load_modules; load_deployment_profiles; configure_coding_agent; install_aligndev_config',
+        'source "$1"; DIR="$2"; load_modules; load_deployment_profiles; configure_coding_agent; install_alignfirst_settings',
         "fixture",
         seedFunctions(fixture),
         fixture.infra,
@@ -637,7 +637,7 @@ for (const state of ["deployed", "absent", "backed up by an interrupted seed"]) 
         "bash",
         [
           "-euc",
-          'source "$1"; DIR="$2"; load_modules; load_deployment_profiles; install_aligndev_config',
+          'source "$1"; DIR="$2"; load_modules; load_deployment_profiles; install_alignfirst_settings',
           "fixture",
           seedFunctions(fixture),
           fixture.infra,
@@ -648,7 +648,7 @@ for (const state of ["deployed", "absent", "backed up by an interrupted seed"]) 
       assert.equal(readFileSync(join(fixture.home, "guide-calls"), "utf8"), `${selected}\n`);
       assert.deepEqual(
         readdirSync(dirname(fixture.deployedSettings)),
-        before === undefined ? [] : ["aligndev.settings.json"],
+        before === undefined ? [] : ["settings.json"],
       );
       if (before !== undefined) assert.deepEqual(readFileSync(fixture.deployedSettings), before);
     });
@@ -744,7 +744,7 @@ function auditRendered(fixture) {
 
 function validateProfiles(fixture) {
   const selected = selectedProfile(fixture.settings);
-  const loaded = loadConfig(fixture.home);
+  const loaded = assistantSettingsOf({ home: fixture.home, form: "alignfirst" });
   const effective = resolveCodeConfig(
     loaded,
     {
@@ -776,7 +776,14 @@ function validateProfiles(fixture) {
   for (const name of codingProfiles(fixture.settings)) {
     const output = execFileSync(
       process.execPath,
-      [join(repository, "packages/aligndev/bin/aligndev.mjs"), "guide", "code", "--profile", name],
+      [
+        join(repository, "packages/alignfirst/bin/alignfirst.mjs"),
+        "assistant",
+        "guide",
+        "code",
+        "--profile",
+        name,
+      ],
       cliOptions(fixture),
     );
     assert(
@@ -804,8 +811,8 @@ function withFixture(overlay, surface, choices, callback) {
     nativeDir,
     infra,
     instructions: join(nativeDir, definition.instructions),
-    settingsFile: join(infra, "aligndev.settings.json"),
-    deployedSettings: join(home, ".alignfirst/aligndev.settings.json"),
+    settingsFile: join(infra, "alignfirst.settings.json"),
+    deployedSettings: join(home, ".alignfirst/settings.json"),
     sources: [
       join(template, "base"),
       join(template, "variants/surfaces", surface),
@@ -962,7 +969,7 @@ function options(fixture) {
 
 // A real-CLI call as the assistant, the way the seed and the runbooks make it.
 function cliOptions(fixture) {
-  return { ...options(fixture), env: { ...fixture.env, ALIGNDEV_ASSISTANT_HARNESS: "openclaw" } };
+  return { ...options(fixture), env: { ...fixture.env, ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" } };
 }
 
 // The deployment default: the enabled openclaw profile's defaultAgentProfile.
@@ -978,28 +985,23 @@ function codingProfiles(settings) {
     .map(([name]) => name);
 }
 
-// Runs the checkout's CLIs for `npx -y aligndev|alignfirst` and records each seed validation.
+// Runs the checkout's CLI for `npx -y alignfirst` and records each seed validation.
 function npxDouble() {
-  const aligndev = join(repository, "packages/aligndev/bin/aligndev.mjs");
   const alignfirst = join(repository, "packages/alignfirst/bin/alignfirst.mjs");
   return `#!/usr/bin/env bash
 set -eu
 forbid() { printf 'Forbidden deployment fixture command: npx %s\\n' "$*" >&2; exit 97; }
 [ "\${1:-}" = -y ] || forbid "$@"
 case "\${2:-}" in
-  aligndev)
-    shift 2
-    if [ "\${1:-} \${2:-}" = "guide code" ]; then
-      if [ "\${ALIGNDEV_ASSISTANT_HARNESS:-}" != openclaw ]; then
-        echo "npx double: the seed must set ALIGNDEV_ASSISTANT_HARNESS=openclaw" >&2
-        exit 98
-      fi
-      printf '%s\\n' "\${4:-}" >> "$HOME/guide-calls"
-    fi
-    exec ${quote(process.execPath)} ${quote(aligndev)} "$@"
-    ;;
   alignfirst)
     shift 2
+    if [ "\${1:-} \${2:-} \${3:-}" = "assistant guide code" ]; then
+      if [ "\${ALIGNFIRST_ASSISTANT_HARNESS:-}" != openclaw ]; then
+        echo "npx double: the seed must set ALIGNFIRST_ASSISTANT_HARNESS=openclaw" >&2
+        exit 98
+      fi
+      printf '%s\\n' "\${5:-}" >> "$HOME/guide-calls"
+    fi
     exec ${quote(process.execPath)} ${quote(alignfirst)} "$@"
     ;;
   *) forbid "$@" ;;
