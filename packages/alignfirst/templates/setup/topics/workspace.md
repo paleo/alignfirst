@@ -102,7 +102,7 @@ Setup reapplies owned patches; `--force` reseeds workspace files. Starts preserv
 
 ### Port range
 
-`devServer.ports` is the sole range declaration: `{ "first": 8100, "last": 8199, "declare": ["frontend"] }`, optionally with `exclude`. Size it for the number of port names times the concurrent workspaces. A declaration can be `{ "name": "frontend", "mainWorktree": 8100, "range": { "first": 8100, "last": 8119 } }`, for a pinned main port or a dedicated range. Ports stay stable until reconciliation requires a move. `dev setup --reset-ports` reallocates them while stopped. `aligndev project free-ports --size <n> --within <first>..<last>` looks up a free block inside the given bounds without reserving it.
+`devServer.ports` is the sole range declaration: `{ "first": 8100, "last": 8199, "declare": ["frontend"] }`, optionally with `exclude`. Size it for the number of port names times the concurrent workspaces. A declaration can be `{ "name": "frontend", "mainWorktree": 8100, "range": { "first": 8100, "last": 8119 } }`, for a pinned main port or a dedicated range. Ports stay stable until reconciliation requires a move. `dev setup --reset-ports` reallocates them while stopped. `{{CMD}} project free-ports --size <n> --within <first>..<last>` looks up a free block inside the given bounds without reserving it.
 
 ### Services
 
@@ -149,4 +149,4 @@ Keep generated entry points minimal, and preserve useful existing content.
 
 `README.md` holds the local environment installation procedure. With workspaces, it has a `## Local environment installation` section containing `{{CMD}} workspace setup`, in the project's invocation form. Include prerequisites or manual steps only when that procedure needs them. Leave out, by default, generic tooling explanations, optional global installations, command catalogs and pending-work notices.
 
-With the protocols, the bootstrap section of `{{CMD}} setup guide protocols` covers workspace guidance in `AGENTS.md`. A workspace-only adoption adds no protocol instructions, and keeps the project's own rules. Keep lifecycle hooks of external tools in those tools' configuration, as `{{CMD}} setup guide paseo` does for Paseo. The assistant guide and the AlignDev contract are in `{{CMD}} setup guide assistant-project`.
+With the protocols, the bootstrap section of `{{CMD}} setup guide protocols` covers workspace guidance in `AGENTS.md`. A workspace-only adoption adds no protocol instructions, and keeps the project's own rules. Keep lifecycle hooks of external tools in those tools' configuration, as `{{CMD}} setup guide paseo` does for Paseo. The assistant guide and the assistant's contract are in `{{CMD}} setup guide assistant-project`.

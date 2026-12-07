@@ -1,8 +1,10 @@
 import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
-import { basename, delimiter, join } from "node:path";
+import { delimiter, join } from "node:path";
 
 import { CliError } from "../cli-error.js";
 import { inspectCliPins } from "../cli-pin.js";
+import type { Profile } from "../code/code-settings.js";
+import { withoutLeadingLauncherBins } from "../code/run-agent.js";
 import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
@@ -15,6 +17,7 @@ import {
 import { ignoreState } from "../ignore-state.js";
 import { inspectGlobalSkills } from "../inspection.js";
 import { isPlainObject } from "../json-shape.js";
+import { describeLegacyName, detectLegacyNames, UPGRADE_TOPIC } from "../legacy-names.js";
 import {
   describeLegacyRuntime,
   detectLegacyRuntime,
@@ -24,6 +27,7 @@ import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import type { ProjectConfig } from "../project-config-types.js";
 import { layoutOf, projectRoot, registryPath } from "../project-layout.js";
+import { loadAssistantSettings } from "../settings.js";
 import { findInstalledSkill, resolveSkillRoots } from "../skills.js";
 import {
   describeInstructions,
@@ -66,7 +70,7 @@ export function writeStateReport(ctx: CommandContext): void {
   writeItem(ctx, "Conventions", () => inspectConventions(ctx, root));
   writeItem(ctx, "Legacy", () => inspectLegacy(ctx, root));
   writeItem(ctx, "Global skills", () => inspectSkillsState(ctx));
-  writeItem(ctx, "AlignDev", () => inspectAligndev(ctx));
+  writeItem(ctx, "Assistant", () => inspectAssistant(ctx));
   writeItem(ctx, "Paseo", () => inspectPaseo(root));
 }
 
@@ -235,6 +239,10 @@ function detectLegacySignals(ctx: CommandContext, root: string): LegacySignal[] 
         topic: UPGRADE_DATA_DIR_TOPIC,
       }),
     ),
+    // compat(aligndev): remove in v1
+    ...detectLegacyNames(ctx).map(
+      (signal): LegacySignal => ({ signal: describeLegacyName(signal), topic: UPGRADE_TOPIC }),
+    ),
   ];
 }
 
@@ -290,61 +298,36 @@ function inspectSkillsState(ctx: CommandContext): string[] {
   ];
 }
 
-/** Lenient: AlignDev validates its own settings. */
-function inspectAligndev(ctx: CommandContext): string[] {
+/** Without a deprecation warning: the `Legacy` item reports the old settings file. */
+function inspectAssistant(ctx: CommandContext): string[] {
+  const { settings, legacy } = loadAssistantSettings(ctx);
   const agents = findOnPath(ctx.env.PATH, CODING_AGENT_EXECUTABLES);
   return [
-    ...describeAligndevSettings(join(ctx.home, ".alignfirst", "aligndev.settings.json")),
+    describeSettingsFile(settings.path, legacy),
+    ...Object.entries(settings.code.profiles ?? {}).map(([name, profile]) =>
+      describeProfile(name, profile),
+    ),
+    ...settings.ignored.map(({ diagnostic }) => `ignored: ${diagnostic}`),
     `coding agents on PATH: ${agents.length === 0 ? "none" : agents.join(", ")}`,
   ];
 }
 
-function describeAligndevSettings(path: string): string[] {
-  if (!existsSync(path)) return ["settings absent"];
-  let value: unknown;
-  try {
-    value = JSON.parse(readFileSync(path, "utf-8"));
-  } catch {
-    return [`settings ${path} (unreadable)`];
-  }
-  if (!isPlainObject(value)) return [`settings ${path} (unreadable)`];
-  const profiles =
-    isPlainObject(value.code) && isPlainObject(value.code.profiles) ? value.code.profiles : {};
-  return [
-    `settings ${path}`,
-    ...Object.entries(profiles).map(([name, profile]) => describeAligndevProfile(name, profile)),
-  ];
+function describeSettingsFile(path: string, legacy: boolean): string {
+  if (legacy) return `settings ${path} (old file, deprecated)`;
+  return existsSync(path) ? `settings ${path}` : "settings absent";
 }
 
-function describeAligndevProfile(name: string, profile: unknown): string {
-  const settings = isPlainObject(profile) ? profile : {};
-  const harness =
-    typeof settings.harness === "string"
-      ? settings.harness
-      : typeof settings.agent === "string"
-        ? settings.agent
-        : "unknown";
-  return `profile ${name}: ${harness}${settings.disabled === true ? " (disabled)" : ""}`;
+function describeProfile(name: string, profile: Profile): string {
+  return `profile ${name}: ${profile.harness}${profile.disabled === true ? " (disabled)" : ""}`;
 }
 
+/** The coding agents that `code` finds: it drops the bin directories a package runner prepends. */
 function findOnPath(path: string | undefined, names: string[]): string[] {
   if (path === undefined) return [];
-  const directories = withoutLeadingLauncherBins(path.split(delimiter)).filter((dir) => dir !== "");
+  const directories = withoutLeadingLauncherBins(path)
+    .split(delimiter)
+    .filter((dir) => dir !== "");
   return names.filter((name) => directories.some((dir) => isExecutableFile(join(dir, name))));
-}
-
-// AlignDev launches its agents without the bin directories that npm prepends to PATH. Keep this
-// rule in sync with `withoutLeadingLauncherBins` in aligndev's `src/code/run-agent.ts`.
-function withoutLeadingLauncherBins(entries: string[]): string[] {
-  const first = entries.findIndex((entry) => !isLauncherBin(entry));
-  return first === -1 ? [] : entries.slice(first);
-}
-
-function isLauncherBin(entry: string): boolean {
-  const directory = entry.replace(/[\\/]+$/, "");
-  return (
-    basename(directory) === "node-gyp-bin" || /(?:^|[\\/])node_modules[\\/]\.bin$/.test(directory)
-  );
 }
 
 function isExecutableFile(path: string): boolean {

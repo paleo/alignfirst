@@ -19,6 +19,7 @@ const DEFAULT_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"];
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -132,17 +133,105 @@ describe("doctor command", () => {
     expect(result.stdout).toContain("3.12.0");
   });
 
-  it("reports the aligndev skill at info level without expecting it", async () => {
+  it("reports the alassistant skill at info level without expecting it", async () => {
     const home = temp();
     const root = join(home, ".agents", "skills");
     installSkill(root, "alspec", "4.0.0");
     const absent = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-    expect(levelOf(absent.stdout, "Skills: aligndev")).toBe("info");
+    expect(levelOf(absent.stdout, "Skills: alassistant")).toBe("info");
 
-    installSkill(root, "aligndev", "1.0.1");
+    installSkill(root, "alassistant", "1.0.1");
     const present = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-    expect(levelOf(present.stdout, "aligndev 1.0.1")).toBe("info");
+    expect(levelOf(present.stdout, "alassistant 1.0.1")).toBe("info");
     expect(present.stdout).toContain(root);
+  });
+});
+
+describe("doctor legacy names", () => {
+  it.each<LegacyCase>([
+    {
+      leftover: "aligndev.settings.json in use",
+      setUp: (home) => writeHomeFile(home, "aligndev.settings.json", "{}"),
+    },
+    {
+      leftover: "aligndev.settings.json ignored beside the code of settings.json",
+      setUp: (home) => {
+        writeHomeFile(home, "aligndev.settings.json", "{}");
+        writeHomeFile(home, "settings.json", JSON.stringify({ code: {} }));
+      },
+    },
+    {
+      leftover: "aligndev.store.sqlite",
+      setUp: (home) => writeHomeFile(home, "aligndev.store.sqlite", ""),
+    },
+    {
+      leftover: "the registry key aligndev",
+      setUp: (home) =>
+        writeRegistry(home, { projects: { "~/other": { aligndev: { profile: "work" } } } }),
+    },
+    {
+      leftover: "the registry key items._aligndev",
+      setUp: (home) =>
+        writeRegistry(home, {
+          projects: { "~/other": { dir: "other", items: { _aligndev: "companion" } } },
+        }),
+    },
+    {
+      leftover: "ALIGNDEV_ASSISTANT_HARNESS",
+      setUp: () => {},
+      env: { ALIGNDEV_ASSISTANT_HARNESS: "claude" },
+    },
+    {
+      leftover: "the aligndev skill",
+      setUp: (home) => installSkill(join(home, ".agents", "skills"), "aligndev", "1.0.1"),
+    },
+    {
+      leftover: "an _aligndev directory in the work files",
+      setUp: (home) => {
+        mkdirSync(join(home, ".plans", "_aligndev"), { recursive: true });
+      },
+    },
+  ])("warns about $leftover in the last section", async ({ setUp, env: leftoverEnv }) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const home = temp();
+    setUp(home);
+    const env = { PATH: "", ...leftoverEnv };
+    const result = await runMain(["doctor"], { cwd: home, env, home });
+    expect(result.code).toBe(0);
+    const lines = result.stdout.trimEnd().split("\n");
+    const legacy = lines.filter((line) => line.includes("] Legacy names: "));
+    expect(legacy).toHaveLength(1);
+    expect(legacy[0]).toMatch(/^\[warn\] .*; upgrade: alignfirst setup guide upgrade$/);
+    expect(lines.at(-1)).toBe(legacy[0]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("counts the _aligndev directories of the live tickets only", async () => {
+    const home = temp();
+    for (const dir of ["_aligndev", "42/_aligndev", "_archives/7/_aligndev"])
+      mkdirSync(join(home, ".plans", dir), { recursive: true });
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(lineOf(result.stdout, "Legacy names: ")).toMatch(/: 2 _aligndev /);
+  });
+
+  it("prints no legacy line once every name is the new one", async () => {
+    const home = temp();
+    writeHomeFile(home, "settings.json", JSON.stringify({ code: {} }));
+    writeHomeFile(home, "assistant.store.sqlite", "");
+    writeRegistry(home, {
+      projects: {
+        "~/other": {
+          dir: "other",
+          assistant: { profile: "work" },
+          items: { _sessions: "companion" },
+        },
+      },
+    });
+    installSkill(join(home, ".agents", "skills"), "alassistant", "1.0.1");
+    mkdirSync(join(home, ".plans", "42", "_sessions"), { recursive: true });
+    const env = { PATH: "", ALIGNFIRST_ASSISTANT_HARNESS: "claude" };
+    const result = await runMain(["doctor"], { cwd: home, env, home });
+    expect(result.stdout).not.toContain("Legacy names");
   });
 });
 
@@ -241,6 +330,12 @@ describe("registry warnings", () => {
   });
 });
 
+interface LegacyCase {
+  leftover: string;
+  setUp: (home: string) => void;
+  env?: Record<string, string>;
+}
+
 /** The level of the first doctor line mentioning `fragment`. */
 function levelOf(stdout: string, fragment: string): string | undefined {
   const line = lineOf(stdout, fragment);
@@ -265,6 +360,11 @@ function makeContext(home: string, cwd: string, env: NodeJS.ProcessEnv): Command
 
 function companionsDir(home: string): string {
   return join(realpathSync(home), ".alignfirst", "companions");
+}
+
+function writeHomeFile(home: string, name: string, content: string): void {
+  mkdirSync(join(home, ".alignfirst"), { recursive: true });
+  writeFileSync(join(home, ".alignfirst", name), content);
 }
 
 function installSkill(root: string, name: string, version: string): void {

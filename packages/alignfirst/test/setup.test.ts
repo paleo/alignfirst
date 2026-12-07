@@ -10,7 +10,7 @@ import {
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { main } from "../src/cli.js";
 import { diagnoseInstructions } from "../src/setup/instructions.js";
@@ -23,6 +23,7 @@ import {
   makeSink,
   makeTempDir,
   runMain,
+  writeSettings,
 } from "./helpers.js";
 
 const dirs: string[] = [];
@@ -34,14 +35,9 @@ const CONTRACT_PLACEHOLDERS = [
   "{{SAMPLE_MANIFEST}}",
   "{{PROJECT_PATH}}",
 ];
-// Fixed facts the guide states whatever the caller's launcher. The bare `bunx --bun` belongs to
-// the "AlignDev" section for global agent instructions.
-const FIXED_LAUNCHERS = [
-  "npx -y aligndev",
-  "bunx --bun aligndev",
-  "bunx --bun alignfirst",
-  "bunx --bun",
-];
+// Fixed facts the guide states whatever the caller's launcher: the explicit Bun form of
+// `upgrade-workspaces`.
+const FIXED_LAUNCHERS = ["bunx --bun alignfirst"];
 // A link to a README, or the words "package README".
 const README_POINTER = /README\.md[#)]|package READMEs?/i;
 const SETUP_TEMPLATES = fileURLToPath(new URL("../templates/setup/", import.meta.url));
@@ -51,6 +47,7 @@ const CANONICAL_SECTION = readFileSync(
 ).replaceAll("{{CMD}}", "alignfirst");
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -297,6 +294,13 @@ describe("setup guide", () => {
     expect(stdout.text()).toContain(`skills add ${source} --global`);
   });
 
+  it("prints the settings topic for the former name aligndev-settings", async () => {
+    const cwd = temp();
+    const former = await runMain(["setup", "guide", "aligndev-settings"], { cwd });
+    expect(former.code).toBe(0);
+    expect(former.stdout).toBe((await runMain(["setup", "guide", "settings"], { cwd })).stdout);
+  });
+
   it("names only registered topics in the templates", () => {
     const names = new Set(SETUP_TOPICS.map(({ name }) => name));
     for (const { file, content } of readSetupTemplates()) {
@@ -377,26 +381,62 @@ describe("setup state report", () => {
   it("reports the Assistant profiles and the coding agents on PATH", async () => {
     const project = makeProject();
     const home = temp();
-    mkdirSync(join(home, ".alignfirst"));
-    writeFileSync(
-      join(home, ".alignfirst", "aligndev.settings.json"),
-      JSON.stringify({ code: { profiles: { work: { harness: "codex" } } } }),
-    );
+    writeSettings(home, { code: { profiles: { work: { harness: "codex" } } } });
     const bin = temp();
     for (const name of ["claude", "pi"]) writeFileSync(join(bin, name), "", { mode: 0o755 });
     writeFileSync(join(bin, "agy"), "", { mode: 0o644 });
-    // AlignDev drops the bin directories a package runner prepends.
+    // `code` drops the bin directories a package runner prepends.
     const runnerBin = join(temp(), "node_modules", ".bin");
     mkdirSync(runnerBin, { recursive: true });
     writeFileSync(join(runnerBin, "codex"), "", { mode: 0o755 });
     const PATH = [runnerBin, bin].join(delimiter);
     const result = await runMain(["setup"], { cwd: project, home, env: { PATH } });
-    const item = itemLines(result.stdout, "AlignDev");
+    const item = itemLines(result.stdout, "Assistant");
     expect(item.find((line) => line.includes("work"))).toContain("codex");
     const agents = item.find((line) => line.includes("claude"));
     expect(agents).toContain("pi");
     expect(agents).not.toContain("agy");
     expect(agents).not.toContain("codex");
+  });
+
+  it("shows the diagnostic of an ignored profile beside the valid one", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const project = makeProject();
+    const home = temp();
+    writeSettings(home, {
+      code: { profiles: { work: { harness: "codex" }, broken: { harness: "emacs" } } },
+    });
+    const result = await runMain(["setup"], { cwd: project, home, env: { PATH: "" } });
+    const item = itemLines(result.stdout, "Assistant");
+    expect(item.find((line) => line.includes("work"))).toContain("codex");
+    expect(item.filter((line) => line.includes("code.profiles.broken"))).toHaveLength(1);
+  });
+
+  it("reads the profiles of the old settings file in use, without a warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const project = makeProject();
+    const home = temp();
+    const path = join(home, ".alignfirst", "aligndev.settings.json");
+    mkdirSync(dirname(path));
+    writeFileSync(path, JSON.stringify({ code: { profiles: { work: { harness: "codex" } } } }));
+    const result = await runMain(["setup"], { cwd: project, home, env: { PATH: "" } });
+    const item = itemLines(result.stdout, "Assistant");
+    expect(item[0]).toContain(path);
+    expect(item.find((line) => line.includes("work"))).toContain("codex");
+    expect(warn).not.toHaveBeenCalled();
+    expect(result.stderr).toBe("");
+  });
+
+  it("routes a leftover AlignDev name to the upgrade topic", async () => {
+    const project = makeProject();
+    const home = temp();
+    mkdirSync(join(home, ".alignfirst"));
+    writeFileSync(join(home, ".alignfirst", "aligndev.store.sqlite"), "");
+    const result = await runMain(["setup"], { cwd: project, home, env: { PATH: "" } });
+    expect(result.stdout).toMatch(/^- Legacy: 1 signal$/m);
+    expect(result.stdout).toMatch(
+      /^ {2}- .*aligndev\.store\.sqlite.*: alignfirst setup guide upgrade$/m,
+    );
   });
 });
 

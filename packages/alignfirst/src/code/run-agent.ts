@@ -336,7 +336,8 @@ function removeBunShims(env: NodeJS.ProcessEnv): void {
 }
 
 // npm prepends the package bin directories, then its node-gyp shim directory, to PATH.
-function withoutLeadingLauncherBins(path: string): string {
+/** `path` without the leading bin directories that a package runner prepends. */
+export function withoutLeadingLauncherBins(path: string): string {
   const entries = path.split(delimiter);
   const first = entries.findIndex((entry) => !isLauncherBin(entry));
   return (first === -1 ? [] : entries.slice(first)).join(delimiter);

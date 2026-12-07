@@ -36,7 +36,7 @@ The registration's `defaultLocation` applies to every item. An explicit item ove
   A selection that moves the runtime is refused while the current storage holds workspace resources. Tear down or remove those workspaces first.
 - `docs` holds the Docmap tree.
 - `.plans` holds the work files.
-- `_aligndev` accepts `companion` or `auto`. Explicit `companion` stores sessions in the companion, shaped like plans. `auto` follows the effective plans. When unset, a `companion` default stores sessions in the companion; otherwise sessions follow the plans. Companion sessions with `auto` plans are rejected, because creating them would change the plans selection.
+- `_sessions` accepts `companion` or `auto`. Explicit `companion` stores sessions in the companion, shaped like plans. `auto` follows the effective plans. When unset, a `companion` default stores sessions in the companion; otherwise sessions follow the plans. Companion sessions with `auto` plans are rejected, because creating them would change the plans selection.
 
 The retired `DEVELOPERS.md` item supplies no selection.
 
@@ -72,7 +72,7 @@ When you work on the project `/path/to/a/project`, run `{{CMD}} context` from th
 
 Offer it to a direct interactive developer; the developer approves before it is written. Each further project adds its own line to the same section. The section uses no agent-specific mechanism.
 
-Assistant deployments skip the line: AlignDev supplies the context to new coding children and keeps the native permission handling. A shared symlink grants no sandbox access. Report permission refusals without silently widening permissions.
+Assistant deployments skip the line: `{{CMD}} code` supplies the context to new coding children and keeps the native permission handling. A shared symlink grants no sandbox access. Report permission refusals without silently widening permissions.
 
 ## 6. Check
 
@@ -86,6 +86,6 @@ Before changing the configuration source, the placement or the companion's owner
 
 ## Independent profiles and session trees
 
-A registry entry `{ "aligndev": { "profile": "name" } }` selects an AlignDev profile without relocating files or using a companion directory. When unregister removes the companion fields of a combined entry, the profile selection stays. Companion contents remain unless their deletion is separately authorized.
+A registry entry `{ "assistant": { "profile": "name" } }` selects an assistant profile without relocating files or using a companion directory. When unregister removes the companion fields of a combined entry, the profile selection stays. Companion contents remain unless their deletion is separately authorized.
 
-For AlignDev sessions outside usable project plans, run `{{CMD}} companion register --item .plans=project --item _aligndev=companion`. The effective plans stay untracked by the product repository, and a shared work-files repository remains supported. The session histories stay independent.
+For assistant sessions outside usable project plans, run `{{CMD}} companion register --item .plans=project --item _sessions=companion`. The effective plans stay untracked by the product repository, and a shared work-files repository remains supported. The session histories stay independent.

@@ -8,7 +8,7 @@ When preparing a project for an assistant, skip the skills and the global bootst
 
 - `alspec`, `alplan`, `al`, `almerge`, `alreview` and `aldescription` select one protocol each.
 - `alcatchup` loads the ticket history. `alcatchupaad` and `alcatchupspec` load it before starting AAD or a specification.
-- `aligndev` turns the session into an AlignFirst assistant that delegates coding to agent sessions. Install it with the command skills by default. Omit `--skill aligndev` only when the user declines it.
+- `alassistant` turns the session into the AlignFirst Assistant, which delegates coding to agent sessions. Install it with the command skills by default. Omit `--skill alassistant` only when the user declines it.
 - `alignfirst`, optional, lets the agent recognize a protocol named in prose. Add `--skill alignfirst` when the user wants that recognition in repositories without the `alignfirst context` bootstrap section. Where that section exists, the skill is unnecessary.
 - `paseo-alignfirst-workspace`, optional, drives the Paseo lifecycle; see `{{CMD}} setup guide paseo`.
 
@@ -36,7 +36,7 @@ This command installs the variant of the current runtime; see "Variants". Replac
 {{SKILLS}} add https://github.com/paleo/alignfirst --list </dev/null
 ```
 
-When a global installation fails for lack of write access, report it once and continue without the skills. Never fall back to another location. On an AlignDev OpenClaw host, the service account's skill directories are admin-owned and locked, by design.
+When a global installation fails for lack of write access, report it once and continue without the skills. Never fall back to another location. On an OpenClaw host of the AlignFirst Assistant, the service account's skill directories are admin-owned and locked, by design.
 
 Restart the target agent after installation. Update the skills with `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Remove one with `{{SKILLS}} remove --global <skill-name> --yes`.
 
