@@ -11,20 +11,20 @@ const ITEM_FILES: Record<ItemName, string> = {
   workspaceRuntime: ".data",
   docs: "docs",
   ".plans": ".plans",
-  _aligndev: ".plans",
+  _sessions: ".plans",
 };
 
 export interface ReportOptions {
   companion?: { dir: string; items: Partial<Record<ItemName, "project" | "companion">> };
-  aligndev?: { profile: string };
+  assistant?: { profile: string };
 }
 
 // The report of `alignfirst config --json` for a project without `alignfirst.json`, as data for the
-// functions that consume one. `_aligndev` follows `.plans` unless the companion items place it.
+// functions that consume one. `_sessions` follows `.plans` unless the companion items place it.
 export function buildReport(project: string, options: ReportOptions = {}): ConfigReport {
   const { companion } = options;
   const placement = (item: ItemName) =>
-    companion?.items[item] ?? (item === "_aligndev" ? companion?.items[".plans"] : undefined);
+    companion?.items[item] ?? (item === "_sessions" ? companion?.items[".plans"] : undefined);
   const location = (item: ItemName): ItemLocation => {
     const inCompanion = companion !== undefined && placement(item) === "companion";
     const dir = inCompanion ? companion.dir : project;
@@ -55,7 +55,7 @@ export function buildReport(project: string, options: ReportOptions = {}): Confi
             defaultLocation: "auto",
             items: itemRecord((item): ItemSetting => companion.items[item] ?? "auto"),
           },
-    aligndev: options.aligndev ?? null,
+    assistant: options.assistant ?? null,
     locations: itemRecord(location),
     selectionOrigins: itemRecord((item) =>
       companion?.items[item] === undefined ? "builtin" : "item",
@@ -71,7 +71,7 @@ function itemRecord<T>(value: (item: ItemName) => T): Record<ItemName, T> {
     workspaceRuntime: value("workspaceRuntime"),
     docs: value("docs"),
     ".plans": value(".plans"),
-    _aligndev: value("_aligndev"),
+    _sessions: value("_sessions"),
   };
 }
 

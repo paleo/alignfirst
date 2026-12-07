@@ -76,9 +76,9 @@ describe("guide code profile table", () => {
 });
 
 describe("the assistant's harness in the guide", () => {
-  it("shows the guide help even with an invalid ALIGNDEV_ASSISTANT_HARNESS", async () => {
+  it("shows the guide help even with an invalid ALIGNFIRST_ASSISTANT_HARNESS", async () => {
     const result = await runGuide(makeFixture(), ["--help"], {
-      env: { ALIGNDEV_ASSISTANT_HARNESS: "openclow" },
+      env: { ALIGNFIRST_ASSISTANT_HARNESS: "openclow" },
     });
     expect(result.code, result.stderr).toBe(0);
   });
@@ -108,7 +108,7 @@ describe("assistant guide validation", () => {
 });
 
 describe("guide project boundaries", () => {
-  it("prints the static project guide without projectsRoot or a project report", async () => {
+  it("prints the static project guide without project.root or a project report", async () => {
     const fixture = makeFixture();
     makeRepository(fixture.root, "discovered-project");
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
@@ -119,7 +119,7 @@ describe("guide project boundaries", () => {
     expect(result.stdout).not.toContain(realpathSync(fixture.root));
   });
 
-  it("requires projectsRoot under codingAgent for the project-lifecycle runbook only", async () => {
+  it("requires project.root under codingAgent for the project-lifecycle runbook only", async () => {
     const omitted = makeFixture();
     writeConfig(omitted.home, CODING_AGENT_CONFIG);
     const refused = await runGuide(omitted, ["project-lifecycle"]);
@@ -128,7 +128,7 @@ describe("guide project boundaries", () => {
     expect((await runGuide(omitted, ["project-workspace-setup"])).code).toBe(0);
 
     const configured = makeFixture();
-    writeConfig(configured.home, { ...CODING_AGENT_CONFIG, projectsRoot: "~/all-projects" });
+    writeConfig(configured.home, { ...CODING_AGENT_CONFIG, project: { root: "~/all-projects" } });
     const rendered = await runGuide(configured, ["project-lifecycle"]);
     expect(rendered.code, rendered.stderr).toBe(0);
     expect(rendered.stdout).toContain("~/all-projects");
@@ -136,7 +136,7 @@ describe("guide project boundaries", () => {
 
   it("renders playbook topics without a project report or discovered instructions", async () => {
     const fixture = makeFixture();
-    writeConfig(fixture.home, { ...CODING_AGENT_CONFIG, projectsRoot: "~/projects" });
+    writeConfig(fixture.home, { ...CODING_AGENT_CONFIG, project: { root: "~/projects" } });
     const main = makeRepository(fixture.root, "project", {
       assistantInstructionsFile: "handbook.md",
     });

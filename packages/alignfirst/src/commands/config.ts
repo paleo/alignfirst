@@ -8,7 +8,7 @@ import { parseCommandArgs } from "../parse-args.js";
 import { resolveProjectConfig } from "../project-config.js";
 import type { ProjectConfig, ResolvedProjectConfig } from "../project-config-types.js";
 import {
-  type AligndevProjectSettings,
+  type AssistantProjectSettings,
   type CompanionLayout,
   ITEM_NAMES,
   type ProjectLocations,
@@ -25,7 +25,7 @@ export interface ConfigReport {
   workspace: WorkspaceConfigReport;
   config: ProjectConfig | null;
   companion: CompanionLayout | null;
-  aligndev: AligndevProjectSettings | null;
+  assistant: AssistantProjectSettings | null;
   locations: ProjectLocations;
   selectionOrigins: Record<ItemName, SelectionOrigin>;
 }
@@ -116,7 +116,7 @@ function buildConfigReport(
     workspace,
     config: resolved?.config ?? null,
     companion: layout.companion,
-    aligndev: layout.aligndev,
+    assistant: layout.assistant,
     locations: layout.locations,
     selectionOrigins: layout.selectionOrigins,
   };
@@ -130,7 +130,7 @@ function renderConfigReport(report: ConfigReport): string {
     `Runtime: ${report.workspace.runtimeDir}`,
   );
   lines.push(...renderCompanionLines(report.companion));
-  lines.push(`AlignDev profile: ${report.aligndev?.profile ?? "none"}`);
+  lines.push(`Assistant profile: ${report.assistant?.profile ?? "none"}`);
   for (const name of ITEM_NAMES)
     lines.push(
       `${renderItemLocation(name, report.locations[name])} [${report.selectionOrigins[name]}]`,

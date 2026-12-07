@@ -6,7 +6,7 @@ import { readWorktrees } from "@alignfirst/workspace/git";
 import type { DiscoveredProject, ProjectInventory } from "./discovery.js";
 import { errorMessage, isNodeError } from "../errors.js";
 import type {
-  AligndevProjectSettings,
+  AssistantProjectSettings,
   CompanionLayout,
   ItemSetting,
   ItemSettings,
@@ -26,7 +26,7 @@ export interface ProjectDetails {
   ticketIdPattern: string | null;
   configSource: "project" | "companion" | null;
   companion: CompanionView | null;
-  aligndev: AligndevProjectSettings | null;
+  assistant: AssistantProjectSettings | null;
   locations: ProjectLocations;
   workspaces: string[];
   worktrees: ProjectWorktree[];
@@ -78,7 +78,7 @@ function buildProjectDetails(project: DiscoveredProject): ProjectDetails {
     ticketIdPattern: project.description.config?.conventions?.ticketIdPattern ?? null,
     configSource: project.description.source,
     companion: companionView(project.description.companion),
-    aligndev: project.description.aligndev,
+    assistant: project.description.assistant,
     locations: project.description.locations,
     workspaces: project.workspaces,
     worktrees: readWorktrees({ cwd: project.path, env: process.env }, project.path).map((tree) => ({

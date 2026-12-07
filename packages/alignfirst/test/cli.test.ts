@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { writeInitialSessionFile } from "../src/code/session-file.js";
 import {
@@ -9,12 +9,14 @@ import {
   packageVersion,
   runMain,
   writeConfig,
+  writeSettings,
 } from "./helpers.js";
 
 const OTHER_VERSION = "0.0.1-pinned";
 
 const dirs: string[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -153,19 +155,29 @@ describe("alignfirst CLI version pin", () => {
     expect((await runMain(["conventions"], { cwd, home })).code).toBe(0);
   });
 
-  it("ignores a broken global settings file under a matching project pin", async () => {
-    const cwd = temp();
+  it("ignores an invalid global pin with one warning and runs without a machine pin", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const home = temp();
-    mkdirSync(join(home, ".alignfirst"));
-    writeFileSync(join(home, ".alignfirst", "settings.json"), "{");
-    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: packageVersion });
-    expect((await runMain(["conventions"], { cwd, home })).code).toBe(0);
+    const path = writeSettings(home, { cliVersion: "^1.2.3" });
+    expect((await runMain(["conventions"], { cwd: temp(), home })).code).toBe(0);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("cliVersion"));
+    expect(warn.mock.calls[0]?.[0]).toContain(path);
+  });
+
+  it("applies a valid global pin beside an invalid sync section", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const home = temp();
+    writeSettings(home, { cliVersion: OTHER_VERSION, sync: { retryMs: -1 } });
+    const result = await runMain(["conventions"], { cwd: temp(), home });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(OTHER_VERSION);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("sync.retryMs"));
   });
 
   it("reads code status under another version than the pin", async () => {
     const cwd = temp();
     writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
-    writeInitialSessionFile(join(cwd, ".plans", "_aligndev", "20260829-115529.md"), {
+    writeInitialSessionFile(join(cwd, ".plans", "_sessions", "20260829-115529.md"), {
       status: "succeeded",
       agent: "claude",
       profile: null,

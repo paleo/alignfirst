@@ -28,10 +28,10 @@ describe("coding launch plans gate", () => {
       const companion = join(base, "companion");
       writeRegistry(home, {
         projects: {
-          [project]: { dir: companion, items: { ".plans": "project", _aligndev: "companion" } },
+          [project]: { dir: companion, items: { ".plans": "project", _sessions: "companion" } },
         },
       });
-      const sessions = join(companion, ".plans", "_aligndev");
+      const sessions = join(companion, ".plans", "_sessions");
       mkdirSync(sessions, { recursive: true });
       const file = join(sessions, "stale.md");
       const contents = `---\nagent: pi\nprofile: test\nsessionId: stale\nstatus: running\npid: 2147483647\nmachineId: ${readMachineId(home)}\nstartedAt: 2026-01-01T00:00:00.000Z\ncwd: ${project}\n---\n\nkeep\n`;

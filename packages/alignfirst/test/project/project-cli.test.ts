@@ -54,21 +54,25 @@ describe("projects command surface", () => {
       (fixture) => ({ args: ["--root", "~/projects"], root: join(fixture.home, "projects") }),
     ],
     [
-      "projectsRoot from the settings",
-      (fixture) => ({ settings: { projectsRoot: fixture.root }, args: [], root: fixture.root }),
+      "project.root from the settings",
+      (fixture) => ({
+        settings: { project: { root: fixture.root } },
+        args: [],
+        root: fixture.root,
+      }),
     ],
     [
-      "--root over projectsRoot",
+      "--root over project.root",
       (fixture) => ({
-        settings: { projectsRoot: fixture.root },
+        settings: { project: { root: fixture.root } },
         args: ["--root", join(fixture.home, "projects")],
         root: join(fixture.home, "projects"),
       }),
     ],
     [
-      "a ~/ projectsRoot against the injected home",
+      "a ~/ project.root against the injected home",
       (fixture) => ({
-        settings: { projectsRoot: "~/projects" },
+        settings: { project: { root: "~/projects" } },
         args: [],
         root: join(fixture.home, "projects"),
       }),
@@ -198,7 +202,7 @@ describe("project discovery", () => {
           directory: group,
           portRange: range(8000, 8099),
           companion: null,
-          aligndev: null,
+          assistant: null,
           locations: expect.any(Object),
           workspaces: [],
         },
@@ -348,11 +352,11 @@ describe("project classification and companions", () => {
     const fixture = makeFixture();
     const one = makeRepository(fixture.root, "one");
     const two = makeRepository(fixture.root, "two");
-    const aligndev = { profile: "not-provisioned" };
+    const assistant = { profile: "not-provisioned" };
     writeRegistry(fixture.home, {
       projects: {
-        [one]: { aligndev },
-        [two]: { dir: "two", aligndev },
+        [one]: { assistant },
+        [two]: { dir: "two", assistant },
       },
     });
     const list = await runProjects(fixture, ["list", "--json"]);
@@ -360,16 +364,16 @@ describe("project classification and companions", () => {
     expect(JSON.parse(list.stdout)).toMatchObject({
       issues: [],
       projects: [
-        { name: "one", companion: null, aligndev },
-        { name: "two", aligndev },
+        { name: "one", companion: null, assistant },
+        { name: "two", assistant },
       ],
     });
     const status = await runProjects(fixture, ["status", one, "--json"]);
     expect(status.code).toBe(0);
     expect(JSON.parse(status.stdout)).toMatchObject({
       companion: null,
-      aligndev,
-      locations: { _aligndev: { path: join(one, ".plans"), in: "project", exists: false } },
+      assistant,
+      locations: { _sessions: { path: join(one, ".plans"), in: "project", exists: false } },
     });
     expect(existsSync(join(fixture.home, ".alignfirst", "companions", "two"))).toBe(false);
     expect(existsSync(join(one, ".plans"))).toBe(false);
@@ -380,13 +384,13 @@ describe("project classification and companions", () => {
     const app = makeRepository(fixture.root, "app");
     writeRegistry(fixture.home, {
       unknownRegistry: "private-consumer-value",
-      projects: { [app]: { aligndev: { profile: "work", unknownSelection: "private-value" } } },
+      projects: { [app]: { assistant: { profile: "work", unknownSelection: "private-value" } } },
     });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const status = await runProjects(fixture, ["status", app, "--json"]);
       expect(status.code, status.stderr).toBe(0);
-      expect(JSON.parse(status.stdout)).toMatchObject({ aligndev: { profile: "work" } });
+      expect(JSON.parse(status.stdout)).toMatchObject({ assistant: { profile: "work" } });
       const forwarded = warn.mock.calls.map(([line]) => String(line)).join("\n");
       expect(forwarded).toContain("unknownRegistry");
       expect(forwarded).toContain("unknownSelection");
@@ -489,7 +493,7 @@ describe("project status", () => {
       ticketIdPattern: "^P-\\d+$",
       configSource: "project",
       companion: null,
-      aligndev: null,
+      assistant: null,
       locations: {
         alignfirst: {
           path: join(project, "alignfirst.json"),
@@ -509,7 +513,7 @@ describe("project status", () => {
         workspaceRuntime: { path: join(project, ".data"), in: "project", exists: false },
         docs: { path: join(project, "docs"), in: "project", exists: false },
         ".plans": { path: join(project, ".plans"), in: "project", exists: false },
-        _aligndev: { path: join(project, ".plans"), in: "project", exists: false },
+        _sessions: { path: join(project, ".plans"), in: "project", exists: false },
       },
       workspaces: ["project-workspace"],
       worktrees: [

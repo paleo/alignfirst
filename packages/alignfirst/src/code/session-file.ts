@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { CODING_AGENTS, type CodingAgent } from "./coding-agent.js";
 
 export interface SessionFrontmatter {
@@ -64,7 +65,7 @@ export function createSessionFile(
   now: Date,
   frontmatter: SessionFrontmatter,
 ): string {
-  const dir = join(sessionsDir, ...(ticket === undefined ? [] : [ticket]), "_aligndev");
+  const dir = join(sessionsDir, ...(ticket === undefined ? [] : [ticket]), SESSIONS_DIR);
   mkdirSync(dir, { recursive: true });
   const stamp = formatStamp(now);
   for (let suffix = 1; ; ++suffix) {
@@ -93,14 +94,14 @@ function claimSessionFile(path: string, frontmatter: SessionFrontmatter): void {
 }
 
 // `sessionsDir` is the `.plans`-shaped directory holding the session directories: the resolved
-// `_aligndev` location, which is the resolved `.plans` unless the companion holds a separate tree.
+// `_sessions` location, which is the resolved `.plans` unless the companion holds a separate tree.
 export function resolveSessionFilePath(
   sessionsDir: string,
   ticket: string | undefined,
   now: Date,
   fileExists: (path: string) => boolean = existsSync,
 ): string {
-  const dir = join(sessionsDir, ...(ticket === undefined ? [] : [ticket]), "_aligndev");
+  const dir = join(sessionsDir, ...(ticket === undefined ? [] : [ticket]), SESSIONS_DIR);
   const stamp = formatStamp(now);
   let suffix = 1;
   while (
@@ -255,16 +256,16 @@ export interface SessionRecord {
   frontmatter: SessionFrontmatter;
 }
 
-// Lists every active session record: `<sessionsDir>/_aligndev/*.md` plus
-// `<sessionsDir>/<ticket>/_aligndev/*.md`. Archived tickets move under `_archives/` and leave the
-// registry. The session files are the registry — no separate registry file.
+// Lists every active session record: `<sessionsDir>/_sessions/*.md` plus
+// `<sessionsDir>/<ticket>/_sessions/*.md`, and the same under the legacy `_aligndev`. Archived
+// tickets move under `_archives/` and leave the registry. The session files are the registry — no separate registry file.
 // Seals only this installation's conclusively dead runs. Foreign, legacy and uncertain records
 // stay untouched and continue to block launches.
 export function listSessionRecords(sessionsDir: string, machineId: string): SessionRecord[] {
-  const sessionDirs = [join(sessionsDir, "_aligndev")];
+  const sessionDirs = sessionDirsOf(sessionsDir);
   for (const entry of readEntries(sessionsDir)) {
     if (entry.isDirectory() && !entry.name.startsWith("_")) {
-      sessionDirs.push(join(sessionsDir, entry.name, "_aligndev"));
+      sessionDirs.push(...sessionDirsOf(join(sessionsDir, entry.name)));
     }
   }
   const records: SessionRecord[] = [];
@@ -278,23 +279,32 @@ export function listSessionRecords(sessionsDir: string, machineId: string): Sess
   return records;
 }
 
-export function findNewestSessionFile(dir: string): string | undefined {
-  let newestName: string | undefined;
+/** The session directories of `parent` under both names: the root of the tree or a ticket. */
+export function sessionDirsOf(parent: string): string[] {
+  // compat(aligndev): remove in v1
+  return SESSION_DIR_NAMES.map((name) => join(parent, name));
+}
+
+/** The newest session file across `dirs`, by the stamp and suffix of its name. */
+export function findNewestSessionFile(dirs: readonly string[]): string | undefined {
+  let newestPath: string | undefined;
   let newestStamp: string | undefined;
   let newestSuffix = -1;
-  for (const entry of readEntries(dir)) {
-    if (!entry.isFile()) continue;
-    const match = /^(\d{8}-\d{6})(?:-(\d+))?(?:\.running)?\.md$/.exec(entry.name);
-    if (!match) continue;
-    const stamp = match[1];
-    const suffix = Number(match[2] ?? 0);
-    if (newestStamp !== undefined && stamp < newestStamp) continue;
-    if (stamp === newestStamp && suffix <= newestSuffix) continue;
-    newestName = entry.name;
-    newestStamp = stamp;
-    newestSuffix = suffix;
+  for (const dir of dirs) {
+    for (const entry of readEntries(dir)) {
+      if (!entry.isFile()) continue;
+      const match = /^(\d{8}-\d{6})(?:-(\d+))?(?:\.running)?\.md$/.exec(entry.name);
+      if (!match) continue;
+      const stamp = match[1];
+      const suffix = Number(match[2] ?? 0);
+      if (newestStamp !== undefined && stamp < newestStamp) continue;
+      if (stamp === newestStamp && suffix <= newestSuffix) continue;
+      newestPath = join(dir, entry.name);
+      newestStamp = stamp;
+      newestSuffix = suffix;
+    }
   }
-  return newestName === undefined ? undefined : join(dir, newestName);
+  return newestPath;
 }
 
 function readEntries(dir: string): Dirent[] {

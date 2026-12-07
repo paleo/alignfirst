@@ -47,8 +47,8 @@ describe("doctor command", () => {
     dirs.push(root);
     writeRegistry(home, {
       projects: {
-        "~/app": { aligndev: { profile: "unprovisioned" } },
-        "~/gone": { aligndev: { profile: "work" } },
+        "~/app": { assistant: { profile: "unprovisioned" } },
+        "~/gone": { assistant: { profile: "work" } },
       },
     });
     const result = await runMain(["doctor"], { cwd: project, home });

@@ -374,7 +374,7 @@ describe("setup state report", () => {
     expect(result.stdout).toMatch(/^- Workspace: .*\.local ignored$/m);
   });
 
-  it("reports the AlignDev profiles and the coding agents on PATH", async () => {
+  it("reports the Assistant profiles and the coding agents on PATH", async () => {
     const project = makeProject();
     const home = temp();
     mkdirSync(join(home, ".alignfirst"));

@@ -127,10 +127,19 @@ describe("harness session isolation", () => {
   // A coding agent launched from an OpenClaw exec inherits OPENCLAW_SHELL.
   it("keeps OPENCLAW_SHELL for the child while the detected coding agent wins", () => {
     const childEnv = {
-      ...buildAgentEnv({ ...BASE, OPENCLAW_SHELL: "exec", ALIGNDEV_ASSISTANT_HARNESS: "x" }, []),
+      ...buildAgentEnv(
+        {
+          ...BASE,
+          OPENCLAW_SHELL: "exec",
+          ALIGNFIRST_ASSISTANT_HARNESS: "x",
+          ALIGNDEV_ASSISTANT_HARNESS: "x",
+        },
+        [],
+      ),
       ...EXPORTS.codex,
     };
     expect(childEnv.OPENCLAW_SHELL).toBe("exec");
+    expect(childEnv.ALIGNFIRST_ASSISTANT_HARNESS).toBeUndefined();
     expect(childEnv.ALIGNDEV_ASSISTANT_HARNESS).toBeUndefined();
     expect(resolveAssistantHarness(childEnv).harness).toBe("codex");
   });

@@ -13,8 +13,8 @@ import {
   useProjectFixtures,
 } from "../project/fixtures.js";
 
-const OPENCLAW_CONFIG = { projectsRoot: "~/projects", code: { harness: "claude" } };
-const OPENCLAW_ENV = { ALIGNDEV_ASSISTANT_HARNESS: "openclaw" };
+const OPENCLAW_CONFIG = { project: { root: "~/projects" }, code: { harness: "claude" } };
+const OPENCLAW_ENV = { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" };
 
 useProjectFixtures();
 
@@ -28,7 +28,7 @@ describe("OpenClaw guide", () => {
     expect((await runGuide(fixture, args, { env: detected })).code).toBe(1);
   });
 
-  it("requires projectsRoot", async () => {
+  it("requires project.root", async () => {
     const fixture = makeFixture();
     writeConfig(fixture.home, { code: { harness: "claude" } });
     const result = await runGuide(fixture, ["--channel", "slack", "consultation"], {
@@ -70,7 +70,7 @@ describe("OpenClaw guide", () => {
     );
   });
 
-  it("prints the static project guide without projectsRoot or a project report", async () => {
+  it("prints the static project guide without project.root or a project report", async () => {
     const fixture = makeFixture();
     makeRepository(fixture.root, "discovered-project");
     writeConfig(fixture.home, { code: { harness: "claude" } });

@@ -1,7 +1,8 @@
 import type { CodingAgent } from "../../code/coding-agent.js";
 import { resolveEfforts } from "../../code/efforts.js";
 import { resolveModels } from "../../code/models.js";
-import type { CodingProfile, NamedProfile } from "../../code/code-config.js";
+import type { NamedProfile } from "../../code/code-config.js";
+import type { CodingProfile } from "../../code/code-settings.js";
 import { escapeControlCharacters } from "../../project/format.js";
 import { type ActiveBlocks, renderGuideTemplate } from "./render-template.js";
 
@@ -47,13 +48,13 @@ export function renderCodeGuide(options: CodeGuideOptions): string {
 function permissions(harness: CodingAgent): string {
   switch (harness) {
     case "claude":
-      return "Normal runs use `--permission-mode auto`, plus `--add-dir <companion>` for a project with a companion directory. `profile.skipPermissions: true` in the aligndev settings selects `--dangerously-skip-permissions`";
+      return "Normal runs use `--permission-mode auto`, plus `--add-dir <companion>` for a project with a companion directory. `profile.skipPermissions: true` in `~/.alignfirst/settings.json` selects `--dangerously-skip-permissions`";
     case "codex":
-      return "Normal runs use `--sandbox workspace-write`, plus `--add-dir <companion>` for a project with a companion directory. `profile.skipPermissions: true` in the aligndev settings selects `--dangerously-bypass-approvals-and-sandbox`";
+      return "Normal runs use `--sandbox workspace-write`, plus `--add-dir <companion>` for a project with a companion directory. `profile.skipPermissions: true` in `~/.alignfirst/settings.json` selects `--dangerously-bypass-approvals-and-sandbox`";
     case "pi":
       return "Pi uses ordinary OS permissions, including companion access. `profile.skipPermissions` has no effect. Saved project trust is honored; no forced approval is passed";
     case "agy":
-      return "Normal runs use Antigravity's auto mode with its terminal sandbox, plus `--add-dir <companion>` for a project with a companion directory and `--add-dir <git common directory>` in a linked worktree. `profile.skipPermissions: true` in the aligndev settings selects `--dangerously-skip-permissions`";
+      return "Normal runs use Antigravity's auto mode with its terminal sandbox, plus `--add-dir <companion>` for a project with a companion directory and `--add-dir <git common directory>` in a linked worktree. `profile.skipPermissions: true` in `~/.alignfirst/settings.json` selects `--dangerously-skip-permissions`";
   }
 }
 

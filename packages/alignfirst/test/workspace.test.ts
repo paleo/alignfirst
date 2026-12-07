@@ -162,7 +162,7 @@ describe("legacy runtime warning", () => {
   });
 });
 
-describe("workspace JSON documents read by the AlignDev playbook", () => {
+describe("workspace JSON documents read by the assistant playbook", () => {
   it("returns one cleanup document and keeps unprepared removal separate from registration", async () => {
     const fx = fixture();
     expect((await run(fx, ["setup", "-c", "topic", "--path", fx.target])).code).toBe(0);

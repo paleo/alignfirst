@@ -15,7 +15,7 @@ export function renderProjectList(inventory: ProjectInventory): string {
       `  Path: ${renderOutputValue(project.path)}`,
       `  Directory: ${renderOutputValue(project.directory)}`,
       `  Port range: ${renderRange(project.portRange)}`,
-      `  AlignDev profile: ${renderNullableValue(project.description.aligndev?.profile ?? null)}`,
+      `  Assistant profile: ${renderNullableValue(project.description.assistant?.profile ?? null)}`,
       `  Workspaces: ${renderValues(project.workspaces)}`,
     );
   }
@@ -45,7 +45,7 @@ export function renderProjectListJson(inventory: ProjectInventory): string {
       directory: project.directory,
       portRange: project.portRange ?? null,
       companion: companionView(project.description.companion),
-      aligndev: project.description.aligndev,
+      assistant: project.description.assistant,
       locations: project.description.locations,
       workspaces: project.workspaces,
     })),
@@ -98,7 +98,7 @@ export function renderProjectStatus(details: ProjectDetails): string {
     `  Port range: ${renderRange(details.portRange)}`,
     `  Config source: ${details.configSource ?? "(none)"}`,
     `  Companion: ${renderCompanion(details.companion)}`,
-    `  AlignDev profile: ${renderNullableValue(details.aligndev?.profile ?? null)}`,
+    `  Assistant profile: ${renderNullableValue(details.assistant?.profile ?? null)}`,
     `  Assistant instructions: ${renderLocation(details.locations.assistantInstructionsFile)}`,
     `  Work files: ${renderLocation(details.locations[".plans"])}`,
     `  Work-files folder: ${renderNullableValue(details.plansFolder)}`,

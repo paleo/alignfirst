@@ -2,17 +2,24 @@ import { existsSync, mkdirSync, readdirSync, renameSync, statSync } from "node:f
 import { basename, dirname, extname, join, relative } from "node:path";
 
 import { CliError } from "../cli-error.js";
-import type { Output } from "../context.js";
+import type { CommandContext, Output } from "../context.js";
 import { type ProjectLayout, separateSessionTree } from "../project-layout.js";
+import { assertSettingValid, settingsOf } from "../settings.js";
 import { isTicketName } from "./layout.js";
+import { SESSION_DIR_NAMES } from "./session-dirs.js";
 
 const DEFAULT_ARCHIVE_DAYS = 7;
 const DAY_MS = 86_400_000;
 const SESSION_TREE_LABEL = " (session tree)";
 
-export function archiveThresholdDays(env: NodeJS.ProcessEnv): number {
-  const value = env.ALIGNFIRST_ARCHIVE_DAYS;
-  if (value === undefined) return DEFAULT_ARCHIVE_DAYS;
+/** The variable, then `sync.archiveDays` of the settings, then the default. */
+export function archiveThresholdDays(ctx: CommandContext): number {
+  const value = ctx.env.ALIGNFIRST_ARCHIVE_DAYS;
+  if (value === undefined) {
+    const settings = settingsOf(ctx);
+    assertSettingValid(settings, "sync.archiveDays");
+    return settings.sync?.archiveDays ?? DEFAULT_ARCHIVE_DAYS;
+  }
   const days = Number(value);
   if (!Number.isFinite(days) || days <= 0)
     throw new CliError("ALIGNFIRST_ARCHIVE_DAYS must be a positive number of days.");
@@ -61,12 +68,15 @@ function newestFileMtime(dir: string): number {
 }
 
 function staleNoTicketSessionFiles(root: string, cutoff: number): string[] {
-  const sessionDir = join(root, "_aligndev");
-  if (!existsSync(sessionDir)) return [];
-  return readdirSync(sessionDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(sessionDir, entry.name))
-    .filter((path) => statSync(path).mtimeMs < cutoff);
+  // compat(aligndev): remove in v1
+  return SESSION_DIR_NAMES.flatMap((name) => {
+    const sessionDir = join(root, name);
+    if (!existsSync(sessionDir)) return [];
+    return readdirSync(sessionDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(sessionDir, entry.name))
+      .filter((path) => statSync(path).mtimeMs < cutoff);
+  });
 }
 
 /** Archiving ticket `name` also archives its directory in a separate session tree. */

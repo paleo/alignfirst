@@ -88,7 +88,8 @@ export async function runAlignfirst(
     AI_AGENT: _agent,
     ANTIGRAVITY_AGENT: _agy,
     OPENCLAW_SHELL: _openclaw,
-    ALIGNDEV_ASSISTANT_HARNESS: _harness,
+    ALIGNFIRST_ASSISTANT_HARNESS: _harness,
+    ALIGNDEV_ASSISTANT_HARNESS: _legacyHarness,
     ALIGNFIRST_DELEGATED_AGENT: _delegated,
     ...baseEnv
   } = process.env;

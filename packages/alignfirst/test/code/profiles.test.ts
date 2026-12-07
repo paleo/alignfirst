@@ -11,7 +11,8 @@ import {
   readCompletion,
   type SessionFrontmatter,
 } from "../../src/code/session-file.js";
-import { loadConfig, resolveCodeConfig, resolveQuotaConfig } from "../../src/code/code-config.js";
+import { resolveCodeConfig, resolveQuotaConfig } from "../../src/code/code-config.js";
+import { assistantSettingsOf } from "../../src/settings.js";
 import {
   configureGit,
   initRepository,
@@ -139,7 +140,7 @@ async function launch(
 // The registry holds `projectProfile` as the project's selection.
 function writeProjectSelection(): void {
   const entry =
-    projectProfile === undefined ? {} : { [project]: { aligndev: { profile: projectProfile } } };
+    projectProfile === undefined ? {} : { [project]: { assistant: { profile: projectProfile } } };
   writeRegistry(home, { projects: entry });
 }
 
@@ -166,7 +167,7 @@ function observed() {
 
 describe("independent quota configuration", () => {
   it("uses each native profile's finalized coding environment when quota is omitted", () => {
-    const config = loadConfig(home, "alignfirst");
+    const config = assistantSettingsOf({ home, form: "alignfirst" });
     for (const [profile, store] of [
       ["a", nativeA],
       ["b", nativeB],
@@ -205,7 +206,7 @@ describe("independent quota configuration", () => {
           },
         },
       });
-      const config = loadConfig(home, "alignfirst");
+      const config = assistantSettingsOf({ home, form: "alignfirst" });
       const before = JSON.stringify(config);
       const code = resolveCodeConfig(config, caller);
       const quota = resolveQuotaConfig(code, caller);
@@ -251,7 +252,8 @@ describe("independent quota configuration", () => {
     expect(result.stdout).toContain("Codex quota\n5 hours: 15% used");
     expect(result.stdout).not.toContain("fixture-secret");
     expect(
-      resolveCodeConfig(loadConfig(home, "alignfirst"), env).childEnv.PI_CODING_AGENT_DIR,
+      resolveCodeConfig(assistantSettingsOf({ home, form: "alignfirst" }), env).childEnv
+        .PI_CODING_AGENT_DIR,
     ).toBe(nativeA);
     expect(records()).toHaveLength(0);
   });
@@ -291,7 +293,7 @@ describe("effective profiles through CLI launch and resume", () => {
   beforeEach(makeLaunchFixture);
 
   it("records the assistant's profile and keeps it on resume after the defaults change", async () => {
-    const profiles = loadConfig(home, "alignfirst").code.profiles;
+    const profiles = assistantSettingsOf({ home, form: "alignfirst" }).code.profiles;
     settings({ fallbackProfile: undefined, profiles: { a: { ...profiles?.a, default: true } } });
     env.CLAUDECODE = "1";
     env.CLAUDE_CONFIG_DIR = nativeA;

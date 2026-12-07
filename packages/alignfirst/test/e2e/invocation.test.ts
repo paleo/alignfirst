@@ -11,6 +11,7 @@ const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const temporary: string[] = [];
 const HARNESS_MARKERS = [
   "ALIGNFIRST_DELEGATED_AGENT",
+  "ALIGNFIRST_ASSISTANT_HARNESS",
   "ALIGNDEV_ASSISTANT_HARNESS",
   "CLAUDECODE",
   "CODEX_THREAD_ID",
@@ -46,7 +47,7 @@ describe("built script invocation", () => {
     });
     expect(followup.status, followup.stderr).toBe(0);
 
-    const sessions = join(fixture.cwd, ".plans", "_aligndev");
+    const sessions = join(fixture.cwd, ".plans", "_sessions");
     mkdirSync(sessions, { recursive: true });
     writeFileSync(
       join(sessions, "20260829-115529.md"),

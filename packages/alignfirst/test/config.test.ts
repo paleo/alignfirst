@@ -94,7 +94,7 @@ describe("config command", () => {
       source: null,
       config: null,
       companion: null,
-      aligndev: null,
+      assistant: null,
       workspace: {
         location: { path: join(cwd, "alignfirst.json"), in: "project", exists: false },
         schemaVersion: null,
@@ -216,7 +216,7 @@ describe("config command", () => {
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
       source: "companion",
-      aligndev: { profile: "work" },
+      assistant: { profile: "work" },
       companion: { dir: companion, items: { alignfirst: "companion" } },
       locations: {
         alignfirst: { path: join(companion, "alignfirst.jsonc"), in: "companion", exists: true },
@@ -290,12 +290,12 @@ describe("config command", () => {
     configureGit(home);
     const project = join(home, "app");
     initRepository(project);
-    writeRegistry(home, { projects: { "~/app": { aligndev: { profile: "work" } } } });
+    writeRegistry(home, { projects: { "~/app": { assistant: { profile: "work" } } } });
     const before = readdirSync(project);
     const result = await runMain(["config", "--json"], { cwd: project, home });
     expect(JSON.parse(result.stdout)).toMatchObject({
       companion: null,
-      aligndev: { profile: "work" },
+      assistant: { profile: "work" },
     });
     expect(readdirSync(project)).toEqual(before);
     expect(readdirSync(join(home, ".alignfirst", "companions"))).toEqual(["registry.json"]);

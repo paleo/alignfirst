@@ -96,9 +96,9 @@ export function createMemory(home: string): Memory {
   };
 }
 
-// <home>/.alignfirst/aligndev.store.sqlite
+// <home>/.alignfirst/assistant.store.sqlite
 export function memoryPath(home: string): string {
-  return join(home, ".alignfirst", "aligndev.store.sqlite");
+  return join(home, ".alignfirst", "assistant.store.sqlite");
 }
 
 // Parts joined with `:`, the object first as `type:id` pairs, the attribute last. In an id, `%` is

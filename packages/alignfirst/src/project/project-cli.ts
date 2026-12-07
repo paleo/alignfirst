@@ -3,9 +3,9 @@ import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { toCliError } from "../cli-error.js";
-import { type LoadedConfig, loadConfig } from "../code/code-config.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
+import { assistantSettingsOf, projectRootOf } from "../settings.js";
 import { buildInventory, type ProjectInventory } from "./discovery.js";
 import { formatRange } from "./format.js";
 import { findFreeBlock, type PortRange } from "./ports.js";
@@ -25,11 +25,6 @@ import { getProjectStatus } from "./status.js";
 
 const DEFAULT_MAX_DEPTH = 5;
 
-// The projects root default comes from the settings.
-interface ProjectsContext extends CommandContext {
-  config: LoadedConfig;
-}
-
 interface ProjectsArgs {
   command?: "list" | "doctor" | "status" | "ports" | "free-ports";
   path?: string;
@@ -43,14 +38,13 @@ interface ProjectsArgs {
 
 export function runProject(ctx: CommandContext, args: string[]): number {
   try {
-    const config = loadConfig(ctx.home, ctx.form);
-    return runProjectCommand({ ...ctx, config }, parseProjectsArgs(args));
+    return runProjectCommand(ctx, parseProjectsArgs(args));
   } catch (error) {
     throw toCliError(error);
   }
 }
 
-function runProjectCommand(ctx: ProjectsContext, args: ProjectsArgs): number {
+function runProjectCommand(ctx: CommandContext, args: ProjectsArgs): number {
   if (args.help || args.command === undefined) {
     ctx.stdout.write(renderUsage(ctx.form));
     return 0;
@@ -74,7 +68,7 @@ function runProjectCommand(ctx: ProjectsContext, args: ProjectsArgs): number {
 }
 
 function showFreePorts(
-  ctx: ProjectsContext,
+  ctx: CommandContext,
   args: ProjectsArgs,
   size: number,
   within: PortRange,
@@ -86,13 +80,13 @@ function showFreePorts(
 }
 
 // The text mode warns about the unknown ranges; the JSON mode carries them.
-function scanPortClaims(ctx: ProjectsContext, args: ProjectsArgs): ProjectInventory {
+function scanPortClaims(ctx: CommandContext, args: ProjectsArgs): ProjectInventory {
   const inventory = scanProjects(ctx, args);
   if (!args.json) ctx.stderr.write(renderUnknownRangeWarnings(inventory, ctx.form));
   return inventory;
 }
 
-function showPorts(ctx: ProjectsContext, args: ProjectsArgs): number {
+function showPorts(ctx: CommandContext, args: ProjectsArgs): number {
   const inventory = scanPortClaims(ctx, args);
   ctx.stdout.write(args.json ? renderProjectPortsJson(inventory) : renderProjectPorts(inventory));
   return 0;
@@ -107,7 +101,7 @@ function renderUsage(form: string): string {
   ${form} project free-ports --size <n> --within <first>..<last> [--json] [--root <path>] [--max-depth <n>]
   ${form} project --help
 
---root defaults to projectsRoot in the aligndev settings, then to the working directory.
+--root defaults to project.root of ~/.alignfirst/settings.json, then to the working directory.
 --max-depth limits the scan through groups; the root's children are at depth 1. Default: ${DEFAULT_MAX_DEPTH}.
 ports prints the claimed port ranges, sorted by first port.
 free-ports prints the lowest block of <n> ports inside --within that overlaps no project range.
@@ -116,7 +110,7 @@ A relative status <path> starts from the working directory.
 `;
 }
 
-function inspectProjectInventory(ctx: ProjectsContext, args: ProjectsArgs): number {
+function inspectProjectInventory(ctx: CommandContext, args: ProjectsArgs): number {
   try {
     const inventory = scanProjects(ctx, args);
     ctx.stdout.write(renderProjectDoctor(inventory));
@@ -127,17 +121,18 @@ function inspectProjectInventory(ctx: ProjectsContext, args: ProjectsArgs): numb
   }
 }
 
-function scanProjects(ctx: ProjectsContext, args: ProjectsArgs): ProjectInventory {
+function scanProjects(ctx: CommandContext, args: ProjectsArgs): ProjectInventory {
   const root = resolveProjectsRoot(ctx, args.root);
   return buildInventory(root, { maxDepth: args.maxDepth }, ctx);
 }
 
-function resolveProjectsRoot(ctx: ProjectsContext, rootOption: string | undefined): string {
+// Without --root, project.root of the settings, then the working directory.
+function resolveProjectsRoot(ctx: CommandContext, rootOption: string | undefined): string {
   if (rootOption !== undefined) return realpathSync(resolveRootOption(ctx, rootOption));
-  return realpathSync(ctx.config.projectsRoot?.path ?? ctx.cwd);
+  return realpathSync(projectRootOf(assistantSettingsOf(ctx))?.path ?? ctx.cwd);
 }
 
-function resolveRootOption(ctx: ProjectsContext, rootOption: string): string {
+function resolveRootOption(ctx: CommandContext, rootOption: string): string {
   const expanded = rootOption.startsWith("~/") ? join(ctx.home, rootOption.slice(2)) : rootOption;
   return isAbsolute(expanded) ? expanded : resolve(ctx.cwd, expanded);
 }

@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 
 import type { GitContext } from "@alignfirst/workspace/git";
 
+import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
 import { toCliError } from "../cli-error.js";
 import { type ConfigReport, readConfigReport } from "../commands/config.js";
 import { runContext } from "../commands/context.js";
@@ -13,15 +14,12 @@ import type { CommandContext, Output } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { createMemory, type Memory } from "../memory/memory.js";
 import { assertPlansGate } from "../plans/layout.js";
+import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { reserveSideTicket as reserveSideTicketDir } from "../plans/ticket.js";
 import { resolveProjectConfig } from "../project-config.js";
 import { type ItemName, layoutOf } from "../project-layout.js";
-import {
-  type CodeConfig,
-  loadConfig,
-  resolveCodeConfig,
-  resolveQuotaConfig,
-} from "./code-config.js";
+import { assistantSettingsOf } from "../settings.js";
+import { type CodeConfig, resolveCodeConfig, resolveQuotaConfig } from "./code-config.js";
 import { type CodingAgent, createAgentAdapter } from "./coding-agent.js";
 import { readLinkedGitCommonDir } from "./linked-worktree.js";
 import { readMachineId } from "./machine-id.js";
@@ -54,6 +52,7 @@ import {
   RESULT_MARKER,
   type SessionFrontmatter,
   type SessionRecord,
+  sessionDirsOf,
 } from "./session-file.js";
 
 // Distinct from 1 (ordinary run failure) so a script can branch on an auth failure that needs an
@@ -109,7 +108,7 @@ interface CodeContext extends CommandContext {
 interface SessionTree {
   // Real path of the working directory, the base of the printed paths.
   cwd: string;
-  // The `.plans`-shaped directory holding the `_aligndev/` session directories.
+  // The `.plans`-shaped directory holding the `_sessions/` session directories.
   sessionsDir: string;
   machineId: string;
 }
@@ -171,8 +170,8 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
     ctx.stdout.write(renderSubcommandHelp(command.subcommand, ctx.form));
     return 0;
   }
-  const config = loadConfig(ctx.home, ctx.form);
-  if (command.kind === "models") return await showModels(ctx, config, command);
+  const settings = assistantSettingsOf(ctx);
+  if (command.kind === "models") return await showModels(ctx, settings, command);
   const report = readReport(ctx);
   if (command.kind === "session") validateEffectivePlans(ctx);
   const tree = command.kind === "session" ? sessionTreeOf(report, ctx) : undefined;
@@ -185,8 +184,8 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   if (args?.resume !== undefined && previous === undefined) {
     throw new Error(unknownResumeError(args.resume, records));
   }
-  const code = resolveCodeConfig(config, ctx.env, {
-    project: report.aligndev,
+  const code = resolveCodeConfig(settings, ctx.env, {
+    project: report.assistant,
     explicit: args?.profile ?? (command.kind === "session" ? undefined : command.profile),
     recorded: previous?.frontmatter.profile,
   });
@@ -256,7 +255,7 @@ function validateEffectivePlans(ctx: CodeContext): void {
 function sessionTreeOf(report: ConfigReport, ctx: CodeContext): SessionTree {
   return {
     cwd: realpathSync(ctx.cwd),
-    sessionsDir: report.locations._aligndev.path,
+    sessionsDir: report.locations._sessions.path,
     machineId: readMachineId(ctx.home),
   };
 }
@@ -286,13 +285,10 @@ async function showQuota(ctx: CodeContext, code: CodeConfig): Promise<number> {
 function resolveStatusTargetSessionFile(tree: SessionTree, target: StatusTarget): string {
   if (target.kind === "file") return resolveStatusSessionFile(tree, target.sessionFile);
   if (target.kind === "meta") return resolveMetaSessionFile(tree, target.meta);
-  const dir = join(
-    tree.sessionsDir,
-    ...(target.kind === "ticket" ? [target.ticket] : []),
-    "_aligndev",
-  );
-  const sessionFilePath = findNewestSessionFile(dir);
+  const parent = join(tree.sessionsDir, ...(target.kind === "ticket" ? [target.ticket] : []));
+  const sessionFilePath = findNewestSessionFile(sessionDirsOf(parent));
   if (sessionFilePath === undefined) {
+    const dir = join(parent, SESSIONS_DIR);
     throw new Error(`Error: no session file under ${displayPath(tree.cwd, dir)}/.`);
   }
   return resolveStatusSessionFile(tree, sessionFilePath);
@@ -329,8 +325,8 @@ function resolveStatusSessionFile(tree: SessionTree, input: string): string {
   const sessionsDir = displayPath(tree.cwd, tree.sessionsDir);
   if (!isSessionFilePath(tree.sessionsDir, requestedPath)) {
     throw new Error(
-      `Error: status requires a session file under ${sessionsDir}/_aligndev/ or ` +
-        `${sessionsDir}/<ticket>/_aligndev/.`,
+      `Error: status requires a session file under ${sessionsDir}/${SESSIONS_DIR}/ or ` +
+        `${sessionsDir}/<ticket>/${SESSIONS_DIR}/.`,
     );
   }
   const sessionFilePath = existsSync(requestedPath)
@@ -345,13 +341,19 @@ function resolveStatusSessionFile(tree: SessionTree, input: string): string {
   return sessionFilePath;
 }
 
-// `_aligndev/<name>.md` or `<ticket>/_aligndev/<name>.md`, relative to the sessions directory.
+// `_sessions/<name>.md` or `<ticket>/_sessions/<name>.md`, relative to the sessions directory, or
+// the same under the legacy `_aligndev`.
 function isSessionFilePath(sessionsDir: string, path: string): boolean {
   const childPath = relative(sessionsDir, path);
   if (isAbsolute(childPath) || extname(path) !== ".md") return false;
   const segments = childPath.split(sep);
-  if (segments.length === 2) return segments[0] === "_aligndev";
-  return segments.length === 3 && segments[0] !== ".." && segments[1] === "_aligndev";
+  if (segments.length === 2) return isSessionDirName(segments[0]);
+  return segments.length === 3 && segments[0] !== ".." && isSessionDirName(segments[1]);
+}
+
+function isSessionDirName(name: string): boolean {
+  // compat(aligndev): remove in v1
+  return SESSION_DIR_NAMES.some((item) => item === name);
 }
 
 // Relative to the working directory when inside it, absolute otherwise.
@@ -590,7 +592,7 @@ export function validateSessionArgs(
   return;
 }
 
-// The ticket becomes a `.plans/<ticket>/_aligndev/…` path segment. Ticket formats vary by
+// The ticket becomes a `.plans/<ticket>/_sessions/…` path segment. Ticket formats vary by
 // consumer repo (numeric here, but e.g. `AB-123` elsewhere), so allow a permissive charset while
 // blocking path separators and `..` traversal that could escape `.plans/`.
 function isPathSafeTicket(ticket: string): boolean {
@@ -885,7 +887,7 @@ function unknownResumeError(resume: string, records: SessionRecord[]): string {
   return `Error: unknown session id ${resume}. Known recent sessions:\n${recent.join("\n")}`;
 }
 
-// The effective ticket scopes the session file to `<ticket>/_aligndev/`, lands in the
+// The effective ticket scopes the session file to `<ticket>/_sessions/`, lands in the
 // frontmatter, and reaches the agent in the prompt. Exported for tests. Precedence: explicit
 // `--ticket`, then the resumed session's records, then a `.plans/<ticket>/` path in the message.
 export function resolveTicket(args: SessionArgs, records: SessionRecord[]): string | undefined {
@@ -906,7 +908,7 @@ function inheritTicketFromResume(resume: string, records: SessionRecord[]): stri
 }
 
 // A message like `Execute the plan: .plans/2/B2-plan.md` names its ticket. `_`-prefixed segments
-// (e.g. `_aligndev`) are not tickets; several distinct candidates mean the message is ambiguous.
+// (e.g. `_sessions`) are not tickets; several distinct candidates mean the message is ambiguous.
 function inferTicketFromMessage(message: string): string | undefined {
   const candidates = new Set<string>();
   for (const match of message.matchAll(/\.plans\/([A-Za-z0-9._-]+)\//g)) {
@@ -1140,10 +1142,12 @@ Options (new, resume):
                         (\`meta:\`). The CLI never interprets it; a later reader of the session file
                         (e.g. the caller reporting the run's outcome) can use it.
 
-Config (~/.alignfirst/aligndev.settings.json):
-  Unknown/obsolete keys are ignored with value-free warnings on stderr. Recognized invalid values
-  and duplicate defaults still fail. Settings are never rewritten. Retired keys (platform,
-  code.profile, profile agent, direct launch keys, code.defaultProfiles) have no effect.
+Config (~/.alignfirst/settings.json):
+  Unknown/obsolete keys are ignored with value-free warnings on stderr. An invalid value, or a
+  profile with one, is ignored with a warning; a command that needs it fails, and so does an
+  automatic selection while a profile is ignored. Duplicate defaults fail. Settings are never
+  rewritten. Retired keys (platform, code.profile, profile agent, direct launch keys,
+  code.defaultProfiles) have no effect.
   Effective profile: ${profile ?? "(built-in)"}; agent's harness: ${agent}.
   code.profiles         Complete named profiles, without inheritance. harness (required): claude,
                         codex, pi, agy or openclaw. Other keys: defaultAgentProfile, disabled,
@@ -1178,7 +1182,7 @@ Config (~/.alignfirst/aligndev.settings.json):
                         profile's defaultAgentProfile, or that profile itself > built-ins of a
                         claude, codex, pi or agy harness > code.fallbackProfile. A named reference
                         never falls through. The assistant's profile has the assistant's harness
-                        (ALIGNDEV_ASSISTANT_HARNESS, else the detected coding agent, else openclaw
+                        (${ASSISTANT_HARNESS_VARIABLE}, else the detected coding agent, else openclaw
                         under OPENCLAW_SHELL=exec) and a configDir matching the session's native
                         directory variable: null an unset variable, a path the same directory,
                         omitted anything when no null or path profile matches. A historical

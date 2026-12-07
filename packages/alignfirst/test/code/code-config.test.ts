@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,13 +7,14 @@ import { main } from "../../src/cli.js";
 import { describeNativeStorage } from "../../src/code/native-context.js";
 import type { QuotaReader } from "../../src/code/quota.js";
 import { resolveAssistantHarness } from "../../src/assistant/harness.js";
+import { type ProfileSelection, resolveCodeConfig } from "../../src/code/code-config.js";
+import type { CodingProfile } from "../../src/code/code-settings.js";
 import {
-  type CodingProfile,
-  loadConfig,
-  type ProfileSelection,
-  requireProjectsRoot,
-  resolveCodeConfig,
-} from "../../src/code/code-config.js";
+  type AssistantSettings,
+  assistantSettingsOf,
+  requireProjectRoot,
+  settingsOf,
+} from "../../src/settings.js";
 import { makeSink, writeSettings as writeConfig } from "../helpers.js";
 
 const homes: string[] = [];
@@ -45,6 +46,21 @@ function makeHome(config?: object): string {
   return home;
 }
 
+function load(home: string): AssistantSettings {
+  return assistantSettingsOf({ home, form: "alignfirst" });
+}
+
+// The profile `test` of `profileConfig` is ignored with one warning, and selecting it fails.
+function expectIgnoredProfile(home: string): void {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const settings = load(home);
+  expect(settings.code.profiles).toEqual({});
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("code.profiles.test"));
+  expect(warn.mock.calls[0]?.[0]).toContain(settings.path);
+  expect(() => resolveCodeConfig(settings, {}, { explicit: "test" })).toThrow("code.profiles.test");
+  warn.mockRestore();
+}
+
 function profileConfig(profile: object): object {
   return { code: { fallbackProfile: "test", profiles: { test: profile } } };
 }
@@ -66,10 +82,11 @@ function run(home: string, argv: string[], env: NodeJS.ProcessEnv = {}, quotaRea
 describe("settings shape", () => {
   it("keeps absent settings and file settings distinct from effective defaults", () => {
     const home = makeHome();
-    const config = loadConfig(home, "alignfirst");
+    const config = load(home);
     expect(config).toEqual({
-      path: join(home, ".alignfirst/aligndev.settings.json"),
+      path: join(home, ".alignfirst/settings.json"),
       code: {},
+      ignored: [],
     });
     expect(resolveCodeConfig(config, { CLAUDECODE: "1" })).toMatchObject({
       profile: null,
@@ -81,44 +98,47 @@ describe("settings shape", () => {
     expect(config.code).toEqual({});
   });
 
-  it("resolves projectsRoot", () => {
-    const home = makeHome({ projectsRoot: "~/projects" });
-    expect(loadConfig(home, "alignfirst").projectsRoot).toEqual({
+  it("resolves project.root against the home or the settings directory", () => {
+    const home = makeHome({ project: { root: "~/projects" } });
+    expect(load(home).projectRoot).toEqual({
       path: join(home, "projects"),
       written: "~/projects",
     });
-    writeConfig(home, { projectsRoot: "../work" });
-    expect(requireProjectsRoot(loadConfig(home, "alignfirst")).path).toBe(join(home, "work"));
-    expect(() => requireProjectsRoot(loadConfig(makeHome(), "alignfirst"))).toThrow(Error);
+    writeConfig(home, { project: { root: "../work" } });
+    expect(requireProjectRoot(load(home)).path).toBe(join(home, "work"));
+    expect(() => requireProjectRoot(load(makeHome()))).toThrow(Error);
   });
 
-  it("sanitizes malformed JSON without rewriting input", () => {
+  it("reads no root projectsRoot, with a warning that points to project.root", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(load(makeHome({ projectsRoot: "~/projects" })).projectRoot).toBeUndefined();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("project.root"));
+  });
+
+  it("ignores malformed JSON with one warning, without the content or a rewrite", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const text = '{"secret":"private-json-value" trailing}';
     const home = makeHome({});
-    const path = join(home, ".alignfirst/aligndev.settings.json");
+    const path = join(home, ".alignfirst/settings.json");
     writeFileSync(path, text);
-    expect(() => loadConfig(home, "alignfirst")).toThrow(Error);
-    expect(() => loadConfig(home, "alignfirst")).not.toThrow("private-json-value");
+    expect(load(home)).toEqual({ path, code: {}, ignored: [] });
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(path));
+    expect(warn.mock.calls[0]?.[0]).not.toContain("private-json-value");
     expect(readFileSync(path, "utf8")).toBe(text);
   });
 
   it("accepts an exact cliVersion without a warning", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(() => loadConfig(makeHome({ cliVersion: "1.2.3-rc.1" }), "alignfirst")).not.toThrow();
+    const home = makeHome({ cliVersion: "1.2.3-rc.1" });
+    expect(settingsOf({ home, form: "alignfirst" }).cliVersion).toBe("1.2.3-rc.1");
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each(["^1.2.3", "01.2.3", "1.2.3-."])("rejects the cliVersion %s", (cliVersion) => {
-    expect(() => loadConfig(makeHome({ cliVersion }), "alignfirst")).toThrow("cliVersion");
-  });
-
-  it("rejects the old filename only when the current file is absent", () => {
-    const home = makeHome();
-    mkdirSync(join(home, ".alignfirst"));
-    writeFileSync(join(home, ".alignfirst/aligndev.config.json"), "{}");
-    expect(() => loadConfig(home, "alignfirst")).toThrow(Error);
-    writeConfig(home, {});
-    expect(loadConfig(home, "alignfirst").code).toEqual({});
+  it.each(["^1.2.3", "01.2.3", "1.2.3-."])("ignores the cliVersion %s", (cliVersion) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const home = makeHome({ cliVersion });
+    expect(settingsOf({ home, form: "alignfirst" }).cliVersion).toBeUndefined();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("cliVersion"));
   });
 
   it.each([
@@ -127,7 +147,7 @@ describe("settings shape", () => {
     [{ code: { profile: "x", profiles: { x: { harness: "pi" } } } }],
   ])("ignores a retired setting with a warning %j", (settings) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(loadConfig(makeHome(settings), "alignfirst").code).not.toHaveProperty("agent");
+    expect(load(makeHome(settings)).code).not.toHaveProperty("agent");
     expect(warn).toHaveBeenCalledOnce();
   });
 
@@ -135,7 +155,7 @@ describe("settings shape", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const legacy = { agent: "claude", defaultModel: "opus" };
     const home = makeHome({ code: { profiles: { x: { harness: "pi" }, legacy } } });
-    expect(loadConfig(home, "alignfirst").code.profiles?.legacy).toEqual({
+    expect(load(home).code.profiles?.legacy).toEqual({
       harness: "claude",
       defaultModel: "opus",
     });
@@ -167,22 +187,21 @@ describe("settings shape", () => {
     [profileConfig({ harness: "pi", quota: { source: "pi" } }), "source"],
     [profileConfig({ harness: "pi", quota: { source: "none", unset: [] } }), "no other options"],
     [profileConfig({ harness: "pi", disabled: true, configDir: 1 }), "disabled shape"],
-  ])("rejects settings that break a domain rule %j (%s)", (settings) => {
-    const home = makeHome(settings);
-    expect(() => loadConfig(home, "alignfirst")).toThrow(Error);
+  ])("ignores a profile that breaks a domain rule %j (%s)", (settings) => {
+    expectIgnoredProfile(makeHome(settings));
   });
 
-  it("rejects null directory conflicts in env and unset", () => {
+  it("ignores a profile with a null directory conflict in env and unset", () => {
     const agent = "claude";
     const variable = "CLAUDE_CONFIG_DIR";
     for (const conflict of [{ env: { [variable]: "private" } }, { unset: [variable] }]) {
       const home = makeHome(profileConfig({ harness: agent, configDir: null, ...conflict }));
-      expect(() => loadConfig(home, "alignfirst")).toThrow(Error);
+      expectIgnoredProfile(home);
       writeConfig(
         home,
         profileConfig({ harness: "pi", quota: { source: agent, configDir: null, ...conflict } }),
       );
-      expect(() => loadConfig(home, "alignfirst")).toThrow(Error);
+      expectIgnoredProfile(home);
     }
   });
 
@@ -195,7 +214,7 @@ describe("settings shape", () => {
         profiles: { a: { harness: "claude" }, b: { harness: "claude" } },
       },
     });
-    const config = loadConfig(home, "alignfirst");
+    const config = load(home);
     expect(config.code).not.toHaveProperty("defaultProfiles");
     expect(() => resolveCodeConfig(config, { CLAUDECODE: "1" })).toThrow(Error);
     expect(warn).toHaveBeenCalledOnce();
@@ -218,9 +237,9 @@ describe("settings shape", () => {
         },
       },
     });
-    const path = join(home, ".alignfirst/aligndev.settings.json");
+    const path = join(home, ".alignfirst/settings.json");
     const before = readFileSync(path);
-    const config = loadConfig(home, "alignfirst");
+    const config = load(home);
     const profile = config.code.profiles?.["sk-secret-profile\n\u001b[31m"];
     expect(profile).toEqual({
       harness: "pi",
@@ -244,7 +263,7 @@ describe("settings shape", () => {
 
   it("escapes unusual unknown property names on one physical warning line", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    loadConfig(makeHome({ "bad\n\u001b\u0085\u202e\u{e0001}.key": "private-value" }), "alignfirst");
+    load(makeHome({ "bad\n\u001b\u0085\u202e\u{e0001}.key": "private-value" }));
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining('settings["bad\\n\\u001b\\u0085\\u202e\\udb40\\udc01.key"]'),
     );
@@ -252,20 +271,21 @@ describe("settings shape", () => {
       expect(warn.mock.calls[0]?.[0]).not.toContain(character);
   });
 
-  it("still rejects invalid recognized values alongside stale properties", () => {
+  it("still ignores an invalid recognized value alongside stale properties", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(() =>
-      loadConfig(
-        makeHome({
-          stale: true,
-          code: {
-            defaultProfiles: {},
-            profiles: { broken: { harness: "pi", default: "yes", stale: true } },
-          },
-        }),
-        "alignfirst",
-      ),
-    ).toThrow(Error);
+    const settings = load(
+      makeHome({
+        stale: true,
+        code: {
+          defaultProfiles: {},
+          profiles: { broken: { harness: "pi", default: "yes", stale: true } },
+        },
+      }),
+    );
+    expect(settings.code.profiles).toEqual({});
+    expect(() => resolveCodeConfig(settings, {}, { explicit: "broken" })).toThrow(
+      "code.profiles.broken",
+    );
   });
 
   it("normalizes coding and quota directories but preserves literal values and typed quota", () => {
@@ -282,7 +302,7 @@ describe("settings shape", () => {
         },
       }),
     );
-    const config = loadConfig(home, "alignfirst");
+    const config = load(home);
     const code = resolveCodeConfig(config, {});
     expect(code.configDir).toBe(join(home, "pi dir"));
     expect(code.childEnv.LITERAL).toBe(LITERAL_ENV);
@@ -298,8 +318,11 @@ describe("settings shape", () => {
 
 describe("assistant's harness", () => {
   it.each([
+    [{ ALIGNFIRST_ASSISTANT_HARNESS: "pi", CLAUDECODE: "1" }, "pi"],
+    [{ ALIGNFIRST_ASSISTANT_HARNESS: "", CLAUDECODE: "1" }, "claude"],
     [{ ALIGNDEV_ASSISTANT_HARNESS: "pi", CLAUDECODE: "1" }, "pi"],
-    [{ ALIGNDEV_ASSISTANT_HARNESS: "", CLAUDECODE: "1" }, "claude"],
+    [{ ALIGNFIRST_ASSISTANT_HARNESS: "", ALIGNDEV_ASSISTANT_HARNESS: "codex" }, "codex"],
+    [{ ALIGNFIRST_ASSISTANT_HARNESS: "claude", ALIGNDEV_ASSISTANT_HARNESS: "pi" }, "claude"],
     [{ ANTIGRAVITY_AGENT: "1" }, "agy"],
     [{ CLAUDECODE: "1", AI_AGENT: "pi" }, undefined],
     [{}, undefined],
@@ -307,9 +330,16 @@ describe("assistant's harness", () => {
     expect(resolveAssistantHarness(env).harness).toBe(harness);
   });
 
-  it("rejects an invalid ALIGNDEV_ASSISTANT_HARNESS even before a named selection", () => {
-    const config = loadConfig(makeHome({ code: { profiles: PROFILES } }), "alignfirst");
-    const env = { ALIGNDEV_ASSISTANT_HARNESS: "codingAgent" };
+  it.each(["ALIGNFIRST_ASSISTANT_HARNESS", "ALIGNDEV_ASSISTANT_HARNESS"])(
+    "names %s, the variable read, when its value is invalid",
+    (variable) => {
+      expect(() => resolveAssistantHarness({ [variable]: "codingAgent" })).toThrow(variable);
+    },
+  );
+
+  it("rejects an invalid ALIGNFIRST_ASSISTANT_HARNESS even before a named selection", () => {
+    const config = load(makeHome({ code: { profiles: PROFILES } }));
+    const env = { ALIGNFIRST_ASSISTANT_HARNESS: "codingAgent" };
     expect(() => resolveCodeConfig(config, env, { explicit: "explicit" })).toThrow(Error);
   });
 });
@@ -321,10 +351,7 @@ describe("profile resolution", () => {
     [{ recorded: "recorded" }, "recorded"],
     [{}, "global"],
   ])("uses exact precedence %j", (selection, expected) => {
-    const config = loadConfig(
-      makeHome({ code: { fallbackProfile: "global", profiles: PROFILES } }),
-      "alignfirst",
-    );
+    const config = load(makeHome({ code: { fallbackProfile: "global", profiles: PROFILES } }));
     for (const env of [{}, { CLAUDECODE: "1", AI_AGENT: "pi" }])
       expect(resolveCodeConfig(config, env, selection).profile).toBe(expected);
   });
@@ -342,7 +369,7 @@ describe("profile resolution", () => {
       CLAUDECODE: "1",
       ...(variable === undefined ? {} : { CLAUDE_CONFIG_DIR: variable.replace("~", home) }),
     };
-    const code = resolveCodeConfig(loadConfig(home, "alignfirst"), env);
+    const code = resolveCodeConfig(load(home), env);
     expect(code.profile).toBe(matches ? "own" : null);
     expect(code.harness).toBe("claude");
   });
@@ -365,7 +392,7 @@ describe("profile resolution", () => {
       CLAUDECODE: "1",
       ...(variable === undefined ? {} : { CLAUDE_CONFIG_DIR: variable.replace("~", home) }),
     };
-    expect(resolveCodeConfig(loadConfig(home, "alignfirst"), env).profile).toBe(expected);
+    expect(resolveCodeConfig(load(home), env).profile).toBe(expected);
   });
 
   it.each([
@@ -373,7 +400,7 @@ describe("profile resolution", () => {
     ["pi", "PI_CODING_AGENT_DIR", { AI_AGENT: "pi" }],
   ] as const)("reads the %s session's own directory variable", (harness, variable, marker) => {
     const home = makeHome({ code: { profiles: { own: { harness, configDir: "~/native" } } } });
-    const config = loadConfig(home, "alignfirst");
+    const config = load(home);
     const env = { ...marker, [variable]: join(home, "native") };
     expect(resolveCodeConfig(config, env).profile).toBe("own");
     expect(
@@ -385,7 +412,7 @@ describe("profile resolution", () => {
     const harness = "claude";
     const marker = { CLAUDECODE: "1" };
     for (const flag of [undefined, false]) {
-      const config = loadConfig(
+      const config = load(
         makeHome({
           code: {
             profiles: {
@@ -394,23 +421,21 @@ describe("profile resolution", () => {
             },
           },
         }),
-        "alignfirst",
       );
       expect(() => resolveCodeConfig(config, marker)).toThrow(Error);
       expect(() => resolveCodeConfig(config, marker)).not.toThrow(/never-print-me/);
       expect(resolveCodeConfig(config, marker, { explicit: "second" }).profile).toBe("second");
     }
-    const config = loadConfig(
+    const config = load(
       makeHome({
         code: { profiles: { first: { harness }, second: { harness, default: true } } },
       }),
-      "alignfirst",
     );
     expect(resolveCodeConfig(config, marker).profile).toBe("second");
   });
 
   it("follows the assistant profile's defaultAgentProfile once", () => {
-    const config = loadConfig(
+    const config = load(
       makeHome({
         code: {
           profiles: {
@@ -420,7 +445,6 @@ describe("profile resolution", () => {
           },
         },
       }),
-      "alignfirst",
     );
     expect(resolveCodeConfig(config, { CLAUDECODE: "1" })).toMatchObject({
       profile: "worker",
@@ -431,19 +455,18 @@ describe("profile resolution", () => {
   it.each([
     [{ CLAUDECODE: "1" }, "claude"],
     [{ CODEX_THREAD_ID: "t" }, "codex"],
-    [{ ALIGNDEV_ASSISTANT_HARNESS: "pi" }, "pi"],
+    [{ ALIGNFIRST_ASSISTANT_HARNESS: "pi" }, "pi"],
     [{ ANTIGRAVITY_AGENT: "1" }, "agy"],
   ])(
     "uses the built-ins of %j without an assistant's profile, ignoring the fallback",
     (env, harness) => {
-      const config = loadConfig(
+      const config = load(
         makeHome({
           code: {
             fallbackProfile: "fallback",
             profiles: { fallback: { harness: harness === "claude" ? "codex" : "claude" } },
           },
         }),
-        "alignfirst",
       );
       expect(resolveCodeConfig(config, env)).toMatchObject({ profile: null, harness });
     },
@@ -453,13 +476,13 @@ describe("profile resolution", () => {
     "requires code.fallbackProfile or --profile without a recognized assistant's profile %j",
     (env) => {
       const home = makeHome({ code: { profiles: {} } });
-      expect(() => resolveCodeConfig(loadConfig(home, "alignfirst"), env)).toThrow(Error);
+      expect(() => resolveCodeConfig(load(home), env)).toThrow(Error);
       writeConfig(home, { code: { profiles: { only: { harness: "pi" } } } });
-      expect(() => resolveCodeConfig(loadConfig(home, "alignfirst"), env)).toThrow(/only/);
+      expect(() => resolveCodeConfig(load(home), env)).toThrow(/only/);
       writeConfig(home, {
         code: { profiles: { first: { harness: "pi" }, second: { harness: "claude" } } },
       });
-      expect(() => resolveCodeConfig(loadConfig(home, "alignfirst"), env)).toThrow(/first.*second/);
+      expect(() => resolveCodeConfig(load(home), env)).toThrow(/first.*second/);
     },
   );
 
@@ -476,7 +499,7 @@ describe("profile resolution", () => {
   ])("fails a %s reference to a missing or disabled profile", (_origin, build) => {
     for (const target of ["missing", "off"]) {
       const { selection, profiles, fallbackProfile } = build(target);
-      const config = loadConfig(
+      const config = load(
         makeHome({
           code: {
             fallbackProfile,
@@ -487,14 +510,13 @@ describe("profile resolution", () => {
             },
           },
         }),
-        "alignfirst",
       );
       expect(() => resolveCodeConfig(config, {}, selection)).toThrow(Error);
     }
   });
 
   it("checks neither references nor duplicates inside disabled profiles", () => {
-    const config = loadConfig(
+    const config = load(
       makeHome({
         code: {
           profiles: {
@@ -503,14 +525,13 @@ describe("profile resolution", () => {
           },
         },
       }),
-      "alignfirst",
     );
     expect(resolveCodeConfig(config, { CLAUDECODE: "1" }).profile).toBe("ok");
   });
 
   it("rejects duplicate defaults even with a named selection", () => {
     const selection = { explicit: "first" };
-    const config = loadConfig(
+    const config = load(
       makeHome({
         code: {
           fallbackProfile: "first",
@@ -520,7 +541,6 @@ describe("profile resolution", () => {
           },
         },
       }),
-      "alignfirst",
     );
     expect(() => resolveCodeConfig(config, {}, selection)).toThrow(Error);
   });
@@ -535,17 +555,14 @@ describe("profile resolution", () => {
         },
       },
     });
-    const config = loadConfig(home, "alignfirst");
+    const config = load(home);
     expect(resolveCodeConfig(config, { CLAUDECODE: "1" }).defaultModel).toBe("opus");
     expect(resolveCodeConfig(config, { CODEX_THREAD_ID: "thread" }).defaultModel).toBe("sol");
     expect(resolveCodeConfig(config, { AI_AGENT: "pi" }).defaultModel).toBe("openai/sol");
   });
 
   it("resumes a historical null profile on the built-ins of a coding harness only", () => {
-    const config = loadConfig(
-      makeHome({ code: { fallbackProfile: "global", profiles: PROFILES } }),
-      "alignfirst",
-    );
+    const config = load(makeHome({ code: { fallbackProfile: "global", profiles: PROFILES } }));
     const historical = { recorded: null };
     expect(resolveCodeConfig(config, { AI_AGENT: "pi" }, historical)).toMatchObject({
       profile: null,
@@ -559,10 +576,7 @@ describe("profile resolution", () => {
   });
 
   it("never falls through a named selection error", () => {
-    const config = loadConfig(
-      makeHome({ code: { fallbackProfile: "global", profiles: PROFILES } }),
-      "alignfirst",
-    );
+    const config = load(makeHome({ code: { fallbackProfile: "global", profiles: PROFILES } }));
     for (const selection of [
       { explicit: "missing" },
       { project: { profile: "missing" } },
@@ -582,16 +596,16 @@ describe("profile resolution", () => {
         '{"code":{"fallbackProfile":"__proto__","profiles":{"__proto__":{"harness":"pi","modelAliases":{"constructor":"provider/model-a"}}}}}',
       ),
     );
-    expect(resolveCodeConfig(loadConfig(home, "alignfirst"), {}).profile).toBe("__proto__");
+    expect(resolveCodeConfig(load(home), {}).profile).toBe("__proto__");
     writeConfig(home, { code: { fallbackProfile: "constructor", profiles: {} } });
-    expect(() => resolveCodeConfig(loadConfig(home, "alignfirst"), {})).toThrow(Error);
+    expect(() => resolveCodeConfig(load(home), {})).toThrow(Error);
   });
 
   it("validates defaults with the same accepted-name policy, without alias recursion", () => {
     const home = makeHome(
       profileConfig({ harness: "codex", defaultModel: "fast", modelAliases: { fast: "model-a" } }),
     );
-    expect(resolveCodeConfig(loadConfig(home, "alignfirst"), {}).defaultModel).toBe("fast");
+    expect(resolveCodeConfig(load(home), {}).defaultModel).toBe("fast");
     writeConfig(
       home,
       profileConfig({
@@ -601,17 +615,17 @@ describe("profile resolution", () => {
         modelAliases: { fast: "model-a" },
       }),
     );
-    expect(() => resolveCodeConfig(loadConfig(home, "alignfirst"), {})).toThrow(Error);
+    expect(() => resolveCodeConfig(load(home), {})).toThrow(Error);
   });
 
   it("accepts a Pi defaultModel only among the names the profile declares", () => {
     const home = makeHome(profileConfig({ harness: "pi", defaultModel: "sol", models: [] }));
-    expect(() => resolveCodeConfig(loadConfig(home, "alignfirst"), {})).toThrow(Error);
+    expect(() => resolveCodeConfig(load(home), {})).toThrow(Error);
     writeConfig(
       home,
       profileConfig({ harness: "pi", defaultModel: "sol", modelFamilies: { gpt: "openai" } }),
     );
-    expect(resolveCodeConfig(loadConfig(home, "alignfirst"), {})).toMatchObject({
+    expect(resolveCodeConfig(load(home), {})).toMatchObject({
       defaultModel: "sol",
       modelFamilies: { gpt: "openai" },
     });
@@ -626,28 +640,27 @@ describe("profile resolution", () => {
     const home = makeHome(
       profileConfig({ harness: "agy", defaultModel: "native-model-high", ...extra }),
     );
-    const resolve = () => resolveCodeConfig(loadConfig(home, "alignfirst"), {});
+    const resolve = () => resolveCodeConfig(load(home), {});
     if (accepted) expect(resolve().defaultModel).toBe("native-model-high");
     else expect(resolve).toThrow(Error);
   });
 
-  it("rejects a defaultEffort outside the harness's built-in levels", () => {
-    const home = makeHome(profileConfig({ harness: "claude", defaultEffort: "minimal" }));
-    expect(() => loadConfig(home, "alignfirst")).toThrow(Error);
+  it("ignores a profile whose defaultEffort is outside the harness's built-in levels", () => {
+    expectIgnoredProfile(makeHome(profileConfig({ harness: "claude", defaultEffort: "minimal" })));
   });
 
   it("checks defaultEffort against the profile's own efforts when nonempty", () => {
     const home = makeHome(
       profileConfig({ harness: "claude", defaultEffort: "deep", efforts: ["quick", "deep"] }),
     );
-    expect(loadConfig(home, "alignfirst").code.profiles?.test).toMatchObject({
+    expect(load(home).code.profiles?.test).toMatchObject({
       defaultEffort: "deep",
     });
     writeConfig(
       home,
       profileConfig({ harness: "claude", defaultEffort: "high", efforts: ["deep"] }),
     );
-    expect(() => loadConfig(home, "alignfirst")).toThrow(Error);
+    expectIgnoredProfile(home);
   });
 
   it.each([
@@ -673,9 +686,9 @@ describe("profile resolution", () => {
           home,
           profileConfig({ harness: agent, configDir, unset: ["TOKEN"], env: { KEEP: "yes" } }),
         );
-        const path = join(home, ".alignfirst/aligndev.settings.json");
+        const path = join(home, ".alignfirst/settings.json");
         const bytes = readFileSync(path);
-        const config = loadConfig(home, "alignfirst");
+        const config = load(home);
         const stored = config.code.profiles?.test;
         if (stored?.harness === "openclaw") throw new Error("expected a coding-agent profile");
         Object.freeze(stored?.unset);
@@ -738,7 +751,7 @@ describe("profile resolution", () => {
       PI_MODEL: "parent",
       PATH: "/fixture/bin",
     });
-    const config = loadConfig(home, "alignfirst");
+    const config = load(home);
     const before = JSON.stringify(config);
     const code = resolveCodeConfig(config, env, { explicit: "selected" });
     expect(code.childEnv).toEqual({
@@ -759,7 +772,7 @@ describe("profile resolution", () => {
     ["sets it in env", { env: { ALIGNFIRST_DELEGATED_AGENT: "0" } }],
   ])("marks the coding agent as delegated when the profile %s", (_name, settings) => {
     const home = makeHome(profileConfig({ harness: "codex", ...settings }));
-    const code = resolveCodeConfig(loadConfig(home, "alignfirst"), {});
+    const code = resolveCodeConfig(load(home), {});
     expect(code.childEnv.ALIGNFIRST_DELEGATED_AGENT).toBe("1");
   });
 });
@@ -812,7 +825,7 @@ describe("command boundaries outside Git", () => {
     expect(result.stdout).toContain("pi");
     expect(existsSync(join(home, ".plans"))).toBe(false);
     expect(existsSync(join(home, ".alignfirst/companions"))).toBe(false);
-    expect(() => requireProjectsRoot(loadConfig(home, "alignfirst"))).toThrow();
+    expect(() => requireProjectRoot(load(home))).toThrow();
   });
 
   it("rejects --profile on unrelated commands", async () => {
@@ -827,26 +840,25 @@ describe("command boundaries outside Git", () => {
     expect(result.code).toBe(1);
   });
 
-  it("spares top-level help/version and status but rejects corrupt settings elsewhere", async () => {
+  it("runs the commands as without settings when the file is not valid JSON, with one warning", async () => {
     const home = makeHome({});
-    writeFileSync(join(home, ".alignfirst/aligndev.settings.json"), "bad json");
-    for (const args of [["--help"], ["--version"], ["code", "status", "--help"]]) {
-      expect((await run(home, args)).code).toBe(0);
-    }
+    writeFileSync(join(home, ".alignfirst/settings.json"), "bad json");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     for (const args of [
       ["code", "--help"],
-      ["code", "quota"],
-      ["code", "new", "-m", "go"],
       ["assistant", "guide"],
       ["project", "list"],
     ]) {
-      expect((await run(home, args)).code).toBe(1);
+      warn.mockClear();
+      const result = await run(home, args, { CLAUDECODE: "1" });
+      expect(result.code, result.stderr).toBe(0);
+      expect(warn).toHaveBeenCalledOnce();
     }
   });
 
   it("resolves the assistant's harness only for guide and profile-selecting code commands", async () => {
     const home = makeHome({ code: { fallbackProfile: "x", profiles: { x: { harness: "pi" } } } });
-    const env = { ALIGNDEV_ASSISTANT_HARNESS: "unknown" };
+    const env = { ALIGNFIRST_ASSISTANT_HARNESS: "unknown" };
     for (const args of [
       ["--help"],
       ["--version"],

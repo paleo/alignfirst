@@ -2,7 +2,8 @@ import { CliError, toCliError } from "../cli-error.js";
 import { runAssistantContext } from "../commands/assistant-context.js";
 import type { CommandContext } from "../context.js";
 import { runAssistantGuide } from "./guide/guide-cli.js";
-import { ASSISTANT_HARNESS_VARIABLE, HARNESSES } from "./harness.js";
+import { HARNESSES } from "./harness.js";
+import { ASSISTANT_HARNESS_VARIABLE } from "./harness-variables.js";
 
 export function runAssistant(ctx: CommandContext, args: string[]): number {
   const [command, ...rest] = args;
@@ -35,8 +36,8 @@ the assistant instructions of the project in the working directory.
 The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.
 
-Settings (optional): ~/.alignfirst/aligndev.settings.json. Each of code.profiles names a harness and
-its native configuration; disabled: true hides one. The assistant's profile delegates to its
+Settings (optional): ~/.alignfirst/settings.json. Each of code.profiles names a harness and its
+native configuration; disabled: true hides one. The assistant's profile delegates to its
 defaultAgentProfile; code.fallbackProfile serves an assistant without a profile or built-in
 defaults. See \`${ctx.form} code --help\` for the selection order.
 

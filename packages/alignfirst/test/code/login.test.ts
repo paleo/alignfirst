@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { CODING_AGENTS } from "../../src/code/coding-agent.js";
 import { renderLoginInstructions } from "../../src/code/login.js";
-import { type CodeConfig, loadConfig, resolveCodeConfig } from "../../src/code/code-config.js";
+import { type CodeConfig, resolveCodeConfig } from "../../src/code/code-config.js";
+import { assistantSettingsOf } from "../../src/settings.js";
 import { writeSettings } from "../helpers.js";
 
 interface LoginCase {
@@ -118,7 +119,7 @@ describe("login instructions", () => {
 
   function resolve(profile: object, env: NodeJS.ProcessEnv): CodeConfig {
     writeSettings(home, { code: { fallbackProfile: "test", profiles: { test: profile } } });
-    return resolveCodeConfig(loadConfig(home, "alignfirst"), env);
+    return resolveCodeConfig(assistantSettingsOf({ home, form: "alignfirst" }), env);
   }
 
   // Runs the command line of the instructions in the administrator's shell.

@@ -16,6 +16,7 @@ import {
 import { parseCommandArgs } from "../parse-args.js";
 import { archiveThresholdDays, autoArchive } from "../plans/archive.js";
 import { resolvePlansMode } from "../plans/mode.js";
+import { SESSION_DIR_NAMES } from "../plans/session-dirs.js";
 import { capturePendingWrites, restorePendingWrites } from "../plans/pending-writes.js";
 import {
   findStoppedRebase,
@@ -25,6 +26,7 @@ import {
 } from "../plans/rebase.js";
 import { acquireSyncLock } from "../plans/sync-lock.js";
 import { layoutOf } from "../project-layout.js";
+import { assertSettingValid, settingsOf } from "../settings.js";
 
 const DEFAULT_SYNC_RETRY_BUDGET_MS = 30_000;
 
@@ -38,7 +40,7 @@ export async function runSync(ctx: CommandContext, args: string[]): Promise<numb
       : options.noAutoArchive === true
         ? false
         : (ctx.projectConfig?.config.plans?.autoArchive ?? false);
-  const thresholdDays = enabled ? archiveThresholdDays(ctx.env) : undefined;
+  const thresholdDays = enabled ? archiveThresholdDays(ctx) : undefined;
   const layout = layoutOf(ctx);
   const mode = resolvePlansMode(ctx.cwd, layout.locations[".plans"], ctx.form, ctx.home);
   if (mode.kind === "local") {
@@ -46,7 +48,7 @@ export async function runSync(ctx: CommandContext, args: string[]): Promise<numb
     ctx.stdout.write("(local mode, nothing to sync)\n");
     return 0;
   }
-  const deadline = Date.now() + syncRetryBudgetMs(ctx.env);
+  const deadline = Date.now() + syncRetryBudgetMs(ctx);
   while (true) {
     const result = await runAttempt(ctx, mode.repoToplevel, thresholdDays);
     if (result.kind === "done") {
@@ -60,9 +62,14 @@ export async function runSync(ctx: CommandContext, args: string[]): Promise<numb
   }
 }
 
-function syncRetryBudgetMs(env: NodeJS.ProcessEnv): number {
-  const value = env.ALIGNFIRST_SYNC_RETRY_MS;
-  if (value === undefined) return DEFAULT_SYNC_RETRY_BUDGET_MS;
+/** The variable, then `sync.retryMs` of the settings, then the default. */
+function syncRetryBudgetMs(ctx: CommandContext): number {
+  const value = ctx.env.ALIGNFIRST_SYNC_RETRY_MS;
+  if (value === undefined) {
+    const settings = settingsOf(ctx);
+    assertSettingValid(settings, "sync.retryMs");
+    return settings.sync?.retryMs ?? DEFAULT_SYNC_RETRY_BUDGET_MS;
+  }
   const budget = Number(value);
   if (!Number.isFinite(budget) || budget < 0)
     throw new CliError("ALIGNFIRST_SYNC_RETRY_MS must be a non-negative number of milliseconds.");
@@ -149,10 +156,12 @@ async function runAttempt(
   }
 }
 
-// A running session log is named `*.running.md` by aligndev and renamed when its run ends, so Git
+// A running session log is named `*.running.md` by `code` and renamed when its run ends, so Git
 // itself leaves it out of the snapshot, however late it appears.
 async function snapshot(ctx: CommandContext, repoDir: string): Promise<void> {
-  await git(ctx, repoDir, "add", "-A", "--", ".", ":(exclude,glob)**/_aligndev/*.running.md");
+  // compat(aligndev): remove in v1
+  const excludes = SESSION_DIR_NAMES.map((name) => `:(exclude,glob)**/${name}/*.running.md`);
+  await git(ctx, repoDir, "add", "-A", "--", ".", ...excludes);
   if (hasStagedChanges(repoDir)) await git(ctx, repoDir, "commit", "--quiet", "-m", "sync");
 }
 

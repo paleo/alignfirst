@@ -189,7 +189,7 @@ function runAutoArchive(ctx: CommandContext, args: string[]): number {
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
   const layout = layoutOf(ctx);
   const mode = resolvePlansMode(ctx.cwd, layout.locations[".plans"], ctx.form, ctx.home);
-  const archived = autoArchive(layout, archiveThresholdDays(ctx.env), ctx.stdout);
+  const archived = autoArchive(layout, archiveThresholdDays(ctx), ctx.stdout);
   if (mode.kind === "shared" && archived) ctx.stdout.write(`Publish with: ${ctx.form} sync\n`);
   return 0;
 }

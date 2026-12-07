@@ -131,6 +131,18 @@ export function integerBetween(min: number, max: number): Check<number> {
   };
 }
 
+export function positiveNumber(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+    throw shapeError(path, "be a finite number above 0");
+  return value;
+}
+
+export function nonNegativeNumber(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+    throw shapeError(path, "be a finite number, 0 or more");
+  return value;
+}
+
 export function nonEmptyString(value: unknown, path: string): string {
   if (typeof value !== "string" || value.length === 0)
     throw shapeError(path, "be a non-empty string");

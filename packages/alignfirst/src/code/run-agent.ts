@@ -2,6 +2,10 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
 
+import {
+  ASSISTANT_HARNESS_VARIABLE,
+  LEGACY_ASSISTANT_HARNESS_VARIABLE,
+} from "../assistant/harness-variables.js";
 import type { Output } from "../context.js";
 import { HARNESS_ENVIRONMENTS } from "./harness-environment.js";
 import {
@@ -20,7 +24,8 @@ const SESSION_IDENTITY_VARIABLES = [
     ...markers.map((marker) => marker.name),
     ...sessionVariables,
   ]),
-  "ALIGNDEV_ASSISTANT_HARNESS",
+  ASSISTANT_HARNESS_VARIABLE,
+  LEGACY_ASSISTANT_HARNESS_VARIABLE, // compat(aligndev): remove in v1
 ];
 
 export interface RunConfig {

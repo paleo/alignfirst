@@ -1,26 +1,21 @@
 import { parseArgs } from "node:util";
 
 import {
-  ASSISTANT_HARNESS_VARIABLE,
   HARNESSES,
   type Harness,
   type Platform,
   platformOf,
   resolveAssistantHarness,
 } from "../harness.js";
+import { ASSISTANT_HARNESS_VARIABLE } from "../harness-variables.js";
 import { CliError } from "../../cli-error.js";
-import {
-  enabledCodingProfiles,
-  type LoadedConfig,
-  loadConfig,
-  requireProjectsRoot,
-  resolveCodeConfig,
-} from "../../code/code-config.js";
+import { enabledCodingProfiles, resolveCodeConfig } from "../../code/code-config.js";
 import { resolveEfforts } from "../../code/efforts.js";
 import { resolveModels } from "../../code/models.js";
 import { readConfigReport } from "../../commands/config.js";
 import type { CommandContext } from "../../context.js";
 import { PROTOCOLS } from "../../protocols.js";
+import { assistantSettingsOf, requireProjectRoot } from "../../settings.js";
 import { renderCodeGuide } from "./code-guide.js";
 import { renderGlobalInstructions } from "./global-instructions.js";
 import {
@@ -49,8 +44,8 @@ interface GuideArgs {
   help: boolean;
 }
 
+// The settings are read only by the renders that need them.
 export function runAssistantGuide(ctx: CommandContext, args: string[]): number {
-  const config = loadConfig(ctx.home, ctx.form);
   const guideArgs = parseGuideArgs(args);
   if (guideArgs.help) {
     ctx.stdout.write(renderUsage(ctx.form));
@@ -58,7 +53,7 @@ export function runAssistantGuide(ctx: CommandContext, args: string[]): number {
   }
   assertRunbookTopic(guideArgs.topic, ctx.form);
   const { harness } = resolveAssistantHarness(ctx.env);
-  ctx.stdout.write(`${renderTopic(guideArgs, harness, config, ctx)}\n`);
+  ctx.stdout.write(`${renderTopic(guideArgs, harness, ctx)}\n`);
   return 0;
 }
 
@@ -124,12 +119,7 @@ function assertRunbookTopic(topic: string | undefined, form: string): void {
   throw new CliError(`"${topic}" is a coding-agent protocol. Run \`${form} guide ${topic}\`.`);
 }
 
-function renderTopic(
-  args: GuideArgs,
-  harness: Harness | undefined,
-  config: LoadedConfig,
-  ctx: CommandContext,
-): string {
+function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: CommandContext): string {
   const platform = platformOf(harness);
   assertChannelUse(args, platform);
   const { topic, channel } = args;
@@ -140,11 +130,11 @@ function renderTopic(
   };
   if (topic === "project") return renderGuideTemplate("project.md", active, ctx.form);
   if (topic === undefined) {
-    if (channel === undefined) return renderDispatcher(active, config, ctx);
-    return renderPlaybookTemplate(PLAYBOOK, active, config, ctx.form);
+    if (channel === undefined) return renderDispatcher(active, ctx);
+    return renderPlaybookTemplate(PLAYBOOK, active, ctx);
   }
-  if (topic === "code") return renderCodeTopic(withCodeSurface(active), config, ctx, args.profile);
-  return renderPlaybookTopic(topic, active, config, ctx);
+  if (topic === "code") return renderCodeTopic(withCodeSurface(active), ctx, args.profile);
+  return renderPlaybookTopic(topic, active, ctx);
 }
 
 function assertChannelUse({ topic, channel }: GuideArgs, platform: Platform): void {
@@ -167,8 +157,8 @@ function assertChannelUse({ topic, channel }: GuideArgs, platform: Platform): vo
   }
 }
 
-function renderDispatcher(active: ActiveBlocks, config: LoadedConfig, ctx: CommandContext): string {
-  const dispatcher = renderPlaybookTemplate(PLAYBOOK_DISPATCHER, active, config, ctx.form);
+function renderDispatcher(active: ActiveBlocks, ctx: CommandContext): string {
+  const dispatcher = renderPlaybookTemplate(PLAYBOOK_DISPATCHER, active, ctx);
   const global = renderGlobalInstructions(ctx.home, active.platform);
   return global === undefined ? dispatcher : `${dispatcher}\n\n${global}`;
 }
@@ -179,14 +169,13 @@ function withCodeSurface(active: ActiveBlocks): ActiveBlocks {
   return { ...active, surface: "app" };
 }
 
-function renderCodeTopic(
-  active: ActiveBlocks,
-  config: LoadedConfig,
-  ctx: CommandContext,
-  profile?: string,
-): string {
+function renderCodeTopic(active: ActiveBlocks, ctx: CommandContext, profile?: string): string {
+  const settings = assistantSettingsOf(ctx);
   const report = readConfigReport(ctx);
-  const code = resolveCodeConfig(config, ctx.env, { project: report.aligndev, explicit: profile });
+  const code = resolveCodeConfig(settings, ctx.env, {
+    project: report.assistant,
+    explicit: profile,
+  });
   return renderCodeGuide({
     active,
     form: ctx.form,
@@ -196,21 +185,16 @@ function renderCodeTopic(
     efforts: resolveEfforts(code.harness, code.efforts),
     defaultEffort: code.defaultEffort,
     profile: code.profile,
-    profiles: enabledCodingProfiles(config),
+    profiles: enabledCodingProfiles(settings),
   });
 }
 
 // An entry topic prints after the playbook.
-function renderPlaybookTopic(
-  topic: string,
-  active: ActiveBlocks,
-  config: LoadedConfig,
-  ctx: CommandContext,
-): string {
+function renderPlaybookTopic(topic: string, active: ActiveBlocks, ctx: CommandContext): string {
   assertPlaybookTopic(topic, active);
-  const text = renderPlaybookTemplate(topic, active, config, ctx.form);
+  const text = renderPlaybookTemplate(topic, active, ctx);
   if (!ENTRY_TOPICS.includes(topic)) return text;
-  return `${renderPlaybookTemplate(PLAYBOOK, active, config, ctx.form)}\n\n${text}`;
+  return `${renderPlaybookTemplate(PLAYBOOK, active, ctx)}\n\n${text}`;
 }
 
 function assertPlaybookTopic(topic: string, active: ActiveBlocks): void {
@@ -227,16 +211,11 @@ function assertPlaybookTopic(topic: string, active: ActiveBlocks): void {
   );
 }
 
-function renderPlaybookTemplate(
-  name: string,
-  active: ActiveBlocks,
-  config: LoadedConfig,
-  form: string,
-): string {
+function renderPlaybookTemplate(name: string, active: ActiveBlocks, ctx: CommandContext): string {
   const template = `playbook/${name}.md`;
-  if (!needsProjectsRoot(name, active)) return renderGuideTemplate(template, active, form);
-  return renderGuideTemplate(template, active, form, {
-    PROJECTS_ROOT: requireProjectsRoot(config).written,
+  if (!needsProjectsRoot(name, active)) return renderGuideTemplate(template, active, ctx.form);
+  return renderGuideTemplate(template, active, ctx.form, {
+    PROJECTS_ROOT: requireProjectRoot(assistantSettingsOf(ctx)).written,
   });
 }
 

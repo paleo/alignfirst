@@ -1,7 +1,10 @@
 import { type CodingAgent, detectCodingAgents } from "../code/coding-agent.js";
+import {
+  ASSISTANT_HARNESS_VARIABLE,
+  LEGACY_ASSISTANT_HARNESS_VARIABLE,
+} from "./harness-variables.js";
 
 export const HARNESSES = ["claude", "codex", "pi", "agy", "openclaw"] as const;
-export const ASSISTANT_HARNESS_VARIABLE = "ALIGNDEV_ASSISTANT_HARNESS";
 
 // The software that runs a session: the assistant's, or the coding agent's.
 export type Harness = (typeof HARNESSES)[number];
@@ -17,21 +20,35 @@ export interface AssistantHarness {
 
 // An agent launched by `alignfirst code` from OpenClaw inherits OPENCLAW_SHELL: detection wins.
 export function resolveAssistantHarness(env: NodeJS.ProcessEnv): AssistantHarness {
-  const requested = env[ASSISTANT_HARNESS_VARIABLE];
+  const request = requestedHarness(env);
   const detected = detectCodingAgents(env);
-  if (requested !== undefined && requested !== "") {
-    if (!isHarness(requested)) {
+  if (request !== undefined) {
+    if (!isHarness(request.value)) {
       throw new Error(
-        `Error: invalid ${ASSISTANT_HARNESS_VARIABLE}: use ${HARNESSES.join(", ")}, or leave it unset.`,
+        `Error: invalid ${request.variable}: use ${HARNESSES.join(", ")}, or leave it unset.`,
       );
     }
-    return { harness: requested, detected };
+    return { harness: request.value, detected };
   }
   if (detected.length === 1) return { harness: detected[0], detected };
   if (detected.length === 0 && env.OPENCLAW_SHELL === "exec") {
     return { harness: "openclaw", detected };
   }
   return { harness: undefined, detected };
+}
+
+interface HarnessRequest {
+  variable: string;
+  value: string;
+}
+
+function requestedHarness(env: NodeJS.ProcessEnv): HarnessRequest | undefined {
+  // compat(aligndev): remove in v1
+  for (const variable of [ASSISTANT_HARNESS_VARIABLE, LEGACY_ASSISTANT_HARNESS_VARIABLE]) {
+    const value = env[variable];
+    if (value !== undefined && value !== "") return { variable, value };
+  }
+  return;
 }
 
 function isHarness(value: string): value is Harness {

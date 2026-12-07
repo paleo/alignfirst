@@ -18,13 +18,13 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
   { platform: "codingAgent", label: "codingAgent agy", env: { ANTIGRAVITY_AGENT: "1" } },
 ];
 export const OPENCLAW_VARIANTS: Variant[] = [
-  { platform: "openclaw", label: "openclaw", env: { ALIGNDEV_ASSISTANT_HARNESS: "openclaw" } },
+  { platform: "openclaw", label: "openclaw", env: { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" } },
   ...SURFACES.map(
     (surface): Variant => ({
       platform: "openclaw",
       surface,
       label: `openclaw ${surface}`,
-      env: { ALIGNDEV_ASSISTANT_HARNESS: "openclaw" },
+      env: { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" },
     }),
   ),
 ];
@@ -45,7 +45,7 @@ const CODING_PROFILES = {
   gemini: { harness: "agy" },
 };
 const SETTINGS = {
-  projectsRoot: "~/projects",
+  project: { root: "~/projects" },
   code: { fallbackProfile: "work", profiles: CODING_PROFILES },
 };
 const GUIDE_CALL = /`npx -y alignfirst assistant guide(?: --channel (\w+))?(?: ([a-z-]+))?`/g;

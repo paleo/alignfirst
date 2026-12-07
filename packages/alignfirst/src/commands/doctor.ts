@@ -55,7 +55,7 @@ export function runDoctor(ctx: CommandContext, args: string[]): number {
   writeSection(ctx, "AlignDev", () => [
     {
       level: "ok",
-      text: `profile ${layoutOf(ctx).aligndev?.profile ?? "none"}`,
+      text: `profile ${layoutOf(ctx).assistant?.profile ?? "none"}`,
     },
   ]);
   writeSection(ctx, "Git", () => inspectGit(ctx, resolved));

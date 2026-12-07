@@ -84,19 +84,19 @@ describe("resolveSessionFilePath", () => {
   const sessionsDir = join("/proj", ".plans");
 
   it.each([
-    ["29", join(sessionsDir, "29", "_aligndev", "20260701-091503.running.md")],
-    [undefined, join(sessionsDir, "_aligndev", "20260701-091503.running.md")],
-  ])("places a run of ticket %j in its _aligndev directory", (ticket, expected) => {
+    ["29", join(sessionsDir, "29", "_sessions", "20260701-091503.running.md")],
+    [undefined, join(sessionsDir, "_sessions", "20260701-091503.running.md")],
+  ])("places a run of ticket %j in its _sessions directory", (ticket, expected) => {
     expect(resolveSessionFilePath(sessionsDir, ticket, FIXED_DATE, () => false)).toBe(expected);
   });
 
   it("appends a numeric suffix on same-second collisions, running or completed", () => {
     const taken = new Set([
-      join(sessionsDir, "29", "_aligndev", "20260701-091503.running.md"),
-      join(sessionsDir, "29", "_aligndev", "20260701-091503-2.md"),
+      join(sessionsDir, "29", "_sessions", "20260701-091503.running.md"),
+      join(sessionsDir, "29", "_sessions", "20260701-091503-2.md"),
     ]);
     const path = resolveSessionFilePath(sessionsDir, "29", FIXED_DATE, (p) => taken.has(p));
-    expect(path).toBe(join(sessionsDir, "29", "_aligndev", "20260701-091503-3.running.md"));
+    expect(path).toBe(join(sessionsDir, "29", "_sessions", "20260701-091503-3.running.md"));
   });
 });
 
@@ -232,7 +232,7 @@ describe("session file lifecycle", () => {
 
   it("advances past dangling filename symlinks without following or replacing them", () => {
     const first = resolveSessionFilePath(dir, undefined, FIXED_DATE);
-    mkdirSync(join(dir, "_aligndev"));
+    mkdirSync(join(dir, "_sessions"));
     const target = join(dir, "missing-target");
     symlinkSync(target, first);
     expect(existsSync(first)).toBe(false);
@@ -244,14 +244,14 @@ describe("session file lifecycle", () => {
   });
 
   it("reports a regular file blocking the session directory without collision retry", () => {
-    writeFileSync(join(dir, "_aligndev"), "blocking file");
+    writeFileSync(join(dir, "_sessions"), "blocking file");
     const claim = vi.mocked(writeFileSync);
     claim.mockClear();
     expect(() => createSessionFile(dir, undefined, FIXED_DATE, makeFrontmatter())).toThrow(
       expect.objectContaining({ code: "EEXIST" }),
     );
     expect(claim).not.toHaveBeenCalled();
-    expect(readFileSync(join(dir, "_aligndev"), "utf8")).toBe("blocking file");
+    expect(readFileSync(join(dir, "_sessions"), "utf8")).toBe("blocking file");
   });
 
   it("propagates non-collision write errors instead of retrying or claiming success", () => {
@@ -423,10 +423,10 @@ describe("listSessionRecords", () => {
     return listSessionRecords(plansDir, MACHINE_ID);
   }
 
-  it("lists records from the root and ticket _aligndev directories", () => {
-    const rootPath = seedRecord("_aligndev", "a.md", makeFrontmatter({ status: "succeeded" }));
+  it("lists records from the root and ticket _sessions directories", () => {
+    const rootPath = seedRecord("_sessions", "a.md", makeFrontmatter({ status: "succeeded" }));
     const ticketPath = seedRecord(
-      join("29", "_aligndev"),
+      join("29", "_sessions"),
       "b.md",
       makeFrontmatter({ status: "failed" }),
     );
@@ -436,26 +436,26 @@ describe("listSessionRecords", () => {
 
   it("reads a separate sessions tree on its own, archives excluded", () => {
     const sessionsDir = join(dir, "companion", ".plans");
-    const rootPath = seedRecord("_aligndev", "a.md", makeFrontmatter(), sessionsDir);
-    const ticketPath = seedRecord(join("29", "_aligndev"), "b.md", makeFrontmatter(), sessionsDir);
-    seedRecord(join("_archives", "30", "_aligndev"), "archived.md", makeFrontmatter(), sessionsDir);
-    seedRecord(join("31", "_aligndev"), "project.md", makeFrontmatter());
+    const rootPath = seedRecord("_sessions", "a.md", makeFrontmatter(), sessionsDir);
+    const ticketPath = seedRecord(join("29", "_sessions"), "b.md", makeFrontmatter(), sessionsDir);
+    seedRecord(join("_archives", "30", "_sessions"), "archived.md", makeFrontmatter(), sessionsDir);
+    seedRecord(join("31", "_sessions"), "project.md", makeFrontmatter());
 
     const records = listSessionRecords(sessionsDir, MACHINE_ID);
     expect(records.map((r) => r.path).sort()).toEqual([rootPath, ticketPath].sort());
   });
 
   it("skips non-md files and files without a frontmatter block", () => {
-    seedRecord("_aligndev", "good.md", makeFrontmatter({ status: "succeeded" }));
-    writeFileSync(join(plansDir, "_aligndev", "junk.md"), "no frontmatter here");
-    writeFileSync(join(plansDir, "_aligndev", "notes.txt"), "---\nstatus: running\n---\n");
+    seedRecord("_sessions", "good.md", makeFrontmatter({ status: "succeeded" }));
+    writeFileSync(join(plansDir, "_sessions", "junk.md"), "no frontmatter here");
+    writeFileSync(join(plansDir, "_sessions", "notes.txt"), "---\nstatus: running\n---\n");
     const records = listRecords();
     expect(records).toHaveLength(1);
     expect(records[0].frontmatter.status).toBe("succeeded");
   });
 
   it("seals a running record whose pid is dead", () => {
-    const path = seedRecord("_aligndev", "stale.md", makeFrontmatter({ pid: DEAD_PID }));
+    const path = seedRecord("_sessions", "stale.md", makeFrontmatter({ pid: DEAD_PID }));
     const records = listRecords();
     expect(records[0].frontmatter.status).toBe("failed");
     expect(records[0].frontmatter.exitReason).toBe("terminated");
@@ -466,7 +466,7 @@ describe("listSessionRecords", () => {
   });
 
   it("leaves a running record with no pid untouched", () => {
-    const path = seedRecord("_aligndev", "no-pid.md", makeFrontmatter());
+    const path = seedRecord("_sessions", "no-pid.md", makeFrontmatter());
     const before = readFileSync(path, "utf8");
     expect(listRecords()[0].frontmatter.status).toBe("running");
     expect(readFileSync(path, "utf8")).toBe(before);
@@ -476,7 +476,7 @@ describe("listSessionRecords", () => {
     "leaves a dead running record with machine identity %j untouched",
     (machineId) => {
       const path = seedRecord(
-        "_aligndev",
+        "_sessions",
         "foreign.md",
         makeFrontmatter({ pid: DEAD_PID, machineId }),
       );
@@ -487,7 +487,7 @@ describe("listSessionRecords", () => {
   );
 
   it("leaves a running record with a live pid and no start time untouched", () => {
-    const path = seedRecord("_aligndev", "live.md", makeFrontmatter({ pid: process.pid }));
+    const path = seedRecord("_sessions", "live.md", makeFrontmatter({ pid: process.pid }));
     const records = listRecords();
     expect(records[0].frontmatter.status).toBe("running");
     expect(readCompletion(path).frontmatter.status).toBe("running");
@@ -505,11 +505,21 @@ describe("findNewestSessionFile", () => {
     for (const name of ["20260829-115529.md", "20260829-115529-10.md", "20260829-115529-9.md"])
       writeFileSync(join(dir, name), "");
     writeFileSync(join(dir, "20260829-115528-99.running.md"), "");
-    expect(findNewestSessionFile(dir)).toBe(join(dir, "20260829-115529-10.md"));
+    expect(findNewestSessionFile([dir])).toBe(join(dir, "20260829-115529-10.md"));
+  });
+
+  it("compares the runs across several directories", () => {
+    const current = join(dir, "_sessions");
+    const legacy = join(dir, "_aligndev");
+    mkdirSync(current);
+    mkdirSync(legacy);
+    writeFileSync(join(current, "20260829-115528.md"), "");
+    writeFileSync(join(legacy, "20260829-115529.md"), "");
+    expect(findNewestSessionFile([current, legacy])).toBe(join(legacy, "20260829-115529.md"));
   });
 
   it("finds nothing in an empty or missing directory", () => {
-    expect(findNewestSessionFile(dir)).toBeUndefined();
-    expect(findNewestSessionFile(join(dir, "missing"))).toBeUndefined();
+    expect(findNewestSessionFile([dir])).toBeUndefined();
+    expect(findNewestSessionFile([join(dir, "missing")])).toBeUndefined();
   });
 });

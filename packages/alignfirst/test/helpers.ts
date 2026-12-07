@@ -103,7 +103,7 @@ export function writeRegistry(home: string, value: unknown): void {
 // named by code.fallbackProfile. A detected coding agent selects its built-ins over the fallback.
 export function writeConfig(
   home: string,
-  config: { projectsRoot?: string; code?: object },
+  config: { project?: { root: string }; code?: object },
 ): string {
   const { code, ...settings } = config;
   return writeSettings(home, {
@@ -112,9 +112,9 @@ export function writeConfig(
   });
 }
 
-// Writes the assistant settings as given, for multi-profile and structural-validation fixtures.
+// Writes `~/.alignfirst/settings.json` as given, for multi-profile and structural-validation fixtures.
 export function writeSettings(home: string, config: object): string {
-  const path = join(home, ".alignfirst", "aligndev.settings.json");
+  const path = join(home, ".alignfirst", "settings.json");
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(config, undefined, 2)}\n`);
   return path;
@@ -142,7 +142,7 @@ export function makeCompanionProject(
       "~/app": {
         dir: "app",
         items,
-        ...(profile === undefined ? {} : { aligndev: { profile } }),
+        ...(profile === undefined ? {} : { assistant: { profile } }),
       },
     },
   });

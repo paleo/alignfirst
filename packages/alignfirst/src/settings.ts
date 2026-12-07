@@ -1,0 +1,429 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+
+import { ASSISTANT_HARNESS_VARIABLE } from "./assistant/harness-variables.js";
+import { CliError } from "./cli-error.js";
+import {
+  CODE_SETTING_KEYS,
+  type CodeSettings,
+  codingProfileProblem,
+  PROFILE_WARNING_PATH,
+  type Profile,
+  profileShape,
+  resolveProfileDirectories,
+  retiredCodeSettingHint,
+} from "./code/code-settings.js";
+import type { CommandContext } from "./context.js";
+import { errorMessage } from "./errors.js";
+import {
+  type Check,
+  isPlainObject,
+  matching,
+  nonblankString,
+  nonEmptyString,
+  nonNegativeNumber,
+  parseShape,
+  positiveNumber,
+  shapeError,
+} from "./json-shape.js";
+import { settingField, warnUnknownSetting } from "./settings-warning.js";
+
+export const CLI_VERSION_PATTERN =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
+// compat(aligndev): remove in v1
+export const LEGACY_SETTINGS_FILE = "aligndev.settings.json";
+
+const SETTINGS_FILE = "settings.json";
+const SETTINGS_LABEL = "alignfirst global";
+const ROOT_KEYS = ["cliVersion", "code", "project", "sync"];
+const PROJECT_KEYS = ["root"];
+const SYNC_KEYS = ["archiveDays", "retryMs"];
+// compat(aligndev): remove in v1
+const LEGACY_ROOT_KEYS = ["cliVersion", "projectsRoot", "code"];
+
+/** A loaded settings file. */
+export interface LoadedSettings {
+  path: string;
+  /** The parts that the load ignored, each with the diagnostic printed as its warning. */
+  ignored: IgnoredSetting[];
+}
+
+/** The document of `~/.alignfirst/settings.json`, loaded once per invocation. */
+export interface Settings extends LoadedSettings {
+  cliVersion?: string;
+  /** Present when the file holds the section as an object. */
+  code?: CodeSettings;
+  project?: ProjectSettings;
+  sync?: SyncSettings;
+}
+
+export interface ProjectSettings {
+  root?: ProjectsRoot;
+}
+
+export interface ProjectsRoot {
+  /** Absolute. */
+  path: string;
+  /** As written in the file. */
+  written: string;
+}
+
+export interface SyncSettings {
+  archiveDays?: number;
+  retryMs?: number;
+}
+
+export interface IgnoredSetting {
+  /** The ignored part: a key path of `settings.json`, such as `code.profiles.work`. */
+  property: string;
+  /** `invalid setting <field> in <path>: <reason>`. */
+  diagnostic: string;
+}
+
+/**
+ * The `code` and `project` settings of the assistant commands. `path` is `settings.json`, or the
+ * old file while it is in use; `ignored` holds the ignored parts of `code` and `project` there.
+ */
+export interface AssistantSettings extends LoadedSettings {
+  code: CodeSettings;
+  projectRoot?: ProjectsRoot;
+}
+
+export interface AssistantSettingsSource {
+  settings: AssistantSettings;
+  /** The settings come from `aligndev.settings.json`. */
+  legacy: boolean;
+}
+
+/** The parts of the command context that the settings use and cache. */
+export type SettingsContext = Pick<
+  CommandContext,
+  "home" | "form" | "settings" | "assistantSettings"
+>;
+
+/** The document of `~/.alignfirst/settings.json`, loaded once per invocation. */
+export function settingsOf(ctx: SettingsContext): Settings {
+  ctx.settings ??= loadSettings(ctx);
+  return ctx.settings;
+}
+
+/** The `code` and `project` settings of the assistant commands; warns when they come from the old file. */
+export function assistantSettingsOf(ctx: SettingsContext): AssistantSettings {
+  const loaded = ctx.assistantSettings !== undefined;
+  const { settings, legacy } = loadAssistantSettings(ctx);
+  if (legacy && !loaded)
+    console.warn(
+      `Warning: ~/.alignfirst/${LEGACY_SETTINGS_FILE} is deprecated. Move its content to ` +
+        `~/.alignfirst/${SETTINGS_FILE}: see \`${ctx.form} setup guide upgrade\`.`,
+    );
+  return settings;
+}
+
+/** The resolution of `assistantSettingsOf`, without the deprecation warning. */
+export function loadAssistantSettings(ctx: SettingsContext): AssistantSettingsSource {
+  ctx.assistantSettings ??= resolveAssistantSettings(ctx);
+  return ctx.assistantSettings;
+}
+
+/** Throws the diagnostic of `property` when the load ignored it or a section that holds it. */
+export function assertSettingValid(settings: LoadedSettings, property: string): void {
+  const part = settings.ignored.find((ignored) => isWithin(property, ignored.property));
+  if (part !== undefined) throw new CliError(`Error: ${part.diagnostic}`);
+}
+
+/** Throws the diagnostic of any ignored part inside `property`, or of a section that holds it. */
+export function assertSectionValid(settings: LoadedSettings, property: string): void {
+  const part = settings.ignored.find(
+    (ignored) => isWithin(property, ignored.property) || isWithin(ignored.property, property),
+  );
+  if (part !== undefined) throw new CliError(`Error: ${part.diagnostic}`);
+}
+
+/** The property of the profile `name`, for `assertSettingValid`. */
+export function profileProperty(name: string): string {
+  return settingField("code.profiles", name);
+}
+
+/** The project root; fails when the load ignored it. */
+export function projectRootOf(settings: AssistantSettings): ProjectsRoot | undefined {
+  assertSettingValid(settings, "project.root");
+  return settings.projectRoot;
+}
+
+/** The project root, required. */
+export function requireProjectRoot(settings: AssistantSettings): ProjectsRoot {
+  const root = projectRootOf(settings);
+  if (root !== undefined) return root;
+  throw new CliError(`Error: project.root is missing from ${settings.path}.`);
+}
+
+function isWithin(property: string, ancestor: string): boolean {
+  return (
+    property === ancestor ||
+    property.startsWith(`${ancestor}.`) ||
+    property.startsWith(`${ancestor}[`)
+  );
+}
+
+function resolveAssistantSettings(ctx: SettingsContext): AssistantSettingsSource {
+  const settings = settingsOf(ctx);
+  const legacyPath = join(ctx.home, ".alignfirst", LEGACY_SETTINGS_FILE);
+  // compat(aligndev): remove in v1
+  if (!definesAssistantSettings(settings) && existsSync(legacyPath))
+    return { settings: loadLegacySettings(ctx, legacyPath), legacy: true };
+  return {
+    settings: {
+      path: settings.path,
+      code: settings.code ?? {},
+      ...(settings.project?.root === undefined ? {} : { projectRoot: settings.project.root }),
+      ignored: settings.ignored.filter(
+        ({ property }) => isWithin(property, "code") || isWithin(property, "project"),
+      ),
+    },
+    legacy: false,
+  };
+}
+
+/** A key counts as defined when it is present, valid or not. */
+function definesAssistantSettings(settings: Settings): boolean {
+  return (
+    settings.code !== undefined ||
+    settings.project !== undefined ||
+    settings.ignored.some(({ property }) => property === "code" || property === "project")
+  );
+}
+
+/** The state of one file load: its diagnostics accumulate in `ignored`. */
+interface FileLoad {
+  path: string;
+  home: string;
+  form: string;
+  /** Names the file in the unknown-key warnings. */
+  label: string;
+  ignored: IgnoredSetting[];
+}
+
+function loadSettings(ctx: SettingsContext): Settings {
+  const load = newFileLoad(ctx, join(ctx.home, ".alignfirst", SETTINGS_FILE), SETTINGS_LABEL);
+  const raw = readDocument(load);
+  if (raw === undefined) return { path: load.path, ignored: load.ignored };
+  warnUnknownKeys(load, raw, "", ROOT_KEYS);
+  const cliVersion = readValue(load, "cliVersion", matching(CLI_VERSION_PATTERN), raw.cliVersion);
+  const code = readCode(load, raw.code);
+  const project = readSection(load, "project", PROJECT_KEYS, raw.project);
+  const root = project && readProjectsRoot(load, "project.root", "project.root", project.root);
+  const sync = readSection(load, "sync", SYNC_KEYS, raw.sync);
+  return {
+    path: load.path,
+    ...(cliVersion === undefined ? {} : { cliVersion }),
+    ...(code === undefined ? {} : { code }),
+    ...(project === undefined ? {} : { project: root === undefined ? {} : { root } }),
+    ...(sync === undefined ? {} : { sync: readSync(load, sync) }),
+    ignored: load.ignored,
+  };
+}
+
+function newFileLoad(ctx: SettingsContext, path: string, label: string): FileLoad {
+  return { path, home: ctx.home, form: ctx.form, label, ignored: [] };
+}
+
+/** The object of the file, or undefined when it is absent or ignored whole. */
+function readDocument(load: FileLoad): Record<string, unknown> | undefined {
+  if (!existsSync(load.path)) return;
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(load.path, "utf8"));
+  } catch (error) {
+    const reason = error instanceof SyntaxError ? "must contain valid JSON" : errorMessage(error);
+    return ignoreFile(load, reason);
+  }
+  if (!isPlainObject(value)) return ignoreFile(load, "must contain an object");
+  return value;
+}
+
+function ignoreFile(load: FileLoad, reason: string): undefined {
+  console.warn(`Warning: ignoring the settings file ${load.path}: ${reason}`);
+  return;
+}
+
+function warnUnknownKeys(
+  load: FileLoad,
+  value: Record<string, unknown>,
+  path: string,
+  keys: readonly string[],
+): void {
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) warnUnknownSettingOf(load, path, key);
+  }
+}
+
+function warnUnknownSettingOf(load: FileLoad, path: string, key: string): void {
+  warnUnknownSetting(load.label, path, key, settingHint(load, path, key));
+}
+
+function settingHint(load: FileLoad, path: string, key: string): string | undefined {
+  if (path !== "") return retiredCodeSettingHint(path, key, load.form);
+  if (key === "platform")
+    return (
+      "platform is retired: the assistant's harness is resolved at each invocation " +
+      `(see ${ASSISTANT_HARNESS_VARIABLE}). Remove it.`
+    );
+  if (key === "portRange")
+    return (
+      "portRange is retired: pass the bounds to `project free-ports --within <first>..<last>`, " +
+      "and state a deployment's range in its own instructions. Remove it."
+    );
+  if (key === "projectsRoot" && load.label === SETTINGS_LABEL) return "Rename it to project.root.";
+  return;
+}
+
+interface PartNames {
+  /** The key of the ignored part, for `assertSettingValid`; defaults to `field`. */
+  property?: string;
+  /** The path of the part in the unknown-key warnings; defaults to `field`. */
+  warningField?: string;
+}
+
+/** Runs `check` on one part; a failure ignores the part, with its warning. */
+function readValue<T>(
+  load: FileLoad,
+  field: string,
+  check: Check<T>,
+  raw: unknown,
+  { property = field, warningField = field }: PartNames = {},
+): T | undefined {
+  if (raw === undefined) return;
+  try {
+    return parseShape(
+      (value) => check(value, field, warningField),
+      raw,
+      (detail) => new IgnoredPart(detail),
+    );
+  } catch (error) {
+    if (!(error instanceof IgnoredPart)) throw error;
+    const reason = error.message.startsWith(`${field} `)
+      ? error.message.slice(field.length + 1)
+      : error.message;
+    return ignore(load, property, field, reason);
+  }
+}
+
+class IgnoredPart extends Error {}
+
+function ignore(load: FileLoad, property: string, field: string, reason: string): undefined {
+  const diagnostic = `invalid setting ${field} in ${load.path}: ${reason}`;
+  console.warn(`Warning: ignoring ${diagnostic}`);
+  load.ignored.push({ property, diagnostic });
+  return;
+}
+
+/** A section of known keys; its unknown keys warn. */
+function readSection(
+  load: FileLoad,
+  field: string,
+  keys: readonly string[],
+  raw: unknown,
+): Record<string, unknown> | undefined {
+  const section = readValue(load, field, objectValue, raw);
+  if (section !== undefined) warnUnknownKeys(load, section, field, keys);
+  return section;
+}
+
+function objectValue(value: unknown, path: string): Record<string, unknown> {
+  if (!isPlainObject(value)) throw shapeError(path, "be an object");
+  return value;
+}
+
+function readCode(load: FileLoad, raw: unknown): CodeSettings | undefined {
+  const section = readSection(load, "code", CODE_SETTING_KEYS, raw);
+  if (section === undefined) return;
+  const fallbackProfile = readValue(
+    load,
+    "code.fallbackProfile",
+    nonblankString,
+    section.fallbackProfile,
+  );
+  const profiles = readProfiles(load, section.profiles);
+  return {
+    ...(fallbackProfile === undefined ? {} : { fallbackProfile }),
+    ...(profiles === undefined ? {} : { profiles }),
+  };
+}
+
+/** Each profile is validated alone: an invalid one is ignored whole. */
+function readProfiles(load: FileLoad, raw: unknown): Record<string, Profile> | undefined {
+  const section = readValue(load, "code.profiles", objectValue, raw);
+  if (section === undefined) return;
+  const shape = profileShape((path, key) => warnUnknownSettingOf(load, path, key), load.label);
+  // `Object.fromEntries` keeps a profile named `__proto__` as an own property.
+  return Object.fromEntries(
+    Object.entries(section).flatMap(([name, value]) => {
+      const profile = readProfile(load, name, value, shape);
+      return profile === undefined ? [] : [[name, profile]];
+    }),
+  );
+}
+
+function readProfile(
+  load: FileLoad,
+  name: string,
+  raw: unknown,
+  shape: Check<Profile>,
+): Profile | undefined {
+  const field = profileProperty(name);
+  const check: Check<Profile> = (value, path, warningPath) => {
+    nonblankString(name, path);
+    return shape(value, path, warningPath);
+  };
+  const profile = readValue(load, field, check, raw, { warningField: PROFILE_WARNING_PATH });
+  if (profile === undefined || profile.harness === "openclaw") return profile;
+  const problem = codingProfileProblem(profile, field);
+  if (problem !== undefined) return ignore(load, field, field, problem);
+  resolveProfileDirectories(profile, (written) => resolvePath(load, written));
+  return profile;
+}
+
+function readProjectsRoot(
+  load: FileLoad,
+  field: string,
+  property: string,
+  raw: unknown,
+): ProjectsRoot | undefined {
+  const written = readValue(load, field, nonEmptyString, raw, { property });
+  return written === undefined ? undefined : { path: resolvePath(load, written), written };
+}
+
+function readSync(load: FileLoad, section: Record<string, unknown>): SyncSettings {
+  const archiveDays = readValue(load, "sync.archiveDays", positiveNumber, section.archiveDays);
+  const retryMs = readValue(load, "sync.retryMs", nonNegativeNumber, section.retryMs);
+  return {
+    ...(archiveDays === undefined ? {} : { archiveDays }),
+    ...(retryMs === undefined ? {} : { retryMs }),
+  };
+}
+
+/** `~/` expands to the home; a relative path resolves against the directory of the file. */
+function resolvePath(load: FileLoad, written: string): string {
+  if (written.startsWith("~/")) return join(load.home, written.slice(2));
+  return isAbsolute(written) ? written : resolve(dirname(load.path), written);
+}
+
+/**
+ * The former shape: `cliVersion`, ignored without validation, `projectsRoot`, read as
+ * `project.root`, and `code`.
+ */
+// compat(aligndev): remove in v1
+function loadLegacySettings(ctx: SettingsContext, path: string): AssistantSettings {
+  const load = newFileLoad(ctx, path, LEGACY_SETTINGS_FILE);
+  const raw = readDocument(load);
+  if (raw === undefined) return { path, code: {}, ignored: load.ignored };
+  warnUnknownKeys(load, raw, "", LEGACY_ROOT_KEYS);
+  const projectRoot = readProjectsRoot(load, "projectsRoot", "project.root", raw.projectsRoot);
+  const code = readCode(load, raw.code);
+  return {
+    path,
+    code: code ?? {},
+    ...(projectRoot === undefined ? {} : { projectRoot }),
+    ignored: load.ignored,
+  };
+}

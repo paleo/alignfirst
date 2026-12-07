@@ -42,11 +42,11 @@ describe("companion register", () => {
     const { root, home, project } = makeHome();
     const alias = join(root, "project-alias");
     symlinkSync(project, alias);
-    const aligndev = { profile: "work" };
+    const assistant = { profile: "work" };
     writeRegistry(home, {
       projects: {
-        [alias]: { aligndev },
-        "~/other": { aligndev },
+        [alias]: { assistant },
+        "~/other": { assistant },
       },
     });
     const registered = await runMain(["companion", "register", "--dir", "chosen", "--create-dir"], {
@@ -57,8 +57,8 @@ describe("companion register", () => {
     expect(existsSync(join(rootOf(home), "chosen"))).toBe(true);
     expect(JSON.parse(readFileSync(registryOf(home), "utf-8"))).toEqual({
       projects: {
-        [alias]: { aligndev, dir: "chosen" },
-        "~/other": { aligndev },
+        [alias]: { assistant, dir: "chosen" },
+        "~/other": { assistant },
       },
     });
     const again = await runMain(["companion", "register", "--dir", "chosen"], {
@@ -74,7 +74,7 @@ describe("companion register", () => {
     expect(existsSync(join(rootOf(home), "chosen"))).toBe(false);
     const preserved = readFileSync(registryOf(home), "utf-8");
     expect(JSON.parse(preserved)).toEqual({
-      projects: { [alias]: { aligndev }, "~/other": { aligndev } },
+      projects: { [alias]: { assistant }, "~/other": { assistant } },
     });
     const noCompanion = await runMain(["companion", "unregister"], { cwd: project, home });
     expect(noCompanion.code).toBe(1);
@@ -84,7 +84,7 @@ describe("companion register", () => {
   it("validates bounds before adding a directory to a profile-only entry", async () => {
     const { home, project } = makeHome();
     const projects = {
-      "~/projects/app": { aligndev: { profile: "work" } },
+      "~/projects/app": { assistant: { profile: "work" } },
       "~/other": { dir: "shared" },
     };
     writeRegistry(home, { projects });
@@ -165,7 +165,7 @@ describe("companion register", () => {
     const entry = {
       dir: "custom",
       items: { docs: "project" },
-      aligndev: { profile: "work" },
+      assistant: { profile: "work" },
       extra: { nested: true },
     };
     writeRegistry(home, { projects: { "~/projects/app": entry } });
@@ -185,16 +185,46 @@ describe("companion register", () => {
     });
   });
 
-  it("rejects --item _aligndev=project and leaves the registry unchanged", async () => {
+  it.each(["_sessions=project", "_aligndev=companion"])(
+    "rejects --item %s and leaves the registry unchanged",
+    async (item) => {
+      const { home, project } = makeHome();
+      writeRegistry(home, { projects: { "~/projects/app": { dir: "custom" } } });
+      const before = readFileSync(registryOf(home), "utf-8");
+      const result = await runMain(["companion", "register", "--item", item], {
+        cwd: project,
+        home,
+      });
+      expect(result.code).toBe(1);
+      expect(readFileSync(registryOf(home), "utf-8")).toBe(before);
+    },
+  );
+
+  it("writes the new keys in place of the old ones of its entry only", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { home, project } = makeHome();
-    writeRegistry(home, { projects: { "~/projects/app": { dir: "custom" } } });
-    const before = readFileSync(registryOf(home), "utf-8");
-    const result = await runMain(["companion", "register", "--item", "_aligndev=project"], {
-      cwd: project,
-      home,
+    const other = { aligndev: { profile: "other" } };
+    writeRegistry(home, {
+      projects: {
+        "~/projects/app": {
+          dir: "custom",
+          items: { ".plans": "companion", _aligndev: "companion" },
+          aligndev: { profile: "work" },
+        },
+        "~/other": other,
+      },
     });
-    expect(result.code).toBe(1);
-    expect(readFileSync(registryOf(home), "utf-8")).toBe(before);
+    const result = await runMain(["companion", "register"], { cwd: project, home });
+    expect(result.code, result.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(registryOf(home), "utf-8")).projects).toEqual({
+      "~/projects/app": {
+        dir: "custom",
+        items: { ".plans": "companion", _sessions: "companion" },
+        assistant: { profile: "work" },
+      },
+      "~/other": other,
+    });
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("creates the companion with --create-dir, even when registered", async () => {
@@ -305,7 +335,7 @@ describe("companion unregister", () => {
         "~/projects/app": {
           dir: "projects_app",
           defaultLocation: "companion",
-          aligndev: { profile: "work" },
+          assistant: { profile: "work" },
           unrelated: 7,
         },
       },
@@ -324,7 +354,7 @@ describe("companion unregister", () => {
     expect(removed.stdout).toContain(runtime);
     expect(existsSync(runtime)).toBe(true);
     expect(JSON.parse(readFileSync(registryOf(home), "utf8")).projects["~/projects/app"]).toEqual({
-      aligndev: { profile: "work" },
+      assistant: { profile: "work" },
       unrelated: 7,
     });
   });
@@ -475,13 +505,13 @@ describe("companion unregister", () => {
 
   it("keeps combined entries unchanged on refusal and removes items while preserving profiles", async () => {
     const { home, project } = makeHome();
-    const aligndev = { profile: "work" };
+    const assistant = { profile: "work" };
     writeRegistry(home, {
       projects: {
         "~/projects/app": {
           dir: "projects_app",
           items: { docs: "companion" },
-          aligndev,
+          assistant,
         },
       },
     });
@@ -496,9 +526,25 @@ describe("companion unregister", () => {
     const removed = await runMain(["companion", "unregister"], { cwd: project, home });
     expect(removed.code).toBe(0);
     expect(JSON.parse(readFileSync(registryOf(home), "utf-8"))).toEqual({
-      projects: { "~/projects/app": { aligndev } },
+      projects: { "~/projects/app": { assistant } },
     });
   });
+  it("keeps the profile under the new key when it removes an entry's old keys", async () => {
+    const { home, project } = makeHome();
+    writeRegistry(home, {
+      projects: {
+        "~/projects/app": { dir: "projects_app", aligndev: { profile: "work" } },
+        "~/other": { aligndev: { profile: "other" } },
+      },
+    });
+    const removed = await runMain(["companion", "unregister"], { cwd: project, home });
+    expect(removed.code, removed.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(registryOf(home), "utf-8")).projects).toEqual({
+      "~/projects/app": { assistant: { profile: "work" } },
+      "~/other": { aligndev: { profile: "other" } },
+    });
+  });
+
   it("removes the key and reports the orphaned companion directory", async () => {
     const { root, home, project } = makeHome();
     const companion = join(root, "companion");
@@ -645,7 +691,7 @@ describe("companion registry preservation", () => {
           dir: "other",
           extra: { nested: secret },
           items: { docs: "project", extra: { nested: secret } },
-          aligndev: { profile: "other", extra: { nested: secret } },
+          assistant: { profile: "other", extra: { nested: secret } },
         },
       },
     };
@@ -662,12 +708,12 @@ describe("companion registry preservation", () => {
     const before = readFileSync(registryOf(home), "utf-8");
     const report = await runMain(["config", "--json"], { cwd: project, home });
     expect(report.code).toBe(0);
-    expect(JSON.parse(report.stdout)).toMatchObject({ aligndev: null, companion: null });
+    expect(JSON.parse(report.stdout)).toMatchObject({ assistant: null, companion: null });
     expect(report.stdout).not.toContain(secret);
     expect(readFileSync(registryOf(home), "utf-8")).toBe(before);
     const warnings = warn.mock.calls.flat().join("\n");
     expect(warnings).toContain("projects[<entry>].items.extra");
-    expect(warnings).toContain("projects[<entry>].aligndev.extra");
+    expect(warnings).toContain("projects[<entry>].assistant.extra");
     expect(warnings).not.toContain(secret);
     expect(warnings).not.toContain("~/other");
   });
@@ -679,8 +725,8 @@ describe("companion registry preservation", () => {
     const alias = join(root, "project-alias");
     symlinkSync(project, alias);
     const extension = { [key]: { profile: "PRIVATE", polluted: true } };
-    const aligndev = { profile: "work", ...extension };
-    const profileEntry = { aligndev, ...extension };
+    const assistant = { profile: "work", ...extension };
+    const profileEntry = { assistant, ...extension };
     const original = {
       ...extension,
       projects: { [alias]: profileEntry, "~/other": { dir: "other", ...extension } },
@@ -715,7 +761,7 @@ describe("companion registry preservation", () => {
     const report = await runMain(["config", "--json"], { cwd: project, home });
     expect(report.code).toBe(0);
     const parsed = JSON.parse(report.stdout);
-    expect(parsed.aligndev).toEqual({ profile: "work" });
+    expect(parsed.assistant).toEqual({ profile: "work" });
     expect(parsed.companion.items.docs).toBe("project");
     expect(parsed.companion.defaultLocation).toBe("companion");
     expect(parsed.selectionOrigins.docs).toBe("item");
@@ -730,7 +776,7 @@ describe("companion registry preservation", () => {
     expect(remaining).toEqual(original);
     expect(Object.hasOwn(remaining, key)).toBe(true);
     expect(Object.hasOwn(remaining.projects[alias], key)).toBe(true);
-    expect(Object.hasOwn(remaining.projects[alias].aligndev, key)).toBe(true);
+    expect(Object.hasOwn(remaining.projects[alias].assistant, key)).toBe(true);
     expect(Object.getPrototypeOf(remaining)).toBe(Object.prototype);
     expect(Object.prototype).not.toHaveProperty("polluted");
     expect(warn.mock.calls.flat().join("\n")).not.toContain("PRIVATE");

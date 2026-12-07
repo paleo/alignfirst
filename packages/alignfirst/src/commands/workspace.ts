@@ -297,7 +297,7 @@ function alignfirstWorkspaceHost(
     sharedDirectoryProtection: (worktree) => {
       const layout = layoutFor(worktree);
       resolveProjectConfig(layout);
-      const paths = [layout.locations[".plans"], layout.locations._aligndev]
+      const paths = [layout.locations[".plans"], layout.locations._sessions]
         .filter((location) => location.exists)
         .flatMap((location) => existingProtectionPath(location.path));
       if (layout.companion) paths.push(canonicalPath(layout.companion.dir));

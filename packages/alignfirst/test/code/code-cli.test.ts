@@ -11,7 +11,16 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 
 import { main as runMain, type MainOptions } from "../../src/cli.js";
 import {
@@ -95,12 +104,12 @@ function main(options: CodeRunOptions): Promise<number> {
   });
 }
 
-// Makes `project` a Git main worktree whose `_aligndev` sessions live in `companion`.
+// Makes `project` a Git main worktree whose `_sessions` sessions live in `companion`.
 function registerSessionCompanion(home: string, project: string, companion: string): void {
   if (!existsSync(join(project, ".git"))) execGit(project, "init", "--quiet");
   writeRegistry(home, {
     projects: {
-      [project]: { dir: companion, items: { ".plans": "project", _aligndev: "companion" } },
+      [project]: { dir: companion, items: { ".plans": "project", _sessions: "companion" } },
     },
   });
 }
@@ -177,10 +186,10 @@ describe("parseCodeArgs", () => {
     [["models"], { kind: "models", refresh: false }],
     [["models", "--profile", "p", "--refresh"], { kind: "models", profile: "p", refresh: true }],
     [
-      ["status", ".plans/1/_aligndev/run.md"],
+      ["status", ".plans/1/_sessions/run.md"],
       {
         kind: "status",
-        target: { kind: "file", sessionFile: ".plans/1/_aligndev/run.md" },
+        target: { kind: "file", sessionFile: ".plans/1/_sessions/run.md" },
         includeResult: false,
       },
     ],
@@ -296,7 +305,7 @@ describe("status", () => {
   beforeEach(() => {
     dir = makeTempDir();
     writeConfig(dir, { code: { harness: "claude" } });
-    sessionFilePath = join(dir, ".plans", "1", "_aligndev", "run.md");
+    sessionFilePath = join(dir, ".plans", "1", "_sessions", "run.md");
   });
 
   async function status(tokens: string[]): Promise<string> {
@@ -313,8 +322,8 @@ describe("status", () => {
   }
 
   it("reads status without loading invalid settings", async () => {
-    const settingsPath = join(dir, ".alignfirst", "aligndev.settings.json");
-    writeFileSync(settingsPath, "bad json");
+    const settingsPath = writeConfig(dir, { code: { harness: "bogus" } });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     writeInitialSessionFile(sessionFilePath, statusFrontmatter({ ticket: "1" }));
     applyCompletion(sessionFilePath, {
       status: "succeeded",
@@ -326,6 +335,7 @@ describe("status", () => {
     expect(await status([sessionFilePath, "--result"])).toContain(
       `${RESULT_MARKER}\nsubstantive report\n`,
     );
+    expect(warn).not.toHaveBeenCalled();
     const stderr = makeSink();
     expect(
       await main({
@@ -336,11 +346,12 @@ describe("status", () => {
     ).toBe(1);
     expect(stderr.text()).toContain(settingsPath);
     expect(listSessionRecords(join(dir, ".plans"), readMachineId(dir))).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it("returns only metadata and the authoritative result for every selector", async () => {
-    const path = join(dir, ".plans", "1", "_aligndev", "20260829-115529.md");
-    const unticketed = join(dir, ".plans", "_aligndev", "20260829-115529.md");
+    const path = join(dir, ".plans", "1", "_sessions", "20260829-115529.md");
+    const unticketed = join(dir, ".plans", "_sessions", "20260829-115529.md");
     for (const file of [path, unticketed]) {
       writeInitialSessionFile(
         file,
@@ -361,6 +372,16 @@ describe("status", () => {
       expect(metadata).not.toContain(RESULT_MARKER);
       expect(result).toBe(`${metadata}${RESULT_MARKER}\nfinal answer\n`);
     }
+  });
+
+  it("reads the legacy _aligndev directories beside _sessions", async () => {
+    const legacy = join(dir, ".plans", "1", "_aligndev", "20260829-115530.md");
+    const current = join(dir, ".plans", "1", "_sessions", "20260829-115529.md");
+    writeInitialSessionFile(legacy, statusFrontmatter({ sessionId: "legacy" }));
+    writeInitialSessionFile(current, statusFrontmatter({ sessionId: "current" }));
+    expect(await status(["--ticket", "1"])).toContain("sessionId: legacy\n");
+    expect(await status([current])).toContain("sessionId: current\n");
+    expect(await status([legacy])).toContain("sessionId: legacy\n");
   });
 
   it("omits an echoed Result marker while running and leaves the file untouched", async () => {
@@ -395,17 +416,17 @@ describe("status", () => {
   });
 
   it("seals a dead running log under its completed name and resolves the retained path", async () => {
-    const runningPath = join(dir, ".plans", "1", "_aligndev", "20260829-115529.running.md");
-    const completedPath = join(dir, ".plans", "1", "_aligndev", "20260829-115529.md");
+    const runningPath = join(dir, ".plans", "1", "_sessions", "20260829-115529.running.md");
+    const completedPath = join(dir, ".plans", "1", "_sessions", "20260829-115529.md");
     writeInitialSessionFile(
       runningPath,
       statusFrontmatter({ status: "running", pid: 2147483647, machineId: readMachineId(dir) }),
     );
-    const target = [".plans/1/_aligndev/20260829-115529.running.md"];
-    expect(await status(target)).toContain("sessionFile: .plans/1/_aligndev/20260829-115529.md\n");
+    const target = [".plans/1/_sessions/20260829-115529.running.md"];
+    expect(await status(target)).toContain("sessionFile: .plans/1/_sessions/20260829-115529.md\n");
     expect(existsSync(runningPath)).toBe(false);
     expect(readCompletion(completedPath).frontmatter.status).toBe("failed");
-    expect(await status(target)).toContain("sessionFile: .plans/1/_aligndev/20260829-115529.md\n");
+    expect(await status(target)).toContain("sessionFile: .plans/1/_sessions/20260829-115529.md\n");
   });
 
   it.each<[string, () => { target: string; protectedFile?: string }]>([
@@ -416,15 +437,15 @@ describe("status", () => {
         return { target: "notes.md", protectedFile: join(dir, "notes.md") };
       },
     ],
-    ["a missing session file", () => ({ target: ".plans/1/_aligndev/run.md" })],
+    ["a missing session file", () => ({ target: ".plans/1/_sessions/run.md" })],
     [
       "a symlink that resolves outside .plans",
       () => {
-        mkdirSync(join(dir, ".plans", "1", "_aligndev"), { recursive: true });
+        mkdirSync(join(dir, ".plans", "1", "_sessions"), { recursive: true });
         const outside = join(dir, "outside.md");
         writeInitialSessionFile(outside, statusFrontmatter({}));
         symlinkSync(outside, sessionFilePath);
-        return { target: ".plans/1/_aligndev/run.md", protectedFile: outside };
+        return { target: ".plans/1/_sessions/run.md", protectedFile: outside };
       },
     ],
     [
@@ -432,7 +453,7 @@ describe("status", () => {
       () => {
         writeInitialSessionFile(sessionFilePath, statusFrontmatter({ ticket: "1" }));
         registerSessionCompanion(dir, dir, join(dir, "companion"));
-        return { target: ".plans/1/_aligndev/run.md", protectedFile: sessionFilePath };
+        return { target: ".plans/1/_sessions/run.md", protectedFile: sessionFilePath };
       },
     ],
   ])("rejects %s", async (_name, setup) => {
@@ -450,7 +471,7 @@ describe("status", () => {
 
   it("finds a companion run by ticket and prints its absolute path", async () => {
     const companion = makeTempDir();
-    const file = join(companion, ".plans", "29", "_aligndev", "20260829-115529.md");
+    const file = join(companion, ".plans", "29", "_sessions", "20260829-115529.md");
     writeInitialSessionFile(file, statusFrontmatter({ ticket: "29" }));
     applyCompletion(file, {
       status: "succeeded",
@@ -470,7 +491,7 @@ describe("status", () => {
     const worktrees = [join(dir, "main"), join(dir, "other")];
     for (const [index, meta] of ["run-first", "run-second"].entries()) {
       mkdirSync(worktrees[index]);
-      const file = join(sessions, ".plans", "_aligndev", `20260829-11553${index}.md`);
+      const file = join(sessions, ".plans", "_sessions", `20260829-11553${index}.md`);
       writeInitialSessionFile(
         file,
         statusFrontmatter({
@@ -680,7 +701,7 @@ describe("models", () => {
 describe("resolveTicket", () => {
   function record(overrides: Partial<SessionFrontmatter>): SessionRecord {
     return {
-      path: "/proj/.plans/30/_aligndev/r.md",
+      path: "/proj/.plans/30/_sessions/r.md",
       frontmatter: statusFrontmatter({ sessionId: "abc", ticket: "30", ...overrides }),
     };
   }
@@ -708,7 +729,7 @@ describe("resolveTicket", () => {
   it.each([
     ["Execute the plan: .plans/2/B2-plan.md", "2"],
     ["Read .plans/2/a.md then .plans/2/b.md", "2"],
-    ["See .plans/_aligndev/20260706-122913.md", undefined],
+    ["See .plans/_sessions/20260706-122913.md", undefined],
     ["Compare .plans/2/a.md with .plans/3/b.md", undefined],
   ])("infers the ticket of %j", (message, expected) => {
     expect(resolveTicket(parse(["new", "--message", message]), [])).toBe(expected);
@@ -736,7 +757,7 @@ describe("buildRunConfig", () => {
       report: buildReport("/proj", { companion: COMPANION }),
       ticket: undefined,
       cwd: "/proj",
-      sessionFilePath: "/proj/.plans/_aligndev/s.md",
+      sessionFilePath: "/proj/.plans/_sessions/s.md",
       executableModel: undefined,
       effort: undefined,
       form: "alignfirst",
@@ -755,7 +776,7 @@ describe("buildRunConfig", () => {
   });
 
   it("adds the companion as a writable directory, whatever it holds", () => {
-    for (const items of [{}, { _aligndev: "companion" }, { ".plans": "companion" }] as const) {
+    for (const items of [{}, { _sessions: "companion" }, { ".plans": "companion" }] as const) {
       const report = buildReport("/proj", { companion: { ...COMPANION, items } });
       expect(build({ report }).additionalDirectories).toEqual(["/companions/proj"]);
     }
@@ -945,7 +966,7 @@ describe("launches", () => {
       },
     });
     expect(result.code).toBe(1);
-    expect(result.stdout).toContain(`Session file: ${join(".plans", "side-7", "_aligndev")}`);
+    expect(result.stdout).toContain(`Session file: ${join(".plans", "side-7", "_sessions")}`);
     expect(newest().frontmatter).toMatchObject({
       ticket: "side-7",
       command: 'alignfirst code new --protocol aad --no-ticket --message "go"',
@@ -965,6 +986,72 @@ describe("launches", () => {
       exitReason: "auth_required",
     });
     expect(readFileSync(newest().path, "utf8")).not.toContain("secret-catalog-text");
+  });
+
+  it("resumes a session recorded under _aligndev into _sessions", async () => {
+    const legacy = join(plans, "7", "_aligndev", "20260829-115529.md");
+    writeInitialSessionFile(
+      legacy,
+      statusFrontmatter({ sessionId: "session-1", profile: "test", ticket: "7" }),
+    );
+    const fake = installFakeClaude(base);
+    const result = await launch(["resume", "session-1", "-m", "more"], {
+      env: { PATH: fake.path },
+    });
+    expect(result.code, result.stderr).toBe(0);
+    expect(dirname(newest().path)).toBe(join(plans, "7", "_sessions"));
+  });
+
+  describe("an ignored profile", () => {
+    // `broken` fails a load-time check: the load ignores it with one warning.
+    const PROFILES = {
+      valid: { harness: "claude" },
+      broken: { harness: "claude", defaultEffort: "minimal" },
+    };
+    let warn: MockInstance<typeof console.warn>;
+    beforeEach(() => {
+      warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => warn.mockRestore());
+
+    function expectOneWarning(path: string): void {
+      expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("code.profiles.broken"));
+      expect(warn.mock.calls[0]?.[0]).toContain(path);
+    }
+
+    it("leaves a valid profile selectable", async () => {
+      const path = writeSettings(home, { code: { profiles: PROFILES } });
+      const fake = installFakeClaude(base);
+      const result = await launch(["new", "-m", "go", "--profile", "valid"], {
+        env: { PATH: fake.path },
+      });
+      expect(result.code, result.stderr).toBe(0);
+      expect(newest().frontmatter.profile).toBe("valid");
+      expectOneWarning(path);
+    });
+
+    it.each<[string, object, string[], NodeJS.ProcessEnv]>([
+      ["--profile", {}, ["--profile", "broken"], {}],
+      ["an automatic selection", {}, [], { CLAUDECODE: "1" }],
+      [
+        "a defaultAgentProfile",
+        { profiles: { ...PROFILES, own: { harness: "claude", defaultAgentProfile: "broken" } } },
+        ["--profile", "valid"],
+        {},
+      ],
+      ["code.fallbackProfile", { fallbackProfile: "broken" }, ["--profile", "valid"], {}],
+    ])("fails %s that reaches it and launches nothing", async (_origin, code, args, env) => {
+      const path = writeSettings(home, { code: { profiles: PROFILES, ...code } });
+      const fake = installFakeClaude(base);
+      const result = await launch(["new", "-m", "go", ...args], {
+        env: { PATH: fake.path, ...env },
+      });
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("code.profiles.broken");
+      expect(result.stderr).toContain(path);
+      expect(listSessionRecords(plans, readMachineId(home))).toEqual([]);
+      expectOneWarning(path);
+    });
   });
 
   describe("model selection", () => {
@@ -1008,7 +1095,7 @@ describe("launches", () => {
       [null, null],
     ])("resumes with the latest run's model %j and effort %j", async (model, effort) => {
       writeInitialSessionFile(
-        join(plans, "_aligndev", "old.md"),
+        join(plans, "_sessions", "old.md"),
         statusFrontmatter({
           sessionId: "abc",
           profile: "test",
@@ -1018,7 +1105,7 @@ describe("launches", () => {
         }),
       );
       writeInitialSessionFile(
-        join(plans, "_aligndev", "latest.md"),
+        join(plans, "_sessions", "latest.md"),
         statusFrontmatter({ sessionId: "abc", profile: "test", model, effort }),
       );
       expect(await received(["resume", "abc", "-m", "more"])).toEqual({
@@ -1060,7 +1147,7 @@ describe("launches", () => {
 
     it("adds the companion without the project context when it holds only sessions", async () => {
       mkdirSync(join(companion(), ".plans"), { recursive: true });
-      registerCompanion({ ".plans": "project", _aligndev: "companion" });
+      registerCompanion({ ".plans": "project", _sessions: "companion" });
       const fake = installFakeClaude(base);
       const started = await launch(["new", "-m", "go"], { env: { PATH: fake.path } });
       expect(started.code, started.stderr).toBe(0);

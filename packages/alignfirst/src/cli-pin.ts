@@ -1,22 +1,11 @@
 import { readConfigFile } from "@alignfirst/workspace/config";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 
 import { CliError } from "./cli-error.js";
 import type { CommandContext } from "./context.js";
-import { errorMessage } from "./errors.js";
 import type { InspectionLine } from "./inspection.js";
-import { isPlainObject, matching, object, optional, parseShape } from "./json-shape.js";
+import { isPlainObject } from "./json-shape.js";
 import { configSelectionOf } from "./project-layout.js";
-import { warnUnknownSetting } from "./settings-warning.js";
-
-export const CLI_VERSION_PATTERN =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
-
-const globalSettingsShape = object<GlobalSettings>(
-  { cliVersion: optional(matching(CLI_VERSION_PATTERN)) },
-  warnUnknownGlobalSetting,
-);
+import { CLI_VERSION_PATTERN, settingsOf } from "./settings.js";
 
 interface CliPin {
   version: string;
@@ -29,14 +18,10 @@ interface CliPins {
   global?: CliPin;
 }
 
-interface GlobalSettings {
-  cliVersion?: string;
-}
-
 /** Fails when the effective pin requires another version than the running one. */
 export function assertPinnedVersion(ctx: CommandContext): void {
-  // The global file is read only when needed: a broken one does not block a project pin.
-  const pin = readProjectPin(ctx) ?? readGlobalPin(ctx.home);
+  // The global file is read only without a project pin.
+  const pin = readProjectPin(ctx) ?? readGlobalPin(ctx);
   if (pin === undefined || pin.version === ctx.version) return;
   throw new CliError(
     `Error: alignfirst ${ctx.version} is running, but ${pin.file} pins cliVersion ${pin.version}. See \`${ctx.form} setup guide pin\`.`,
@@ -73,7 +58,7 @@ function describeEffectivePin(
 }
 
 function readCliPins(ctx: CommandContext): CliPins {
-  return { project: readProjectPin(ctx), global: readGlobalPin(ctx.home) };
+  return { project: readProjectPin(ctx), global: readGlobalPin(ctx) };
 }
 
 /**
@@ -100,35 +85,8 @@ function readProjectPin(ctx: CommandContext): CliPin | undefined {
   return { version, file };
 }
 
-function readGlobalPin(home: string): CliPin | undefined {
-  const file = globalSettingsPath(home);
-  if (!existsSync(file)) return;
-  let text: string;
-  try {
-    text = readFileSync(file, "utf-8");
-  } catch (error) {
-    throw invalidGlobalSettings(file, errorMessage(error));
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    throw invalidGlobalSettings(file, "must contain valid JSON");
-  }
-  const settings = parseShape(globalSettingsShape, value, (detail) =>
-    invalidGlobalSettings(file, detail),
-  );
-  return settings.cliVersion === undefined ? undefined : { version: settings.cliVersion, file };
-}
-
-function globalSettingsPath(home: string): string {
-  return join(home, ".alignfirst", "settings.json");
-}
-
-function invalidGlobalSettings(file: string, detail: string): CliError {
-  return new CliError(`Invalid ${file}: ${detail}`);
-}
-
-function warnUnknownGlobalSetting(path: string, key: string): void {
-  warnUnknownSetting("alignfirst global", path, key);
+/** An invalid machine pin is ignored, with the warning of the settings load. */
+function readGlobalPin(ctx: CommandContext): CliPin | undefined {
+  const { cliVersion, path } = settingsOf(ctx);
+  return cliVersion === undefined ? undefined : { version: cliVersion, file: path };
 }

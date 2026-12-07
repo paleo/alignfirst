@@ -7,12 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createExecutableModelResolver } from "../../src/code/models.js";
 import { createQuotaReader } from "../../src/code/quota.js";
 import { buildAgentEnv } from "../../src/code/run-agent.js";
-import {
-  type CodingProfile,
-  type LoadedConfig,
-  resolveCodeConfig,
-  resolveQuotaConfig,
-} from "../../src/code/code-config.js";
+import { resolveCodeConfig, resolveQuotaConfig } from "../../src/code/code-config.js";
+import type { CodingProfile } from "../../src/code/code-settings.js";
+import type { AssistantSettings } from "../../src/settings.js";
 
 // The caller is a Codex session: the tests name the profile they exercise.
 const SELECTED = { explicit: "test" };
@@ -241,10 +238,11 @@ function makeShim(name: string): string {
   return directory;
 }
 
-function config(profile: CodingProfile): LoadedConfig {
+function config(profile: CodingProfile): AssistantSettings {
   return {
     path: join(root, "settings.json"),
     code: { fallbackProfile: "test", profiles: { test: profile } },
+    ignored: [],
   };
 }
 

@@ -2,7 +2,7 @@
 
 ## The scan
 
-The inventory scans a root directory: `--root`, else `projectsRoot` in the aligndev settings, else the working directory. Each child directory is one of these:
+The inventory scans a root directory: `--root`, else `project.root` of `~/.alignfirst/settings.json`, else the working directory. Each child directory is one of these:
 
 - A git main worktree is a project. The scan does not descend into it.
 - A linked worktree is a workspace of its project, listed by directory name under the project's `workspaces`.

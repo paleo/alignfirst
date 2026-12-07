@@ -82,10 +82,10 @@ describe("built worktree CLI lifecycle", () => {
         expect(outcome, stderr).toEqual({ code: exitCode, signal: null });
         expect(Date.now() - started).toBeGreaterThanOrEqual(1800);
         await waitUntil(() => !isExecuting(agentPid));
-        const records = readdirSync(join(sessions, "_aligndev"));
+        const records = readdirSync(join(sessions, "_sessions"));
         expect(records).toHaveLength(1);
         expect(records[0]).not.toContain(".running.");
-        const text = readFileSync(join(sessions, "_aligndev", records[0] ?? ""), "utf8");
+        const text = readFileSync(join(sessions, "_sessions", records[0] ?? ""), "utf8");
         expect(text).toContain("status: failed");
         expect(text).toContain("exitReason: terminated");
       } finally {
@@ -121,7 +121,7 @@ describe("built worktree CLI lifecycle", () => {
       "--quiet",
     );
     expect(launched.status, launched.stderr).toBe(0);
-    const sessionDirectory = join(sessions, "side-1", "_aligndev");
+    const sessionDirectory = join(sessions, "side-1", "_sessions");
     const records = readdirSync(sessionDirectory);
     expect(records).toHaveLength(1);
     const record = readFileSync(join(sessionDirectory, records[0] ?? ""), "utf8");
@@ -190,7 +190,7 @@ function makeFixture(mode: Mode): Fixture {
     const companion = join(home, ".alignfirst", "companions", "app");
     mkdirSync(join(companion, ".plans"), { recursive: true });
     writeRegistry(home, {
-      projects: { [repo]: { dir: "app", items: { ".plans": "project", _aligndev: "companion" } } },
+      projects: { [repo]: { dir: "app", items: { ".plans": "project", _sessions: "companion" } } },
     });
     sessions = join(companion, ".plans");
   }
