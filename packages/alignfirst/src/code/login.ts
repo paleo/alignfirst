@@ -106,7 +106,7 @@ function loginStep(harness: CodingAgent): string[] {
 }
 
 function omittedValuesNote(code: CodeConfig): string {
-  return `Replace each \`${OMITTED_VALUE}\` with the value in \`code.profiles[${JSON.stringify(code.profile)}].env\` of \`~/.alignfirst/settings.json\`. The shell refuses the command until then.`;
+  return `Replace each \`${OMITTED_VALUE}\` with the value in \`code.profiles[${JSON.stringify(code.profile)}].env\` of \`${escapeControlCharacters(code.settingsPath)}\`. The shell refuses the command until then.`;
 }
 
 function inheritedHome(code: CodeConfig): string {

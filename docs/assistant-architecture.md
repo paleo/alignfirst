@@ -81,15 +81,22 @@ Playbook-topic rendering reads no project report and performs no guide-file disc
 
 ## Settings
 
-`src/settings.ts` loads `~/.alignfirst/settings.json` once per invocation (`settingsOf`), and only for a command that needs it. The readers are the pin check, `sync` and the archive, the assistant commands, `doctor` and the setup report. The document holds `cliVersion`, `code`, `project.root` and `sync`. Every key is optional, and an absent file is an empty document.
+`src/settings.ts` loads `~/.alignfirst/settings.json` once per invocation (`settingsOf`), and only for a command that needs it. Before that, every command checks that the file parses (see [Invalid File](#invalid-file)). The readers are the pin check, `sync` and the archive, the assistant commands, `doctor` and the setup report. The document holds `cliVersion`, `code`, `project.root` and `sync`. Every key is optional, and an absent file is an empty document.
+
+### Invalid File
+
+A file that cannot be read, is not valid JSON or holds no object blocks the CLI. `main` calls `assertSettingsFilesValid` before the pin check, and every command fails with `Error: invalid settings file <path>: <reason>` and exit code 1. The check only parses, so a command that reads no settings still prints no property warning.
+
+Six read-only commands diagnose and repair the file, so they skip the check: `--help`, `--version`, `doctor`, `config`, `setup` (the report) and `setup guide`. `doctor` reports the file in its `Settings` section, and the setup report in its `Assistant` item. A loader that meets the file records the diagnostic in `invalidFile`, without a warning.
+
+The old settings file follows the same rule while it is in use. A `settings.json` that does not parse counts as defining `code` and `project`, so the old file never replaces it.
 
 ### Valid or Warning
 
-A load validates the whole document, whatever the command. An invalid property never fails the load:
+A load validates the whole document, whatever the command. An invalid property of a parsable file never fails the load:
 
 - It is ignored with one warning, `Warning: ignoring invalid setting <field> in <path>: <reason>`, and recorded in `ignored`. The other properties apply.
 - Only the smallest invalid part is ignored: a key (`cliVersion`, `project.root`, `sync.archiveDays`, `sync.retryMs`, `code.fallbackProfile`); a profile, whole, when one of its properties is invalid or a load-time check fails; a section or map that is not an object (`code`, `code.profiles`, `project`, `sync`).
-- A file that cannot be read, is not JSON or holds no object is ignored whole, with one warning that names it.
 
 A command that needs an ignored value fails with `Error: invalid setting <field> in <path>: <reason>` and exit code 1. It never falls back to a default or to another value (`assertSettingValid`, `assertSectionValid`):
 
@@ -106,11 +113,11 @@ Unknown keys at the root, in each section, in each profile and in each quota obj
 
 `codingProfileProblem` (`src/code/code-settings.ts`) runs the load-time checks of each coding profile, disabled ones included: environment overlaps, `configDir` conflicts, model families and patterns, `defaultEffort` against the accepted levels, and the quota source. `resolveCodeConfig` runs the checks that need every profile or the resolved harness: the references of enabled profiles (`defaultAgentProfile`, `code.fallbackProfile`), at most one `default: true` per harness, one enabled `openclaw` profile, and the selected model default. They fail with `Error: invalid settings <path>: <detail>`, even with a valid named selection. False and omitted `default` are equivalent. A disabled profile is absent for selection.
 
-`code status`, the help of `code status` and `code models`, `project … --root` and `assistant guide project` read no settings, so a broken file never blocks them. Historical blank or missing profiles read as null and are not rewritten merely to add a field.
+`code status`, the help of `code status` and `code models`, `project … --root` and `assistant guide project` read no settings, so an invalid property never blocks them. Historical blank or missing profiles read as null and are not rewritten merely to add a field.
 
 ### The Old Settings File
 
-`~/.alignfirst/aligndev.settings.json` serves `code`, `project`, `assistant guide`, `doctor` and the setup report while `settings.json` defines neither `code` nor `project`. A key counts as defined when it is present, valid or not. The old file's `code` section is taken as is, and its `projectsRoot` as `project.root`. Its `cliVersion` pinned `aligndev` and is ignored without validation. The old file follows the valid-or-warning rule under its former shape. `assistantSettingsOf` prints one deprecation warning per invocation; `loadAssistantSettings`, the reader of `doctor` and the setup report, prints none. The two files are never merged.
+`~/.alignfirst/aligndev.settings.json` serves `code`, `project`, `assistant guide`, `doctor` and the setup report while `settings.json` defines neither `code` nor `project`. A key counts as defined when it is present, valid or not. A `settings.json` that does not parse defines both. The old file's `code` section is taken as is, and its `projectsRoot` as `project.root`. Its `cliVersion` pinned `aligndev` and is ignored without validation. The old file follows the valid-or-warning rule under its former shape. `assistantSettingsOf` prints one deprecation warning per invocation; `loadAssistantSettings`, the reader of `doctor` and the setup report, prints none. The two files are never merged.
 
 ## Running the Agent
 

@@ -47,7 +47,7 @@ export function describeLegacyName(signal: LegacyNameSignal): string {
     case "settingsFile":
       return signal.inUse
         ? `${signal.path} in use, deprecated`
-        : `${signal.path} ignored: settings.json defines code or project`;
+        : `${signal.path} ignored: settings.json defines code or project, or is invalid`;
     case "store":
       return `${signal.path} unused, to delete`;
     case "registryEntry":

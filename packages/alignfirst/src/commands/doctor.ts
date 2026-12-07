@@ -16,6 +16,7 @@ import { parseBareCommandArgs } from "../parse-args.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import { findStoppedRebase } from "../plans/rebase.js";
 import { resolveProjectConfig } from "../project-config.js";
+import { invalidSettingsFile, settingsOf } from "../settings.js";
 import type { ResolvedProjectConfig } from "../project-config-types.js";
 import {
   type CompanionLayout,
@@ -43,6 +44,7 @@ export function runDoctor(ctx: CommandContext, args: string[]): number {
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
   writeSection(ctx, "CLI", () => inspectCli(ctx));
   writeSection(ctx, "CLI version", () => inspectCliPins(ctx));
+  writeSection(ctx, "Settings", () => inspectSettings(ctx));
   let resolved: ResolvedProjectConfig | undefined;
   writeSection(ctx, "alignfirst", () => {
     const location = layoutOf(ctx).locations.alignfirst;
@@ -66,6 +68,15 @@ export function runDoctor(ctx: CommandContext, args: string[]): number {
   writeSection(ctx, "Skills", () => inspectGlobalSkills(ctx));
   writeSection(ctx, "Legacy names", () => inspectLegacyNames(ctx));
   return 0;
+}
+
+/** An invalid settings file blocks every command but the diagnosis ones. */
+function inspectSettings(ctx: CommandContext): DoctorLine[] {
+  const problem = invalidSettingsFile(ctx);
+  if (problem !== undefined)
+    return [{ level: "error", text: `${problem}; commands refuse to run` }];
+  const { path } = settingsOf(ctx);
+  return [{ level: "ok", text: `${path} (${existsSync(path) ? "present" : "absent"})` }];
 }
 
 function writeSection(ctx: CommandContext, section: string, inspect: () => DoctorLine[]): void {

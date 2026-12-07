@@ -44,6 +44,11 @@ const LEGACY_ROOT_KEYS = ["cliVersion", "projectsRoot", "code"];
 /** A loaded settings file. */
 export interface LoadedSettings {
   path: string;
+  /**
+   * The diagnostic of a file that is not valid JSON or holds no object: the CLI refuses to run on
+   * it, through `assertSettingsFilesValid`.
+   */
+  invalidFile?: string;
   /** The parts that the load ignored, each with the diagnostic printed as its warning. */
   ignored: IgnoredSetting[];
 }
@@ -125,6 +130,34 @@ export function loadAssistantSettings(ctx: SettingsContext): AssistantSettingsSo
   return ctx.assistantSettings;
 }
 
+/**
+ * Fails when `settings.json`, or the old file while it is in use, is not valid JSON or holds no
+ * object. Only the read-only commands that diagnose the file run without this check.
+ */
+export function assertSettingsFilesValid(ctx: SettingsContext): void {
+  const problem = invalidSettingsFile(ctx);
+  if (problem === undefined) return;
+  throw new CliError(
+    `Error: ${problem}. Fix it: until then, only --help, --version, doctor, config, setup and ` +
+      `setup guide run. See \`${ctx.form} setup guide settings\`.`,
+  );
+}
+
+/**
+ * The diagnostic of the invalid settings file in use, if any, for the check and `doctor`. It parses
+ * without validating, so a command that reads no settings prints no warning.
+ */
+export function invalidSettingsFile(ctx: SettingsContext): string | undefined {
+  const path = join(ctx.home, ".alignfirst", SETTINGS_FILE);
+  const document = existsSync(path) ? parseDocument(path) : { value: {} };
+  if ("problem" in document) return invalidFileDiagnostic(path, document.problem);
+  // compat(aligndev): remove in v1
+  const legacyPath = join(ctx.home, ".alignfirst", LEGACY_SETTINGS_FILE);
+  if ("code" in document.value || "project" in document.value || !existsSync(legacyPath)) return;
+  const legacy = parseDocument(legacyPath);
+  return "problem" in legacy ? invalidFileDiagnostic(legacyPath, legacy.problem) : undefined;
+}
+
 /** Throws the diagnostic of `property` when the load ignored it or a section that holds it. */
 export function assertSettingValid(settings: LoadedSettings, property: string): void {
   const part = settings.ignored.find((ignored) => isWithin(property, ignored.property));
@@ -167,13 +200,14 @@ function isWithin(property: string, ancestor: string): boolean {
 
 function resolveAssistantSettings(ctx: SettingsContext): AssistantSettingsSource {
   const settings = settingsOf(ctx);
-  const legacyPath = join(ctx.home, ".alignfirst", LEGACY_SETTINGS_FILE);
   // compat(aligndev): remove in v1
-  if (!definesAssistantSettings(settings) && existsSync(legacyPath))
+  const legacyPath = legacySettingsPathInUse(ctx, settings);
+  if (legacyPath !== undefined)
     return { settings: loadLegacySettings(ctx, legacyPath), legacy: true };
   return {
     settings: {
       path: settings.path,
+      ...(settings.invalidFile === undefined ? {} : { invalidFile: settings.invalidFile }),
       code: settings.code ?? {},
       ...(settings.project?.root === undefined ? {} : { projectRoot: settings.project.root }),
       ignored: settings.ignored.filter(
@@ -184,9 +218,17 @@ function resolveAssistantSettings(ctx: SettingsContext): AssistantSettingsSource
   };
 }
 
-/** A key counts as defined when it is present, valid or not. */
+/** The old file, while `settings.json` defines neither `code` nor `project`. */
+// compat(aligndev): remove in v1
+function legacySettingsPathInUse(ctx: SettingsContext, settings: Settings): string | undefined {
+  const path = join(ctx.home, ".alignfirst", LEGACY_SETTINGS_FILE);
+  return !definesAssistantSettings(settings) && existsSync(path) ? path : undefined;
+}
+
+/** A key counts as defined when it is present, valid or not; an invalid file defines them all. */
 function definesAssistantSettings(settings: Settings): boolean {
   return (
+    settings.invalidFile !== undefined ||
     settings.code !== undefined ||
     settings.project !== undefined ||
     settings.ignored.some(({ property }) => property === "code" || property === "project")
@@ -201,12 +243,13 @@ interface FileLoad {
   /** Names the file in the unknown-key warnings. */
   label: string;
   ignored: IgnoredSetting[];
+  invalidFile?: string;
 }
 
 function loadSettings(ctx: SettingsContext): Settings {
   const load = newFileLoad(ctx, join(ctx.home, ".alignfirst", SETTINGS_FILE), SETTINGS_LABEL);
   const raw = readDocument(load);
-  if (raw === undefined) return { path: load.path, ignored: load.ignored };
+  if (raw === undefined) return loadedFile(load);
   warnUnknownKeys(load, raw, "", ROOT_KEYS);
   const cliVersion = readValue(load, "cliVersion", matching(CLI_VERSION_PATTERN), raw.cliVersion);
   const code = readCode(load, raw.code);
@@ -223,27 +266,41 @@ function loadSettings(ctx: SettingsContext): Settings {
   };
 }
 
+function loadedFile(load: FileLoad): LoadedSettings {
+  return {
+    path: load.path,
+    ignored: load.ignored,
+    ...(load.invalidFile === undefined ? {} : { invalidFile: load.invalidFile }),
+  };
+}
+
 function newFileLoad(ctx: SettingsContext, path: string, label: string): FileLoad {
   return { path, home: ctx.home, form: ctx.form, label, ignored: [] };
 }
 
-/** The object of the file, or undefined when it is absent or ignored whole. */
+/** The object of the file, or undefined when it is absent or invalid, recorded in `invalidFile`. */
 function readDocument(load: FileLoad): Record<string, unknown> | undefined {
   if (!existsSync(load.path)) return;
-  let value: unknown;
-  try {
-    value = JSON.parse(readFileSync(load.path, "utf8"));
-  } catch (error) {
-    const reason = error instanceof SyntaxError ? "must contain valid JSON" : errorMessage(error);
-    return ignoreFile(load, reason);
-  }
-  if (!isPlainObject(value)) return ignoreFile(load, "must contain an object");
-  return value;
+  const document = parseDocument(load.path);
+  if ("value" in document) return document.value;
+  load.invalidFile = invalidFileDiagnostic(load.path, document.problem);
+  return;
 }
 
-function ignoreFile(load: FileLoad, reason: string): undefined {
-  console.warn(`Warning: ignoring the settings file ${load.path}: ${reason}`);
-  return;
+function parseDocument(path: string): { value: Record<string, unknown> } | { problem: string } {
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    return {
+      problem: error instanceof SyntaxError ? "must contain valid JSON" : errorMessage(error),
+    };
+  }
+  return isPlainObject(value) ? { value } : { problem: "must contain an object" };
+}
+
+function invalidFileDiagnostic(path: string, problem: string): string {
+  return `invalid settings file ${path}: ${problem}`;
 }
 
 function warnUnknownKeys(
@@ -416,7 +473,7 @@ function resolvePath(load: FileLoad, written: string): string {
 function loadLegacySettings(ctx: SettingsContext, path: string): AssistantSettings {
   const load = newFileLoad(ctx, path, LEGACY_SETTINGS_FILE);
   const raw = readDocument(load);
-  if (raw === undefined) return { path, code: {}, ignored: load.ignored };
+  if (raw === undefined) return { ...loadedFile(load), code: {} };
   warnUnknownKeys(load, raw, "", LEGACY_ROOT_KEYS);
   const projectRoot = readProjectsRoot(load, "projectsRoot", "project.root", raw.projectsRoot);
   const code = readCode(load, raw.code);

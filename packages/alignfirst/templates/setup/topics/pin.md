@@ -6,7 +6,7 @@ By default, nothing is pinned: the runner follows each release. A pin lets the u
 
 `{{CMD}}` names no version. Through `npx` or `bunx`, it runs the project's local dev-dependency when there is one, else the global install, else the latest release. A pin installs the chosen version where the runner finds it.
 
-The `cliVersion` field states the exact version that must run: `x.y.z`, with an optional prerelease suffix. A range, a tag or a URL is invalid. Any other version fails before running a command. An invalid machine pin, or a settings file that is not valid JSON, is ignored with a warning: the commands then run without a machine pin.
+The `cliVersion` field states the exact version that must run: `x.y.z`, with an optional prerelease suffix. A range, a tag or a URL is invalid. Any other version fails before running a command. An invalid machine pin is ignored with a warning: the commands then run without a machine pin. A settings file that is not valid JSON blocks the commands; see `{{CMD}} setup guide settings`.
 
 `--version`, `--help`, `doctor`, `setup` and `config` run under any version, so a mismatch can be diagnosed and repaired. So do `workspace setup`, `workspace wait`, `dev setup` and `dev down`: a fresh worktree can be prepared before its dependencies are installed, and the services of another worktree can be stopped. `code status` runs under any version too, so a running coding agent can be followed.
 

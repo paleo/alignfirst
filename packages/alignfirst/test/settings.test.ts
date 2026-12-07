@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
@@ -29,6 +29,14 @@ describe("an invalid property of settings.json", () => {
       ).toHaveLength(1);
   });
 
+  it("prints no warning on a command that reads no settings", async () => {
+    const { home, project } = makeFixture();
+    writeSettings(home, { sync: { retryMs: -1 } });
+    const result = await runMain(["code", "status", "--help"], { cwd: project, home });
+    expect(result.code, result.stderr).toBe(0);
+    expect(warnings()).toEqual([]);
+  });
+
   it("fails a project command without --root, which needs project.root", async () => {
     const { home, project } = makeFixture();
     const path = writeSettings(home, { project: { root: 7 } });
@@ -41,7 +49,71 @@ describe("an invalid property of settings.json", () => {
   });
 });
 
+describe("a settings.json that is not a JSON object", () => {
+  it.each([
+    ["bad json", "must contain valid JSON"],
+    ["[]", "must contain an object"],
+  ])("blocks every command but the diagnosis ones: %j", async (content, problem) => {
+    const { home, project } = makeFixture();
+    const path = writeRawSettings(home, "settings.json", content);
+    for (const args of [["ticket", "78"], ["code", "--help"], ["project", "list"], ["sync"]]) {
+      const result = await runMain(args, { cwd: project, home });
+      expect(result.code, args.join(" ")).toBe(1);
+      expect(result.stderr).toContain(`invalid settings file ${path}: ${problem}`);
+    }
+    for (const args of [
+      ["--version"],
+      ["--help"],
+      ["config"],
+      ["setup"],
+      ["setup", "guide", "settings"],
+    ])
+      expect((await runMain(args, { cwd: project, home })).code, args.join(" ")).toBe(0);
+    const doctor = await runMain(["doctor"], { cwd: project, home });
+    expect(doctor.stdout).toContain(`[error] Settings: invalid settings file ${path}`);
+    const report = await runMain(["setup"], { cwd: project, home });
+    expect(report.stdout).toContain(`invalid settings file ${path}`);
+    expect(warnings()).toEqual([]);
+  });
+
+  it("never launches with the old file or the built-ins", async () => {
+    const { home, project } = makeFixture();
+    const path = writeRawSettings(home, "settings.json", '{ "code": {}, }');
+    writeLegacySettings(home, {
+      code: { fallbackProfile: "old", profiles: { old: { harness: "pi" } } },
+    });
+    const result = await runMain(["code", "new", "--message", "go"], {
+      cwd: project,
+      home,
+      env: { CLAUDECODE: "1" },
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(`invalid settings file ${path}`);
+    expect(existsSync(join(project, ".plans", "_sessions"))).toBe(false);
+  });
+});
+
 describe("the old file aligndev.settings.json", () => {
+  it("blocks the commands when it is not valid JSON while in use", async () => {
+    const { home, project } = makeFixture();
+    const legacy = writeRawSettings(home, "aligndev.settings.json", "{");
+    const result = await runMain(["ticket", "78"], { cwd: project, home });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(`invalid settings file ${legacy}: must contain valid JSON`);
+    const doctor = await runMain(["doctor"], { cwd: project, home });
+    expect(doctor.stdout).toContain(`[error] Settings: invalid settings file ${legacy}`);
+    const report = await runMain(["setup"], { cwd: project, home });
+    expect(report.stdout).toContain(`invalid settings file ${legacy}`);
+  });
+
+  it("does not block the commands when it is not valid JSON but unused", async () => {
+    const { home, project } = makeFixture();
+    writeSettings(home, { code: {} });
+    writeRawSettings(home, "aligndev.settings.json", "{");
+    const result = await runMain(["ticket", "78"], { cwd: project, home });
+    expect(result.code, result.stderr).toBe(0);
+  });
+
   it("supplies code and project.root while settings.json defines neither, and pins nothing", async () => {
     const { home, project } = makeFixture();
     writeSettings(home, { sync: { retryMs: 1000 } });
@@ -118,5 +190,12 @@ function writeLegacySettings(home: string, settings: object): string {
   const path = join(home, ".alignfirst", "aligndev.settings.json");
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(settings));
+  return path;
+}
+
+function writeRawSettings(home: string, name: string, content: string): string {
+  const path = join(home, ".alignfirst", name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
   return path;
 }

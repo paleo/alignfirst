@@ -22,12 +22,13 @@ This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assis
 
 ## Validation
 
-Every command that reads the file validates the whole document at each load. A load never fails: what is invalid is ignored with a warning on stderr.
+A file that cannot be read, is not valid JSON or holds no object blocks the CLI. Every command fails with an error that names the file, except the read-only commands that help to repair it: `{{CMD}} --help`, `{{CMD}} --version`, `{{CMD}} doctor`, `{{CMD}} config`, `{{CMD}} setup` and `{{CMD}} setup guide`. `{{CMD}} doctor` reports the file. The same rule applies to the deprecated `aligndev.settings.json` while it is in use; see `{{CMD}} setup guide upgrade`.
+
+Every command that reads a parsable file validates the whole document at each load. What is invalid is ignored with a warning on stderr.
 
 - An unknown key is ignored with a warning.
 - An invalid property is ignored with a warning that names the property and the file. The other properties apply.
 - The smallest invalid part is ignored: one key, or one profile whole. A section or a map that is not an object is ignored whole.
-- A file that is not valid JSON, or that holds no object, is ignored entirely, with one warning.
 
 A command that needs an ignored value fails with the same message, and never falls back to a default or to another value:
 

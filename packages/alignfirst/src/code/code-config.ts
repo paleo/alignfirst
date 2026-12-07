@@ -17,6 +17,8 @@ import { buildAgentEnv } from "./run-agent.js";
 
 export interface CodeConfig extends CodingProfile {
   profile: string | null;
+  /** The settings file that holds the profile: `settings.json`, or the old file while in use. */
+  settingsPath: string;
   skipPermissions: boolean;
   unset: string[];
   childEnv: NodeJS.ProcessEnv;
@@ -82,6 +84,7 @@ export function resolveCodeConfig(
   return {
     ...profile,
     profile: name ?? null,
+    settingsPath: settings.path,
     skipPermissions: profile.skipPermissions ?? false,
     unset: profile.unset ?? [],
     childEnv: buildNativeEnv(env, profile, profile.harness, {

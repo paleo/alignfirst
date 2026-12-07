@@ -2,7 +2,7 @@ import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CODING_AGENTS } from "../../src/code/coding-agent.js";
 import { renderLoginInstructions } from "../../src/code/login.js";
@@ -103,6 +103,23 @@ describe("login instructions", () => {
       expect(instructions).not.toContain(value);
     }
     expect(instructions).toContain("API_ROUTE=");
+    expect(instructions).toContain(`of \`${join(home, ".alignfirst", "settings.json")}\``);
+  });
+
+  it("name the old settings file while it holds the profile", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const legacy = join(home, ".alignfirst", "aligndev.settings.json");
+    mkdirSync(join(home, ".alignfirst"), { recursive: true });
+    const profile = { harness: "claude", env: { API_ROUTE: "private-route" } };
+    writeFileSync(
+      legacy,
+      JSON.stringify({ code: { fallbackProfile: "t", profiles: { t: profile } } }),
+    );
+    const code = resolveCodeConfig(assistantSettingsOf({ home, form: "alignfirst" }), {
+      HOME: home,
+    });
+    expect(renderLoginInstructions(code, cwd)).toContain(`of \`${legacy}\``);
+    warn.mockRestore();
   });
 
   it("refuse to start the CLI until an omitted value is replaced", () => {

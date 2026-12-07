@@ -115,15 +115,19 @@ describe("settings shape", () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("project.root"));
   });
 
-  it("ignores malformed JSON with one warning, without the content or a rewrite", () => {
+  it("records malformed JSON as an invalid file, without the content, a warning or a rewrite", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const text = '{"secret":"private-json-value" trailing}';
     const home = makeHome({});
     const path = join(home, ".alignfirst/settings.json");
     writeFileSync(path, text);
-    expect(load(home)).toEqual({ path, code: {}, ignored: [] });
-    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(path));
-    expect(warn.mock.calls[0]?.[0]).not.toContain("private-json-value");
+    expect(load(home)).toEqual({
+      path,
+      code: {},
+      ignored: [],
+      invalidFile: `invalid settings file ${path}: must contain valid JSON`,
+    });
+    expect(warn).not.toHaveBeenCalled();
     expect(readFileSync(path, "utf8")).toBe(text);
   });
 
@@ -838,22 +842,6 @@ describe("command boundaries outside Git", () => {
     expect(baseline.code, baseline.stderr).toBe(0);
     const result = await run(home, [...args, "--profile", "x"], env);
     expect(result.code).toBe(1);
-  });
-
-  it("runs the commands as without settings when the file is not valid JSON, with one warning", async () => {
-    const home = makeHome({});
-    writeFileSync(join(home, ".alignfirst/settings.json"), "bad json");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    for (const args of [
-      ["code", "--help"],
-      ["assistant", "guide"],
-      ["project", "list"],
-    ]) {
-      warn.mockClear();
-      const result = await run(home, args, { CLAUDECODE: "1" });
-      expect(result.code, result.stderr).toBe(0);
-      expect(warn).toHaveBeenCalledOnce();
-    }
   });
 
   it("resolves the assistant's harness only for guide and profile-selecting code commands", async () => {

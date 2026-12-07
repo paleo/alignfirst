@@ -744,6 +744,7 @@ describe("buildRunConfig", () => {
   const CODE: CodeConfig = {
     harness: "claude",
     profile: null,
+    settingsPath: "/home/.alignfirst/settings.json",
     childEnv: {},
     skipPermissions: false,
     unset: [],

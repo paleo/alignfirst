@@ -304,6 +304,9 @@ function inspectAssistant(ctx: CommandContext): string[] {
   const agents = findOnPath(ctx.env.PATH, CODING_AGENT_EXECUTABLES);
   return [
     describeSettingsFile(settings.path, legacy),
+    ...(settings.invalidFile === undefined
+      ? []
+      : [`${settings.invalidFile}; commands refuse to run`]),
     ...Object.entries(settings.code.profiles ?? {}).map(([name, profile]) =>
       describeProfile(name, profile),
     ),

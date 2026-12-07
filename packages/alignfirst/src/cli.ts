@@ -31,9 +31,15 @@ import { readPackageVersion } from "./package-version.js";
 import { runProject } from "./project/project-cli.js";
 import { resolveProjectConfig } from "./project-config.js";
 import { layoutOf } from "./project-layout.js";
+import { assertSettingsFilesValid } from "./settings.js";
 
 // They stay available under any version, to diagnose and repair a pin.
 const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup"];
+
+// Read-only, they diagnose an invalid settings file; any other command refuses to run on it.
+// `--help` and `--version` run before the check.
+const SETTINGS_EXEMPT_COMMANDS = ["config", "doctor"];
+const SETTINGS_EXEMPT_SETUP_COMMANDS = [undefined, "guide"];
 
 // Workspace and dev subcommands prepare a worktree before its dependencies are installed, or stop
 // the services of another worktree: workspace setup and cross-worktree stops launch them with the
@@ -111,6 +117,7 @@ export async function main(options?: MainOptions): Promise<number> {
       return 0;
     }
     assertNotDelegatedAgent(env, command, args);
+    if (!isSettingsExempt(command, args)) assertSettingsFilesValid(ctx);
     if (!isPinExempt(command, args)) assertPinnedVersion(ctx);
     if (!LAZY_CONFIG_COMMANDS.includes(command)) {
       ctx.projectConfig = resolveProjectConfig(layoutOf(ctx));
@@ -122,6 +129,11 @@ export async function main(options?: MainOptions): Promise<number> {
     ctx.stderr.write(`${error.message}\n`);
     return 1;
   }
+}
+
+function isSettingsExempt(command: string, args: string[]): boolean {
+  if (SETTINGS_EXEMPT_COMMANDS.includes(command)) return true;
+  return command === "setup" && SETTINGS_EXEMPT_SETUP_COMMANDS.includes(args[0]);
 }
 
 function isPinExempt(command: string, args: string[]): boolean {
