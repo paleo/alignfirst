@@ -4,6 +4,23 @@ Companion products for AI-assisted software work. They can be used independently
 
 Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
+## From AlignDev to AlignFirst Assistant - HOW TO UPGRADE
+
+ℹ️ **The *AlignDev* CLI has been merged into the *AlignFirst* CLI. So there is now only a single CLI. AlignDev has been renamed *AlignFirst Assistant*. And the `/aligndev` skill has been renamed to `/alassistant`.** ℹ️
+
+To install the new skill manually:
+
+```
+npx skills remove -g aligndev
+npx skills add https://github.com/paleo/alignfirst --global --skill alassistant
+```
+
+Or (if your AlignDev had settings) just ask your agent:
+
+```
+The `aligndev` skill and setup is outdated. Run `npx -y alignfirst setup`, understand the output. We don't want to rename the `_aligndev` session directories: we keep them for history, except for the most recent sessions that could be not finished. Ask your user for confirmation before upgrading your setup. When you write to your user, avoid any wall of text, be concise and simple, however give all the context your user need.
+```
+
 ## Install the command skills
 
 **Important:** Snyk randomly flags some of these skills on skills.sh; see [why you are protected despite the Snyk red flags](packages/alignfirst/README.md#why-you-are-protected-despite-the-snyk-red-flags).
