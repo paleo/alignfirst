@@ -1,10 +1,10 @@
 import { type InvocationCommand, type Runtime, renderCommand } from "@alignfirst/docmap/invocation";
-import { readFileSync } from "node:fs";
 
 import { CliError } from "../cli-error.js";
 import { renderCommandForm } from "../command-form.js";
 import type { CommandContext } from "../context.js";
-import { COMMAND_SKILLS, callerInvocation, skillsCommand } from "../skills.js";
+import { ASSISTANT_SKILL, COMMAND_SKILLS, callerInvocation, skillsCommand } from "../skills.js";
+import { readTemplate } from "../templates.js";
 
 export const SETUP_TOPICS: readonly SetupTopic[] = [
   {
@@ -71,12 +71,13 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
   {
     name: "coding-agent-assistant",
     title: "A Coding Agent as the Assistant",
-    description: "Run Claude Code, Codex, Pi or Antigravity as the AlignDev assistant.",
+    description: "Run Claude Code, Codex, Pi or Antigravity as the AlignFirst Assistant.",
   },
   {
-    name: "aligndev-settings",
-    title: "AlignDev Settings",
-    description: "The `aligndev.settings.json` reference: profiles, models, efforts and quota.",
+    name: "settings",
+    title: "Machine Settings",
+    description:
+      "The `~/.alignfirst/settings.json` reference: the pin, the assistant profiles, the projects root and the sync preferences.",
   },
   {
     name: "upgrade",
@@ -119,6 +120,8 @@ const SKILLS_SOURCES = {
   bun: "https://github.com/paleo/alignfirst/tree/main/skills-variants/bun",
 } as const;
 const SKILLS_PER_LINE = 4;
+// compat(aligndev): remove in v1
+const TOPIC_ALIASES: Readonly<Record<string, string>> = { "aligndev-settings": "settings" };
 
 export interface SetupTopic {
   name: string;
@@ -127,7 +130,8 @@ export interface SetupTopic {
 }
 
 export function renderTopic(ctx: CommandContext, name: string): string {
-  const topic = SETUP_TOPICS.find((candidate) => candidate.name === name);
+  const target = Object.hasOwn(TOPIC_ALIASES, name) ? TOPIC_ALIASES[name] : name;
+  const topic = SETUP_TOPICS.find((candidate) => candidate.name === target);
   if (topic === undefined)
     throw new CliError(`Unknown setup topic "${name}". Topics:\n${renderTopicList()}`);
   return renderSetupTemplate(ctx, `topics/${topic.name}.md`);
@@ -150,14 +154,14 @@ export function renderSetupTemplate(ctx: CommandContext, path: string): string {
 }
 
 function readSetupTemplate(path: string): string {
-  return readFileSync(new URL(`../../templates/setup/${path}`, import.meta.url), "utf-8").trimEnd();
+  return readTemplate(`setup/${path}`).trimEnd();
 }
 
 /** Installs the variant of the caller's runtime. */
 function renderSkillsInstall(launcher: InvocationCommand, runtime: Runtime): string {
   const source = SKILLS_SOURCES[runtime];
   const install = renderCommand(launcher, ["add", source, "--global", "--yes"]);
-  const skills = [...COMMAND_SKILLS, "aligndev"].map((name) => `--skill ${name}`);
+  const skills = [...COMMAND_SKILLS, ASSISTANT_SKILL].map((name) => `--skill ${name}`);
   const lines = [install, "--agent <host>"];
   for (let i = 0; i < skills.length; i += SKILLS_PER_LINE)
     lines.push(skills.slice(i, i + SKILLS_PER_LINE).join(" "));

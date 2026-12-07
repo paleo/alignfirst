@@ -16,7 +16,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { findStoppedRebase } from "../src/plans/rebase.js";
-import { configureGit, git, makeTempDir, runMain, writeRegistry } from "./helpers.js";
+import {
+  configureGit,
+  git,
+  makeTempDir,
+  runMain,
+  writeRegistry,
+  writeSettings,
+} from "./helpers.js";
 
 const dirs: string[] = [];
 
@@ -28,18 +35,18 @@ afterEach(() => {
 describe("plans commands", () => {
   it("archives and restores profile-only work files with sessions in the project tree", async () => {
     const { root, product } = makeFixture();
-    writeRegistry(root, { projects: { "~/product": { aligndev: { profile: "work" } } } });
+    writeRegistry(root, { projects: { "~/product": { assistant: { profile: "work" } } } });
     const ticket = join(product, ".plans", "78");
-    mkdirSync(join(ticket, "_aligndev"), { recursive: true });
-    writeFileSync(join(ticket, "_aligndev", "run.md"), "run\n");
+    mkdirSync(join(ticket, "_sessions"), { recursive: true });
+    writeFileSync(join(ticket, "_sessions", "run.md"), "run\n");
     const archived = await runMain(["plans", "archive", "78"], { cwd: product, home: root });
     expect(archived.code).toBe(0);
-    expect(existsSync(join(product, ".plans", "_archives", "78", "_aligndev", "run.md"))).toBe(
+    expect(existsSync(join(product, ".plans", "_archives", "78", "_sessions", "run.md"))).toBe(
       true,
     );
     const restored = await runMain(["ticket", "78", "--json"], { cwd: product, home: root });
     expect(restored.code).toBe(0);
-    expect(existsSync(join(ticket, "_aligndev", "run.md"))).toBe(true);
+    expect(existsSync(join(ticket, "_sessions", "run.md"))).toBe(true);
     expect(readdirSync(join(root, ".alignfirst", "companions"))).toEqual(["registry.json"]);
   });
 
@@ -237,21 +244,64 @@ describe("plans commands", () => {
     expect(existsSync(join(fixture.product, ".plans", "_archives", "79"))).toBe(true);
   });
 
+  it("takes the archive threshold from the variable, then sync.archiveDays, then 7 days", async () => {
+    const { root, product } = makeFixture();
+    const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000);
+    const staleTicket = (name: string) => {
+      const ticket = join(product, ".plans", name);
+      mkdirSync(ticket, { recursive: true });
+      utimesSync(ticket, threeDaysAgo, threeDaysAgo);
+      return ticket;
+    };
+    const autoArchive = (env: NodeJS.ProcessEnv = {}) =>
+      runMain(["plans", "auto-archive"], { cwd: product, home: root, env });
+    const byDefault = staleTicket("78");
+    expect((await autoArchive()).code).toBe(0);
+    expect(existsSync(byDefault)).toBe(true);
+    writeSettings(root, { sync: { archiveDays: 2 } });
+    expect((await autoArchive()).code).toBe(0);
+    expect(existsSync(byDefault)).toBe(false);
+    const kept = staleTicket("79");
+    expect((await autoArchive({ ALIGNFIRST_ARCHIVE_DAYS: "10" })).code).toBe(0);
+    expect(existsSync(kept)).toBe(true);
+  });
+
+  it("fails sync on an invalid sync.archiveDays only when the variable is unset", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { root, product } = makeFixture();
+    mkdirSync(join(product, ".plans"));
+    const path = writeSettings(root, { sync: { archiveDays: 0 } });
+    const failed = await runMain(["sync", "--auto-archive"], { cwd: product, home: root });
+    expect(failed.code).toBe(1);
+    expect(failed.stderr).toContain("sync.archiveDays");
+    expect(failed.stderr).toContain(path);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("sync.archiveDays"));
+    const env = { ALIGNFIRST_ARCHIVE_DAYS: "1" };
+    const succeeded = await runMain(["sync", "--auto-archive"], { cwd: product, home: root, env });
+    expect(succeeded.code, succeeded.stderr).toBe(0);
+    warn.mockRestore();
+  });
+
   it("keeps fresh running sessions while archiving stale completed sessions", async () => {
     const fixture = makeFixture();
     const plansDir = join(fixture.product, ".plans");
-    const sessionDir = join(plansDir, "_aligndev");
-    const ticketSessionDir = join(plansDir, "79", "_aligndev");
+    const sessionDir = join(plansDir, "_sessions");
+    const ticketSessionDir = join(plansDir, "79", "_sessions");
     mkdirSync(sessionDir, { recursive: true });
     mkdirSync(ticketSessionDir, { recursive: true });
+    const legacySessionDir = join(plansDir, "_aligndev");
+    mkdirSync(legacySessionDir);
     const running = join(sessionDir, "20260901-100000.md");
     const succeeded = join(sessionDir, "20260901-110000.md");
+    const legacy = join(legacySessionDir, "20260801-110000.md");
     const ticketSession = join(ticketSessionDir, "20260901-120000.md");
     writeFileSync(running, "---\nstatus: running\n---\n");
     writeFileSync(succeeded, "---\nstatus: succeeded\n---\n");
+    writeFileSync(legacy, "---\nstatus: succeeded\n---\n");
     writeFileSync(ticketSession, "---\nstatus: running\n---\n");
     const old = new Date(Date.now() - 2 * 86_400_000);
     utimesSync(succeeded, old, old);
+    utimesSync(legacy, old, old);
 
     const result = await runMain(["plans", "auto-archive"], {
       cwd: fixture.product,
@@ -261,7 +311,8 @@ describe("plans commands", () => {
     expect(result.code).toBe(0);
     expect(existsSync(running)).toBe(true);
     expect(existsSync(succeeded)).toBe(false);
-    expect(existsSync(join(plansDir, "_archives", "_aligndev", "20260901-110000.md"))).toBe(true);
+    expect(existsSync(join(plansDir, "_archives", "_sessions", "20260901-110000.md"))).toBe(true);
+    expect(existsSync(join(plansDir, "_archives", "_aligndev", "20260801-110000.md"))).toBe(true);
     expect(existsSync(join(plansDir, "79"))).toBe(true);
     expect(existsSync(join(plansDir, "_archives", "79"))).toBe(false);
   });
@@ -269,10 +320,10 @@ describe("plans commands", () => {
   it("archives stale running sessions and their ticket directories", async () => {
     const fixture = makeFixture();
     const plansDir = join(fixture.product, ".plans");
-    const running = join(plansDir, "_aligndev", "20260901-100000.md");
-    const ticketSession = join(plansDir, "79", "_aligndev", "20260901-120000.md");
-    mkdirSync(join(plansDir, "_aligndev"), { recursive: true });
-    mkdirSync(join(plansDir, "79", "_aligndev"), { recursive: true });
+    const running = join(plansDir, "_sessions", "20260901-100000.md");
+    const ticketSession = join(plansDir, "79", "_sessions", "20260901-120000.md");
+    mkdirSync(join(plansDir, "_sessions"), { recursive: true });
+    mkdirSync(join(plansDir, "79", "_sessions"), { recursive: true });
     writeFileSync(running, "---\nstatus: running\n---\n");
     writeFileSync(ticketSession, "---\nstatus: running\n---\n");
     const old = new Date(Date.now() - 2 * 86_400_000);
@@ -287,8 +338,8 @@ describe("plans commands", () => {
     expect(result.code).toBe(0);
     expect(existsSync(running)).toBe(false);
     expect(existsSync(ticketSession)).toBe(false);
-    expect(existsSync(join(plansDir, "_archives", "_aligndev", "20260901-100000.md"))).toBe(true);
-    expect(existsSync(join(plansDir, "_archives", "79", "_aligndev", "20260901-120000.md"))).toBe(
+    expect(existsSync(join(plansDir, "_archives", "_sessions", "20260901-100000.md"))).toBe(true);
+    expect(existsSync(join(plansDir, "_archives", "79", "_sessions", "20260901-120000.md"))).toBe(
       true,
     );
   });
@@ -872,13 +923,13 @@ describe("plans commands with a separate session tree", () => {
       const old = new Date(Date.now() - 2 * 86_400_000);
       for (const path of [
         join(plans, "79", "A1-spec.md"),
-        join(sessions, "79", "_aligndev", "a.md"),
+        join(sessions, "79", "_sessions", "a.md"),
       ]) {
         mkdirSync(join(path, ".."), { recursive: true });
         writeFileSync(path, "x\n");
         utimesSync(path, old, old);
       }
-      const noTicket = join(sessions, "_aligndev", "20260901-100000.md");
+      const noTicket = join(sessions, "_sessions", "20260901-100000.md");
       writeFileSync(noTicket, "---\nstatus: succeeded\n---\n");
       utimesSync(noTicket, old, old);
 
@@ -890,9 +941,9 @@ describe("plans commands with a separate session tree", () => {
 
       expect(result.code).toBe(0);
       expect(existsSync(join(plans, "_archives", "79", "A1-spec.md"))).toBe(true);
-      expect(existsSync(join(sessions, "_archives", "79", "_aligndev", "a.md"))).toBe(true);
-      expect(existsSync(join(sessions, "_archives", "_aligndev", "20260901-100000.md"))).toBe(true);
-      expect(existsSync(join(plans, "_archives", "_aligndev"))).toBe(false);
+      expect(existsSync(join(sessions, "_archives", "79", "_sessions", "a.md"))).toBe(true);
+      expect(existsSync(join(sessions, "_archives", "_sessions", "20260901-100000.md"))).toBe(true);
+      expect(existsSync(join(plans, "_archives", "_sessions"))).toBe(false);
     },
   );
 
@@ -901,7 +952,7 @@ describe("plans commands with a separate session tree", () => {
     const plans = join(fixture.product, ".plans");
     const sessions = join(useSessionTree(fixture), ".plans");
     mkdirSync(join(plans, "78"), { recursive: true });
-    mkdirSync(join(sessions, "78", "_aligndev"), { recursive: true });
+    mkdirSync(join(sessions, "78", "_sessions"), { recursive: true });
 
     const result = await runMain(["plans", "archive", "78"], {
       cwd: fixture.product,
@@ -910,8 +961,8 @@ describe("plans commands with a separate session tree", () => {
 
     expect(result.code).toBe(0);
     expect(existsSync(join(plans, "_archives", "78"))).toBe(true);
-    expect(existsSync(join(sessions, "_archives", "78", "_aligndev"))).toBe(true);
-    expect(existsSync(join(plans, "_archives", "78", "_aligndev"))).toBe(false);
+    expect(existsSync(join(sessions, "_archives", "78", "_sessions"))).toBe(true);
+    expect(existsSync(join(plans, "_archives", "78", "_sessions"))).toBe(false);
   });
 });
 
@@ -921,13 +972,13 @@ function useSessionTree(fixture: Fixture, profile?: string): string {
     projects: {
       "~/product": {
         dir: "product",
-        items: { ".plans": "project", _aligndev: "companion" },
-        ...(profile === undefined ? {} : { aligndev: { profile } }),
+        items: { ".plans": "project", _sessions: "companion" },
+        ...(profile === undefined ? {} : { assistant: { profile } }),
       },
     },
   });
   const companion = join(fixture.root, ".alignfirst", "companions", "product");
-  mkdirSync(join(companion, ".plans", "_aligndev"), { recursive: true });
+  mkdirSync(join(companion, ".plans", "_sessions"), { recursive: true });
   mkdirSync(join(fixture.product, ".plans"), { recursive: true });
   return companion;
 }

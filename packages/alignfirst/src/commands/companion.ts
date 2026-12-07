@@ -1,7 +1,8 @@
 import { parseArgs } from "node:util";
-import { CliError } from "../cli-error.js";
+import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { parseCommandArgs } from "../parse-args.js";
+import { LEGACY_SESSIONS_DIR, SESSIONS_DIR } from "../plans/session-dirs.js";
 import {
   ITEM_NAMES,
   type ItemName,
@@ -29,8 +30,7 @@ export async function runCompanion(ctx: CommandContext, args: string[]): Promise
         throw new CliError(`Unknown or missing companion command.\n\n${companionUsage(ctx)}`);
     }
   } catch (error) {
-    if (error instanceof CliError) throw error;
-    throw new CliError(error instanceof Error ? error.message : String(error));
+    throw toCliError(error);
   }
 }
 
@@ -45,7 +45,7 @@ function companionUsage(ctx: CommandContext): string {
 async function runRegister(ctx: CommandContext, args: string[]): Promise<number> {
   const itemHelp = wrapHelp(
     `Set one item, keeping the others. Repeatable. Names: ${ITEM_NAMES.join(", ")}. ` +
-      "_aligndev accepts companion or auto.",
+      "_sessions accepts companion or auto.",
     OPTION_INDENT,
   );
   const usage = `Usage: ${ctx.form} companion register [--dir <path>] [--create-dir]
@@ -117,7 +117,13 @@ export function parseItemOptions(
   const items: Partial<Record<ItemName, string>> = {};
   for (const option of options) {
     const separator = option.indexOf("=");
-    const name = ITEM_NAMES.find((candidate) => candidate === option.slice(0, separator));
+    const written = option.slice(0, separator);
+    const name = ITEM_NAMES.find((candidate) => candidate === written);
+    // compat(aligndev): remove in v1
+    if (separator !== -1 && written === LEGACY_SESSIONS_DIR)
+      throw new CliError(
+        `Invalid --item "${option}": "${LEGACY_SESSIONS_DIR}" was renamed "${SESSIONS_DIR}".\n\n${usage}`,
+      );
     if (separator === -1 || name === undefined)
       throw new CliError(
         `Invalid --item "${option}": expected <name>=<location> with a name among ${ITEM_NAMES.join(", ")}.\n\n${usage}`,
@@ -167,9 +173,9 @@ Options:
   if (force && !removeDir) throw new CliError(`--force requires --remove-dir.\n\n${usage}`);
   const removal = await unregisterCompanion(ctx.cwd, ctx.home, { removeDir, force });
   ctx.stdout.write(`Unregistered ${removal.key} from ${removal.registry}.\n`);
-  if (removal.aligndev !== null)
+  if (removal.assistant !== null)
     ctx.stdout.write(
-      `Kept profile-only entry: ${removal.aligndev.profile}. Remove the selection by editing the registry.\n`,
+      `Kept profile-only entry: ${removal.assistant.profile}. Remove the selection by editing the registry.\n`,
     );
   if (removal.removed) ctx.stdout.write(`Removed companion directory: ${removal.dir}\n`);
   else if (removal.empty !== undefined)

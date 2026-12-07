@@ -13,9 +13,9 @@ The project state above is the inspection: rely on it instead of probing the rep
 - Workspaces and dev servers, for any stack: `{{CMD}} setup guide workspace`.
 - Paseo: `{{CMD}} setup guide paseo`.
 - A project an assistant will work on: `{{CMD}} setup guide assistant-project`.
-- AlignDev: default to a coding agent and read `{{CMD}} setup guide coding-agent-assistant`.
-- The AlignDev settings file, its profiles, models or quota: `{{CMD}} setup guide aligndev-settings`.
-- Only if the user explicitly mentions OpenClaw for AlignDev setup: install the `aligndev-openclaw-setup` skill with `{{SKILLS}} add https://github.com/paleo/alignfirst --global --skill aligndev-openclaw-setup --yes </dev/null`, then follow it.
+- The AlignFirst Assistant: default to a coding agent and read `{{CMD}} setup guide coding-agent-assistant`.
+- The settings file, its assistant profiles, models or quota: `{{CMD}} setup guide settings`.
+- Only if the user explicitly mentions OpenClaw for the AlignFirst Assistant: install the `openclaw-alignfirst-assistant` skill with `{{SKILLS}} add https://github.com/paleo/alignfirst --global --skill openclaw-alignfirst-assistant --yes </dev/null`, then follow it.
 - An upgrade, or any legacy signal in the report: `{{CMD}} setup guide upgrade`. A legacy `.local-wt` runtime directory goes straight to `{{CMD}} setup guide upgrade-data-dir`.
 
 ## Topics
@@ -39,8 +39,8 @@ The project state above is the inspection: rely on it instead of probing the rep
 When the user asks what to adopt, base the answer on the project state and the session's available skills. Present global skills separately from project tooling; `{{CMD}} setup guide skills` describes them. Let the user choose any subset before installation.
 
 - Recommend the protocols and Docmap whatever the language.
-- Recommend the command skills and the `aligndev` skill by default, beside the protocols. AlignDev works without a settings file. A project prepared for an assistant gets no skills.
-- When the report's `AlignDev` item shows two or more coding agents on `PATH` and at least one has no profile, ask the user whether to configure AlignDev with all the detected agents. On approval, follow `{{CMD}} setup guide coding-agent-assistant`.
+- Recommend the command skills and the `alassistant` skill by default, beside the protocols. The AlignFirst Assistant works without a settings file. A project prepared for an assistant gets no skills.
+- When the report's `Assistant` item shows two or more coding agents on `PATH` and at least one has no profile, ask the user whether to configure the AlignFirst Assistant with all the detected agents. On approval, follow `{{CMD}} setup guide coding-agent-assistant`.
 - Workspace isolation is language-neutral. Preserve the project's existing commands by expressing them in the workspace recipe. Without a recipe, setup is protocol-ready.
 - Propose converting existing workspace tooling. Never run an incompatible old wrapper against the new registries.
 - Before offering a work-files repository, establish whether the team already has one. The report shows only a linked clone.

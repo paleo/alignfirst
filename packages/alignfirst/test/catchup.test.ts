@@ -29,7 +29,7 @@ describe("ticket --catchup", () => {
       writeFileSync(join(directory, file), `Body: ${file}`);
     for (const file of ["A3-main-plan.md", "A9-plan-cli.md", "evidence.txt"])
       writeFileSync(join(directory, file), "excluded body");
-    for (const folder of ["_aligndev", "nested.md"]) {
+    for (const folder of ["_sessions", "nested.md"]) {
       mkdirSync(join(directory, folder));
       writeFileSync(join(directory, folder, "A1-spec.md"), "excluded nested body");
     }

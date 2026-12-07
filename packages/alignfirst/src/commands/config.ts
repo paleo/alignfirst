@@ -8,7 +8,7 @@ import { parseCommandArgs } from "../parse-args.js";
 import { resolveProjectConfig } from "../project-config.js";
 import type { ProjectConfig, ResolvedProjectConfig } from "../project-config-types.js";
 import {
-  type AligndevProjectSettings,
+  type AssistantProjectSettings,
   type CompanionLayout,
   ITEM_NAMES,
   type ProjectLocations,
@@ -20,12 +20,12 @@ import {
   resolveProjectLayout,
 } from "../project-layout.js";
 
-interface ConfigReport {
+export interface ConfigReport {
   source: "project" | "companion" | null;
   workspace: WorkspaceConfigReport;
   config: ProjectConfig | null;
   companion: CompanionLayout | null;
-  aligndev: AligndevProjectSettings | null;
+  assistant: AssistantProjectSettings | null;
   locations: ProjectLocations;
   selectionOrigins: Record<ItemName, SelectionOrigin>;
 }
@@ -40,11 +40,15 @@ export function runConfig(ctx: CommandContext, args: string[]): number {
     ctx.stdout.write(`${JSON.stringify({ reports }, undefined, 2)}\n`);
     return 0;
   }
-  const layout = layoutOf(ctx);
-  const resolved = resolveProjectConfig(layout);
-  const report = buildConfigReport(layout, resolved);
+  const report = readConfigReport(ctx);
   ctx.stdout.write(json ? `${JSON.stringify(report, undefined, 2)}\n` : renderConfigReport(report));
   return 0;
+}
+
+/** The report of `<form> config --json` for the context's project. */
+export function readConfigReport(ctx: CommandContext): ConfigReport {
+  const layout = layoutOf(ctx);
+  return buildConfigReport(layout, resolveProjectConfig(layout));
 }
 
 interface ConfigArgs {
@@ -77,13 +81,14 @@ function parseConfigArgs(
   return { json: values.json, directories: positionals };
 }
 
-interface DirectoryReport {
+export interface DirectoryReport {
   path: string;
   report?: ConfigReport;
   error?: string;
 }
 
-function reportDirectory(ctx: CommandContext, directory: string): DirectoryReport {
+/** The report of one directory of `<form> config --json <dir>...`, or its error. */
+export function reportDirectory(ctx: CommandContext, directory: string): DirectoryReport {
   const path = resolve(ctx.cwd, directory);
   try {
     const layout = resolveProjectLayout(path, ctx.home);
@@ -111,7 +116,7 @@ function buildConfigReport(
     workspace,
     config: resolved?.config ?? null,
     companion: layout.companion,
-    aligndev: layout.aligndev,
+    assistant: layout.assistant,
     locations: layout.locations,
     selectionOrigins: layout.selectionOrigins,
   };
@@ -125,7 +130,7 @@ function renderConfigReport(report: ConfigReport): string {
     `Runtime: ${report.workspace.runtimeDir}`,
   );
   lines.push(...renderCompanionLines(report.companion));
-  lines.push(`AlignDev profile: ${report.aligndev?.profile ?? "none"}`);
+  lines.push(`Assistant profile: ${report.assistant?.profile ?? "none"}`);
   for (const name of ITEM_NAMES)
     lines.push(
       `${renderItemLocation(name, report.locations[name])} [${report.selectionOrigins[name]}]`,

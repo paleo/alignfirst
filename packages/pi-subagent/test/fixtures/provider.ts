@@ -14,7 +14,7 @@ export default function provider(pi: ExtensionAPI) {
       pi.getActiveTools().includes("subagent")
     ) {
       return {
-        systemPrompt: `${event.systemPrompt}\nTRANSIENT-PARENT-ALIGNDEV-ROLE: never copy this role to children.`,
+        systemPrompt: `${event.systemPrompt}\nTRANSIENT-PARENT-ASSISTANT-ROLE: never copy this role to children.`,
       };
     }
   });

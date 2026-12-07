@@ -5,13 +5,15 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const source = fileURLToPath(new URL("../../skills/aligndev-openclaw-setup/", import.meta.url));
+const source = fileURLToPath(
+  new URL("../../skills/openclaw-alignfirst-assistant/", import.meta.url),
+);
 // A link to a README, or the words "package README".
 const README_POINTER = /README\.md[#)]|package READMEs?/i;
 
 test("installed OpenClaw setup skill keeps its local links inside the skill directory", () => {
   const home = mkdtempSync(join(tmpdir(), "installed-openclaw-setup-skill-"));
-  const skill = join(home, ".agents/skills/aligndev-openclaw-setup");
+  const skill = join(home, ".agents/skills/openclaw-alignfirst-assistant");
   try {
     cpSync(source, skill, { recursive: true });
     const entry = join(skill, "SKILL.md");

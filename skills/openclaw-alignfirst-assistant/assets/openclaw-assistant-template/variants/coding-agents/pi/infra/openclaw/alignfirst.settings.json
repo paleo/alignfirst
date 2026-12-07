@@ -1,0 +1,15 @@
+{
+  "project": { "root": "~/projects" },
+  "code": {
+    "profiles": {
+      "openclaw": { "harness": "openclaw", "defaultAgentProfile": "service-pi" },
+      "service-pi": {
+        "harness": "pi",
+        "configDir": {{PI_CONFIG_DIR_JSON}},
+        "defaultModel": "{{PI_PROVIDER}}/{{PI_MODEL}}",
+        "models": ["{{PI_PROVIDER}}/{{PI_MODEL}}"],
+        "quota": {{PI_QUOTA_JSON}}
+      }
+    }
+  }
+}

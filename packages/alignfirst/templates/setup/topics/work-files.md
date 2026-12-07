@@ -24,7 +24,7 @@ Without `repositoryFolder`, pass `--folder <name>` to `plans setup` once. `plans
 
 ## Archival and sync
 
-`plans.autoArchive: true`, which `setup init` writes in both modes, makes sync archive stale tickets and completed no-ticket sessions under `_archives/`. Remove it to opt out. `ALIGNFIRST_ARCHIVE_DAYS` sets the staleness threshold, 7 days by default. Running `_aligndev/*.running.md` logs are excluded from snapshots.
+`plans.autoArchive: true`, which `setup init` writes in both modes, makes sync archive stale tickets and completed no-ticket sessions under `_archives/`. Remove it to opt out. `sync.archiveDays` of `~/.alignfirst/settings.json` sets the staleness threshold, 7 days by default; see `{{CMD}} setup guide settings`. Running `_sessions/*.running.md` logs are excluded from snapshots.
 
 Shared sync serializes through a lock on the clone, consolidates pending sync commits, and retries up to three times when the remote is busy or advancing. A conflict aborts the rebase and keeps the local commits: resolve it in the clone with `git pull --rebase`, then run sync again.
 

@@ -1,6 +1,6 @@
 # @alignfirst/pi-subagent
 
-Run synchronous Pi subagents with separate contexts. The package registers one tool, `subagent`, and includes a generic `worker`. It needs neither AlignFirst nor AlignDev.
+Run synchronous Pi subagents with separate contexts. The package registers one tool, `subagent`, and includes a generic `worker`. It works without the AlignFirst CLI.
 
 ## Install
 

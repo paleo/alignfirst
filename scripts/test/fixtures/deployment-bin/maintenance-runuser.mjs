@@ -18,7 +18,7 @@ const root = process.env.STANDIN_ROOT;
 const journal = process.env.STANDIN_JOURNAL;
 const args = process.argv.slice(2);
 const home = `${root}/home`;
-const reviewedSettings = `${root}/admin/infra/openclaw/aligndev.settings.json`;
+const reviewedSettings = `${root}/admin/infra/openclaw/alignfirst.settings.json`;
 
 try {
   main();
@@ -85,7 +85,7 @@ function isRecovery(command) {
     command[3].startsWith(`${root}/tmp.`) &&
     command[3].endsWith("/settings.json") &&
     command[4] === home &&
-    command[5] === `${home}/.alignfirst/aligndev.settings.json`
+    command[5] === `${home}/.alignfirst/settings.json`
   );
 }
 

@@ -23,6 +23,8 @@ export const COMMAND_SKILLS = [
   "aldescription",
 ] as const;
 
+export const ASSISTANT_SKILL = "alassistant";
+
 export const SKILLS_UPDATE_ARGS: readonly string[] = [
   "update",
   "--global",

@@ -16,7 +16,7 @@ For the consumer-facing blueprint — concepts, config fields, the CLI surface, 
 
 ## Configuration and host ownership
 
-`alignfirst workspace` and `alignfirst dev` own the public command surface. AlignDev delegates to these commands; consumer JavaScript wrappers and its separate worktree engine are retired. The TypeScript kernel is language-neutral: project-owned commands keep their toolchain, cwd and env. See [the clean-break runbook](upgrading-multi-stack-workspaces.md) before converting old consumers or runtime state.
+`alignfirst workspace` and `alignfirst dev` own the public command surface. The AlignFirst Assistant delegates to these commands; consumer JavaScript wrappers and the separate worktree engine of the former `aligndev` are retired. The TypeScript kernel is language-neutral: project-owned commands keep their toolchain, cwd and env. See [the clean-break runbook](upgrading-multi-stack-workspaces.md) before converting old consumers or runtime state.
 
 AlignFirst selects and validates one merged `alignfirst.json` or `.jsonc` from project or companion. It rejects ambiguity, unknown properties, unsupported schema majors and invalid recognized values without fallback. Strict JSON differs from JSONC only in syntax. `@alignfirst/workspace/config` retains generic parsing/schema helpers, recipe types and `validateWorkspaceSettings(settings, label)` semantic validation; it discovers no project configuration. One packaged AlignFirst schema covers `schemaVersion: 1`, nested `conventions`, `plans`, the deprecated `assistantInstructionsFile`, `workspace` and `devServer`. Reads never rewrite committed files.
 

@@ -79,7 +79,7 @@ describe("work-files preflight", () => {
       mkdirSync(join(companion, ".plans"), { recursive: true });
       writeRegistry(fx.home, {
         projects: {
-          [fx.repo]: { dir: "app", items: { ".plans": selection, _aligndev: "companion" } },
+          [fx.repo]: { dir: "app", items: { ".plans": selection, _sessions: "companion" } },
         },
       });
       const registry = join(fx.home, ".alignfirst/companions/registry.json");
@@ -97,7 +97,7 @@ describe("work-files preflight", () => {
       expect(realpathSync(locations[".plans"].path)).toBe(
         selection === "companion" ? join(companion, ".plans") : join(fx.repo, ".plans"),
       );
-      expect(locations._aligndev.path).toBe(join(companion, ".plans"));
+      expect(locations._sessions.path).toBe(join(companion, ".plans"));
       if (selection === "companion")
         expect(readFileSync(join(fx.target, ".plans/unused"), "utf8")).toBe("keep");
     },
@@ -202,7 +202,7 @@ describe("protected deletion", () => {
           projects: {
             [fx.repo]: {
               dir: shared,
-              items: kind === "sessions" ? { ".plans": "project", _aligndev: "companion" } : {},
+              items: kind === "sessions" ? { ".plans": "project", _sessions: "companion" } : {},
             },
           },
         });

@@ -5,6 +5,7 @@ read_when:
   - releasing packages to npm
   - verifying the provenance of a published tarball
   - managing the trusted-publisher bindings or the release environment
+  - retiring a package
   - changing the CI jobs or the required checks of `main`
 ---
 
@@ -103,6 +104,19 @@ A trusted publisher binds to an existing package, so a name the registry has nev
 `@alignfirst/pi-subagent` and `@alignfirst/pi-background` each need their own bootstrap and trusted-publisher binding; a version bump alone does not establish registry provisioning. `scripts/release-pending.mjs` excludes only `0.0.0` placeholders. For an unprovisioned name, follow the steps above before its first CI publication. No additional publish job or GitHub environment is needed.
 
 Publishing the current versions first preserves the invariant above: `check` reports nothing pending until the **release: version packages** PR lands, and the rename's own release is the first one CI is asked to approve.
+
+## Retiring a package
+
+A package merged into another ends with one final release, then an npm deprecation. `aligndev`, merged into `alignfirst`, follows these steps:
+
+1. The final release holds only a dependency-free bin, which prints an upgrade notice and exits 1 whatever the arguments. Its manifest has no `dependencies` and no `engines`: npm resolves it on every Node, also once deprecated, and never falls back to an older version such as the bin-less `0.0.0` above. Without dependencies, Changesets never releases it again.
+2. Once that release is published, an owner deprecates the package by hand:
+
+   ```bash
+   npm deprecate aligndev "Merged into alignfirst"
+   ```
+
+The package stays a public workspace until version 1, and its name stays in the registration loop above.
 
 ## Owner setup (one-time)
 

@@ -17,7 +17,7 @@
     }
   },
   "workspace": {
-    "sharedDirs": ["aligndev-openclaw-tests/artifacts"],
+    "sharedDirs": ["openclaw-assistant-tests/artifacts"],
     "gitignoredFiles": [
       {
         "path": ".vscode/settings.json",
@@ -27,7 +27,7 @@
         "optional": true
       },
       {
-        "path": "aligndev-openclaw-tests/.env.local",
+        "path": "openclaw-assistant-tests/.env.local",
         "source": {
           "kind": "mainWorktree"
         },

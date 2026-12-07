@@ -1,0 +1,316 @@
+import { resolve } from "node:path";
+
+import { type AssistantHarness, resolveAssistantHarness } from "../assistant/harness.js";
+import { ALIGNFIRST_DELEGATED_AGENT } from "../delegated-agent.js";
+import type { AssistantProjectSettings } from "../project-layout.js";
+import {
+  type AssistantSettings,
+  assertSectionValid,
+  assertSettingValid,
+  profileProperty,
+} from "../settings.js";
+import type { CodingProfile, OpenclawProfile, Profile, QuotaSettings } from "./code-settings.js";
+import { CODING_AGENTS, type CodingAgent, createAgentAdapter } from "./coding-agent.js";
+import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
+import { NO_DECLARED_MODEL, resolveModels } from "./models.js";
+import { buildAgentEnv } from "./run-agent.js";
+
+export interface CodeConfig extends CodingProfile {
+  profile: string | null;
+  /** The settings file that holds the profile: `settings.json`, or the old file while in use. */
+  settingsPath: string;
+  skipPermissions: boolean;
+  unset: string[];
+  childEnv: NodeJS.ProcessEnv;
+}
+
+export type QuotaSource = "claude" | "codex" | "agy";
+
+export type ResolvedQuota = { source: "none" } | { source: QuotaSource; env: NodeJS.ProcessEnv };
+
+export function resolveQuotaConfig(code: CodeConfig, callerEnv: NodeJS.ProcessEnv): ResolvedQuota {
+  const quota = code.quota;
+  if (quota?.source === "none") return { source: "none" };
+  if (quota === undefined) {
+    if (code.harness === "pi") {
+      throw new Error(
+        "Pi account quota is unsupported without explicit configuration: " +
+          "set quota.source to claude, codex or agy, or none to disable it.",
+      );
+    }
+    return { source: code.harness, env: code.childEnv };
+  }
+  return {
+    source: quota.source,
+    env: buildNativeEnv(callerEnv, quota, quota.source),
+  };
+}
+
+function buildNativeEnv(
+  callerEnv: NodeJS.ProcessEnv,
+  settings: CodingProfile | QuotaSettings,
+  agent: CodingAgent,
+  required: Readonly<Record<string, string>> = {},
+): NodeJS.ProcessEnv {
+  const variable = CONFIG_DIRECTORY_VARIABLES[agent];
+  const overrides = { ...settings.env };
+  const unset = settings.unset ?? [];
+  if (variable === undefined) return buildAgentEnv(callerEnv, unset, overrides, required);
+  if (typeof settings.configDir === "string") overrides[variable] = settings.configDir;
+  const removals = settings.configDir === null ? [...unset, variable] : unset;
+  return buildAgentEnv(callerEnv, removals, overrides, required);
+}
+
+export interface ProfileSelection {
+  project?: AssistantProjectSettings | null;
+  explicit?: string;
+  recorded?: string | null;
+}
+
+export interface NamedProfile<T extends Profile = Profile> {
+  name: string;
+  profile: T;
+}
+
+export function resolveCodeConfig(
+  settings: AssistantSettings,
+  env: NodeJS.ProcessEnv,
+  selection: ProfileSelection = {},
+): CodeConfig {
+  const assistant = resolveAssistantHarness(env);
+  validateReferences(settings);
+  const { name, profile } = selectProfile(settings, env, assistant, selection);
+  checkDefaultModel(profile, settings.path, name);
+  return {
+    ...profile,
+    profile: name ?? null,
+    settingsPath: settings.path,
+    skipPermissions: profile.skipPermissions ?? false,
+    unset: profile.unset ?? [],
+    childEnv: buildNativeEnv(env, profile, profile.harness, {
+      ...createAgentAdapter(profile.harness).env,
+      [ALIGNFIRST_DELEGATED_AGENT]: "1",
+    }),
+  };
+}
+
+function validateReferences(settings: AssistantSettings): void {
+  const enabled = enabledProfiles(settings);
+  const coding = enabled.filter(isCodingProfile);
+  for (const agent of CODING_AGENTS) {
+    const defaults = coding.filter(
+      ({ profile }) => profile.harness === agent && profile.default === true,
+    );
+    if (defaults.length > 1)
+      throw invalidConfig(
+        settings.path,
+        `multiple default: true profiles for ${agent}: ${quotedNames(defaults)}; ` +
+          `leave only one default: true for ${agent}`,
+      );
+  }
+  const openclaw = enabled.filter(isOpenclawProfile);
+  if (openclaw.length > 1)
+    throw invalidConfig(
+      settings.path,
+      `multiple enabled openclaw profiles: ${quotedNames(openclaw)}; keep only one enabled`,
+    );
+  for (const { name, profile } of enabled) {
+    if (profile.defaultAgentProfile !== undefined)
+      namedProfile(settings, profile.defaultAgentProfile, defaultAgentOrigin(name));
+  }
+  if (settings.code.fallbackProfile !== undefined)
+    namedProfile(settings, settings.code.fallbackProfile, "code.fallbackProfile");
+}
+
+// A disabled profile is absent for the CLI.
+function enabledProfiles(settings: AssistantSettings): NamedProfile[] {
+  return Object.entries(settings.code.profiles ?? {})
+    .filter(([, profile]) => profile.disabled !== true)
+    .map(([name, profile]) => ({ name, profile }));
+}
+
+export function enabledCodingProfiles(settings: AssistantSettings): NamedProfile<CodingProfile>[] {
+  return enabledProfiles(settings).filter(isCodingProfile);
+}
+
+function isCodingProfile(entry: NamedProfile): entry is NamedProfile<CodingProfile> {
+  return entry.profile.harness !== "openclaw";
+}
+
+function isOpenclawProfile(entry: NamedProfile): entry is NamedProfile<OpenclawProfile> {
+  return entry.profile.harness === "openclaw";
+}
+
+function quotedNames(entries: NamedProfile[]): string {
+  return entries.map(({ name }) => JSON.stringify(name)).join(", ");
+}
+
+function defaultAgentOrigin(name: string): string {
+  return `code.profiles[${JSON.stringify(name)}].defaultAgentProfile`;
+}
+
+// `name` is undefined for the built-in defaults of a harness.
+interface SelectedProfile {
+  name?: string;
+  profile: CodingProfile;
+}
+
+function selectProfile(
+  settings: AssistantSettings,
+  env: NodeJS.ProcessEnv,
+  assistant: AssistantHarness,
+  selection: ProfileSelection,
+): SelectedProfile {
+  const { explicit, project, recorded } = selection;
+  if (explicit !== undefined) return namedProfile(settings, explicit, "--profile");
+  if (project?.profile !== undefined)
+    return namedProfile(settings, project.profile, "the project registry selection");
+  if (typeof recorded === "string") return namedProfile(settings, recorded, "the recorded profile");
+  if (recorded === null) return { profile: { harness: historicalHarness(assistant) } };
+  return automaticProfile(settings, env, assistant);
+}
+
+// A named reference never falls through to another profile, nor to an ignored one.
+function namedProfile(settings: AssistantSettings, name: string, origin: string): SelectedProfile {
+  assertSettingValid(settings, profileProperty(name));
+  const profile = Object.hasOwn(settings.code.profiles ?? {}, name)
+    ? settings.code.profiles?.[name]
+    : undefined;
+  const quoted = JSON.stringify(name);
+  if (name.trim() === "" || profile === undefined) {
+    throw invalidConfig(
+      settings.path,
+      `${origin} names missing profile ${quoted}; define it in code.profiles or select another profile`,
+    );
+  }
+  if (profile.disabled === true) {
+    throw invalidConfig(
+      settings.path,
+      `${origin} names disabled profile ${quoted}; enable it or select another profile`,
+    );
+  }
+  if (profile.harness === "openclaw") {
+    throw invalidConfig(
+      settings.path,
+      `${origin} names openclaw profile ${quoted}, which launches no coding agent; ` +
+        "select a coding-agent profile",
+    );
+  }
+  return { name, profile };
+}
+
+// A session recorded without a profile resumes on the built-ins of the assistant's harness.
+function historicalHarness(assistant: AssistantHarness): CodingAgent {
+  const { harness } = assistant;
+  if (harness !== undefined && harness !== "openclaw") return harness;
+  const reason =
+    harness === "openclaw" ? "the assistant's harness is openclaw" : unrecognizedHarness(assistant);
+  throw new Error(
+    "Error: a session without a recorded profile resumes with the built-ins of the assistant's " +
+      `harness, but ${reason}: select --profile or a project registry profile.`,
+  );
+}
+
+function unrecognizedHarness({ detected }: AssistantHarness): string {
+  return detected.length > 1
+    ? `the assistant's harness is not recognized (several coding agents detected: ${detected.join(", ")})`
+    : "the assistant's harness is not recognized (no coding agent detected)";
+}
+
+function automaticProfile(
+  settings: AssistantSettings,
+  env: NodeJS.ProcessEnv,
+  assistant: AssistantHarness,
+): SelectedProfile {
+  // An ignored profile could be the one to select: the launch must not reach another account.
+  assertSectionValid(settings, "code.profiles");
+  const { harness } = assistant;
+  if (harness === undefined) return fallbackProfile(settings, assistant);
+  if (harness === "openclaw") {
+    const own = enabledProfiles(settings).find(isOpenclawProfile);
+    if (own === undefined) return fallbackProfile(settings, assistant);
+    return namedProfile(settings, own.profile.defaultAgentProfile, defaultAgentOrigin(own.name));
+  }
+  const own = codingAssistantProfile(settings, env, harness);
+  if (own === undefined) return { profile: { harness } };
+  const target = own.profile.defaultAgentProfile;
+  return target === undefined ? own : namedProfile(settings, target, defaultAgentOrigin(own.name));
+}
+
+// The enabled profile of the assistant's harness whose configDir matches the session's native
+// directory. An exact match (null for an unset variable, a path for the same directory) wins;
+// profiles with an omitted configDir match any session and apply only without an exact match.
+// A harness without a directory variable has only such profiles.
+function codingAssistantProfile(
+  settings: AssistantSettings,
+  env: NodeJS.ProcessEnv,
+  harness: CodingAgent,
+): NamedProfile<CodingProfile> | undefined {
+  const own = enabledCodingProfiles(settings).filter(({ profile }) => profile.harness === harness);
+  const variable = CONFIG_DIRECTORY_VARIABLES[harness];
+  const value = variable === undefined ? undefined : env[variable];
+  const directory = value === "" ? undefined : value;
+  const exact = own.filter(({ profile }) => matchesDirectory(profile.configDir, directory));
+  const candidates =
+    exact.length > 0 ? exact : own.filter(({ profile }) => profile.configDir === undefined);
+  if (candidates.length < 2) return candidates[0];
+  const preferred = candidates.find(({ profile }) => profile.default === true);
+  if (preferred !== undefined) return preferred;
+  throw invalidConfig(
+    settings.path,
+    `several profiles describe this ${harness} session: ${quotedNames(candidates)}; ` +
+      "select --profile, a project registry profile, or set default: true on one of them",
+  );
+}
+
+function matchesDirectory(
+  configDir: string | null | undefined,
+  directory: string | undefined,
+): boolean {
+  if (configDir === undefined) return false;
+  if (configDir === null) return directory === undefined;
+  return directory !== undefined && resolve(configDir) === resolve(directory);
+}
+
+function fallbackProfile(
+  settings: AssistantSettings,
+  assistant: AssistantHarness,
+): SelectedProfile {
+  const fallback = settings.code.fallbackProfile;
+  if (fallback !== undefined) return namedProfile(settings, fallback, "code.fallbackProfile");
+  assertSettingValid(settings, "code.fallbackProfile");
+  const reason =
+    assistant.harness === "openclaw"
+      ? "the assistant's harness is openclaw, without an enabled openclaw profile"
+      : unrecognizedHarness(assistant);
+  throw new Error(`Error: no coding-agent profile applies: ${reason}. ${fallbackRemedy(settings)}`);
+}
+
+function fallbackRemedy(settings: AssistantSettings): string {
+  const names = enabledCodingProfiles(settings).map(({ name }) => JSON.stringify(name));
+  if (names.length === 1)
+    return `Add "fallbackProfile": ${names[0]} under code in ${settings.path}, or pass --profile.`;
+  if (names.length > 1)
+    return `Set code.fallbackProfile in ${settings.path} to one of ${names.join(", ")}, or pass --profile.`;
+  return (
+    `Define a coding-agent profile under code.profiles in ${settings.path}, then set ` +
+    "code.fallbackProfile or pass --profile."
+  );
+}
+
+function checkDefaultModel(code: CodingProfile, path: string, profile: string | undefined): void {
+  if (code.defaultModel === undefined) return;
+  const models = resolveModels(code);
+  if (models.includes(code.defaultModel)) return;
+  const field = `code.profiles[${JSON.stringify(profile)}].defaultModel`;
+  throw invalidConfig(
+    path,
+    models.length === 0
+      ? `${field} is not accepted: ${NO_DECLARED_MODEL}, or remove defaultModel`
+      : `${field} must be one of: ${models.join(", ")}`,
+  );
+}
+
+function invalidConfig(path: string, detail: string): Error {
+  return new Error(`Error: invalid settings ${path}: ${detail}`);
+}

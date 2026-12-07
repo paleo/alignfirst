@@ -78,8 +78,8 @@ describe("command form", () => {
       const guide = await runWithEvidence(["guide"], evidence);
       expect(guide.code).toBe(0);
       expect(guide.output).toContain("npm run af -- guide spec");
-      for (const command of ["context", "assistant-instructions"]) {
-        const { code, output } = await runWithEvidence([command], evidence);
+      for (const command of [["context"], ["assistant", "context"]]) {
+        const { code, output } = await runWithEvidence(command, evidence);
         expect(code).toBe(0);
         expect(output).toContain("npm run af -- workspace --guide");
         expect(output).toContain("npm run af -- dev status");

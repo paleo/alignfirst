@@ -28,6 +28,7 @@ export function parseShape<T>(
   }
 }
 
+// Without `onUnknown`, an unknown key fails; with it, the key is reported and dropped.
 export function object<T extends object>(
   fields: Fields<T>,
   onUnknown?: (path: string, key: string) => void,
@@ -53,6 +54,18 @@ export function object<T extends object>(
   };
 }
 
+export function nonblankString(value: unknown, path: string): string {
+  const text = string(value, path);
+  if (text.trim() === "") throw shapeError(path, "be nonblank");
+  return text;
+}
+
+export function nulFreeString(value: unknown, path: string): string {
+  const text = string(value, path);
+  if (text.includes("\u0000")) throw shapeError(path, "contain no NUL characters");
+  return text;
+}
+
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null) return false;
   const prototype = Object.getPrototypeOf(value);
@@ -68,6 +81,11 @@ function bracketPath(path: string, segment: string): string {
   return `${path === "" ? "value" : path}[${segment}]`;
 }
 
+// Lets a custom check fail on a field of the object at `path`, as the built-in checks do.
+export function rejectField(path: string, key: string, expectation: string): never {
+  throw shapeError(childPath(path, key), expectation);
+}
+
 export function shapeError(path: string, expectation: string): Error {
   return new ShapeError(`${path === "" ? "value" : path} must ${expectation}`);
 }
@@ -76,14 +94,15 @@ export function optional<T>(check: Check<T>): OptionalField<T> {
   return { optional: check };
 }
 
-export function record<T>(check: Check<T>): Check<Record<string, T>> {
+export function record<T>(check: Check<T>, keyCheck?: Check<string>): Check<Record<string, T>> {
   return (value, path, warningPath = path) => {
     if (!isPlainObject(value)) throw shapeError(path, "be an object");
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [
-        key,
-        check(item, childPath(path, key), `${warningPath}[<entry>]`),
-      ]),
+      Object.entries(value).map(([key, item]) => {
+        const fieldPath = childPath(path, key);
+        keyCheck?.(key, fieldPath);
+        return [key, check(item, fieldPath, `${warningPath}[<entry>]`)];
+      }),
     );
   };
 }
@@ -112,9 +131,26 @@ export function integerBetween(min: number, max: number): Check<number> {
   };
 }
 
+export function positiveNumber(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+    throw shapeError(path, "be a finite number above 0");
+  return value;
+}
+
+export function nonNegativeNumber(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+    throw shapeError(path, "be a finite number, 0 or more");
+  return value;
+}
+
 export function nonEmptyString(value: unknown, path: string): string {
   if (typeof value !== "string" || value.length === 0)
     throw shapeError(path, "be a non-empty string");
+  return value;
+}
+
+export function string(value: unknown, path: string): string {
+  if (typeof value !== "string") throw shapeError(path, "be a string");
   return value;
 }
 
@@ -128,5 +164,14 @@ export function matching(pattern: RegExp): Check<string> {
     if (typeof value !== "string" || !pattern.test(value))
       throw shapeError(path, `match ${String(pattern)}`);
     return value;
+  };
+}
+
+export function arrayOf<T>(check: Check<T>): Check<T[]> {
+  return (value, path, warningPath = path) => {
+    if (!Array.isArray(value)) throw shapeError(path, "be an array");
+    return value.map((item, index) =>
+      check(item, bracketPath(path, String(index)), bracketPath(warningPath, String(index))),
+    );
   };
 }

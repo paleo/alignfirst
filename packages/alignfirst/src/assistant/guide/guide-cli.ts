@@ -1,0 +1,225 @@
+import { parseArgs } from "node:util";
+
+import {
+  HARNESSES,
+  type Harness,
+  type Platform,
+  platformOf,
+  resolveAssistantHarness,
+} from "../harness.js";
+import { ASSISTANT_HARNESS_VARIABLE } from "../harness-variables.js";
+import { CliError } from "../../cli-error.js";
+import { enabledCodingProfiles, resolveCodeConfig } from "../../code/code-config.js";
+import { resolveEfforts } from "../../code/efforts.js";
+import { resolveModels } from "../../code/models.js";
+import { readConfigReport } from "../../commands/config.js";
+import type { CommandContext } from "../../context.js";
+import { PROTOCOLS } from "../../protocols.js";
+import { assistantSettingsOf, requireProjectRoot } from "../../settings.js";
+import { renderCodeGuide } from "./code-guide.js";
+import { renderGlobalInstructions } from "./global-instructions.js";
+import {
+  type ActiveBlocks,
+  isSurface,
+  renderGuideTemplate,
+  SURFACES,
+  type Surface,
+} from "./render-template.js";
+import {
+  ENTRY_TOPICS,
+  guideContextOf,
+  PLAYBOOK,
+  PLAYBOOK_DISPATCHER,
+  PLAYBOOK_TOPICS,
+  SPECIAL_TOPICS,
+  surfacesServing,
+} from "./topics.js";
+
+const PROTOCOL_TOPICS: readonly string[] = [...PROTOCOLS, "overview"];
+
+interface GuideArgs {
+  topic?: string;
+  channel?: Surface;
+  profile?: string;
+  help: boolean;
+}
+
+// The settings are read only by the renders that need them.
+export function runAssistantGuide(ctx: CommandContext, args: string[]): number {
+  const guideArgs = parseGuideArgs(args);
+  if (guideArgs.help) {
+    ctx.stdout.write(renderUsage(ctx.form));
+    return 0;
+  }
+  assertRunbookTopic(guideArgs.topic, ctx.form);
+  const { harness } = resolveAssistantHarness(ctx.env);
+  ctx.stdout.write(`${renderTopic(guideArgs, harness, ctx)}\n`);
+  return 0;
+}
+
+function parseGuideArgs(args: string[]): GuideArgs {
+  const { values, positionals } = parseArgs({
+    args,
+    options: {
+      channel: { type: "string" },
+      profile: { type: "string" },
+      help: { type: "boolean", short: "h", default: false },
+    },
+    strict: true,
+    allowPositionals: true,
+  });
+  if (positionals.length > 1) {
+    throw new Error("Error: `alignfirst assistant guide` takes at most one topic.");
+  }
+  const [topic] = positionals;
+  if (values.profile !== undefined && topic !== "code") {
+    throw new Error("Error: --profile is valid only with `alignfirst assistant guide code`.");
+  }
+  return {
+    topic,
+    channel: parseChannel(values.channel),
+    profile: values.profile,
+    help: values.help,
+  };
+}
+
+function parseChannel(value: string | undefined): Surface | undefined {
+  if (value === undefined || isSurface(value)) return value;
+  throw new Error(`Error: unknown --channel value "${value}". Surfaces: ${SURFACES.join(", ")}.`);
+}
+
+function renderUsage(form: string): string {
+  return `Usage:
+  ${form} assistant guide [--channel <slack|discord|app>] [<topic>] [--profile <name>]
+  ${form} assistant guide --help
+
+The assistant's harness selects the playbook: ${ASSISTANT_HARNESS_VARIABLE} (${HARNESSES.join(", ")})
+when set, else the detected coding agent, else openclaw under OPENCLAW_SHELL=exec. A recognized
+coding-agent harness also selects the harness-specific text of the guides.
+
+Without a topic, prints the dispatcher; with --channel alone, the surface's playbook. When the
+assistant's harness is openclaw, every playbook topic requires --channel, code defaults to
+--channel app, and project rejects it. The working-session and channel-handling topics print
+after the playbook.
+
+Topics:
+  code        The delegation guide for \`${form} code\`.
+  project     The projects guide for \`${form} project\`.
+
+Playbook topics, by context:
+  thread (openclaw, --channel slack|discord): ${PLAYBOOK_TOPICS.thread.join(", ")}
+  app (openclaw, --channel app): ${PLAYBOOK_TOPICS.app.join(", ")}
+  codingAgent: ${PLAYBOOK_TOPICS.codingAgent.join(", ")}
+`;
+}
+
+// A coding-agent protocol belongs to `<form> guide`.
+function assertRunbookTopic(topic: string | undefined, form: string): void {
+  if (topic === undefined || !PROTOCOL_TOPICS.includes(topic)) return;
+  throw new CliError(`"${topic}" is a coding-agent protocol. Run \`${form} guide ${topic}\`.`);
+}
+
+function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: CommandContext): string {
+  const platform = platformOf(harness);
+  assertChannelUse(args, platform);
+  const { topic, channel } = args;
+  const active: ActiveBlocks = {
+    platform,
+    surface: channel,
+    harness: harness === "openclaw" ? undefined : harness,
+  };
+  if (topic === "project") return renderGuideTemplate("project.md", active, ctx.form);
+  if (topic === undefined) {
+    if (channel === undefined) return renderDispatcher(active, ctx);
+    return renderPlaybookTemplate(PLAYBOOK, active, ctx);
+  }
+  if (topic === "code") return renderCodeTopic(withCodeSurface(active), ctx, args.profile);
+  return renderPlaybookTopic(topic, active, ctx);
+}
+
+function assertChannelUse({ topic, channel }: GuideArgs, platform: Platform): void {
+  if (platform === "codingAgent") {
+    if (channel !== undefined) {
+      throw new Error("Error: --channel is valid only when the assistant's harness is openclaw.");
+    }
+    return;
+  }
+  if (topic === "project") {
+    if (channel !== undefined) {
+      throw new Error("Error: --channel is not valid with `alignfirst assistant guide project`.");
+    }
+    return;
+  }
+  if (topic !== undefined && topic !== "code" && channel === undefined) {
+    throw new Error(
+      "Error: --channel is required with a playbook topic when the assistant's harness is openclaw.",
+    );
+  }
+}
+
+function renderDispatcher(active: ActiveBlocks, ctx: CommandContext): string {
+  const dispatcher = renderPlaybookTemplate(PLAYBOOK_DISPATCHER, active, ctx);
+  const global = renderGlobalInstructions(ctx.home, active.platform);
+  return global === undefined ? dispatcher : `${dispatcher}\n\n${global}`;
+}
+
+// Operators validate profiles through `guide code` outside any session; the app surface serves them.
+function withCodeSurface(active: ActiveBlocks): ActiveBlocks {
+  if (active.platform !== "openclaw" || active.surface !== undefined) return active;
+  return { ...active, surface: "app" };
+}
+
+function renderCodeTopic(active: ActiveBlocks, ctx: CommandContext, profile?: string): string {
+  const settings = assistantSettingsOf(ctx);
+  const report = readConfigReport(ctx);
+  const code = resolveCodeConfig(settings, ctx.env, {
+    project: report.assistant,
+    explicit: profile,
+  });
+  return renderCodeGuide({
+    active,
+    form: ctx.form,
+    harness: code.harness,
+    models: resolveModels(code),
+    defaultModel: code.defaultModel,
+    efforts: resolveEfforts(code.harness, code.efforts),
+    defaultEffort: code.defaultEffort,
+    profile: code.profile,
+    profiles: enabledCodingProfiles(settings),
+  });
+}
+
+// An entry topic prints after the playbook.
+function renderPlaybookTopic(topic: string, active: ActiveBlocks, ctx: CommandContext): string {
+  assertPlaybookTopic(topic, active);
+  const text = renderPlaybookTemplate(topic, active, ctx);
+  if (!ENTRY_TOPICS.includes(topic)) return text;
+  return `${renderPlaybookTemplate(PLAYBOOK, active, ctx)}\n\n${text}`;
+}
+
+function assertPlaybookTopic(topic: string, active: ActiveBlocks): void {
+  const topics = PLAYBOOK_TOPICS[guideContextOf(active)];
+  if (topics.includes(topic)) return;
+  const surfaces = surfacesServing(topic);
+  if (active.surface !== undefined && surfaces.length > 0) {
+    throw new Error(
+      `Error: guide topic "${topic}" is not served on the ${active.surface} surface. Surfaces: ${surfaces.join(", ")}.`,
+    );
+  }
+  throw new Error(
+    `Error: unknown guide topic "${topic}". Topics: ${[...SPECIAL_TOPICS, ...topics].join(", ")}.`,
+  );
+}
+
+function renderPlaybookTemplate(name: string, active: ActiveBlocks, ctx: CommandContext): string {
+  const template = `playbook/${name}.md`;
+  if (!needsProjectsRoot(name, active)) return renderGuideTemplate(template, active, ctx.form);
+  return renderGuideTemplate(template, active, ctx.form, {
+    PROJECTS_ROOT: requireProjectRoot(assistantSettingsOf(ctx)).written,
+  });
+}
+
+// Under codingAgent, only the project-lifecycle runbook names the projects root.
+function needsProjectsRoot(name: string, active: ActiveBlocks): boolean {
+  return active.platform === "openclaw" || name === "project-lifecycle";
+}

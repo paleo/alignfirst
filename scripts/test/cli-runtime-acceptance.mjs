@@ -4,6 +4,7 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -20,7 +21,6 @@ const commands = join(output, `${tier}-commands.jsonl`);
 const bin = join(root, "node_modules/.bin");
 const entries = {
   alignfirst: join(bin, "alignfirst"),
-  aligndev: join(bin, "aligndev"),
   docmap: join(bin, "docmap"),
   "openclaw-test": join(bin, "openclaw-test"),
 };
@@ -53,7 +53,7 @@ async function main() {
   assert.equal(tier, "isolated");
   prepareProject();
   alignfirstLifecycle();
-  await alignDevLifecycle();
+  await assistantLifecycle();
   companionAndCustomRoots();
   workspaceLifecycle();
   await harnessLifecycle();
@@ -136,11 +136,11 @@ function shell(label, command, runtime) {
   return check(label, "/bin/sh", ["-c", command], { runtime });
 }
 
-async function alignDevLifecycle() {
+async function assistantLifecycle() {
   const home = process.env.HOME;
   mkdirSync(join(home, ".alignfirst"), { recursive: true });
   writeFileSync(
-    join(home, ".alignfirst/aligndev.settings.json"),
+    join(home, ".alignfirst/settings.json"),
     JSON.stringify({
       code: {
         fallbackProfile: "offline",
@@ -156,12 +156,13 @@ async function alignDevLifecycle() {
     { mode: 0o755 },
   );
   const env = { PATH: `${fakeBin}:${baseEnvironment.PATH}` };
-  const ad = (label, args, options = {}) =>
-    check(label, "bunx", ["--bun", "aligndev", ...args], { runtime: "bun", env, ...options });
-  ad("aligndev-guide", ["guide", "code"], { contains: "bunx --bun alignfirst" });
-  ad("project-list", ["project", "list", "--json"]);
+  const assistant = (label, args, options = {}) => af(label, args, { env, ...options });
+  assistant("assistant-guide", ["assistant", "guide", "code"], {
+    contains: "bunx --bun alignfirst",
+  });
+  assistant("project-list", ["project", "list", "--json"]);
   af("unified-workspace-list", ["workspace", "list", "--json"]);
-  const worktree = join(dirname(root), "aligndev-owned-worktree");
+  const worktree = join(dirname(root), "assistant-owned-worktree");
   af("unified-workspace-add", [
     "workspace",
     "setup",
@@ -172,7 +173,7 @@ async function alignDevLifecycle() {
     "--json",
   ]);
   af("unified-workspace-remove", ["workspace", "remove", worktree, "--json"]);
-  ad("delegation", [
+  assistant("delegation", [
     "code",
     "new",
     "--protocol",
@@ -187,11 +188,12 @@ async function alignDevLifecycle() {
   const prompt = readFileSync(join(root, "delegated-prompt.txt"), "utf8");
   assert.ok(prompt.includes("bunx --bun alignfirst guide spec"));
   assert.ok(prompt.includes("Offline packed acceptance"));
+  assert.equal(sessionFiles("side-1").length, 1, "missing session file of side-1");
   shell("emitted-delegated-guide", "bunx --bun alignfirst guide spec --protocol-only", "bun");
-  ad("delegation-status", ["code", "status", "--ticket", "side-1", "--result"], {
+  assistant("delegation-status", ["code", "status", "--ticket", "side-1", "--result"], {
     contains: "offline complete",
   });
-  ad("delegation-resume", [
+  assistant("delegation-resume", [
     "code",
     "resume",
     "offline-session",
@@ -199,37 +201,28 @@ async function alignDevLifecycle() {
     "Continue offline",
     "--quiet",
   ]);
-  ad("delegation-failure", ["code", "new", "-m", "Fail offline", "--quiet"], {
+  assistant("delegation-failure", ["code", "new", "-m", "Fail offline", "--quiet"], {
     status: 1,
     env: { ...env, FAKE_AGENT_MODE: "failure" },
   });
   await cancel(
     "delegation-signal",
-    [entries.aligndev, "code", "new", "-m", "Wait offline", "--quiet"],
+    [entries.alignfirst, "code", "new", "-m", "Wait offline", "--quiet"],
     { ...env, FAKE_AGENT_MODE: "resistant" },
     () => existsSync(join(root, "agent.pid")),
     143,
   );
   await waitUntil(() => !executing(Number(readFileSync(join(root, "agent.pid"), "utf8"))));
-  const records = readRecords(commands).find((record) => record.label === "delegation").observed;
-  for (const record of records.filter((record) => record.argv[0]?.endsWith("/alignfirst"))) {
-    assert.deepEqual(record.parentArgv.slice(0, 3), ["bunx", "--bun", "alignfirst"]);
-  }
-  for (const args of [
-    ["config", "--json"],
-    ["plans", "check", "--json"],
-    ["ticket", "side-1", "--json"],
-    ["ticket", "side-1", "--catchup"],
-  ]) {
-    assert.ok(
-      records.some(
-        (record) =>
-          record.argv[0]?.endsWith("/alignfirst") &&
-          JSON.stringify(record.argv.slice(1)) === JSON.stringify(args),
-      ),
-      `missing real internal ${args.join(" ")}`,
-    );
-  }
+}
+
+function sessionFiles(ticket) {
+  const dir = join(root, ".plans", ticket, "_sessions");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((name) => name.endsWith(".md"));
+}
+
+function sideTickets() {
+  return readdirSync(join(root, ".plans")).filter((name) => name.startsWith("side-"));
 }
 
 function companionAndCustomRoots() {
@@ -249,35 +242,15 @@ function companionAndCustomRoots() {
     }),
   );
   const context = af("companion-context", ["context"], { contains: "Companion Runtime" });
-  check(
+  const ticketsBefore = sideTickets();
+  af(
     "companion-delegation-reservation",
-    "bunx",
-    [
-      "--bun",
-      "aligndev",
-      "code",
-      "new",
-      "--no-ticket",
-      "--protocol",
-      "spec",
-      "-m",
-      "Offline companion",
-      "--quiet",
-    ],
-    { runtime: "bun", env: { PATH: `${join(root, "fake-bin")}:${baseEnvironment.PATH}` } },
+    ["code", "new", "--no-ticket", "--protocol", "spec", "-m", "Offline companion", "--quiet"],
+    { env: { PATH: `${join(root, "fake-bin")}:${baseEnvironment.PATH}` } },
   );
-  const internal = readRecords(commands).find(
-    (record) => record.label === "companion-delegation-reservation",
-  ).observed;
-  for (const args of [["context"], ["ticket", "--side", "--json"]]) {
-    assert.ok(
-      internal.some(
-        (record) =>
-          record.argv[0]?.endsWith("/alignfirst") &&
-          JSON.stringify(record.argv.slice(1)) === JSON.stringify(args),
-      ),
-    );
-  }
+  const reserved = sideTickets().filter((name) => !ticketsBefore.includes(name));
+  assert.equal(reserved.length, 1, "missing reserved side ticket");
+  assert.equal(sessionFiles(reserved[0]).length, 1, `missing session file of ${reserved[0]}`);
   assert.ok(readFileSync(join(root, "delegated-prompt.txt"), "utf8").includes("Companion Runtime"));
   shell(
     "emitted-companion-docmap-guide",
@@ -302,21 +275,6 @@ function companionAndCustomRoots() {
   assert.ok(emitted !== undefined, "custom-root guide did not emit check");
   shell("emitted-shell-sensitive-root-check", emitted.split(/\s+#/)[0].trim(), "bun");
   rmSync(join(process.env.HOME, ".alignfirst/companions/registry.json"));
-  writeFileSync(
-    join(root, "diagnostic.mjs"),
-    "import {describeAlignfirst} from './node_modules/aligndev/dist/alignfirst-cli.js';console.log(describeAlignfirst(['bunx','--bun','alignfirst'],process.cwd(),process.env));\n",
-  );
-  check("actual-version-diagnostic", bun, [join(root, "diagnostic.mjs")], {
-    runtime: "bun",
-  });
-  const diagnostics = readRecords(commands).find(
-    (record) => record.label === "actual-version-diagnostic",
-  ).observed;
-  assert.ok(
-    diagnostics.some(
-      (record) => record.argv[0]?.endsWith("/alignfirst") && record.argv[1] === "--version",
-    ),
-  );
 }
 
 function exampleCommand(text, prefix) {

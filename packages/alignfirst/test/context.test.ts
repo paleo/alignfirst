@@ -76,16 +76,17 @@ describe("context command", () => {
   });
 });
 
-describe("assistant-instructions command", () => {
-  it("prints a default ASSISTANTS.md, also through the legacy warning alias", async () => {
+describe("assistant context command", () => {
+  it("prints a default ASSISTANTS.md, also through the hidden aliases", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const cwd = temp();
     const path = join(cwd, "ASSISTANTS.md");
     writeFileSync(path, "Use the project workflow.\n");
-    const canonical = await runMain(["assistant-instructions"], { cwd });
+    const canonical = await runMain(["assistant", "context"], { cwd });
     expect(canonical).toMatchObject({ code: 0, stderr: "" });
     expect(canonical.stdout).toContain(path);
     expect(canonical.stdout).toContain("Use the project workflow.");
+    expect(await runMain(["assistant-instructions"], { cwd })).toEqual(canonical);
     expect(warn).not.toHaveBeenCalled();
     const legacy = await runMain(["developer-instructions"], { cwd });
     expect(legacy).toEqual(canonical);
@@ -106,7 +107,7 @@ describe("assistant-instructions command", () => {
     );
     const content = "\n# Workflow\r\n\nSee [setup](./setup.md). {{LITERAL}} $HOME\n  ";
     writeFileSync(path, content);
-    const result = await runMain(["assistant-instructions"], { cwd });
+    const result = await runMain(["assistant", "context"], { cwd });
     expect(result).toMatchObject({ code: 0, stderr: "" });
     expect(result.stdout).toContain(path);
     expect(result.stdout).toContain(content.trimEnd());
@@ -124,7 +125,7 @@ describe("assistant-instructions command", () => {
       );
     }
     if (content !== undefined) writeFileSync(join(cwd, file ?? "ASSISTANTS.md"), content);
-    const result = await runMain(["assistant-instructions"], { cwd });
+    const result = await runMain(["assistant", "context"], { cwd });
     expect(result).toMatchObject({ code: 0, stderr: "" });
     expect(result.stdout).not.toContain("<assistant-instructions");
   });
@@ -133,7 +134,7 @@ describe("assistant-instructions command", () => {
     const cwd = temp();
     const path = join(cwd, "ASSISTANTS.md");
     mkdirSync(path);
-    const result = await runMain(["assistant-instructions"], { cwd });
+    const result = await runMain(["assistant", "context"], { cwd });
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(path);
@@ -150,7 +151,7 @@ describe("assistant-instructions command", () => {
     const config = file === "ASSISTANTS.md" ? undefined : { assistantInstructionsFile: file };
     if (config !== undefined)
       writeFileSync(join(cwd, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, ...config }));
-    const refused = await runMain(["assistant-instructions"], { cwd });
+    const refused = await runMain(["assistant", "context"], { cwd });
     expect(refused.code).toBe(1);
     expect(refused.stdout).toBe("");
     expect(refused.stderr).toContain(join(cwd, file));
@@ -166,7 +167,7 @@ describe("assistant-instructions command", () => {
     mkdirSync(companion, { recursive: true });
     writeFileSync(join(project, "shared.md"), "Project file\n");
     symlinkSync(join(project, "shared.md"), join(companion, "ASSISTANTS.md"));
-    const result = await runMain(["assistant-instructions"], { cwd: project, home });
+    const result = await runMain(["assistant", "context"], { cwd: project, home });
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(join(companion, "ASSISTANTS.md"));
@@ -176,7 +177,7 @@ describe("assistant-instructions command", () => {
     const cwd = temp();
     const path = join(cwd, "ASSISTANTS.md");
     symlinkSync(path, path);
-    const result = await runMain(["assistant-instructions"], { cwd });
+    const result = await runMain(["assistant", "context"], { cwd });
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(path);
@@ -189,7 +190,7 @@ describe("assistant-instructions command", () => {
       join(cwd, "alignfirst.json"),
       JSON.stringify({ schemaVersion: 1, assistantInstructionsFile: "guides/guide.md" }),
     );
-    const result = await runMain(["assistant-instructions"], { cwd });
+    const result = await runMain(["assistant", "context"], { cwd });
     expect(result).toMatchObject({ code: 0, stderr: "" });
     expect(result.stdout).not.toContain("<assistant-instructions");
   });
@@ -222,13 +223,13 @@ describe("assistant-instructions command", () => {
     writeFileSync(join(linked, "branch.md"), "Branch instructions\n");
     const nested = join(linked, "src", "nested");
     mkdirSync(nested, { recursive: true });
-    const result = await runMain(["assistant-instructions"], { cwd: nested });
+    const result = await runMain(["assistant", "context"], { cwd: nested });
     expect(result).toMatchObject({ code: 0, stderr: "" });
     expect(result.stdout).toContain(join(linked, "branch.md"));
     expect(result.stdout).toContain("Branch instructions");
     expect(result.stdout).not.toContain("Main instructions");
     expect(result.stdout).toContain("alignfirst dev status");
-    expect((await runMain(["assistant-instructions"], { cwd: main })).stdout).toContain(
+    expect((await runMain(["assistant", "context"], { cwd: main })).stdout).toContain(
       "Main instructions",
     );
   });
@@ -254,7 +255,7 @@ describe("assistant-instructions command", () => {
     );
     writeFileSync(join(project, "workflow.md"), "Wrong project guide\n");
     writeFileSync(join(companion, "workflow.md"), "Selected companion guide\n");
-    const result = await runMain(["assistant-instructions"], { cwd: project, home });
+    const result = await runMain(["assistant", "context"], { cwd: project, home });
     expect(result).toMatchObject({ code: 0, stderr: "" });
     expect(result.stdout).toContain(join(companion, "workflow.md"));
     expect(result.stdout).toContain("Selected companion guide");

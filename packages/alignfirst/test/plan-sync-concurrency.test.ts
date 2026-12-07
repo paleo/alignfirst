@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { findStoppedRebase, resolveStoppedRebase } from "../src/plans/rebase.js";
-import { git, makeSink, runMain } from "./helpers.js";
+import { git, makeSink, runMain, writeSettings } from "./helpers.js";
 import {
   commitLocal,
   makeSyncFixture,
@@ -55,6 +55,25 @@ it("reports a live lock when the retry budget expires", async () => {
   expect(elapsed).toBeGreaterThanOrEqual(RETRY_BUDGET_MS);
   expect(elapsed).toBeLessThan(5000);
   expect(existsSync(path)).toBe(true);
+}, 10_000);
+
+it("takes the retry budget from the variable, then sync.retryMs", async () => {
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  const fixture = await makeSyncFixture();
+  const lock = join(fixture.clone, ".git/alignfirst-sync.lock");
+  mkdirSync(lock);
+  writeFileSync(join(lock, "pid"), String(process.pid));
+  const home = join(fixture.root, "home");
+  const elapsedSync = async (settings: object, env: NodeJS.ProcessEnv = {}) => {
+    writeSettings(home, settings);
+    const started = Date.now();
+    expect((await runMain(["sync"], { cwd: fixture.product, home, env })).code).toBe(1);
+    return Date.now() - started;
+  };
+  // Under the default budget of 30 seconds, each run would exceed the test timeout.
+  expect(await elapsedSync({ sync: { retryMs: RETRY_BUDGET_MS } })).toBeLessThan(5000);
+  const env = { ALIGNFIRST_SYNC_RETRY_MS: String(RETRY_BUDGET_MS) };
+  expect(await elapsedSync({ sync: { retryMs: 600_000 } }, env)).toBeLessThan(5000);
 }, 10_000);
 
 it("retries after the remote advances just before the first push", async () => {

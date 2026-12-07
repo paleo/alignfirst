@@ -2,6 +2,7 @@ import { renderCommand } from "@alignfirst/docmap/invocation";
 
 import type { CommandContext } from "./context.js";
 import {
+  ASSISTANT_SKILL,
   COMMAND_SKILLS,
   callerInvocation,
   findInstalledSkill,
@@ -24,23 +25,26 @@ export function inspectGlobalSkills(ctx: CommandContext): InspectionLine[] {
     alignfirst === undefined
       ? { level: "ok", text: "alignfirst none" }
       : describeInstalledSkill("alignfirst", alignfirst, update);
-  const aligndevLine = describeAligndevSkill(findInstalledSkill(roots, "aligndev"));
+  const assistantLine = describeAssistantSkill(findInstalledSkill(roots, ASSISTANT_SKILL));
   const commands = COMMAND_SKILLS.map((name) => ({
     name,
     installed: findInstalledSkill(roots, name),
   }));
   if (commands.every(({ installed }) => installed === undefined))
-    return [alignfirstLine, aligndevLine, { level: "ok", text: "no command skill installed" }];
+    return [alignfirstLine, assistantLine, { level: "ok", text: "no command skill installed" }];
   return [
     alignfirstLine,
-    aligndevLine,
+    assistantLine,
     ...commands.map((command) => describeCommandSkill(command, update)),
   ];
 }
 
-function describeAligndevSkill(installed: InstalledSkill | undefined): InspectionLine {
-  if (installed === undefined) return { level: "info", text: "aligndev none" };
-  return { level: "info", text: `aligndev ${installed.version ?? "unknown"} (${installed.root})` };
+function describeAssistantSkill(installed: InstalledSkill | undefined): InspectionLine {
+  if (installed === undefined) return { level: "info", text: `${ASSISTANT_SKILL} none` };
+  return {
+    level: "info",
+    text: `${ASSISTANT_SKILL} ${installed.version ?? "unknown"} (${installed.root})`,
+  };
 }
 
 interface CommandSkill {

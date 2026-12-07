@@ -1,6 +1,6 @@
 # A Coding Agent as the Assistant
 
-Claude Code, Codex, Antigravity or a persistent Pi session can act as the AlignFirst assistant. It works on the repository where its session starts, and on any project designated by a path. It follows the `aligndev` playbook and delegates through `aligndev code`. The assistant's harness and the agent's harness are independent. No OpenClaw deployment is needed.
+Claude Code, Codex, Antigravity or a persistent Pi session can act as the AlignFirst Assistant. It works on the repository where its session starts, and on any project designated by a path. It follows the playbook of `{{CMD}} assistant guide` and delegates through `{{CMD}} code`. The assistant's harness and the agent's harness are independent. No OpenClaw deployment is needed.
 
 Supported systems: Linux and macOS, and Windows through WSL.
 
@@ -12,9 +12,9 @@ A fresh harness worktree can be adopted in place through `{{CMD}} workspace setu
 
 Retired wrappers, settings or state require `{{CMD}} setup guide upgrade-workspaces`.
 
-## 2. Configure `aligndev` (recommended)
+## 2. Configure the assistant (recommended)
 
-Without settings, the agent runs with the built-in defaults of the assistant's harness. To configure profiles, write `~/.alignfirst/aligndev.settings.json`:
+Without settings, the agent runs with the built-in defaults of the assistant's harness. To configure profiles, write the `code` section of `~/.alignfirst/settings.json`:
 
 ```json
 {
@@ -31,13 +31,13 @@ A profile's required `harness` is `claude`, `codex`, `pi` or `agy`. Profiles are
 
 The assistant's profile is the enabled profile that describes the session. It launches the agent itself, or delegates to the profile named by its `defaultAgentProfile`. In the example, a Claude Code session delegates to Codex through `codex-personal`; a Codex session matches `codex-personal` and delegates to Codex too.
 
-`{{CMD}} setup guide aligndev-settings` is the reference of the file: every key, the selection order, native directories, models, efforts, quota, the agent's environment and resume. Read it before writing anything beyond the cases below.
+`{{CMD}} setup guide settings` is the reference of the file: every key, the selection order, native directories, models, efforts, quota, the agent's environment and resume. Read it before writing anything beyond the cases below.
 
-Creating a project, onboarding a repository and removing a project require a top-level `"projectsRoot"`, the directory that holds the projects, such as `"~/projects"`.
+Creating a project, onboarding a repository and removing a project require `project.root`, the directory that holds the projects, such as `"project": { "root": "~/projects" }`.
 
 Omit `configDir` for ordinary Claude, Codex and Pi setup. Do not add a directory-selection question unless the user asks to select a specific native configuration.
 
-For existing settings, follow the sections "Convert AlignDev Launch Settings", "Convert AlignDev Profile Defaults", "Convert AlignDev Harness Settings", "Declare AlignDev Pi Models" and "Declare AlignDev Antigravity Models" of `{{CMD}} setup guide upgrade`.
+For existing settings, follow the sections "Replace AlignDev with AlignFirst Assistant", "Convert AlignDev Launch Settings", "Convert AlignDev Profile Defaults", "Convert AlignDev Harness Settings", "Declare AlignDev Pi Models" and "Declare AlignDev Antigravity Models" of `{{CMD}} setup guide upgrade`.
 
 ### Models
 
@@ -48,9 +48,9 @@ A `claude`, `codex` or `agy` profile accepts the built-in aliases of its harness
 
 To add a native name to a `codex` or `agy` profile, target it from `modelAliases` or list it in `models`. Antigravity's catalog depends on the account: `agy models` lists it. A profile that mixes families or adds names declares `models`, biggest model first: a nonempty list replaces the accepted names.
 
-"Models" in `{{CMD}} setup guide aligndev-settings` gives the built-in aliases, the family patterns and the `{latest}` rules.
+"Models" in `{{CMD}} setup guide settings` gives the built-in aliases, the family patterns and the `{latest}` rules.
 
-Check a declaration with `aligndev code models --refresh --profile <name>`: it looks the model list up, shows the model each name selects, and fails when a pattern has no single match. It shows a fixed selector as written: the first launch checks it. For a project that holds `.pi`, run the check from the project directory: Pi's extensions there can add models.
+Check a declaration with `{{CMD}} code models --refresh --profile <name>`: it looks the model list up, shows the model each name selects, and fails when a pattern has no single match. It shows a fixed selector as written: the first launch checks it. For a project that holds `.pi`, run the check from the project directory: Pi's extensions there can add models.
 
 ### Credentials
 
@@ -72,7 +72,7 @@ For a Pi agent, start `pi` under the account and configuration the agent will us
 
 For an Antigravity agent, run `agy` once interactively, under the OS user that will run the agent, and sign in.
 
-Before login, reproduce the agent's effective environment and cwd: apply the profile's `unset`, `env` and `configDir`, including HOME, PATH and credential routing. `aligndev code --help` prints the login command of the selected profile, and so does a run that ends with `auth_required`. Both omit the profile's `env` values. A bare login in another shell may select another account.
+Before login, reproduce the agent's effective environment and cwd: apply the profile's `unset`, `env` and `configDir`, including HOME, PATH and credential routing. `{{CMD}} code --help` prints the login command of the selected profile, and so does a run that ends with `auth_required`. Both omit the profile's `env` values. A bare login in another shell may select another account.
 
 ### Optional quota setup for Pi
 
@@ -87,7 +87,7 @@ Codex CLI is not required to run Pi, including Pi's ChatGPT subscription route. 
    ```
 
    For Codex, `npm install -g @openai/codex` under the account's Node is the alternative.
-3. **Configure quota in the Pi profile** in `~/.alignfirst/aligndev.settings.json`. For example:
+3. **Configure quota in the Pi profile** in `~/.alignfirst/settings.json`. For example:
 
    ```json
    {
@@ -106,7 +106,7 @@ Codex CLI is not required to run Pi, including Pi's ChatGPT subscription route. 
    }
    ```
 
-   "Quota" in `{{CMD}} setup guide aligndev-settings` defines the quota environment and the states of `quota.configDir`. Choose a directory only when needed: a string sets explicit storage, as in this custom-account example. For an ordinary Claude quota source, `{ "source": "claude" }` needs no directory field.
+   "Quota" in `{{CMD}} setup guide settings` defines the quota environment and the states of `quota.configDir`. Choose a directory only when needed: a string sets explicit storage, as in this custom-account example. For an ordinary Claude quota source, `{ "source": "claude" }` needs no directory field.
 
    For Claude subscription quota, replace the quota object with `{ "source": "claude", "configDir": "~/.claude-pi-quota", "unset": ["ANTHROPIC_API_KEY"] }`. To disable quota, use only `{ "source": "none" }`, without other quota fields, including `configDir: null`.
 4. **Authenticate the native CLI separately.** The human completes login under the same OS user, cwd and effective environment or configuration directory as the quota query. Reproduce quota's `unset`, `env` and `configDir`, including HOME, PATH and any credential routing. Pi's `auth.json` and `/login` credentials are not imported into Codex or Claude Code. Never copy tokens between their stores.
@@ -126,11 +126,11 @@ Codex CLI is not required to run Pi, including Pi's ChatGPT subscription route. 
    ```
 
    Adapt these commands to the actual quota environment; a bare login in another shell may authenticate another store or route. Inspect credential-variable names only. Keep secrets out of chat, settings examples, shell history and logs. Complete browser or device authentication privately.
-5. **Confirm the intended account pairing.** When quota should represent Pi's allowance, compare the identity and organization or workspace selected during the native login with those used for Pi's relevant provider login. A shared email alone may not establish the same allowance. For existing logins, use the provider's account UI or native identity information where available; do not dump credential files. AlignDev does not verify account identity. A successful login or quota retrieval alone does not prove a match.
+5. **Confirm the intended account pairing.** When quota should represent Pi's allowance, compare the identity and organization or workspace selected during the native login with those used for Pi's relevant provider login. A shared email alone may not establish the same allowance. For existing logins, use the provider's account UI or native identity information where available; do not dump credential files. The CLI does not verify account identity. A successful login or quota retrieval alone does not prove a match.
 
-   Once separately authenticated, `aligndev code quota --profile pi-quota` reads the selected native account's limits. The report labels the profile and source, not a verified Pi account. If the pairing cannot be established, treat it only as that CLI's quota or select `none`.
+   Once separately authenticated, `{{CMD}} code quota --profile pi-quota` reads the selected native account's limits. The report labels the profile and source, not a verified Pi account. If the pairing cannot be established, treat it only as that CLI's quota or select `none`.
 
-For an OpenClaw Pi deployment, installation and native authentication target the service account and its effective service environment instead; follow the `aligndev-openclaw-setup` skill.
+For an OpenClaw Pi deployment, installation and native authentication target the service account and its effective service environment instead; follow the `openclaw-alignfirst-assistant` skill.
 
 ### Global assistant instructions
 
@@ -140,22 +140,22 @@ For an OpenClaw Pi deployment, installation and native authentication target the
 Use the `claude` profile by default, `pi` for code reviews and `agy` for consultations.
 ```
 
-The instructions select among the profiles of `aligndev.settings.json` by name; a missing profile fails the launch. The assistant applies such an instruction through `--profile`, which outranks a project's profile selection in the companion registry.
+The instructions select among the profiles of `~/.alignfirst/settings.json` by name; a missing profile fails the launch. The assistant applies such an instruction through `--profile`, which outranks a project's profile selection in the companion registry.
 
-`aligndev guide` prints the file at the start of every session, and on every activation under OpenClaw. Keep it short: past about 20,000 characters, a harness may truncate it.
+`{{CMD}} assistant guide` prints the file at the start of every session, and on every activation under OpenClaw. Keep it short: past about 20,000 characters, a harness may truncate it.
 
 Rules for the coding agents stay in each harness's own global files.
 
 ## 3. Install the skill globally
 
-The `aligndev` skill goes in the developer's global agent configuration. Use the installation command of `{{CMD}} setup guide skills`, which includes it; to install the playbook alone, keep only `--skill aligndev`. Restart the agent after installation.
+The `alassistant` skill goes in the developer's global agent configuration. Use the installation command of `{{CMD}} setup guide skills`, which includes it; to install the playbook alone, keep only `--skill alassistant`. Restart the agent after installation.
 
-Without a skill, add this section to the developer's global agent instructions instead: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`, `~/.gemini/AGENTS.md` or the equivalent. The user then asks the session to work with aligndev.
+Without a skill, add this section to the developer's global agent instructions instead: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`, `~/.gemini/AGENTS.md` or the equivalent. The user then asks the session to work with the AlignFirst Assistant.
 
 ```markdown
-## AlignDev
+## AlignFirst Assistant
 
-When the user mentions **aligndev**, follow the `aligndev` playbook if it is already in context. Otherwise, run `npx -y aligndev guide` and follow it. This command relies on the host environment, which a restricted shell can block. With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.
+When the user mentions the **AlignFirst Assistant**, follow its playbook if it is already in context. Otherwise, run `{{CMD}} assistant guide` and follow it. This command relies on the host environment, which a restricted shell can block.
 ```
 
 ### Claude Code launch timeout
@@ -180,8 +180,8 @@ When the user uses Paseo, follow `{{CMD}} setup guide paseo`.
 
 The skill supplies instructions only. Neither extension installs it, the CLI, profiles or the other extension. Obtain approval before a global installation:
 
-- **Pi as the assistant's harness:** `pi install npm:@alignfirst/pi-background`. This generic tool runs the ordinary quoted `aligndev code` command; the playbook supplies `--quiet`, a unique run identity, result retrieval and workflow decisions.
-- **Pi as the agent's harness:** `pi install npm:@alignfirst/pi-subagent` in the agent's environment, for isolated plan and review assignments. The assistant still delegates through `aligndev code`, never directly through `subagent`.
+- **Pi as the assistant's harness:** `pi install npm:@alignfirst/pi-background`. This generic tool runs the ordinary quoted `{{CMD}} code` command; the playbook supplies `--quiet`, a unique run identity, result retrieval and workflow decisions.
+- **Pi as the agent's harness:** `pi install npm:@alignfirst/pi-subagent` in the agent's environment, for isolated plan and review assignments. The assistant still delegates through `{{CMD}} code`, never directly through `subagent`.
 
 Install both when both roles use Pi. Before installing the packaged subagent replacement, identify any existing extension registering `subagent` and obtain explicit approval to disable it through `pi config`. Do not overwrite the local extension or profiles, or load both implementations. Reload after installation; `/reload` cancels active jobs and subagents.
 
@@ -189,13 +189,13 @@ Install current stable packages and inspect their declared Pi peer and Node runt
 
 ## 5. Start the assistant
 
-Start the assistant's harness in the project's repository and invoke `/aligndev` in Claude Code or Antigravity, `$aligndev` in Codex, or `/skill:aligndev` in Pi. The skill runs `npx -y aligndev guide`, or `bunx --bun aligndev guide` with Bun; no global AlignDev CLI installation is required. Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
+Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi. The skill runs `{{CMD}} assistant guide`; no global CLI installation is required. Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
 
 A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or `~/.alignfirst/ASSISTANTS.md` give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
 
 ## Permissions
 
-As the assistant's harness, Claude Code, Codex and Antigravity use their established elevation: request escalated permissions in Codex, disable Claude Code's sandbox for the launch when it is enabled, or run every `aligndev` and `alignfirst` command outside Antigravity's sandbox. The developer approves those requests because the agent needs network access and writes outside the project.
+As the assistant's harness, Claude Code, Codex and Antigravity use their established elevation: request escalated permissions in Codex, disable Claude Code's sandbox for the launch when it is enabled, or run every `alignfirst` command outside Antigravity's sandbox. The developer approves those requests because the agent needs network access and writes outside the project.
 
 Pi and both extensions use ordinary OS permissions. The cwd controls discovery, not filesystem isolation. Saved project trust controls resource loading, not tool access. A profile's `skipPermissions` has no effect on Pi. The CLI prepares companions and injects project context; the generic tool only honors the command and cwd.
 
@@ -203,9 +203,9 @@ Pi and both extensions use ordinary OS permissions. The cwd controls discovery, 
 
 A delegated run uses Antigravity's auto mode. Its commands run first in a terminal sandbox: no network, a read-only home, and the workspace, `/tmp` and the companion directory writable.
 
-The sandbox hides other directories, the main checkout of a linked git worktree included. From a linked worktree, AlignDev also makes the repository's common git directory writable, so `git` commands run in the sandbox, commits included. The rest of the main checkout stays hidden.
+The sandbox hides other directories, the main checkout of a linked git worktree included. From a linked worktree, `{{CMD}} code` also makes the repository's common git directory writable, so `git` commands run in the sandbox, commits included. The rest of the main checkout stays hidden.
 
-Antigravity starts its shell in the writable directory whose path sorts first, the companion or the git directory included. AlignDev's prompt names the working directory, and the agent runs its commands there.
+Antigravity starts its shell in the writable directory whose path sorts first, the companion or the git directory included. The launch prompt names the working directory, and the agent runs its commands there.
 
 Antigravity may let a command leave the sandbox, by its own evaluation. In a headless run, it refuses `npx` commands, and nothing can approve them. A delegated protocol then stops at its first `alignfirst` command.
 
@@ -231,4 +231,4 @@ The rule names the project's runner: `npx`, `bunx` or the installed binary.
 
 The sandbox hides `/run/user/<uid>`. A version manager that links `node` there, such as fnm's multishell, leaves sandboxed commands without `node`.
 
-AlignDev never edits Antigravity's settings.
+The CLI never edits Antigravity's settings.

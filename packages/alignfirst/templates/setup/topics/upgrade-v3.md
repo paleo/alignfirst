@@ -4,7 +4,7 @@ Replace full-content protocol skills and the `plans-share` package with the Alig
 
 ## The CLI
 
-The migrated project invokes the CLI as `{{CMD}}` and declares no dependency on it. An AlignDev OpenClaw host installs its protected CLIs through its own update runbook.
+The migrated project invokes the CLI as `{{CMD}}` and declares no dependency on it. An OpenClaw host of the AlignFirst Assistant installs its protected CLIs through its own update runbook.
 
 ## Inventory the `plans-share` Contract
 
@@ -59,7 +59,7 @@ Use these replacements throughout the repository:
 | `plans-share check` | `{{CMD}} plans check` |
 | `plans-share archive <ticket>` | `{{CMD}} plans archive <ticket>` |
 | `plans-share auto-archive` | `{{CMD}} plans auto-archive` |
-| `PLANS_SHARE_ARCHIVE_DAYS` | `ALIGNFIRST_ARCHIVE_DAYS` |
+| `PLANS_SHARE_ARCHIVE_DAYS` | `sync.archiveDays` in `~/.alignfirst/settings.json` |
 
 Replace every caller of the deleted npm scripts with the direct `{{CMD}}` command. Repeat the repository-wide search after editing. No active legacy command, package reference, script name or environment variable may remain; report any historical reference retained on purpose.
 

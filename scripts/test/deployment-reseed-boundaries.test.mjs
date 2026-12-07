@@ -26,7 +26,7 @@ import {
 
 const template = fileURLToPath(
   new URL(
-    "../../skills/aligndev-openclaw-setup/assets/aligndev-openclaw-template/",
+    "../../skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/",
     import.meta.url,
   ),
 );
@@ -143,8 +143,8 @@ function withFixture(agent, callback) {
   const definition = agents[agent];
   const native = join(home, definition.directory);
   const journal = join(root, "journal");
-  const settings = join(infra, "aligndev.settings.json");
-  const deployed = join(home, ".alignfirst/aligndev.settings.json");
+  const settings = join(infra, "alignfirst.settings.json");
+  const deployed = join(home, ".alignfirst/settings.json");
   const f = {
     root,
     home,

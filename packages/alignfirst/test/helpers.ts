@@ -1,12 +1,20 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { main } from "../src/cli.js";
+import type { CodeOverrides } from "../src/code/code-cli.js";
 import type { Output } from "../src/context.js";
 
 export const packageVersion = readPackageVersion();
+
+// The environment of a run through `npx`: the guides print the `npx -y` command forms.
+export const NPX_ENV = {
+  npm_config_user_agent: "npm/11.19.0 node/v26.0.0 linux x64",
+  npm_command: "exec",
+  npm_lifecycle_event: "npx",
+};
 
 /** Keeps the developer's companion registry out of the tests. */
 const DEFAULT_HOME = mkdtempSync(join(tmpdir(), "alignfirst-home-"));
@@ -19,6 +27,7 @@ export interface RunOptions {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   home?: string;
+  codeOverrides?: CodeOverrides;
 }
 
 export interface RunResult {
@@ -47,6 +56,7 @@ export async function runMain(args: string[], options: RunOptions): Promise<RunR
     home: options.home ?? DEFAULT_HOME,
     stdout,
     stderr,
+    codeOverrides: options.codeOverrides,
   });
   return { code, stdout: stdout.text(), stderr: stderr.text() };
 }
@@ -89,6 +99,27 @@ export function writeRegistry(home: string, value: unknown): void {
   writeFileSync(join(dir, "registry.json"), JSON.stringify(value));
 }
 
+// Single-profile fixture builder: `code` is the profile body, emitted under code.profiles.test and
+// named by code.fallbackProfile. A detected coding agent selects its built-ins over the fallback.
+export function writeConfig(
+  home: string,
+  config: { project?: { root: string }; code?: object },
+): string {
+  const { code, ...settings } = config;
+  return writeSettings(home, {
+    ...settings,
+    ...(code === undefined ? {} : { code: { fallbackProfile: "test", profiles: { test: code } } }),
+  });
+}
+
+// Writes `~/.alignfirst/settings.json` as given, for multi-profile and structural-validation fixtures.
+export function writeSettings(home: string, config: object): string {
+  const path = join(home, ".alignfirst", "settings.json");
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(config, undefined, 2)}\n`);
+  return path;
+}
+
 export interface CompanionProject {
   root: string;
   home: string;
@@ -111,7 +142,7 @@ export function makeCompanionProject(
       "~/app": {
         dir: "app",
         items,
-        ...(profile === undefined ? {} : { aligndev: { profile } }),
+        ...(profile === undefined ? {} : { assistant: { profile } }),
       },
     },
   });

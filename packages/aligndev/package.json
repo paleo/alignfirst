@@ -3,7 +3,7 @@
   "version": "0.38.0",
   "license": "CC0-1.0",
   "author": "Thomas MUR",
-  "description": "The AlignDev CLI: the assistant's playbook, coding-agent delegation, and project inventory.",
+  "description": "Replaced by the alignfirst CLI. This final release prints an upgrade notice.",
   "keywords": [
     "ai",
     "agent",
@@ -22,38 +22,14 @@
     "url": "git+https://github.com/paleo/alignfirst.git",
     "directory": "packages/aligndev"
   },
-  "engines": {
-    "node": ">=22.13.0"
-  },
-  "packageManager": "npm@12.2.0",
   "type": "module",
   "bin": {
     "aligndev": "bin/aligndev.mjs"
   },
   "files": [
-    "bin",
-    "dist",
-    "templates"
+    "bin"
   ],
   "publishConfig": {
     "access": "public"
-  },
-  "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "clear": "rimraf dist/*",
-    "lint": "biome check",
-    "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
-  },
-  "dependencies": {
-    "@alignfirst/docmap": "~0.13.1",
-    "@alignfirst/workspace": "~0.43.1"
-  },
-  "devDependencies": {
-    "@types/node": "~26.6.11",
-    "rimraf": "~6.1.4",
-    "typescript": "~7.0.2",
-    "vitest": "~5.1.2"
   }
 }

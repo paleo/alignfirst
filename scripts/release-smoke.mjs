@@ -38,21 +38,15 @@ function smokeTestRelease() {
     process.argv.slice(2).every((arg) => arg === "--cli-only"),
     "Unknown smoke option",
   );
-  const [docmap, workspace, alignfirst, aligndev] = [
-    "docmap",
-    "workspace",
-    "alignfirst",
-    "aligndev",
-  ].map(packWorkspace);
-  const cliRoot = disposableInstall("cli", [docmap, workspace, alignfirst, aligndev]);
-  for (const packed of [docmap, workspace, alignfirst, aligndev]) {
+  const [docmap, workspace, alignfirst] = ["docmap", "workspace", "alignfirst"].map(packWorkspace);
+  const cliRoot = disposableInstall("cli", [docmap, workspace, alignfirst]);
+  for (const packed of [docmap, workspace, alignfirst]) {
     assert.equal(installedManifest(cliRoot, packed.name).version, packed.version);
     const installed = join(cliRoot, "node_modules", packed.name);
     assert.equal(realpathSync(installed), installed, `${packed.name} must come from its tarball`);
   }
   verifyCliVersion(cliRoot, "alignfirst", ["--version"], alignfirst.version);
   verifyCliVersion(cliRoot, "alignfirst", ["docmap", "--version"], docmap.version);
-  verifyCliVersion(cliRoot, "aligndev", ["--version"], aligndev.version);
   verifyCliVersion(cliRoot, "docmap", ["--version"], docmap.version);
   verifyInvocationConsumers(cliRoot);
   verifyPackagedWorkspaces({
@@ -63,7 +57,7 @@ function smokeTestRelease() {
     evidence: process.env.PACKAGED_WORKSPACE_EVIDENCE,
   });
   console.log(
-    `CLI release smoke passed: docmap@${docmap.version}, workspace@${workspace.version}, alignfirst@${alignfirst.version}, aligndev@${aligndev.version}.`,
+    `CLI release smoke passed: docmap@${docmap.version}, workspace@${workspace.version}, alignfirst@${alignfirst.version}.`,
   );
   if (process.argv.includes("--cli-only")) return;
   const [subagent, background] = ["pi-subagent", "pi-background"].map(packWorkspace);
@@ -73,7 +67,6 @@ function smokeTestRelease() {
     const directory = join(root, "node_modules", packed.name);
     assert(!existsSync(join(directory, "node_modules")), "No bundled host/sibling copies");
     assert(!existsSync(join(root, "node_modules/alignfirst")));
-    assert(!existsSync(join(root, "node_modules/aligndev")));
     for (const script of ["pi-packed-smoke.mjs", "pi-smoke-provider.mjs"])
       copyFileSync(join(repositoryRoot, "scripts", script), join(root, script));
     execFileSync(process.execPath, [join(root, "pi-packed-smoke.mjs"), packed.name], {
@@ -84,7 +77,7 @@ function smokeTestRelease() {
     });
   }
   console.log(
-    `Release smoke passed: alignfirst@${alignfirst.version}, aligndev@${aligndev.version}, Pi ${PI_HOST_VERSION}, each extension independently.`,
+    `Release smoke passed: alignfirst@${alignfirst.version}, Pi ${PI_HOST_VERSION}, each extension independently.`,
   );
 }
 
@@ -104,11 +97,9 @@ function verifyInvocationConsumers(root) {
          "bunx --bun alignfirst");
        assert.equal(realpathSync(fileURLToPath(import.meta.resolve("@alignfirst/docmap/invocation"))),
          join(process.cwd(), "node_modules/@alignfirst/docmap/dist/invocation.js"));
-       for (const consumer of ["alignfirst", "aligndev"]) {
-         const parent = pathToFileURL(join(process.cwd(), "node_modules", consumer, "package.json"));
-         assert.equal(realpathSync(fileURLToPath(import.meta.resolve("@alignfirst/workspace", parent))),
-           join(process.cwd(), "node_modules/@alignfirst/workspace/dist/index.js"));
-       }`,
+       const parent = pathToFileURL(join(process.cwd(), "node_modules/alignfirst/package.json"));
+       assert.equal(realpathSync(fileURLToPath(import.meta.resolve("@alignfirst/workspace", parent))),
+         join(process.cwd(), "node_modules/@alignfirst/workspace/dist/index.js"));`,
     ],
     { cwd: root, env: isolatedEnvironment(root), stdio: "inherit", timeout: 10000 },
   );
@@ -117,25 +108,22 @@ function verifyInvocationConsumers(root) {
   const project = join(root, "project");
   mkdirSync(project);
   execFileSync("git", ["init", "--quiet"], { cwd: project, env });
+  const alignfirst = join(root, "node_modules/.bin/alignfirst");
   const report = JSON.parse(
-    execFileSync(
-      join(root, "node_modules/.bin/aligndev"),
-      ["project", "status", project, "--json"],
-      {
-        cwd: root,
-        env,
-        encoding: "utf8",
-        timeout: 10000,
-      },
-    ),
+    execFileSync(alignfirst, ["project", "status", project, "--json"], {
+      cwd: root,
+      env,
+      encoding: "utf8",
+      timeout: 10000,
+    }),
   );
-  assert.equal(report.path, project, "Packed AlignDev must load the real AlignFirst config report");
+  assert.equal(report.path, project, "The packed assistant must load the project's config report");
   assert.equal(report.companion, null);
   assert.equal(report.locations.docs.path, join(project, "docs"));
   assert.equal(report.locations.alignfirst.path, join(project, "alignfirst.json"));
   assert.equal(report.portRange, null);
   const config = JSON.parse(
-    execFileSync(join(root, "node_modules/.bin/alignfirst"), ["config", "--json"], {
+    execFileSync(alignfirst, ["config", "--json"], {
       cwd: project,
       env,
       encoding: "utf8",
@@ -223,7 +211,13 @@ function isolatedEnvironment(root) {
   for (const key of Object.keys(env)) {
     if (
       /API_KEY|TOKEN|SECRET|PASSWORD/.test(key) ||
-      ["NODE_PATH", "NODE_OPTIONS", "PI_PACKAGE_DIR", "PI_MANAGED_INSTALL_ROOT"].includes(key) ||
+      [
+        "NODE_PATH",
+        "NODE_OPTIONS",
+        "PI_PACKAGE_DIR",
+        "PI_MANAGED_INSTALL_ROOT",
+        "ALIGNFIRST_DELEGATED_AGENT",
+      ].includes(key) ||
       /^(npm_|NPM_|BUN_|INIT_CWD$)/.test(key)
     )
       delete env[key];

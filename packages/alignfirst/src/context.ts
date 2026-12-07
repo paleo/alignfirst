@@ -1,7 +1,9 @@
 import type { Invocation, InvocationCommand } from "@alignfirst/docmap/invocation";
 import type { WorkspaceCommands } from "@alignfirst/workspace";
+import type { CodeOverrides } from "./code/code-cli.js";
 import type { ResolvedProjectConfig } from "./project-config-types.js";
 import type { ConfigSelection, ProjectLayout } from "./project-layout.js";
+import type { AssistantSettingsSource, Settings } from "./settings.js";
 
 export interface Output {
   write(text: string): void;
@@ -25,4 +27,8 @@ export interface CommandContext extends Streams {
   projectConfig?: ResolvedProjectConfig;
   layout?: ProjectLayout;
   configSelection?: ConfigSelection;
+  settings?: Settings;
+  assistantSettings?: AssistantSettingsSource;
+  /** Replaces dependencies of `code`, for tests. */
+  codeOverrides?: CodeOverrides;
 }

@@ -17,7 +17,7 @@ import {
 afterEach(removeSyncFixtures);
 
 it("consolidates repeated sync edits and preserves the final local session contents", async () => {
-  const path = "product-plans/78/_aligndev/x.md";
+  const path = "product-plans/78/_sessions/x.md";
   const fixture = await makeSyncFixture({ [path]: "base\n" });
   for (const content of ["first\n", "second\n", "final local\n"]) {
     write(fixture.clone, path, content);
@@ -28,7 +28,7 @@ it("consolidates repeated sync edits and preserves the final local session conte
   const result = await runMain(["sync"], { cwd: fixture.product });
   expect(result.code, result.stderr).toBe(0);
   expect(remoteContent(fixture, path)).toBe("remote\n");
-  expect(remoteContent(fixture, "product-plans/78/_aligndev/x-local-2.md")).toBe("final local\n");
+  expect(remoteContent(fixture, "product-plans/78/_sessions/x-local-2.md")).toBe("final local\n");
   expect(findStoppedRebase(fixture.clone)).toBeUndefined();
 });
 
@@ -70,26 +70,29 @@ it("drops a net-empty sync history back to the upstream", async () => {
   expect(git(fixture.clone, "rev-parse", "HEAD")).toBe(base);
 });
 
-it("keeps a running log untracked until completion", async () => {
-  const fixture = await makeSyncFixture();
-  const path = "product-plans/78/_aligndev/run.running.md";
-  write(fixture.clone, path, "---\nstatus: running\n---\ntranscript\n");
-  write(fixture.clone, "note.md", "other document");
-  const result = await runMain(["sync"], { cwd: fixture.product });
-  expect(result.code, result.stderr).toBe(0);
-  expect(git(fixture.remote, "ls-tree", "-r", "--name-only", "HEAD")).not.toContain(path);
-  expect(git(fixture.clone, "ls-files", "--others", "--exclude-standard")).toBe(path);
-  expect(git(fixture.clone, "ls-files", "--cached")).not.toContain(path);
-  const completed = path.replace(".running.md", ".md");
-  write(fixture.clone, completed, "---\nstatus: succeeded\n---\nfinished\n");
-  rmSync(join(fixture.clone, path));
-  expect((await runMain(["sync"], { cwd: fixture.product })).code).toBe(0);
-  expect(remoteContent(fixture, completed)).toBe("---\nstatus: succeeded\n---\nfinished\n");
-});
+it.each(["_sessions", "_aligndev"])(
+  "keeps a running log in %s untracked until completion",
+  async (sessions) => {
+    const fixture = await makeSyncFixture();
+    const path = `product-plans/78/${sessions}/run.running.md`;
+    write(fixture.clone, path, "---\nstatus: running\n---\ntranscript\n");
+    write(fixture.clone, "note.md", "other document");
+    const result = await runMain(["sync"], { cwd: fixture.product });
+    expect(result.code, result.stderr).toBe(0);
+    expect(git(fixture.remote, "ls-tree", "-r", "--name-only", "HEAD")).not.toContain(path);
+    expect(git(fixture.clone, "ls-files", "--others", "--exclude-standard")).toBe(path);
+    expect(git(fixture.clone, "ls-files", "--cached")).not.toContain(path);
+    const completed = path.replace(".running.md", ".md");
+    write(fixture.clone, completed, "---\nstatus: succeeded\n---\nfinished\n");
+    rmSync(join(fixture.clone, path));
+    expect((await runMain(["sync"], { cwd: fixture.product })).code).toBe(0);
+    expect(remoteContent(fixture, completed)).toBe("---\nstatus: succeeded\n---\nfinished\n");
+  },
+);
 
 it("keeps an archived running log local too", async () => {
   const fixture = await makeSyncFixture();
-  const path = "product-plans/_archives/78/_aligndev/run.running.md";
+  const path = "product-plans/_archives/78/_sessions/run.running.md";
   write(fixture.clone, path, "---\nstatus: running\n---\n");
   const result = await runMain(["sync"], { cwd: fixture.product });
   expect(result.code, result.stderr).toBe(0);
@@ -98,7 +101,7 @@ it("keeps an archived running log local too", async () => {
 
 it("keeps a running log local through automatic conflict resolution", async () => {
   const fixture = await makeSyncFixture({ "product-plans/80/spec.md": "base\n" });
-  const running = "product-plans/80/_aligndev/run.running.md";
+  const running = "product-plans/80/_sessions/run.running.md";
   const content = "---\nstatus: running\n---\ntranscript\n";
   write(fixture.clone, running, content);
   write(fixture.clone, "product-plans/80/spec.md", "local\n");

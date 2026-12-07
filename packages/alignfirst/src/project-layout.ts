@@ -50,7 +50,7 @@ export const ITEM_NAMES = [
   "workspaceRuntime",
   "docs",
   ".plans",
-  "_aligndev",
+  "_sessions",
 ] as const;
 // The directory holding the companions and their registry. A symlink there moves them elsewhere.
 const COMPANIONS_ROOT = "~/.alignfirst/companions";
@@ -68,8 +68,8 @@ const registryProjectShape = object<RegistryProject>(
         token: nonEmptyString,
       }),
     ),
-    aligndev: optional(
-      object<AligndevProjectSettings>({ profile: profileValue }, warnUnknownRegistrySetting),
+    assistant: optional(
+      object<AssistantProjectSettings>({ profile: profileValue }, warnUnknownRegistrySetting),
     ),
     items: optional(registryItemsValue),
   },
@@ -83,7 +83,7 @@ const registryItemsShape = object<RegistryItems>(
     workspaceRuntime: optional(itemSetting),
     docs: optional(itemSetting),
     ".plans": optional(itemSetting),
-    _aligndev: optional(literal("companion", "auto")),
+    _sessions: optional(literal("companion", "auto")),
   },
   warnUnknownRegistrySetting,
 );
@@ -95,7 +95,7 @@ const registryFileShape = object<RegistryFile>(
 export type ItemName = (typeof ITEM_NAMES)[number];
 
 export interface ProjectLayout {
-  aligndev: AligndevProjectSettings | null;
+  assistant: AssistantProjectSettings | null;
   companion: CompanionLayout | null;
   /** The project root the locations resolve from: the worktree top level, or the cwd outside Git. */
   root: string;
@@ -108,7 +108,7 @@ export interface ProjectLayout {
 export type SelectionOrigin = "item" | "defaultLocation" | "builtin";
 export type ProjectLocations = Record<ItemName, ItemLocation>;
 
-export interface AligndevProjectSettings {
+export interface AssistantProjectSettings {
   profile: string;
 }
 
@@ -123,9 +123,9 @@ export interface CompanionLayout {
   defaultLocation: ItemSetting;
 }
 
-export type ItemSettings = Record<ItemName, ItemSetting | AligndevSetting>;
+export type ItemSettings = Record<ItemName, ItemSetting | SessionsSetting>;
 export type ItemSetting = "companion" | "project" | "auto";
-export type AligndevSetting = "companion" | "auto";
+export type SessionsSetting = "companion" | "auto";
 
 export interface ItemLocation {
   /** Absolute. */
@@ -136,7 +136,7 @@ export interface ItemLocation {
 
 type FileItemName = Exclude<
   ItemName,
-  "alignfirst" | "_aligndev" | "workspaceRuntime" | "assistantInstructionsFile"
+  "alignfirst" | "_sessions" | "workspaceRuntime" | "assistantInstructionsFile"
 >;
 
 interface RegistryFile {
@@ -148,7 +148,7 @@ interface RegistryProject {
   dir?: string;
   items?: RegistryItems;
   defaultLocation?: ItemSetting;
-  aligndev?: AligndevProjectSettings;
+  assistant?: AssistantProjectSettings;
   removalClaim?: RemovalClaim;
 }
 
@@ -164,7 +164,7 @@ interface RegistryItems {
   workspaceRuntime?: ItemSetting;
   docs?: ItemSetting;
   ".plans"?: ItemSetting;
-  _aligndev?: AligndevSetting;
+  _sessions?: SessionsSetting;
 }
 
 interface Registry extends RegistryFile {
@@ -217,7 +217,7 @@ export interface ConfigSelection {
   alignfirst: ItemLocation;
   root: string;
   companion: CompanionLayout | null;
-  aligndev: AligndevProjectSettings | null;
+  assistant: AssistantProjectSettings | null;
   selectionOrigins: Record<ItemName, SelectionOrigin>;
   mainWorktree: string | undefined;
 }
@@ -251,7 +251,7 @@ function selectionForEntry(
     alignfirst,
     root,
     companion,
-    aligndev: entry?.project.aligndev ?? null,
+    assistant: entry?.project.assistant ?? null,
     selectionOrigins: selectionOriginsFor(entry?.project),
     mainWorktree,
   };
@@ -261,7 +261,7 @@ function layoutForSelection({
   alignfirst,
   root,
   companion,
-  aligndev,
+  assistant,
   selectionOrigins,
   mainWorktree,
 }: ConfigSelection): ProjectLayout {
@@ -277,7 +277,7 @@ function layoutForSelection({
     root,
   );
   return {
-    aligndev,
+    assistant,
     companion,
     root,
     projectConfig,
@@ -328,15 +328,39 @@ function resolveCompanion(
 }
 
 function registryProjectValue(value: unknown, path: string, warningPath = path): RegistryProject {
-  const project = registryProjectShape(value, path, warningPath);
+  const project = registryProjectShape(renameLegacyRegistryKeys(value), path, warningPath);
   if (
     project.dir === undefined &&
     (project.items !== undefined || project.defaultLocation !== undefined)
   )
     throw shapeError(path, 'define "dir" when "items" or "defaultLocation" is set');
-  if (project.dir === undefined && project.aligndev === undefined)
-    throw shapeError(path, 'define "dir" or "aligndev"');
+  if (project.dir === undefined && project.assistant === undefined)
+    throw shapeError(path, 'define "dir" or "assistant"');
   return project;
+}
+
+// compat(aligndev): remove in v1
+function renameLegacyRegistryKeys(value: unknown): unknown {
+  return isPlainObject(value) ? renameLegacyEntryKeys(value) : value;
+}
+
+/** Renames the keys `aligndev` and `items._aligndev` of an entry, silently. A new key wins. */
+// compat(aligndev): remove in v1
+function renameLegacyEntryKeys(project: RawRegistryProject): RawRegistryProject {
+  const renamed = renameKey(project, "aligndev", "assistant");
+  if (!isPlainObject(renamed.items)) return renamed;
+  return { ...renamed, items: renameKey(renamed.items, "_aligndev", "_sessions") };
+}
+
+// compat(aligndev): remove in v1
+function renameKey(
+  value: Record<string, unknown>,
+  legacy: string,
+  current: string,
+): Record<string, unknown> {
+  if (!Object.hasOwn(value, legacy)) return value;
+  const { [legacy]: legacyValue, ...rest } = value;
+  return Object.hasOwn(rest, current) ? rest : { ...rest, [current]: legacyValue };
 }
 
 function registryItemsValue(value: unknown, path: string, warningPath = path): RegistryItems {
@@ -455,15 +479,15 @@ function effectiveItems({ items = {}, defaultLocation = "auto" }: RegistryProjec
     workspaceRuntime: items.workspaceRuntime ?? defaultLocation,
     docs: items.docs ?? defaultLocation,
     ".plans": items[".plans"] ?? defaultLocation,
-    _aligndev: items._aligndev ?? (defaultLocation === "companion" ? "companion" : "auto"),
+    _sessions: items._sessions ?? (defaultLocation === "companion" ? "companion" : "auto"),
   };
 }
 
 function assertValidItems(registry: Registry, items: ItemSettings, entry: RegistryEntry): void {
-  if (items._aligndev !== "companion" || items[".plans"] !== "auto") return;
+  if (items._sessions !== "companion" || items[".plans"] !== "auto") return;
   throw invalidRegistry(
     registry.path,
-    `"_aligndev": "companion" requires ".plans" set to "companion" or "project" (key: ${entry.key})`,
+    `"_sessions": "companion" requires ".plans" set to "companion" or "project" (key: ${entry.key})`,
   );
 }
 
@@ -487,8 +511,8 @@ function resolveLocations(
     },
     docs: locate("docs"),
     ".plans": plans,
-    _aligndev:
-      companion?.items._aligndev === "companion" ? companionCopy(companion, ".plans") : plans,
+    _sessions:
+      companion?.items._sessions === "companion" ? companionCopy(companion, ".plans") : plans,
   };
 }
 
@@ -619,15 +643,15 @@ function pathExists(path: string): boolean {
 export function renderItemLocation(
   name: ItemName,
   location: ItemLocation,
-  setting?: ItemSetting | AligndevSetting,
+  setting?: ItemSetting | SessionsSetting,
 ): string {
   const label = setting === undefined ? name : `${name} (${setting})`;
   return `${label}: ${location.path} (${location.in}${location.exists ? "" : ", missing"})`;
 }
 
-/** The `_aligndev` tree when it is not the resolved `.plans` and exists. */
+/** The `_sessions` tree when it is not the resolved `.plans` and exists. */
 export function separateSessionTree(layout: ProjectLayout): string | undefined {
-  const sessions = layout.locations._aligndev;
+  const sessions = layout.locations._sessions;
   if (!sessions.exists || sessions.path === layout.locations[".plans"].path) return;
   return sessions.path;
 }
@@ -728,7 +752,11 @@ function registerCompanionLocked(
   )
     return { storageMoveFrom: current };
   const original = registry.raw.projects[entry.key];
-  const rawProject = withSelections({ ...original, dir: entry.project.dir }, options);
+  // compat(aligndev): remove in v1 (renameLegacyEntryKeys)
+  const rawProject = withSelections(
+    renameLegacyEntryKeys({ ...original, dir: entry.project.dir }),
+    options,
+  );
   const changed = JSON.stringify(rawProject) !== JSON.stringify(original);
   if (changed) writeRegistry(registry, { ...registry.raw.projects, [entry.key]: rawProject });
   const created = options.createDir && !pathExists(entry.dir);
@@ -957,7 +985,7 @@ export interface CompanionUnregistration {
   removed: boolean;
   /** `removeDir` kept the directory: it is outside the companions root. */
   keptOutsideRoot: boolean;
-  aligndev: AligndevProjectSettings | null;
+  assistant: AssistantProjectSettings | null;
   retainedRuntimePaths: string[];
 }
 
@@ -1022,7 +1050,7 @@ export async function unregisterCompanion(
         removalClaim: _claim,
         ...remaining
       } = projects[key];
-      if (registry.projects[key].aligndev) projects[key] = remaining;
+      if (registry.projects[key].assistant) projects[key] = renameLegacyEntryKeys(remaining);
       else delete projects[key];
       writeRegistry(registry, projects);
     });
@@ -1070,7 +1098,7 @@ function planCompanionUnregistration(
   const deletable = removeDir && isSameOrInside(dir, root);
   if (deletable)
     assertRemovableDir(registry, companionEntry, entries, { force, mainWorktree, realHome });
-  const aligndev = entry.project.aligndev ?? null;
+  const assistant = entry.project.assistant ?? null;
   const removed = deletable && entries !== undefined;
   return {
     registry: path,
@@ -1079,7 +1107,7 @@ function planCompanionUnregistration(
     empty: entries && entries.length === 0,
     removed,
     keptOutsideRoot: removeDir && !deletable && entries !== undefined,
-    aligndev,
+    assistant,
     retainedRuntimePaths: removed ? [] : retainedRuntimePaths,
   };
 }
