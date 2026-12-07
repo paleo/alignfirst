@@ -36,10 +36,13 @@ import { assertSettingsFilesValid } from "./settings.js";
 // They stay available under any version, to diagnose and repair a pin.
 const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup"];
 
-// Read-only, they diagnose an invalid settings file; any other command refuses to run on it.
-// `--help` and `--version` run before the check.
+// Read-only, they diagnose an invalid settings file, or watch the running agents during its repair;
+// any other command refuses to run on it. The help of every command is exempt too.
 const SETTINGS_EXEMPT_COMMANDS = ["config", "doctor"];
-const SETTINGS_EXEMPT_SETUP_COMMANDS = [undefined, "guide"];
+const SETTINGS_EXEMPT_SUBCOMMANDS = new Map<string, (string | undefined)[]>([
+  ["setup", [undefined, "guide"]],
+  ["code", ["status"]],
+]);
 
 // Workspace and dev subcommands prepare a worktree before its dependencies are installed, or stop
 // the services of another worktree: workspace setup and cross-worktree stops launch them with the
@@ -132,8 +135,14 @@ export async function main(options?: MainOptions): Promise<number> {
 }
 
 function isSettingsExempt(command: string, args: string[]): boolean {
-  if (SETTINGS_EXEMPT_COMMANDS.includes(command)) return true;
-  return command === "setup" && SETTINGS_EXEMPT_SETUP_COMMANDS.includes(args[0]);
+  if (SETTINGS_EXEMPT_COMMANDS.includes(command) || isHelpRequest(args)) return true;
+  return SETTINGS_EXEMPT_SUBCOMMANDS.get(command)?.includes(args[0]) === true;
+}
+
+/** `--help` or `-h` before a `--` terminator: every command parses it as its help. */
+function isHelpRequest(args: string[]): boolean {
+  const end = args.indexOf("--");
+  return (end === -1 ? args : args.slice(0, end)).some((arg) => arg === "--help" || arg === "-h");
 }
 
 function isPinExempt(command: string, args: string[]): boolean {

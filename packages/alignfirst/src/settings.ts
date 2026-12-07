@@ -138,8 +138,9 @@ export function assertSettingsFilesValid(ctx: SettingsContext): void {
   const problem = invalidSettingsFile(ctx);
   if (problem === undefined) return;
   throw new CliError(
-    `Error: ${problem}. Fix it: until then, only --help, --version, doctor, config, setup and ` +
-      `setup guide run. See \`${ctx.form} setup guide settings\`.`,
+    `Error: ${problem}. Fix it: until then, only --help, --version, the help of each command, ` +
+      "doctor, config, setup, setup guide and code status run. " +
+      `See \`${ctx.form} setup guide settings\`.`,
   );
 }
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
@@ -56,7 +56,7 @@ describe("a settings.json that is not a JSON object", () => {
   ])("blocks every command but the diagnosis ones: %j", async (content, problem) => {
     const { home, project } = makeFixture();
     const path = writeRawSettings(home, "settings.json", content);
-    for (const args of [["ticket", "78"], ["code", "--help"], ["project", "list"], ["sync"]]) {
+    for (const args of [["ticket", "78"], ["code", "quota"], ["project", "list"], ["sync"]]) {
       const result = await runMain(args, { cwd: project, home });
       expect(result.code, args.join(" ")).toBe(1);
       expect(result.stderr).toContain(`invalid settings file ${path}: ${problem}`);
@@ -69,11 +69,49 @@ describe("a settings.json that is not a JSON object", () => {
       ["setup", "guide", "settings"],
     ])
       expect((await runMain(args, { cwd: project, home })).code, args.join(" ")).toBe(0);
+    const status = await runMain(["code", "status", "--no-ticket"], { cwd: project, home });
+    expect(status.stderr).toContain("no session file");
+    expect(status.stderr).not.toContain("invalid settings file");
     const doctor = await runMain(["doctor"], { cwd: project, home });
     expect(doctor.stdout).toContain(`[error] Settings: invalid settings file ${path}`);
     const report = await runMain(["setup"], { cwd: project, home });
     expect(report.stdout).toContain(`invalid settings file ${path}`);
     expect(warnings()).toEqual([]);
+  });
+
+  it("runs the help of every command, without writing anything", async () => {
+    const { root, home, project } = makeFixture();
+    writeRawSettings(home, "settings.json", "bad json");
+    const before = listTree(root);
+    for (const args of HELP_COMMANDS) {
+      const result = await runMain([...args, "--help"], { cwd: project, home });
+      expect(result.code, `${args.join(" ")}: ${result.stderr}`).toBe(0);
+      expect(result.stdout, args.join(" ")).not.toBe("");
+    }
+    const short = await runMain(["sync", "-h"], { cwd: project, home });
+    expect(short.code, short.stderr).toBe(0);
+    expect(listTree(root)).toEqual(before);
+  });
+
+  it("describes no profile in the help of code", async () => {
+    const { home, project } = makeFixture();
+    const path = writeRawSettings(home, "settings.json", "bad json");
+    const result = await runMain(["code", "--help"], {
+      cwd: project,
+      home,
+      env: { CLAUDECODE: "1" },
+    });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain(`unavailable: invalid settings file ${path}`);
+    expect(result.stdout).not.toContain("Effective profile");
+  });
+
+  it("blocks a command whose --help follows the -- terminator", async () => {
+    const { home, project } = makeFixture();
+    writeRawSettings(home, "settings.json", "bad json");
+    const result = await runMain(["docmap", "--", "--help"], { cwd: project, home });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("invalid settings file");
   });
 
   it("never launches with the old file or the built-ins", async () => {
@@ -165,7 +203,34 @@ describe("the old file aligndev.settings.json", () => {
   });
 });
 
+const HELP_COMMANDS = [
+  ["context"],
+  ["guide"],
+  ["ticket"],
+  ["sync"],
+  ["docmap"],
+  ["conventions"],
+  ["workspace"],
+  ["dev"],
+  ["plans"],
+  ["plans", "auto-archive"],
+  ["assistant"],
+  ["assistant", "guide"],
+  ["assistant", "context"],
+  ["code"],
+  ["code", "new"],
+  ["code", "quota"],
+  ["code", "models"],
+  ["project"],
+  ["project", "list"],
+  ["companion"],
+  ["companion", "register"],
+  ["setup", "init"],
+  ["setup", "instructions"],
+];
+
 interface Fixture {
+  root: string;
   home: string;
   project: string;
 }
@@ -179,7 +244,11 @@ function makeFixture(): Fixture {
   const project = join(root, "project");
   mkdirSync(join(project, ".plans"), { recursive: true });
   git(project, "init", "--quiet");
-  return { home, project };
+  return { root, home, project };
+}
+
+function listTree(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: "utf8" }).sort();
 }
 
 function warnings(): string[] {

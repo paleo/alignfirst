@@ -22,7 +22,7 @@ This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assis
 
 ## Validation
 
-A file that cannot be read, is not valid JSON or holds no object blocks the CLI. Every command fails with an error that names the file, except the read-only commands that help to repair it: `{{CMD}} --help`, `{{CMD}} --version`, `{{CMD}} doctor`, `{{CMD}} config`, `{{CMD}} setup` and `{{CMD}} setup guide`. `{{CMD}} doctor` reports the file. The same rule applies to the deprecated `aligndev.settings.json` while it is in use; see `{{CMD}} setup guide upgrade`.
+A file that cannot be read, is not valid JSON or holds no object blocks the CLI. Every command fails with an error that names the file, except these read-only commands: `{{CMD}} --help`, `{{CMD}} --version`, the `--help` of each command, `{{CMD}} doctor`, `{{CMD}} config`, `{{CMD}} setup`, `{{CMD}} setup guide` and `{{CMD}} code status`. `{{CMD}} doctor` reports the file. The same rule applies to the deprecated `aligndev.settings.json` while it is in use; see `{{CMD}} setup guide upgrade`.
 
 Every command that reads a parsable file validates the whole document at each load. What is invalid is ignored with a warning on stderr.
 

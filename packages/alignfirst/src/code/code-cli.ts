@@ -171,6 +171,10 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
     return 0;
   }
   const settings = assistantSettingsOf(ctx);
+  if (command.kind === "help" && settings.invalidFile !== undefined) {
+    ctx.stdout.write(renderUnresolvedHelp(settings.invalidFile, ctx.form));
+    return 0;
+  }
   if (command.kind === "models") return await showModels(ctx, settings, command);
   const report = readReport(ctx);
   if (command.kind === "session") validateEffectivePlans(ctx);
@@ -1080,17 +1084,13 @@ function createMissingCompanion(report: ConfigReport) {
   mkdirSync(companion.dir, { recursive: true });
 }
 
-function renderHelp(
-  code: CodeConfig,
-  models: readonly string[],
-  efforts: readonly string[],
-  { form, cwd }: CodeContext,
-): string {
-  const { harness: agent, profile, defaultModel, defaultEffort } = code;
-  const modelPolicy = describeModelPolicy(models);
-  return `alignfirst code — run a coding agent through AlignFirst protocols.
+/** Without a parsable settings file, the help has no profile to describe. */
+function renderUnresolvedHelp(invalidFile: string, form: string): string {
+  return `${HELP_TITLE}\n\n${renderCodeUsage(form)}The profile-dependent help is unavailable: ${invalidFile}.\n`;
+}
 
-Usage:
+function renderCodeUsage(form: string): string {
+  return `Usage:
   ${form} code new --protocol <protocol> (--ticket <id> | --no-ticket) [--message "..."]
   ${form} code new --catchup --ticket <id> [--protocol <protocol>] [--message-file <path|->]
   ${form} code new --message "..."
@@ -1113,7 +1113,22 @@ Commands:
                         looks the lists up again first, and fails when a pattern has no single
                         match. A fixed selector is checked by the first launch.
 
-Options (status):
+`;
+}
+
+const HELP_TITLE = "alignfirst code — run a coding agent through AlignFirst protocols.";
+
+function renderHelp(
+  code: CodeConfig,
+  models: readonly string[],
+  efforts: readonly string[],
+  { form, cwd }: CodeContext,
+): string {
+  const { harness: agent, profile, defaultModel, defaultEffort } = code;
+  const modelPolicy = describeModelPolicy(models);
+  return `${HELP_TITLE}
+
+${renderCodeUsage(form)}Options (status):
   --ticket <id>         Newest run of that ticket.
   --no-ticket           Newest run of no-ticket work.
   --meta <key>          Newest run tagged with \`--meta <key>\`, wherever it sits.

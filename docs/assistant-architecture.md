@@ -87,7 +87,7 @@ Playbook-topic rendering reads no project report and performs no guide-file disc
 
 A file that cannot be read, is not valid JSON or holds no object blocks the CLI. `main` calls `assertSettingsFilesValid` before the pin check, and every command fails with `Error: invalid settings file <path>: <reason>` and exit code 1. The check only parses, so a command that reads no settings still prints no property warning.
 
-Six read-only commands diagnose and repair the file, so they skip the check: `--help`, `--version`, `doctor`, `config`, `setup` (the report) and `setup guide`. `doctor` reports the file in its `Settings` section, and the setup report in its `Assistant` item. A loader that meets the file records the diagnostic in `invalidFile`, without a warning.
+Read-only commands skip the check, to diagnose and repair the file: `--help`, `--version`, `doctor`, `config`, `setup` (the report) and `setup guide`. `code status` skips it too, so an assistant can watch its running agents during a repair. So does the help of every command: `--help` or `-h` before any `--` terminator. Without a parsable file, `code --help` prints its usage and the diagnostic instead of the profile-dependent part. `doctor` reports the file in its `Settings` section, and the setup report in its `Assistant` item. A loader that meets the file records the diagnostic in `invalidFile`, without a warning.
 
 The old settings file follows the same rule while it is in use. A `settings.json` that does not parse counts as defining `code` and `project`, so the old file never replaces it.
 
