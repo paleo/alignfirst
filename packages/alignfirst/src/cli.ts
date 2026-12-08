@@ -54,7 +54,7 @@ const SETTINGS_EXEMPT_SUBCOMMANDS = new Map<string, (string | undefined)[]>([
 // caller's CLI. `code status` reads durable records and stays available while a pin is repaired.
 const PIN_EXEMPT_SUBCOMMANDS = new Map([
   ["workspace", ["setup", "wait", "__finalize"]],
-  ["dev", ["setup", "down"]],
+  ["dev", ["setup", "down", "__expire"]],
   ["code", ["status"]],
 ]);
 

@@ -346,6 +346,7 @@ export type DevCommand =
       preparationToken?: string;
       verbose?: boolean;
     }
+  | { kind: "expire"; instanceId: string }
   | { kind: "help" };
 
 export function parseDevArgs(argv: string[]): DevCommand {
@@ -374,6 +375,8 @@ function parseDevSubcommand(subcommand: string, tokens: string[]): DevCommand {
       return parseDevStatus(tokens);
     case "setup":
       return parseDevSetup(tokens);
+    case "__expire":
+      return parseExpire(tokens);
     default:
       throw new ConfigError(`Unknown command "${subcommand}". Run \`${devCmd("--help")}\`.`);
   }
@@ -476,6 +479,20 @@ function parseDevSetup(tokens: string[]): DevCommand {
     preparationToken: values["preparation-token"],
     verbose: values.verbose,
   };
+}
+
+/** Internal: launched by a time-limited dev start to stop that run at its deadline. */
+function parseExpire(tokens: string[]): DevCommand {
+  const { values, positionals } = parseArgs({
+    args: tokens,
+    options: { instance: { type: "string" } },
+    allowPositionals: true,
+    strict: true,
+  });
+  rejectDevPositionals(positionals, "dev __expire");
+  if (values.instance === undefined || values.instance.length === 0)
+    throw new ConfigError("`dev __expire` requires `--instance <id>`.");
+  return { kind: "expire", instanceId: values.instance };
 }
 
 function rejectDevPositionals(positionals: string[], command: string): void {

@@ -114,3 +114,21 @@ it("checks source-independent recipe semantics after structural validation", () 
   for (const settings of cases)
     expect(() => validateWorkspaceSettings(settings, "recipe")).toThrow(ConfigError);
 });
+
+it.each([
+  [0, false],
+  [1, true],
+  [1.5, false],
+  [525_600, true],
+  [525_601, false],
+  ["unlimited", true],
+  ["forever", false],
+])("validates maxDurationMinutes %j (accepted=%s)", (maxDurationMinutes, accepted) => {
+  const validate = () =>
+    validateWorkspaceSettings(
+      { devServer: { servers: [], maxDurationMinutes: maxDurationMinutes as never } },
+      "recipe",
+    );
+  if (accepted) expect(validate).not.toThrow();
+  else expect(validate).toThrow(ConfigError);
+});

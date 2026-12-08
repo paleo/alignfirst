@@ -1,6 +1,6 @@
 # Machine Settings
 
-`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the projects root and the sync preferences. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi or Antigravity assistant delegates with the built-in defaults of its own harness.
+`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root and the sync preferences. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi or Antigravity assistant delegates with the built-in defaults of its own harness.
 
 This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `openclaw-alignfirst-assistant` skill.
 
@@ -12,6 +12,7 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 - `autoUpdate` — `true` lets the installed CLI update itself in the background; see `{{CMD}} setup guide install`.
 - `preferInstalled` — `true` sends a package-runner call to the installed CLI; see `{{CMD}} setup guide install`.
 - `code` — the profiles of the assistant; see "The `code` section" below.
+- `devServer.defaultMaxDurationMinutes` — machine default maximum duration for dev servers, in minutes, an integer from 1 to 525600 (one year). Absence means no limit; a project's `devServer.maxDurationMinutes` overrides it, including with `"unlimited"`.
 - `project.root` — the projects directory, required by the OpenClaw playbook and, under a coding-agent assistant, by project creation, onboarding and removal. `{{CMD}} project` scans it unless `--root` names another directory. `~/` uses the configured home; a relative path resolves against the settings directory.
 - `sync.archiveDays` — the staleness threshold of the automatic archive, in days, above 0; see `{{CMD}} setup guide work-files`. Default 7.
 - `sync.retryMs` — how long `{{CMD}} sync` retries a busy or changing synchronization, in milliseconds, 0 or more. Default 30000.
@@ -40,7 +41,8 @@ A command that needs an ignored value fails with the same message, and never fal
 - an automatic selection, without a named profile, while any profile is ignored: the ignored profile could be the one to select;
 - `{{CMD}} project` without `--root`, and the guides that need the projects root, on an ignored `project.root`;
 - `{{CMD}} plans auto-archive` on an ignored `sync.archiveDays`;
-- `{{CMD}} sync` on an ignored `sync.archiveDays` when it archives, and on an ignored `sync.retryMs` when the work files live in a Git repository.
+- `{{CMD}} sync` on an ignored `sync.archiveDays` when it archives, and on an ignored `sync.retryMs` when the work files live in a Git repository;
+- a real `{{CMD}} dev` start on an ignored `devServer.defaultMaxDurationMinutes` when the project manifest omits `devServer.maxDurationMinutes`.
 
 An ignored `cliVersion` only removes the global pin. The `Assistant` item of the `{{CMD}} setup` report lists the ignored parts of `code` and `project`.
 

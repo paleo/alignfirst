@@ -409,6 +409,60 @@ describe("registered callback identity (e2e)", () => {
     },
     TIMEOUT_MS,
   );
+
+  it(
+    "stops a run started with the global default through the detached watchdog",
+    async () => {
+      const target = prepareTarget();
+      const { fx, ctx } = target;
+      const settingsPath = join(fx.root, "home", ".alignfirst", "settings.json");
+      mkdirSync(dirname(settingsPath), { recursive: true });
+      writeFileSync(settingsPath, JSON.stringify({ devServer: { defaultMaxDurationMinutes: 60 } }));
+      const trigger = join(fx.root, "expire-now");
+      const clockShim = join(fx.root, "watchdog-clock.cjs");
+      writeFileSync(
+        clockShim,
+        [
+          'const { existsSync } = require("node:fs");',
+          'if (process.argv.includes("__expire")) {',
+          "  const realNow = Date.now;",
+          `  Date.now = () => realNow() + (existsSync(${JSON.stringify(trigger)}) ? 65 * 60_000 : 0);`,
+          "}",
+        ].join("\n"),
+      );
+      const readyBarrier = newBarrier(fx, "watchdog-ready.release");
+      const started = foreground(
+        target,
+        {
+          E2E_READY_BARRIER: readyBarrier,
+          NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`]
+            .filter(Boolean)
+            .join(" "),
+          BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`]
+            .filter(Boolean)
+            .join(" "),
+        },
+        ["up"],
+      );
+      await waitUntil(() => spawns(fx).length === 1, "spawn before readiness");
+      const beforeReady = Date.now();
+      writeFileSync(readyBarrier, "release\n");
+      await exited(started, 0);
+      const afterStart = Date.now();
+      const [entry] = devEntries(fx);
+      expect(entry.instanceId).toBeDefined();
+      expect(beforeReady).toBeGreaterThan(Date.parse(entry.startedAt));
+      const expiresAt = Date.parse(entry.expiresAt ?? "");
+      expect(expiresAt).toBeGreaterThanOrEqual(beforeReady + 60 * 60_000);
+      expect(expiresAt).toBeLessThanOrEqual(afterStart + 60 * 60_000);
+
+      writeFileSync(trigger, "");
+      await waitUntil(() => devEntries(fx).length === 0, "detached watchdog stop");
+      expect(stops(fx)).toEqual(expectedStops(ctx));
+      await waitUntil(() => !isAlive(spawns(fx)[0].pid), "expired spawn pid");
+    },
+    TIMEOUT_MS,
+  );
 });
 
 function prepareTarget(devSetup = true, companionRuntime = false, legacyService = false): Target {

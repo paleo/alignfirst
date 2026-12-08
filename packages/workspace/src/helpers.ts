@@ -13,6 +13,10 @@ export function setupProgressPath(runtimeDir: string): string {
   return join(runtimeDir, "logs", "workspace-setup.progress");
 }
 
+export function watchdogLogPath(runtimeDir: string): string {
+  return join(runtimeDir, "logs", "dev-server-watchdog.log");
+}
+
 export function patchEnvFile(content: string, patches: Record<string, string>): string {
   const lines = content.trimEnd().split("\n");
   for (const [key, value] of Object.entries(patches)) {

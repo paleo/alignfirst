@@ -224,7 +224,7 @@ The project's checks are routine hygiene. The agent usually runs them on its own
 
 ## Dev-server while working
 
-Before non-trivial code changes, such as executing a plan, stop declared services with `{{CMD}} dev down`: they consume resources and may interfere with the work. Start them with `{{CMD}} dev` only when needed; default workspaces have no services.
+Before non-trivial code changes, such as executing a plan, stop declared services with `{{CMD}} dev down`: they consume resources and may interfere with the work. Start them with `{{CMD}} dev` only when needed; default workspaces have no services. A running server may also stop automatically on its maximum duration: `{{CMD}} dev status` then reports DOWN, and you can start it again when needed.
 
 ## Spec-Plan-Execute workflow
 

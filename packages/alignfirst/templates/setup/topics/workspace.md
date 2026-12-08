@@ -52,7 +52,7 @@ The sample is a Node example, with a concurrency limit bound to the invocation a
 
 `workspace` accepts `sharedDirs`, `gitignoredFiles`, the named sequential steps `preSetup`, `finalize` and `purge`, and `summary`. Finalize runs in a detached child of the installed CLI. Cancelling a waiter leaves an already-spawned finalizer running on its own. Without a custom summary, setup and status report the workspace name, path, branch and preparation status.
 
-`devServer` accepts `ports`, `runFiles`, `runFilesInputs`, the named sequential `setup` steps, `servers`, `maxConcurrentDevServers` and `summary`. `dev setup` allocates ports and reconciles run files before provisioning infrastructure. It runs implicitly before startup.
+`devServer` accepts `ports`, `runFiles`, `runFilesInputs`, the named sequential `setup` steps, `servers`, `maxConcurrentDevServers`, `maxDurationMinutes` and `summary`. `dev setup` allocates ports and reconciles run files before provisioning infrastructure. It runs implicitly before startup.
 
 ### Commands and interpolation
 
@@ -112,6 +112,8 @@ A command service has `kind: "command"`, `name`, `start` and an optional `stop`.
 
 `maxConcurrentDevServers` accepts a nonnegative safe integer, or an environment binding such as `{ "env": "PROJECT_DEV_LIMIT", "default": 5 }`; its value rules are in `{{CMD}} workspace --guide`. The binding is resolved from the invocation environment only on a real start or restart. An already-running `up`, a non-owning foreground attachment, reports, cleanup and setup, including `--full`, never evaluate it. The CLI loads no dotenv file; project scripts may read their own ignored settings explicitly. At capacity, `--evict` stops the oldest environment with its target's recipe, and a stop failure prevents the replacement startup. Exclusive per-worktree startup claims in `dev-startups.json` hold a PID and a unique token across setup and startup; live claims do not age out. Instance tokens protect replacement runs from stale rollback or cleanup. The claims do not make the cross-worktree cap atomic: simultaneous starts can exceed it.
 
+`maxDurationMinutes` accepts an integer from 1 to 525600 (one year), or `"unlimited"` to disable an inherited machine default (`devServer.defaultMaxDurationMinutes` in `~/.alignfirst/settings.json`; see `{{CMD}} setup guide settings`). Omission inherits the machine default, and absence of both leaves the run unlimited. The duration resolves once per real start or restart, and a detached watchdog stops the run at its deadline as `dev down` would, leaving infrastructure intact.
+
 ### Public URLs
 
 For assistant projects, scripts derive browser-facing URLs from the allocated port and `REMOTE_DEV_DOMAIN` (`https://p<port>.<domain>`), else `REMOTE_DEV_HOST` (`http://<host>:<port>`), else localhost. Declare both variables as inputs, so that removing them returns to localhost. Preserve intentionally edited unrelated URL settings. Server-to-server URLs may stay on loopback. Bind on all interfaces only when direct remote access requires it.
@@ -130,7 +132,7 @@ The cleanup commands and their guarantees are in `{{CMD}} workspace --guide`. An
 
 ### Teardown by name
 
-An existing target uses its current branch's recipe, commands, cwd and env. A missing manifest-backed target requires main's purge recipe, which runs there with the missing target's recorded identity and path. Name or label resources with `composeProject`, or with durable name-keyed records under main; never depend on deleted target files. Main's recipe must cover the resource families of every participating branch. Pass an explicit Compose `-p` on every operation. Stop and purge scripts must be idempotent and propagate failures.
+An existing target uses its current branch's recipe, commands, cwd and env. For a missing manifest-backed target, main's purge recipe runs from main with the missing target's recorded identity and path when declared. Without one, cleanup releases the target without purge and reports it on stderr. Name or label resources with `composeProject`, or with durable name-keyed records under main; never depend on deleted target files. Main's recipe must cover the resource families of every participating branch. Pass an explicit Compose `-p` on every operation. Stop and purge scripts must be idempotent and propagate failures.
 
 Failed cleanup keeps its records, even after the PIDs exit. The workspace's `cleanupPending` gate then blocks setup, dev setup and startup until a successful workspace cleanup completes both stop and purge. A successful `dev down` alone cannot clear that gate: repair, then retry `workspace teardown`.
 

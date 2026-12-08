@@ -28,6 +28,7 @@ const REGISTRY_SCHEMA = {
           worktree: { type: "string", pattern: "^/" },
           pids: { type: "object", additionalProperties: { type: "integer", minimum: 1 } },
           startedAt: { type: "string", format: "date-time" },
+          expiresAt: { type: "string", format: "date-time" },
           main: { type: "boolean" },
           cleanupPending: { const: true },
           instanceId: { type: "string", minLength: 1 },
@@ -42,6 +43,8 @@ export interface DevServerEntry {
   worktree: string;
   pids: Record<string, number>;
   startedAt: string;
+  /** Deadline of a time-limited run, ISO 8601. Absent on an unlimited run. */
+  expiresAt?: string;
   main?: boolean;
   cleanupPending?: true;
   instanceId?: string;
@@ -178,6 +181,21 @@ export async function markDevServerCleanupPending(
       data.servers.push(entry);
     }
     if (entry) entry.cleanupPending = true;
+    return entry;
+  });
+}
+
+/** Marks one run `cleanupPending`. Undefined when a stop is already underway or the run was replaced. */
+export async function claimDevServerStop(
+  mainWorktree: string,
+  registryDir: string,
+  worktree: string,
+  instanceId: string,
+): Promise<DevServerEntry | undefined> {
+  return updateDevServers(mainWorktree, registryDir, (data) => {
+    const entry = data.servers.find((server) => resolve(server.worktree) === resolve(worktree));
+    if (entry?.instanceId !== instanceId || entry.cleanupPending === true) return;
+    entry.cleanupPending = true;
     return entry;
   });
 }
@@ -322,6 +340,7 @@ function formatEntry(entry: DevServerEntry): string {
     .join(",");
   const type = entry.main ? "main" : "linked";
   const branch = getWorktreeBranch(entry.worktree) ?? "(detached)";
+  const expires = entry.expiresAt === undefined ? "" : `  expiresAt=${entry.expiresAt}`;
   const cleanup = entry.cleanupPending === true ? "  cleanupPending=true" : "";
-  return `  ${entry.name}  type=${type}  branch=${branch}  pids=${pids}  startedAt=${entry.startedAt}  worktree=${entry.worktree}${cleanup}`;
+  return `  ${entry.name}  type=${type}  branch=${branch}  pids=${pids}  startedAt=${entry.startedAt}${expires}  worktree=${entry.worktree}${cleanup}`;
 }

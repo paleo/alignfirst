@@ -1,3 +1,4 @@
+import { MAX_DEV_DURATION_MINUTES } from "@alignfirst/workspace/config";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
@@ -18,6 +19,7 @@ import { errorMessage } from "./errors.js";
 import {
   boolean,
   type Check,
+  integerBetween,
   isPlainObject,
   matching,
   nonblankString,
@@ -36,7 +38,16 @@ export const LEGACY_SETTINGS_FILE = "aligndev.settings.json";
 
 const SETTINGS_FILE = "settings.json";
 const SETTINGS_LABEL = "alignfirst global";
-const ROOT_KEYS = ["cliVersion", "autoUpdate", "preferInstalled", "code", "project", "sync"];
+const ROOT_KEYS = [
+  "cliVersion",
+  "autoUpdate",
+  "preferInstalled",
+  "code",
+  "devServer",
+  "project",
+  "sync",
+];
+const DEV_SERVER_KEYS = ["defaultMaxDurationMinutes"];
 const PROJECT_KEYS = ["root"];
 const SYNC_KEYS = ["archiveDays", "retryMs"];
 // compat(aligndev): remove in v1
@@ -63,8 +74,13 @@ export interface Settings extends LoadedSettings {
   preferInstalled?: boolean;
   /** Present when the file holds the section as an object. */
   code?: CodeSettings;
+  devServer?: DevServerSettings;
   project?: ProjectSettings;
   sync?: SyncSettings;
+}
+
+export interface DevServerSettings {
+  defaultMaxDurationMinutes?: number;
 }
 
 export interface ProjectSettings {
@@ -286,6 +302,7 @@ function loadSettings(ctx: SettingsContext): Settings {
   const autoUpdate = readValue(load, "autoUpdate", boolean, raw.autoUpdate);
   const preferInstalled = readValue(load, "preferInstalled", boolean, raw.preferInstalled);
   const code = readCode(load, raw.code);
+  const devServer = readSection(load, "devServer", DEV_SERVER_KEYS, raw.devServer);
   const project = readSection(load, "project", PROJECT_KEYS, raw.project);
   const root = project && readProjectsRoot(load, "project.root", "project.root", project.root);
   const sync = readSection(load, "sync", SYNC_KEYS, raw.sync);
@@ -295,6 +312,7 @@ function loadSettings(ctx: SettingsContext): Settings {
     ...(autoUpdate === undefined ? {} : { autoUpdate }),
     ...(preferInstalled === undefined ? {} : { preferInstalled }),
     ...(code === undefined ? {} : { code }),
+    ...(devServer === undefined ? {} : { devServer: readDevServer(load, devServer) }),
     ...(project === undefined ? {} : { project: root === undefined ? {} : { root } }),
     ...(sync === undefined ? {} : { sync: readSync(load, sync) }),
     ignored: load.ignored,
@@ -473,6 +491,16 @@ function readProfile(
   if (problem !== undefined) return ignore(load, field, field, problem);
   resolveProfileDirectories(profile, (written) => resolvePath(load, written));
   return profile;
+}
+
+function readDevServer(load: FileLoad, section: Record<string, unknown>): DevServerSettings {
+  const defaultMaxDurationMinutes = readValue(
+    load,
+    "devServer.defaultMaxDurationMinutes",
+    integerBetween(1, MAX_DEV_DURATION_MINUTES),
+    section.defaultMaxDurationMinutes,
+  );
+  return defaultMaxDurationMinutes === undefined ? {} : { defaultMaxDurationMinutes };
 }
 
 function readProjectsRoot(

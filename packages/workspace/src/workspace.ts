@@ -1180,14 +1180,6 @@ async function cleanupTarget(
   const recipeRoot = exists ? target.worktree : ctx.mainWorktree;
   const config = kernel.host?.loadWorkspace?.(recipeRoot) ?? kernel.config;
   assertWorkspaceRecipe(target.worktree, target.recipe, config.recipe);
-  if (
-    !exists &&
-    target.recipe.kind === "manifest" &&
-    (config.recipe.kind !== "manifest" || config.purgeInfrastructure === undefined)
-  )
-    throw new WorkspaceError(
-      `Cannot purge manifest-backed orphan ${target.name}: restore a main-worktree manifest with its required purge recipe.`,
-    );
   const { cleanup, dev, runtime } = await retainCleanupIdentity(
     ctx,
     registryDir,
@@ -1240,6 +1232,10 @@ async function cleanupTarget(
     } else {
       await deleteWorkspaceEntry(ctx.mainWorktree, registryDir, cleanup);
     }
+    if (!exists && target.recipe.kind === "manifest" && config.purgeInfrastructure === undefined)
+      kernel.output.diagnostic(
+        `No purge recipe in main: released ${target.name} without infrastructure purge.`,
+      );
     return { stopped: leftover, runtime };
   } catch (error) {
     await releaseCleanupOwnership(ctx.mainWorktree, registryDir, cleanup);
