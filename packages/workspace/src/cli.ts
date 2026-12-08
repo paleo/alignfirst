@@ -346,7 +346,7 @@ export type DevCommand =
       preparationToken?: string;
       verbose?: boolean;
     }
-  | { kind: "expire"; instanceId: string }
+  | { kind: "expire"; instanceId: string; ackFd?: number }
   | { kind: "help" };
 
 export function parseDevArgs(argv: string[]): DevCommand {
@@ -485,14 +485,23 @@ function parseDevSetup(tokens: string[]): DevCommand {
 function parseExpire(tokens: string[]): DevCommand {
   const { values, positionals } = parseArgs({
     args: tokens,
-    options: { instance: { type: "string" } },
+    options: { instance: { type: "string" }, "ack-fd": { type: "string" } },
     allowPositionals: true,
     strict: true,
   });
   rejectDevPositionals(positionals, "dev __expire");
   if (values.instance === undefined || values.instance.length === 0)
     throw new ConfigError("`dev __expire` requires `--instance <id>`.");
-  return { kind: "expire", instanceId: values.instance };
+  const ackFd = parseAckFd(values["ack-fd"]);
+  return { kind: "expire", instanceId: values.instance, ...(ackFd === undefined ? {} : { ackFd }) };
+}
+
+function parseAckFd(raw: string | undefined): number | undefined {
+  if (raw === undefined) return;
+  const parsed = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(parsed) || parsed < 3)
+    throw new ConfigError("`dev __expire --ack-fd` requires an integer file descriptor >= 3.");
+  return parsed;
 }
 
 function rejectDevPositionals(positionals: string[], command: string): void {

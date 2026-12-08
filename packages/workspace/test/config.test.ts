@@ -133,15 +133,18 @@ it.each([1, 525_600, "unlimited"] as const)(
   },
 );
 
-it.each(["workspace-setup", "dev-max-duration"])("rejects reserved server name %s", (name) => {
-  expect(() =>
-    validateWorkspaceSettings(
-      {
-        devServer: {
-          servers: [{ kind: "spawn", name, exec: { run: "true" }, ready: { log: "ready" } }],
+it.each(["workspace-setup", "dev-max-duration", "dev-server-watchdog"])(
+  "does not reject server name %s during manifest validation",
+  (name) => {
+    expect(() =>
+      validateWorkspaceSettings(
+        {
+          devServer: {
+            servers: [{ kind: "spawn", name, exec: { run: "true" }, ready: { log: "ready" } }],
+          },
         },
-      },
-      "recipe",
-    ),
-  ).toThrow(ConfigError);
-});
+        "recipe",
+      ),
+    ).not.toThrow();
+  },
+);

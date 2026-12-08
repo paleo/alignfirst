@@ -1,9 +1,21 @@
-import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  rmSync,
+  writeSync,
+} from "node:fs";
 import { dirname, resolve } from "node:path";
+import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { type DevCommand, renderDevHelp } from "./cli.js";
+import { MAX_DEV_DURATION_MINUTES } from "./config.js";
+import { findDevServerRunState, readDevServerStates } from "./dev-run-state.js";
 import {
   type DevSetupContext,
   type DevSetupInput,
@@ -14,10 +26,11 @@ import {
 } from "./dev-setup.js";
 import {
   type DevServerEntry,
+  type DevServerStopClaim,
   assertNoPendingCleanup,
   claimDevServerStop,
   completeDevServerCleanup,
-  markDevServerCleanupPending,
+  devServerStopInProgressError,
   hasLiveSpawnPids,
   liveDevServers,
   evictOldest,
@@ -28,6 +41,7 @@ import {
   pruneAndPersist,
   registerDevServer,
   readDevServers,
+  releaseDevServerStopClaim,
   stopAllRegistered,
 } from "./dev-servers-registry.js";
 import { stopTarget } from "./target-stop.js";
@@ -35,7 +49,7 @@ import { claimStartup, releaseStartup } from "./startup-ownership.js";
 import type { StartupOwner } from "./startup-registry.js";
 import { ConfigError, errorMessage, StartupError, WorkspaceError } from "./errors.js";
 import type { RunFileEntry } from "./file-entries.js";
-import { maxDurationLogPath } from "./helpers.js";
+import { SETUP_LOG_NAME, WATCHDOG_LOG_NAME, watchdogLogPath } from "./helpers.js";
 import {
   awaitAllReady,
   followLogFile,
@@ -56,7 +70,7 @@ import {
   waitForPortsFree,
 } from "./port-holder.js";
 import { type DevPortsConfig, type ResolvedDevPorts, resolveDevPortsConfig } from "./ports.js";
-import { isProcessAlive, stopProcessGroup } from "./process-control.js";
+import { isProcessAlive, killProcessGroup, stopProcessGroup } from "./process-control.js";
 import { assertRegistryOwnership } from "./registry-ownership.js";
 import { runtimeDirForTarget, resolveWorkspaceStorage, type WorkspaceStorage } from "./storage.js";
 import { assertRuntimeOwnership } from "./runtime-ownership.js";
@@ -83,6 +97,12 @@ import {
 import { detectWorktree, getWorktreeBranch, type WorktreeContext } from "./worktree.js";
 
 const LIVENESS_POLL_MS = 1000;
+const WATCHDOG_ACK_TIMEOUT_MS = 10_000;
+const WATCHDOG_READY_MESSAGE = "ready\n";
+const RESERVED_SPAWN_LOG_NAMES = new Set([
+  SETUP_LOG_NAME.toLowerCase(),
+  WATCHDOG_LOG_NAME.toLowerCase(),
+]);
 
 export type { CallbackServer, ServerContext, ServerDescriptor, SpawnServer };
 
@@ -261,7 +281,7 @@ async function dispatch(command: DevCommand, kernel: DevKernel): Promise<void> {
       kernel.output.text("Dev setup done.");
       return;
     case "expire":
-      await expireAtDeadline(kernel, command.instanceId);
+      await expireAtDeadline(kernel, command.instanceId, command.ackFd);
       return;
   }
 }
@@ -310,6 +330,7 @@ async function printStatus(kernel: DevKernel): Promise<void> {
     return;
   }
   kernel.output.text("Dev-server status: UP.");
+  const expiresAt = findDevServerRunState(worktree.mainWorktree, registryDir, entry)?.expiresAt;
   await printStartSummary(
     kernel.config,
     resolveCurrentWorkspace(worktree.mainWorktree, registryDir, worktree.currentWorktree),
@@ -320,7 +341,7 @@ async function printStatus(kernel: DevKernel): Promise<void> {
     }),
     entry.pids,
     portsLookup(kernel)(cwd),
-    entry.expiresAt,
+    expiresAt,
   );
 }
 
@@ -486,6 +507,7 @@ async function runStartChecks(
     kernel.config.maxConcurrentDevServers = settings.maxConcurrentDevServers;
     kernel.config.maxDurationMinutes = settings.maxDurationMinutes;
   }
+  validateStartConfig(kernel.config);
   await admitDevWorkspace(
     devSetupInput(kernel, {
       force: false,
@@ -553,35 +575,34 @@ async function spawnWithRollback(
   onSpawned?: () => void,
 ): Promise<void> {
   const { config } = kernel;
-  const started = new Date();
-  const expiresAt =
-    config.maxDurationMinutes === undefined
-      ? undefined
-      : new Date(started.getTime() + config.maxDurationMinutes * 60_000).toISOString();
   const entry: DevServerEntry = {
     name: workspace.name,
     worktree: workspace.worktree,
     pids: state.spawnPids,
-    startedAt: started.toISOString(),
-    ...(expiresAt === undefined ? {} : { expiresAt }),
+    startedAt: new Date().toISOString(),
     instanceId: owner.id,
     ...(workspace.main ? { main: true } : {}),
   };
   try {
     await spawnAndAwait(config, ctx, state, servers, onSpawned);
     ctx.signal?.throwIfAborted();
-    await registerDevServer(kernel.worktree.mainWorktree, kernel.registryDir, entry, owner);
-    ctx.signal?.throwIfAborted();
-    await launchMaxDurationWatchdog(kernel, entry, owner.id);
-    ctx.signal?.throwIfAborted();
-    await printStartSummary(
-      config,
-      workspace,
-      servers,
-      state.spawnPids,
-      ctx.ports,
-      entry.expiresAt,
+    const readyAt = new Date();
+    entry.startedAt = readyAt.toISOString();
+    const expiresAt =
+      config.maxDurationMinutes === undefined
+        ? undefined
+        : new Date(readyAt.getTime() + config.maxDurationMinutes * 60_000).toISOString();
+    await registerDevServer(
+      kernel.worktree.mainWorktree,
+      kernel.registryDir,
+      entry,
+      owner,
+      expiresAt,
     );
+    ctx.signal?.throwIfAborted();
+    await launchMaxDurationWatchdog(kernel, entry, owner.id, expiresAt);
+    ctx.signal?.throwIfAborted();
+    await printStartSummary(config, workspace, servers, state.spawnPids, ctx.ports, expiresAt);
     ctx.signal?.throwIfAborted();
   } catch (err) {
     try {
@@ -604,14 +625,45 @@ async function spawnWithRollback(
   }
 }
 
+function validateStartConfig(config: DevServerConfig): void {
+  if (config.maxDurationMinutes !== undefined) {
+    if (
+      typeof config.maxDurationMinutes !== "number" ||
+      !Number.isInteger(config.maxDurationMinutes) ||
+      config.maxDurationMinutes < 1 ||
+      config.maxDurationMinutes > MAX_DEV_DURATION_MINUTES
+    ) {
+      throw new ConfigError(
+        `devServer.maxDurationMinutes must be an integer from 1 to ${MAX_DEV_DURATION_MINUTES}.`,
+      );
+    }
+    if (config.recipe.kind !== "manifest" && callbackServersOf(config).length > 0) {
+      throw new ConfigError(
+        "devServer.maxDurationMinutes with callback servers requires a manifest recipe so the watchdog can reload stop hooks.",
+      );
+    }
+  }
+  for (const server of config.servers) {
+    if (server.kind !== "spawn") continue;
+    if (RESERVED_SPAWN_LOG_NAMES.has(server.name.toLowerCase())) {
+      throw new ConfigError(
+        `Server "${server.name}" collides with a kernel-owned log name (${SETUP_LOG_NAME}, ${WATCHDOG_LOG_NAME}).`,
+      );
+    }
+  }
+}
+
 async function launchMaxDurationWatchdog(
   kernel: DevKernel,
   entry: DevServerEntry,
   instanceId: string,
+  expiresAt: string | undefined,
 ): Promise<void> {
-  const log = maxDurationLogPath(runtimeDirForTarget(kernel.config, entry.worktree));
-  if (entry.expiresAt === undefined) {
-    rmSync(log, { force: true });
+  if (kernel.config.storage)
+    assertRuntimeOwnership(resolveWorkspaceStorage(kernel.config.storage, entry.worktree));
+  const log = watchdogLogPath(runtimeDirForTarget(kernel.config, entry.worktree));
+  if (expiresAt === undefined) {
+    removeWatchdogLog(log);
     return;
   }
   const invocation = installedCliCommand(kernel.invocation, [
@@ -619,27 +671,139 @@ async function launchMaxDurationWatchdog(
     "__expire",
     "--instance",
     instanceId,
+    "--ack-fd",
+    "3",
   ]);
-  mkdirSync(dirname(log), { recursive: true });
-  writeFileSync(log, "");
-  const fd = openSync(log, "a");
+  const fd = openWatchdogLog(log);
+  let child: ChildProcess;
   try {
-    const child = spawn(invocation.executable, invocation.args, {
+    child = spawn(invocation.executable, invocation.args, {
       detached: true,
-      stdio: ["ignore", fd, fd],
+      stdio: ["ignore", fd, fd, "pipe"],
       cwd: entry.worktree,
       env: kernel.env,
     });
-    await new Promise<void>((resolve, reject) => {
-      child.once("spawn", resolve);
-      child.once("error", reject);
-    });
-    child.unref();
   } catch (cause) {
     throw new WorkspaceError("Could not launch the maximum-duration watchdog.", { cause });
   } finally {
     closeSync(fd);
   }
+  await awaitWatchdogReady(child, kernel.config.signal);
+}
+
+function removeWatchdogLog(log: string): void {
+  const existing = lstatSync(log, { throwIfNoEntry: false });
+  if (existing === undefined) return;
+  if (!existing.isFile() || existing.isSymbolicLink())
+    throw new WorkspaceError(`Conflicting runtime log destination: ${log}.`);
+  rmSync(log, { force: true });
+}
+
+function openWatchdogLog(log: string): number {
+  mkdirSync(dirname(log), { recursive: true });
+  const existing = lstatSync(log, { throwIfNoEntry: false });
+  if (existing !== undefined && (!existing.isFile() || existing.isSymbolicLink()))
+    throw new WorkspaceError(`Conflicting runtime log destination: ${log}.`);
+  const flags =
+    constants.O_WRONLY |
+    constants.O_CREAT |
+    constants.O_TRUNC |
+    constants.O_APPEND |
+    (constants.O_NOFOLLOW ?? 0);
+  let fd: number;
+  try {
+    fd = openSync(log, flags, 0o666);
+  } catch (cause) {
+    throw new WorkspaceError(`Conflicting runtime log destination: ${log}.`, { cause });
+  }
+  if (!fstatSync(fd).isFile()) {
+    closeSync(fd);
+    throw new WorkspaceError(`Conflicting runtime log destination: ${log}.`);
+  }
+  return fd;
+}
+
+function awaitWatchdogReady(child: ChildProcess, signal?: AbortSignal): Promise<void> {
+  const pipe = child.stdio[3];
+  const ackStream = pipe instanceof Readable ? pipe : undefined;
+  return new Promise<void>((resolveReady, rejectReady) => {
+    let settled = false;
+    let buffer = "";
+    const cleanup = (): void => {
+      clearTimeout(timer);
+      child.off("error", onError);
+      child.off("exit", onExit);
+      ackStream?.off("data", onData);
+      ackStream?.off("end", onEnd);
+      ackStream?.off("close", onEnd);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const fail = (error: unknown, killChild = false): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (killChild && child.pid !== undefined) killProcessGroup(child.pid, "SIGKILL");
+      if (ackStream) {
+        ackStream.on("error", () => {});
+        ackStream.destroy();
+      }
+      child.unref();
+      rejectReady(error);
+    };
+    const succeed = (): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (ackStream) {
+        ackStream.on("error", () => {});
+        ackStream.destroy();
+      }
+      child.unref();
+      resolveReady();
+    };
+    const onError = (cause: Error): void =>
+      fail(new WorkspaceError("Could not launch the maximum-duration watchdog.", { cause }));
+    const onExit = (code: number | null, exitSignal: NodeJS.Signals | null): void => {
+      const detail =
+        exitSignal !== null ? `signal ${exitSignal}` : `exit code ${code ?? "unknown"}`;
+      fail(
+        new WorkspaceError(
+          `The maximum-duration watchdog exited before attaching to the run (${detail}).`,
+        ),
+      );
+    };
+    const onEnd = (): void =>
+      fail(new WorkspaceError("The maximum-duration watchdog exited before attaching to the run."));
+    const onData = (chunk: Buffer | string): void => {
+      buffer += chunk.toString();
+      if (buffer.includes(WATCHDOG_READY_MESSAGE)) succeed();
+    };
+    const onAbort = (): void => fail(signal?.reason ?? new Error("Dev operation cancelled."), true);
+    const timer = setTimeout(() => {
+      fail(
+        new WorkspaceError("Timed out waiting for the maximum-duration watchdog to start."),
+        true,
+      );
+    }, WATCHDOG_ACK_TIMEOUT_MS);
+
+    if (!ackStream) {
+      fail(
+        new WorkspaceError("Could not open the maximum-duration watchdog acknowledgment pipe."),
+        true,
+      );
+      return;
+    }
+    child.once("error", onError);
+    child.once("exit", onExit);
+    ackStream.on("data", onData);
+    ackStream.once("end", onEnd);
+    ackStream.once("close", onEnd);
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 /**
@@ -780,26 +944,37 @@ async function rollbackStart(
   ctx: ServerContext,
   owner: StartupOwner,
 ): Promise<void> {
-  const marked = await markDevServerCleanupPending(
+  const claimed = await claimDevServerStop(
     kernel.worktree.mainWorktree,
     kernel.registryDir,
     ctx.cwd,
-    entry,
-    owner,
+    { rollback: entry, startupOwner: owner },
   );
-  if (!marked) throw new WorkspaceError(`Startup rollback identity changed for ${ctx.cwd}.`);
-  kernel.output.diagnostic("\nStopping dev servers...");
-  await stopOwnedServices(kernel, entry, callbacks, {
-    ...ctx,
-    signal: new AbortController().signal,
-  });
-  await completeDevServerCleanup(
-    kernel.worktree.mainWorktree,
-    kernel.registryDir,
-    ctx.cwd,
-    entry.startedAt,
-    entry.instanceId,
-  );
+  if (claimed.kind === "none")
+    throw new WorkspaceError(`Startup rollback identity changed for ${ctx.cwd}.`);
+  if (claimed.kind === "busy") throw devServerStopInProgressError(ctx.cwd);
+  try {
+    kernel.output.diagnostic("\nStopping dev servers...");
+    await stopOwnedServices(kernel, claimed.entry, callbacks, {
+      ...ctx,
+      signal: new AbortController().signal,
+    });
+    await completeDevServerCleanup(
+      kernel.worktree.mainWorktree,
+      kernel.registryDir,
+      ctx.cwd,
+      claimed.entry.startedAt,
+      claimed.entry.instanceId,
+      claimed.claim,
+    );
+  } catch (error) {
+    await releaseDevServerStopClaim(
+      kernel.worktree.mainWorktree,
+      kernel.registryDir,
+      claimed.claim,
+    );
+    throw error;
+  }
 }
 
 async function stopOwnedServices(
@@ -875,7 +1050,7 @@ async function enforceCap(kernel: DevKernel, evict: boolean): Promise<void> {
   if (active.length < limit) return;
 
   if (!evict) {
-    printActiveServers(active, kernel.output);
+    printActiveServers(active, kernel.output, readDevServerStates(mainWorktree, registryDir));
     throw new WorkspaceError(
       `dev-server cap reached (${active.length}/${limit}). Run \`${devCmd("down")}\` in another worktree, or re-run with --evict.`,
     );
@@ -978,21 +1153,22 @@ async function checkNoLocalRegistryConflict(
 
 async function stopLocal(kernel: DevKernel, retainCleanup = false): Promise<void> {
   const { mainWorktree, currentWorktree } = kernel.worktree;
-  const entry = findOwnEntry(mainWorktree, kernel.registryDir, currentWorktree);
-  if (!entry) {
+  const claimed = await claimDevServerStop(mainWorktree, kernel.registryDir, currentWorktree);
+  if (claimed.kind === "none") {
     kernel.output.text("No dev-server running in this worktree.");
     const ports = portsLookup(kernel)(currentWorktree);
     await sweepStalePorts(sweepTargets(kernel.config, ports), currentWorktree);
     return;
   }
-  await markDevServerCleanupPending(mainWorktree, kernel.registryDir, entry.worktree);
-  await stopMarkedRun(kernel, entry, retainCleanup);
+  if (claimed.kind === "busy") throw devServerStopInProgressError(currentWorktree);
+  await stopMarkedRun(kernel, claimed.entry, claimed.claim, retainCleanup);
 }
 
-/** Stops a run already marked `cleanupPending`. The record is released only on success. */
+/** Stops a run owned by `claim`. Releases the stop claim on failure or `--retain-cleanup`. */
 async function stopMarkedRun(
   kernel: DevKernel,
   entry: DevServerEntry,
+  claim: DevServerStopClaim,
   retainCleanup = false,
 ): Promise<void> {
   const ports = portsLookup(kernel)(entry.worktree);
@@ -1002,16 +1178,25 @@ async function stopMarkedRun(
     ports,
     signal: kernel.config.signal,
   };
-  await stopOwnedServices(kernel, entry, callbackServersOf(kernel.config), ctx);
-  await sweepStalePorts(sweepTargets(kernel.config, ports), ctx.cwd);
-  if (retainCleanup) return;
-  await completeDevServerCleanup(
-    kernel.worktree.mainWorktree,
-    kernel.registryDir,
-    ctx.cwd,
-    entry.startedAt,
-    entry.instanceId,
-  );
+  try {
+    await stopOwnedServices(kernel, entry, callbackServersOf(kernel.config), ctx);
+    await sweepStalePorts(sweepTargets(kernel.config, ports), ctx.cwd);
+    if (retainCleanup) {
+      await releaseDevServerStopClaim(kernel.worktree.mainWorktree, kernel.registryDir, claim);
+      return;
+    }
+    await completeDevServerCleanup(
+      kernel.worktree.mainWorktree,
+      kernel.registryDir,
+      ctx.cwd,
+      entry.startedAt,
+      entry.instanceId,
+      claim,
+    );
+  } catch (error) {
+    await releaseDevServerStopClaim(kernel.worktree.mainWorktree, kernel.registryDir, claim);
+    throw error;
+  }
 }
 
 function sweepTargets(config: DevServerConfig, ports: Record<string, number>): SweepPort[] {
@@ -1023,14 +1208,29 @@ function sweepTargets(config: DevServerConfig, ports: Record<string, number>): S
 }
 
 /** Detached watchdog of one run: stops it at its deadline, as `dev down` would. */
-async function expireAtDeadline(kernel: DevKernel, instanceId: string): Promise<void> {
+async function expireAtDeadline(
+  kernel: DevKernel,
+  instanceId: string,
+  ackFd?: number,
+): Promise<void> {
   const { mainWorktree, currentWorktree } = kernel.worktree;
   const run = findOwnEntry(mainWorktree, kernel.registryDir, currentWorktree);
-  if (run?.instanceId !== instanceId || run.expiresAt === undefined) return;
-  const claimed = await claimAtDeadline(kernel, run, instanceId, Date.parse(run.expiresAt));
+  if (run?.instanceId !== instanceId) return;
+  const expiresAt = findDevServerRunState(mainWorktree, kernel.registryDir, run)?.expiresAt;
+  if (expiresAt === undefined) return;
+  if (ackFd !== undefined) acknowledgeWatchdog(ackFd);
+  const claimed = await claimAtDeadline(kernel, run, instanceId, Date.parse(expiresAt));
   if (!claimed) return;
-  kernel.output.text(`Maximum duration reached (${run.expiresAt}). Stopping dev servers...`);
-  await stopMarkedRun(kernel, claimed);
+  kernel.output.text(`Maximum duration reached (${expiresAt}). Stopping dev servers...`);
+  await stopMarkedRun(kernel, claimed.entry, claimed.claim);
+}
+
+function acknowledgeWatchdog(ackFd: number): void {
+  try {
+    writeSync(ackFd, WATCHDOG_READY_MESSAGE);
+  } finally {
+    closeSync(ackFd);
+  }
 }
 
 /** Polls without reading any file. Undefined when the run ended or its stop has another owner. */
@@ -1039,17 +1239,18 @@ async function claimAtDeadline(
   run: DevServerEntry,
   instanceId: string,
   deadline: number,
-): Promise<DevServerEntry | undefined> {
+): Promise<{ entry: DevServerEntry; claim: DevServerStopClaim } | undefined> {
   const pids = Object.values(run.pids);
   while (pids.some(isProcessAlive)) {
     if (Date.now() >= deadline) {
       try {
-        return await claimDevServerStop(
+        const result = await claimDevServerStop(
           kernel.worktree.mainWorktree,
           kernel.registryDir,
           run.worktree,
-          instanceId,
+          { instanceId },
         );
+        return result.kind === "claimed" ? result : undefined;
       } catch (error) {
         kernel.output.diagnostic(errorMessage(error));
       }

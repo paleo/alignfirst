@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { readDevServerStates, writeDevServerStates } from "../src/dev-run-state.js";
 import {
   assertNoPendingCleanup,
   claimDevServerStop,
@@ -24,6 +25,7 @@ import {
   markDevServerCleanupPending,
   pruneAndPersist,
   registerDevServer,
+  releaseDevServerStopClaim,
   stopAllRegistered,
   evictOldest,
   liveWorktrees,
@@ -263,29 +265,98 @@ describe("evictOldest", () => {
     expect(readDevServers(mainWorktree, registryDir).servers).toEqual([victims[0]]);
   });
 
-  it("claims the stop for the matching unpending instanceId only", async () => {
+  it("stores expiresAt and live stop ownership in dev-server-state.json without altering dev-servers.json", async () => {
+    const run: DevServerEntry = { ...entry("app", { app: process.pid }), instanceId: "run-1" };
+    const expiresAt = "2026-05-10T01:00:00.000Z";
+    await registerDevServer(mainWorktree, registryDir, run, undefined, expiresAt);
+
+    const rawDevServers = JSON.parse(
+      readFileSync(devServersFilePath(mainWorktree, registryDir), "utf8"),
+    );
+    expect(rawDevServers).toEqual({ version: 1, servers: [run] });
+    expect(readDevServerStates(mainWorktree, registryDir).runs).toEqual([
+      { worktree: run.worktree, startedAt: run.startedAt, instanceId: "run-1", expiresAt },
+    ]);
+
+    expect(
+      await claimDevServerStop(mainWorktree, registryDir, run.worktree, { instanceId: "other" }),
+    ).toEqual({ kind: "none" });
+    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([run]);
+
+    const claimed = await claimDevServerStop(mainWorktree, registryDir, run.worktree, {
+      instanceId: "run-1",
+    });
+    expect(claimed.kind).toBe("claimed");
+    if (claimed.kind !== "claimed") throw new Error("expected claim");
+    expect(claimed.entry).toEqual({ ...run, cleanupPending: true });
+    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([
+      { ...run, cleanupPending: true },
+    ]);
+
+    expect(
+      await claimDevServerStop(mainWorktree, registryDir, run.worktree, { instanceId: "run-1" }),
+    ).toEqual({ kind: "none" });
+    expect(await claimDevServerStop(mainWorktree, registryDir, run.worktree)).toEqual({
+      kind: "busy",
+      entry: { ...run, cleanupPending: true },
+    });
+    await expect(
+      markDevServerCleanupPending(mainWorktree, registryDir, run.worktree),
+    ).rejects.toThrow(WorkspaceError);
+    await expect(
+      completeDevServerCleanup(mainWorktree, registryDir, run.worktree, run.startedAt, "run-1"),
+    ).rejects.toThrow(WorkspaceError);
+
+    await releaseDevServerStopClaim(mainWorktree, registryDir, claimed.claim);
+    expect(readDevServerStates(mainWorktree, registryDir).runs).toEqual([
+      { worktree: run.worktree, startedAt: run.startedAt, instanceId: "run-1", expiresAt },
+    ]);
+
+    const manual = await claimDevServerStop(mainWorktree, registryDir, run.worktree);
+    expect(manual.kind).toBe("claimed");
+    if (manual.kind !== "claimed") throw new Error("expected manual reclaim");
+    await completeDevServerCleanup(
+      mainWorktree,
+      registryDir,
+      run.worktree,
+      run.startedAt,
+      "run-1",
+      manual.claim,
+    );
+    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([]);
+    expect(readDevServerStates(mainWorktree, registryDir).runs).toEqual([]);
+  });
+
+  it("reclaims a dead stopOwner on manual retry", async () => {
     const run: DevServerEntry = {
       ...entry("app", { app: 2 }),
       instanceId: "run-1",
-      expiresAt: "2026-05-10T01:00:00.000Z",
+      cleanupPending: true,
     };
+    const exited = spawnSync(process.execPath, ["-p", "process.pid"], { encoding: "utf8" });
+    expect(exited.status).toBe(0);
     writeDevServers(mainWorktree, registryDir, { servers: [run] });
-    expect(
-      await claimDevServerStop(mainWorktree, registryDir, run.worktree, "other"),
-    ).toBeUndefined();
-    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([run]);
-
-    const claimed = await claimDevServerStop(mainWorktree, registryDir, run.worktree, "run-1");
-    expect(claimed).toEqual({ ...run, cleanupPending: true });
-    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([
-      { ...run, cleanupPending: true },
-    ]);
-
-    expect(
-      await claimDevServerStop(mainWorktree, registryDir, run.worktree, "run-1"),
-    ).toBeUndefined();
-    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([
-      { ...run, cleanupPending: true },
-    ]);
+    writeDevServerStates(mainWorktree, registryDir, {
+      runs: [
+        {
+          worktree: run.worktree,
+          startedAt: run.startedAt,
+          instanceId: "run-1",
+          stopOwner: { pid: Number(exited.stdout.trim()), token: "dead-token" },
+        },
+      ],
+    });
+    const reclaimed = await claimDevServerStop(mainWorktree, registryDir, run.worktree);
+    expect(reclaimed.kind).toBe("claimed");
+    if (reclaimed.kind !== "claimed") throw new Error("expected dead owner reclaim");
+    await completeDevServerCleanup(
+      mainWorktree,
+      registryDir,
+      run.worktree,
+      run.startedAt,
+      "run-1",
+      reclaimed.claim,
+    );
+    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([]);
   });
 });

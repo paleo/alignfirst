@@ -214,6 +214,38 @@ describe("project config", () => {
     );
   });
 
+  it("reports allowed literal constraints without echoing rejected values", () => {
+    let durationError: Error | undefined;
+    try {
+      validateProjectConfig(
+        { schemaVersion: 1, devServer: { servers: [SPAWN_SERVER], maxDurationMinutes: "forever" } },
+        "config",
+      );
+    } catch (error) {
+      durationError = error as Error;
+    }
+    expect(durationError?.message).toContain('"/devServer/maxDurationMinutes"');
+    expect(durationError?.message).toContain('"unlimited"');
+    expect(durationError?.message).toContain("1 to 525600");
+    expect(durationError?.message).not.toContain("forever");
+    expect(durationError?.message).not.toContain("equal to constant");
+
+    let presetError: Error | undefined;
+    try {
+      validateProjectConfig(
+        {
+          schemaVersion: 1,
+          devServer: { servers: [{ ...SPAWN_SERVER, error: { preset: "python" } }] },
+        },
+        "config",
+      );
+    } catch (error) {
+      presetError = error as Error;
+    }
+    expect(presetError?.message).toContain('"/devServer/servers/0/error/preset" must be "node"');
+    expect(presetError?.message).not.toContain("python");
+  });
+
   it("preserves literal prototype-named dictionaries in merged recipes without rewriting", () => {
     const path = configPath("jsonc");
     const text =

@@ -1,5 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
+import {
+  type DevServerRunState,
+  type DevServerStates,
+  matchesRunEntry,
+  pruneDevServerStates,
+  readDevServerStates,
+  type StopOwner,
+  writeDevServerStates,
+} from "./dev-run-state.js";
 import { consoleWorkspaceOutput, type WorkspaceOutput } from "./operation.js";
 import { errorMessage, WorkspaceError } from "./errors.js";
 import { isProcessAlive } from "./process-control.js";
@@ -28,7 +38,6 @@ const REGISTRY_SCHEMA = {
           worktree: { type: "string", pattern: "^/" },
           pids: { type: "object", additionalProperties: { type: "integer", minimum: 1 } },
           startedAt: { type: "string", format: "date-time" },
-          expiresAt: { type: "string", format: "date-time" },
           main: { type: "boolean" },
           cleanupPending: { const: true },
           instanceId: { type: "string", minLength: 1 },
@@ -43,8 +52,6 @@ export interface DevServerEntry {
   worktree: string;
   pids: Record<string, number>;
   startedAt: string;
-  /** Deadline of a time-limited run, ISO 8601. Absent on an unlimited run. */
-  expiresAt?: string;
   main?: boolean;
   cleanupPending?: true;
   instanceId?: string;
@@ -52,6 +59,27 @@ export interface DevServerEntry {
 
 export interface DevServersData {
   servers: DevServerEntry[];
+}
+
+export interface DevServerStopClaim {
+  worktree: string;
+  startedAt: string;
+  instanceId?: string;
+  owner: StopOwner;
+}
+
+export type StopClaimResult =
+  | { kind: "none" }
+  | { kind: "busy"; entry: DevServerEntry }
+  | { kind: "claimed"; entry: DevServerEntry; claim: DevServerStopClaim };
+
+export interface ClaimStopOptions {
+  /** When set, only claims that exact unpending run (used by the expiry watchdog). */
+  instanceId?: string;
+  /** Pre-registration rollback identity (used by startup rollback). */
+  rollback?: DevServerEntry;
+  /** Startup owner guard for rollback. */
+  startupOwner?: StartupOwner;
 }
 
 export type IsAliveFn = (pid: number) => boolean;
@@ -67,14 +95,18 @@ export async function listDevServers(
     output.text("No dev-servers running.");
     return;
   }
-  for (const entry of sortByName(data.servers)) output.text(formatEntry(entry));
+  const states = readDevServerStates(mainWorktree, registryDir);
+  for (const entry of sortByName(data.servers))
+    output.text(formatEntry(entry, expiresAtOf(entry, states)));
 }
 
 export function printActiveServers(
   active: DevServerEntry[],
   output: WorkspaceOutput = consoleWorkspaceOutput(),
+  states: DevServerStates = { runs: [] },
 ): void {
-  for (const entry of sortByName(active)) output.diagnostic(formatEntry(entry));
+  for (const entry of sortByName(active))
+    output.diagnostic(formatEntry(entry, expiresAtOf(entry, states)));
 }
 
 export interface StopAllInput {
@@ -147,8 +179,9 @@ export async function registerDevServer(
   registryDir: string,
   entry: DevServerEntry,
   owner?: StartupOwner,
+  expiresAt?: string,
 ): Promise<void> {
-  await updateDevServers(mainWorktree, registryDir, (data) => {
+  await updateDevServersAndState(mainWorktree, registryDir, (data, states) => {
     if (owner) assertStartupOwner(mainWorktree, registryDir, owner);
     const existing = data.servers.find(
       (server) => resolve(server.worktree) === resolve(entry.worktree),
@@ -157,7 +190,17 @@ export async function registerDevServer(
     if (existing && hasLiveSpawnPids(existing))
       throw new WorkspaceError(`Dev-server already registered at ${entry.worktree}.`);
     data.servers = pruneDeadServers(data).servers;
-    data.servers.push({ ...entry, worktree: resolve(entry.worktree) });
+    const stored: DevServerEntry = { ...entry, worktree: resolve(entry.worktree) };
+    data.servers.push(stored);
+    states.runs = states.runs.filter((run) => resolve(run.worktree) !== stored.worktree);
+    if (expiresAt !== undefined) {
+      states.runs.push({
+        worktree: stored.worktree,
+        startedAt: stored.startedAt,
+        ...(stored.instanceId === undefined ? {} : { instanceId: stored.instanceId }),
+        expiresAt,
+      });
+    }
   });
 }
 
@@ -169,7 +212,7 @@ export async function markDevServerCleanupPending(
   rollback?: DevServerEntry,
   owner?: StartupOwner,
 ): Promise<DevServerEntry | undefined> {
-  return updateDevServers(mainWorktree, registryDir, (data) => {
+  return updateDevServersAndState(mainWorktree, registryDir, (data, states) => {
     if (owner) assertStartupOwner(mainWorktree, registryDir, owner);
     let entry = data.servers.find((server) => resolve(server.worktree) === resolve(worktree));
     if (entry && rollback && entry.instanceId !== rollback.instanceId) return;
@@ -180,24 +223,92 @@ export async function markDevServerCleanupPending(
       entry = { ...rollback, worktree: resolve(worktree) };
       data.servers.push(entry);
     }
-    if (entry) entry.cleanupPending = true;
+    if (!entry) return;
+    assertNoLiveStopOwner(entry, states, worktree);
+    entry.cleanupPending = true;
     return entry;
   });
 }
 
-/** Claims the stop of one run. Undefined when another command owns it or the run was replaced. */
+/** Claims exclusive stop ownership for one run under the registry lock. */
 export async function claimDevServerStop(
   mainWorktree: string,
   registryDir: string,
   worktree: string,
-  instanceId: string,
-): Promise<DevServerEntry | undefined> {
-  return updateDevServers(mainWorktree, registryDir, (data) => {
-    const entry = data.servers.find((server) => resolve(server.worktree) === resolve(worktree));
-    if (entry?.instanceId !== instanceId || entry.cleanupPending === true) return;
+  options: ClaimStopOptions = {},
+): Promise<StopClaimResult> {
+  return updateDevServersAndState(mainWorktree, registryDir, (data, states) => {
+    if (options.startupOwner) assertStartupOwner(mainWorktree, registryDir, options.startupOwner);
+    let entry = data.servers.find((server) => resolve(server.worktree) === resolve(worktree));
+    if (options.rollback) {
+      if (
+        entry &&
+        (entry.instanceId !== options.rollback.instanceId ||
+          entry.startedAt !== options.rollback.startedAt)
+      )
+        return { kind: "none" };
+      if (!entry) {
+        if (resolve(options.rollback.worktree) !== resolve(worktree))
+          throw new WorkspaceError("Rollback identity does not match cleanup path.");
+        entry = { ...options.rollback, worktree: resolve(worktree) };
+        data.servers.push(entry);
+      }
+    }
+    if (!entry) return { kind: "none" };
+    if (
+      options.instanceId !== undefined &&
+      (entry.instanceId !== options.instanceId || entry.cleanupPending === true)
+    )
+      return { kind: "none" };
+    let state = findMatchingState(entry, states);
+    if (hasLiveStopOwner(state)) {
+      if (options.instanceId !== undefined) return { kind: "none" };
+      return { kind: "busy", entry };
+    }
     entry.cleanupPending = true;
-    return entry;
+    const owner: StopOwner = { pid: process.pid, token: randomUUID() };
+    if (state) {
+      state.stopOwner = owner;
+    } else {
+      state = {
+        worktree: resolve(entry.worktree),
+        startedAt: entry.startedAt,
+        ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
+        stopOwner: owner,
+      };
+      states.runs.push(state);
+    }
+    return {
+      kind: "claimed",
+      entry,
+      claim: {
+        worktree: resolve(entry.worktree),
+        startedAt: entry.startedAt,
+        ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
+        owner,
+      },
+    };
   });
+}
+
+/** Releases only this caller's stop claim, preserving `cleanupPending` for retry or purge. */
+export async function releaseDevServerStopClaim(
+  mainWorktree: string,
+  registryDir: string,
+  claim: DevServerStopClaim,
+): Promise<void> {
+  if (claim.owner.pid !== process.pid) return;
+  await withRegistryLock(mainWorktree, registryDir, () => {
+    const data = readDevServers(mainWorktree, registryDir);
+    const states = readDevServerStates(mainWorktree, registryDir);
+    const state = states.runs.find((run) => matchesStopClaim(run, claim));
+    if (state) delete state.stopOwner;
+    writeDevServerStates(mainWorktree, registryDir, pruneDevServerStates(states, data.servers));
+  });
+}
+
+export function devServerStopInProgressError(worktree: string): WorkspaceError {
+  return new WorkspaceError(`Dev-server stop already in progress for ${worktree}.`);
 }
 
 /** The caller confirms all cleanup succeeded. Never replaces a captured whole-registry snapshot. */
@@ -207,14 +318,31 @@ export async function completeDevServerCleanup(
   worktree: string,
   startedAt?: string,
   instanceId?: string,
+  claim?: DevServerStopClaim,
 ): Promise<void> {
-  await updateDevServers(mainWorktree, registryDir, (data) => {
-    data.servers = data.servers.filter(
+  await updateDevServersAndState(mainWorktree, registryDir, (data, states) => {
+    if (claim !== undefined) {
+      const entry = data.servers.find((server) => matchesRunEntry(claim, server));
+      const state = entry === undefined ? undefined : findMatchingState(entry, states);
+      if (
+        !entry ||
+        claim.owner.pid !== process.pid ||
+        state === undefined ||
+        !matchesStopClaim(state, claim)
+      )
+        throw new WorkspaceError(`Dev-server stop ownership lost for ${worktree}.`);
+      data.servers = data.servers.filter((server) => server !== entry);
+      return;
+    }
+    const target = data.servers.find(
       (entry) =>
-        resolve(entry.worktree) !== resolve(worktree) ||
-        (startedAt !== undefined && entry.startedAt !== startedAt) ||
-        (instanceId !== undefined && entry.instanceId !== instanceId),
+        resolve(entry.worktree) === resolve(worktree) &&
+        (startedAt === undefined || entry.startedAt === startedAt) &&
+        (instanceId === undefined || entry.instanceId === instanceId),
     );
+    if (!target) return;
+    assertNoLiveStopOwner(target, states, worktree);
+    data.servers = data.servers.filter((entry) => entry !== target);
   });
 }
 
@@ -292,12 +420,54 @@ export async function updateDevServers<T>(
   registryDir: string,
   mutate: (data: DevServersData) => T,
 ): Promise<T> {
+  return updateDevServersAndState(mainWorktree, registryDir, (data) => mutate(data));
+}
+
+async function updateDevServersAndState<T>(
+  mainWorktree: string,
+  registryDir: string,
+  mutate: (data: DevServersData, states: DevServerStates) => T,
+): Promise<T> {
   return withRegistryLock(mainWorktree, registryDir, () => {
     const data = readDevServers(mainWorktree, registryDir);
-    const result = mutate(data);
+    const states = readDevServerStates(mainWorktree, registryDir);
+    const result = mutate(data, states);
     writeDevServers(mainWorktree, registryDir, data);
+    writeDevServerStates(mainWorktree, registryDir, pruneDevServerStates(states, data.servers));
     return result;
   });
+}
+
+function assertNoLiveStopOwner(
+  entry: DevServerEntry,
+  states: DevServerStates,
+  worktree: string,
+): void {
+  if (hasLiveStopOwner(findMatchingState(entry, states)))
+    throw devServerStopInProgressError(worktree);
+}
+
+function hasLiveStopOwner(state: DevServerRunState | undefined): boolean {
+  return state?.stopOwner !== undefined && isProcessAlive(state.stopOwner.pid);
+}
+
+function matchesStopClaim(state: DevServerRunState, claim: DevServerStopClaim): boolean {
+  return (
+    matchesRunEntry(state, claim) &&
+    state.stopOwner?.pid === claim.owner.pid &&
+    state.stopOwner.token === claim.owner.token
+  );
+}
+
+function findMatchingState(
+  entry: DevServerEntry,
+  states: DevServerStates,
+): DevServerRunState | undefined {
+  return states.runs.find((run) => matchesRunEntry(run, entry));
+}
+
+function expiresAtOf(entry: DevServerEntry, states: DevServerStates): string | undefined {
+  return findMatchingState(entry, states)?.expiresAt;
 }
 
 export function readDevServers(mainWorktree: string, registryDir: string): DevServersData {
@@ -334,13 +504,13 @@ function sortByName(servers: DevServerEntry[]): DevServerEntry[] {
   return [...servers].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function formatEntry(entry: DevServerEntry): string {
+function formatEntry(entry: DevServerEntry, expiresAt?: string): string {
   const pids = Object.entries(entry.pids)
     .map(([name, pid]) => `${name}=${pid}`)
     .join(",");
   const type = entry.main ? "main" : "linked";
   const branch = getWorktreeBranch(entry.worktree) ?? "(detached)";
-  const expires = entry.expiresAt === undefined ? "" : `  expiresAt=${entry.expiresAt}`;
+  const expires = expiresAt === undefined ? "" : `  expiresAt=${expiresAt}`;
   const cleanup = entry.cleanupPending === true ? "  cleanupPending=true" : "";
   return `  ${entry.name}  type=${type}  branch=${branch}  pids=${pids}  startedAt=${entry.startedAt}${expires}  worktree=${entry.worktree}${cleanup}`;
 }

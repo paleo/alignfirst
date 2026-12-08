@@ -5,7 +5,6 @@ import { fullFormats } from "ajv-formats/dist/formats.js";
 import { getNodeValue, type ParseError, parseTree } from "jsonc-parser";
 
 import { ConfigError } from "./errors.js";
-import { MAX_DURATION_LOG_NAME, SETUP_LOG_NAME } from "./helpers.js";
 import { resolveDevPortsConfig } from "./ports.js";
 import type { ConfigFileLocation, EnvNumber, WorkspaceManifest } from "./workspace-config-types.js";
 
@@ -98,12 +97,20 @@ function schemaError(error: ErrorObject): string {
   if (error.keyword === "additionalProperties") property += `/${error.params.additionalProperty}`;
   if (error.keyword === "required") property += `/${error.params.missingProperty}`;
   // Ajv messages describe constraints, never the rejected data or environment values.
-  const message =
+  const message = formatSchemaConstraint(error);
+  return `${JSON.stringify(property === "" ? "/" : property)} ${message}`;
+}
+
+function formatSchemaConstraint(error: ErrorObject): string {
+  if (
     error.keyword === "contains" &&
     error.schemaPath === "#/properties/devServer/properties/servers/contains"
-      ? "must contain at least one spawn service"
-      : (error.message ?? "is invalid");
-  return `${JSON.stringify(property === "" ? "/" : property)} ${message}`;
+  )
+    return "must contain at least one spawn service";
+  if (error.schemaPath.startsWith("#/properties/devServer/properties/maxDurationMinutes/oneOf"))
+    return `must be an integer from 1 to ${MAX_DEV_DURATION_MINUTES}, or "unlimited"`;
+  if (error.keyword === "const") return `must be ${JSON.stringify(error.params.allowedValue)}`;
+  return error.message ?? "is invalid";
 }
 
 export function validateWorkspaceSettings(value: WorkspaceManifest, label: string): void {
@@ -130,8 +137,6 @@ export function validateWorkspaceSettings(value: WorkspaceManifest, label: strin
   }
   const names = new Set<string>();
   for (const [index, server] of (dev?.servers ?? []).entries()) {
-    if (server.name === SETUP_LOG_NAME || server.name === MAX_DURATION_LOG_NAME)
-      throw new ConfigError(`Invalid ${label}: devServer.servers[${index}].name is reserved.`);
     if (names.has(server.name))
       throw new ConfigError(
         `Invalid ${label}: duplicate server name at devServer.servers[${index}].name.`,

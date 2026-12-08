@@ -68,6 +68,7 @@ export function assertSelectedRegistry(mainWorktree: string, registryDir: string
     "workspaces.json",
     "dev-servers.json",
     "dev-startups.json",
+    "dev-server-state.json",
     "workspaces.lock",
   ])
     assertRegistryPath(mainWorktree, expected.registryDir, join(expected.registryDir, file));

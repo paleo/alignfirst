@@ -13,6 +13,11 @@ import { dirname, join } from "node:path";
 
 import { parseWorkspaceArgs } from "../src/cli.js";
 import {
+  type DevServerRunState,
+  readDevServerStates,
+  writeDevServerStates,
+} from "../src/dev-run-state.js";
+import {
   type DevServerEntry,
   readDevServers,
   writeDevServers,
@@ -269,6 +274,15 @@ export function devEntries(fixture: KernelFixture): DevServerEntry[] {
   return readDevServers(fixture.repo, registryDir(fixture)).servers;
 }
 
+export function writeDevStates(fixture: KernelFixture, runs: DevServerRunState[]): void {
+  mkdirSync(registryDir(fixture), { recursive: true });
+  writeDevServerStates(fixture.repo, registryDir(fixture), { runs });
+}
+
+export function devStates(fixture: KernelFixture): DevServerRunState[] {
+  return readDevServerStates(fixture.repo, registryDir(fixture)).runs;
+}
+
 /** The next `count` purges of main's selection throw after recording their context. */
 export function failPurges(fixture: KernelFixture, count: number): void {
   let remaining = count;
@@ -290,7 +304,20 @@ function installShim(root: string): { executable: string; entryPoint: string } {
   const executable = join(root, "runtime");
   const entryPoint = join(root, "installed-cli.mjs");
   symlinkSync(process.execPath, executable);
-  writeFileSync(entryPoint, "process.exit(0);\n");
+  writeFileSync(
+    entryPoint,
+    [
+      'import { closeSync, writeSync } from "node:fs";',
+      'const idx = process.argv.indexOf("--ack-fd");',
+      "if (idx !== -1) {",
+      "  const fd = Number(process.argv[idx + 1]);",
+      '  writeSync(fd, "ready\\n");',
+      "  closeSync(fd);",
+      "}",
+      "process.exit(0);",
+      "",
+    ].join("\n"),
+  );
   return { executable, entryPoint };
 }
 
