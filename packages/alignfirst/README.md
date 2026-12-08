@@ -37,7 +37,7 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 
 ## Agent skill commands
 
-Ten agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They call the installed CLI. Install them globally:
+Ten agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI. Install them globally:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
