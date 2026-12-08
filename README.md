@@ -41,7 +41,7 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
-Without the installed CLI, such as on native Windows, use [the `npx` variant](packages/alignfirst/README.md#the-npx-variant) of the skills. Snyk randomly flags some of its skills on skills.sh; see [why you are protected despite the Snyk red flags](packages/alignfirst/README.md#why-you-are-protected-despite-the-snyk-red-flags).
+Without the installed CLI, such as on native Windows, use [the `npx` variant](packages/alignfirst/README.md#the-npx-variant) of the skills.
 
 ## Skills
 
