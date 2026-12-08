@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { isAbsolute } from "node:path";
 import { parseArgs } from "node:util";
 import { ConfigError } from "./errors.js";
 import { defaultCommands, devCmd, type WorkspaceCommands, wsCmd } from "./invocation.js";
@@ -347,7 +346,7 @@ export type DevCommand =
       preparationToken?: string;
       verbose?: boolean;
     }
-  | { kind: "expire"; instanceId: string; registryDir?: string; runtimeDir?: string }
+  | { kind: "expire"; instanceId: string }
   | { kind: "help" };
 
 export function parseDevArgs(argv: string[]): DevCommand {
@@ -486,29 +485,14 @@ function parseDevSetup(tokens: string[]): DevCommand {
 function parseExpire(tokens: string[]): DevCommand {
   const { values, positionals } = parseArgs({
     args: tokens,
-    options: {
-      instance: { type: "string" },
-      "registry-dir": { type: "string" },
-      "runtime-dir": { type: "string" },
-    },
+    options: { instance: { type: "string" } },
     allowPositionals: true,
     strict: true,
   });
   rejectDevPositionals(positionals, "dev __expire");
   if (values.instance === undefined || values.instance.length === 0)
     throw new ConfigError("`dev __expire` requires `--instance <id>`.");
-  const registryDir = values["registry-dir"];
-  if (registryDir !== undefined && !isAbsolute(registryDir))
-    throw new ConfigError("`dev __expire --registry-dir` requires an absolute path.");
-  const runtimeDir = values["runtime-dir"];
-  if (runtimeDir !== undefined && !isAbsolute(runtimeDir))
-    throw new ConfigError("`dev __expire --runtime-dir` requires an absolute path.");
-  return {
-    kind: "expire",
-    instanceId: values.instance,
-    ...(registryDir === undefined ? {} : { registryDir }),
-    ...(runtimeDir === undefined ? {} : { runtimeDir }),
-  };
+  return { kind: "expire", instanceId: values.instance };
 }
 
 function rejectDevPositionals(positionals: string[], command: string): void {

@@ -170,19 +170,16 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
     const root = detectWorktree(ctx.cwd);
     const selected = operation.host?.loadWorkspace?.(root.currentWorktree);
     if (selected === undefined) throw new WorkspaceError("Missing workspace configuration host.");
+    warnLegacyRuntime(ctx, selected.storage);
     const recipe = selected.recipe;
     const registryDir = selected.storage?.registryDir ?? registryDirFor(selected.runtimeDir);
-    if (command.kind !== "expire") {
-      warnLegacyRuntime(ctx, selected.storage);
-      assertRegistryOwnership(root.mainWorktree, root.currentWorktree, registryDir);
-    }
+    assertRegistryOwnership(root.mainWorktree, root.currentWorktree, registryDir);
     const adapted = adaptWorkspaceManifest(selected.settings ?? {}, {
       recipe,
       mainWorktree: root.mainWorktree,
       configurationDir: selected.configurationDir,
       companionDir: selected.companionDir,
       storage: selected.storage,
-      runtimeDir: command.kind === "expire" ? command.runtimeDir : undefined,
       env: ctx.env,
       output,
       signal: controller.signal,

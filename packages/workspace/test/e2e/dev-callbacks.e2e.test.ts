@@ -4,10 +4,8 @@ import { dirname, join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { parseDevArgs } from "../../src/cli.js";
-import { runDevServer } from "../../src/dev-server.js";
-import { type DevServerEntry, readDevServers } from "../../src/dev-servers-registry.js";
 import { resolveWorkspaceStorage } from "../../src/storage.js";
+import type { DevServerEntry } from "../../src/dev-servers-registry.js";
 import type { ServerContext } from "../../src/server-descriptor.js";
 import type { StartupOwners } from "../../src/startup-registry.js";
 import {
@@ -421,13 +419,28 @@ describe("registered callback identity (e2e)", () => {
       mkdirSync(dirname(settingsPath), { recursive: true });
       writeFileSync(settingsPath, JSON.stringify({ devServer: { defaultMaxDurationMinutes: 60 } }));
       const trigger = join(fx.root, "expire-now");
-      const clockEnv = clockShimEnv(fx.root, trigger);
+      const clockShim = join(fx.root, "watchdog-clock.cjs");
+      writeFileSync(
+        clockShim,
+        [
+          'const { existsSync } = require("node:fs");',
+          'if (process.argv.includes("__expire")) {',
+          "  const realNow = Date.now;",
+          `  Date.now = () => realNow() + (existsSync(${JSON.stringify(trigger)}) ? 65 * 60_000 : 0);`,
+          "}",
+        ].join("\n"),
+      );
       const readyBarrier = newBarrier(fx, "watchdog-ready.release");
       const started = foreground(
         target,
         {
           E2E_READY_BARRIER: readyBarrier,
-          ...clockEnv,
+          NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`]
+            .filter(Boolean)
+            .join(" "),
+          BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`]
+            .filter(Boolean)
+            .join(" "),
         },
         ["up"],
       );
@@ -450,115 +463,7 @@ describe("registered callback identity (e2e)", () => {
     },
     TIMEOUT_MS,
   );
-
-  it.each(["companion", "customProject"] as const)(
-    "expires a programmatic run (%s) whose storage differs from the CLI project layout",
-    async (mode) => {
-      const fx = createFixtureRepo({ portBlock: PORT_BLOCKS.devCallbacks }, (created) =>
-        fixtures.push(created),
-      );
-      const runtimeRecord = join(fx.root, "stop-runtime-dir.txt");
-      const manifestPath = join(fx.repo, "alignfirst.json");
-      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-      manifest.devServer.servers = [
-        {
-          kind: "command",
-          name: "record-runtime",
-          start: { run: "true" },
-          stop: {
-            run: [
-              cliExecutable,
-              "-e",
-              `require("node:fs").writeFileSync(${JSON.stringify(runtimeRecord)}, JSON.parse(process.env.ALIGNFIRST_WORKSPACE_CONTEXT).runtimeDir)`,
-            ],
-          },
-        },
-        manifest.devServer.servers.at(-1),
-      ];
-      writeFileSync(manifestPath, JSON.stringify(manifest));
-
-      const companionDir = join(fx.root, "programmatic-companion");
-      if (mode === "companion") mkdirSync(companionDir, { recursive: true });
-      const storage =
-        mode === "companion"
-          ? resolveWorkspaceStorage(
-              { in: "companion", mainWorktree: fx.repo, companionDir },
-              fx.repo,
-            )
-          : undefined;
-      const runtimeDir = storage ? storage.runtimeDirName : ".test-runtime";
-      const expectedRegistryDir =
-        storage?.registryDir ?? join(fx.repo, ".test-runtime", "workspace-registry");
-      const expectedRuntimeDir = storage?.runtimeDir ?? join(fx.repo, ".test-runtime");
-      const trigger = join(fx.root, "expire-now");
-      const clockEnv = clockShimEnv(fx.root, trigger);
-      await runDevServer(
-        {
-          recipe: { kind: "manifest", file: "alignfirst.json", in: "project" },
-          runtimeDir,
-          storage,
-          maxDurationMinutes: 60,
-          servers: [
-            {
-              kind: "spawn",
-              name: "ready",
-              exec: {
-                command: cliExecutable,
-                args: ["scripts/ready-server.mjs"],
-                cwd: fx.repo,
-              },
-              detectReady: (log) => log.includes("FIXTURE_READY"),
-            },
-          ],
-        },
-        {
-          cwd: fx.repo,
-          env: { ...process.env, HOME: join(fx.root, "home"), ...ENV, ...clockEnv },
-          invocation: { executable: cliExecutable, entryPoint: alignfirstBin },
-          output: { text: () => {}, diagnostic: () => {}, write: () => {}, isTTY: false },
-          command: parseDevArgs(["up"]),
-        },
-      );
-      const spawnedPid = spawns(fx)[0].pid;
-      try {
-        writeFileSync(trigger, "");
-        await waitUntil(
-          () => readDevServers(fx.repo, expectedRegistryDir).servers.length === 0,
-          `detached watchdog ${mode} stop`,
-        );
-        await waitUntil(() => !isAlive(spawnedPid), `expired ${mode} spawn pid`);
-        expect(readFileSync(runtimeRecord, "utf8")).toBe(expectedRuntimeDir);
-      } finally {
-        if (isAlive(spawnedPid)) {
-          try {
-            process.kill(-spawnedPid, "SIGKILL");
-          } catch {
-            /* already gone */
-          }
-        }
-      }
-    },
-    TIMEOUT_MS,
-  );
 });
-
-function clockShimEnv(root: string, trigger: string): Record<string, string> {
-  const clockShim = join(root, "watchdog-clock.cjs");
-  writeFileSync(
-    clockShim,
-    [
-      'const { existsSync } = require("node:fs");',
-      'if (process.argv.includes("__expire")) {',
-      "  const realNow = Date.now;",
-      `  Date.now = () => realNow() + (existsSync(${JSON.stringify(trigger)}) ? 65 * 60_000 : 0);`,
-      "}",
-    ].join("\n"),
-  );
-  return {
-    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`].filter(Boolean).join(" "),
-    BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`].filter(Boolean).join(" "),
-  };
-}
 
 function prepareTarget(devSetup = true, companionRuntime = false, legacyService = false): Target {
   const fx = createFixtureRepo(

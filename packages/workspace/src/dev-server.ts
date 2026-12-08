@@ -190,22 +190,16 @@ interface RuntimeDevConfig extends DevServerConfig {
   output: WorkspaceOutput;
 }
 
-function createKernel(
-  config: DevServerConfig,
-  operation: WorkspaceOperation & { command: DevCommand },
-): DevKernel {
+function createKernel(config: DevServerConfig, operation: WorkspaceOperation): DevKernel {
   const ports = config.ports === undefined ? undefined : resolveDevPortsConfig(config.ports);
   checkSpawnPortNames(config.servers, ports);
   const worktree = detectWorktree(operation.cwd);
-  const explicitRegistryDir =
-    operation.command.kind === "expire" ? operation.command.registryDir : undefined;
   return {
     ...operation,
     config: { ...config, output: operation.output },
     ports,
     worktree,
     registryDir:
-      explicitRegistryDir ??
       config.storage?.registryDir ??
       resolve(worktree.mainWorktree, registryDirFor(config.runtimeDir)),
   };
@@ -516,12 +510,12 @@ async function runStartChecks(
   }
 }
 
-/** The detached watchdog loads its stop commands from the manifest. */
+/** The detached watchdog reloads recipe and storage through the installed CLI. */
 function assertWatchdogCanStop(config: DevServerConfig): void {
-  if (config.maxDurationMinutes === undefined || config.recipe.kind === "manifest") return;
-  if (callbackServersOf(config).length === 0) return;
+  if (config.maxDurationMinutes === undefined) return;
+  if (config.recipe.kind === "manifest" && config.storage !== undefined) return;
   throw new ConfigError(
-    "A maximum duration with callback servers requires a manifest recipe: the watchdog cannot stop in-memory callbacks.",
+    "A maximum duration requires a manifest recipe and host-managed storage: the watchdog reloads them through the CLI.",
   );
 }
 
@@ -622,17 +616,12 @@ async function launchMaxDurationWatchdog(
   instanceId: string,
 ): Promise<void> {
   const { config } = kernel;
-  const runtimeDir = runtimeDirForTarget(config, entry.worktree);
-  const log = watchdogLogPath(runtimeDir);
+  const log = watchdogLogPath(runtimeDirForTarget(config, entry.worktree));
   const invocation = installedCliCommand(kernel.invocation, [
     "dev",
     "__expire",
     "--instance",
     instanceId,
-    "--registry-dir",
-    kernel.registryDir,
-    "--runtime-dir",
-    runtimeDir,
   ]);
   if (config.storage)
     assertRuntimeOwnership(resolveWorkspaceStorage(config.storage, entry.worktree));

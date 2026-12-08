@@ -66,8 +66,6 @@ export interface ManifestAdapterOptions {
   configurationDir?: string;
   companionDir?: string;
   storage?: WorkspaceStorage;
-  /** Explicit target runtime directory override for detached CLI handoff. */
-  runtimeDir?: string;
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
   output?: WorkspaceOutput;
@@ -514,12 +512,10 @@ function adapterContext(
       ...base,
       configurationDir: options.configurationDir,
       companionDir: options.companionDir,
-      runtimeDir:
-        options.runtimeDir ??
-        runtimeDirForTarget(
-          { runtimeDir: options.storage?.runtimeDirName ?? RUNTIME_DIR, storage: options.storage },
-          base.currentWorktree,
-        ),
+      runtimeDir: runtimeDirForTarget(
+        { runtimeDir: options.storage?.runtimeDirName ?? RUNTIME_DIR, storage: options.storage },
+        base.currentWorktree,
+      ),
     },
     phase,
     fields,
