@@ -6,13 +6,16 @@ import { parseDevArgs } from "../src/cli.js";
 import { type DevServerConfig, runDevServer } from "../src/dev-server.js";
 import { ConfigError, WorkspaceError } from "../src/errors.js";
 import { isProcessAlive } from "../src/process-control.js";
-import type { CallbackServer } from "../src/server-descriptor.js";
+import { withRegistryLock } from "../src/registry-lock.js";
+import type { CallbackServer, SpawnServer } from "../src/server-descriptor.js";
 import { updateWorkspaces } from "../src/workspaces.js";
 import {
   addWorktree,
   createKernelFixture,
   devEntries,
   devEntry,
+  exitedPid,
+  MANIFEST_RECIPE,
   ownProcess,
   sleeper,
   writeDevEntries,
@@ -22,6 +25,9 @@ import {
   requiredEntry,
   runKernel,
 } from "./kernel-fixture.js";
+
+const PAST = "2020-01-01T00:00:00.000Z";
+const FUTURE = "2099-01-01T00:00:00.000Z";
 
 afterEach(removeKernelFixtures);
 
@@ -174,6 +180,91 @@ describe("dev callbacks", () => {
     },
   );
 });
+
+describe("dev maximum duration", () => {
+  it("fails and rolls back the start when launching the watchdog fails", async () => {
+    const fx = createKernelFixture();
+    const pidFile = join(fx.root, "spawn.pid");
+    const events: CallbackEvent[] = [];
+    fx.operation.invocation = {
+      ...fx.operation.invocation,
+      executable: join(fx.root, "missing-runtime"),
+    };
+    fx.host.resolveMaxDurationMinutes = () => 10;
+    const config = devConfig({
+      recipe: MANIFEST_RECIPE,
+      servers: [
+        callback("docker", events),
+        readySpawn(fx.repo, `echo $$ > ${JSON.stringify(pidFile)}; echo READY; exec sleep 600`),
+      ],
+    });
+    await expect(dev(fx, config, ["up"])).rejects.toThrow(WorkspaceError);
+    const spawnedPid = Number(readFileSync(pidFile, "utf8").trim());
+    ownProcess(spawnedPid);
+    expect(isProcessAlive(spawnedPid)).toBe(false);
+    expect(events.map(({ event, label }) => `${event} ${label}`)).toEqual([
+      "start docker",
+      "stop docker",
+    ]);
+    expect(devEntries(fx)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a replaced instanceId",
+      { instanceId: "run-1", expiresAt: PAST },
+      sleeper,
+      { instanceId: "run-2", expiresAt: PAST },
+    ],
+    [
+      "an entry already cleanupPending",
+      { instanceId: "run-1", expiresAt: PAST, cleanupPending: true as const },
+      sleeper,
+      undefined,
+    ],
+    ["an entry without expiresAt", { instanceId: "run-1" }, sleeper, undefined],
+    [
+      "dead PIDs before the deadline",
+      { instanceId: "run-1", expiresAt: FUTURE },
+      exitedPid,
+      undefined,
+    ],
+  ])("leaves the run untouched for %s", async (_label, patch, spawnPid, replacedPatch) => {
+    const fx = createKernelFixture();
+    const events: CallbackEvent[] = [];
+    const config = devConfig({ servers: [callback("docker", events)] });
+    await dev(fx, config, ["setup"]);
+    const pid = spawnPid();
+    const alive = isProcessAlive(pid);
+    const initial = { ...devEntry("app", fx.repo, pid), ...patch };
+    const expected = replacedPatch
+      ? { ...devEntry("app", fx.repo, pid), ...replacedPatch }
+      : initial;
+    writeDevEntries(fx, [initial]);
+    if (replacedPatch) {
+      let expiring: Promise<void> | undefined;
+      await withRegistryLock(fx.repo, registryDir(fx), () => {
+        expiring = dev(fx, config, ["__expire", "--instance", "run-1"]);
+        writeDevEntries(fx, [expected]);
+      });
+      await expiring;
+    } else {
+      await dev(fx, config, ["__expire", "--instance", "run-1"]);
+    }
+    expect(isProcessAlive(pid)).toBe(alive);
+    expect(events).toEqual([]);
+    expect(devEntries(fx)).toEqual([expected]);
+  });
+});
+
+function readySpawn(cwd: string, script = "echo READY; exec sleep 600"): SpawnServer {
+  return {
+    kind: "spawn",
+    name: "app",
+    exec: { command: "sh", args: ["-c", script], cwd },
+    detectReady: (log) => log.includes("READY"),
+  };
+}
 
 function devConfig(overrides: Partial<DevServerConfig> = {}): DevServerConfig {
   return { recipe: { kind: "defaults" }, runtimeDir: ".data", servers: [], ...overrides };

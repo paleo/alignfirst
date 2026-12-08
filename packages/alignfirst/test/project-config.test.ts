@@ -151,14 +151,20 @@ describe("project config", () => {
     },
   );
 
-  it.each([0, { env: "DEV_LIMIT", default: 0 }])(
-    "retains the authored concurrency limit %j",
-    (maxConcurrentDevServers) => {
-      const devServer = { servers: [SPAWN_SERVER], maxConcurrentDevServers };
-      expect(
-        validateProjectConfig({ schemaVersion: 1, devServer }, "config").devServer
-          ?.maxConcurrentDevServers,
-      ).toEqual(maxConcurrentDevServers);
+  it.each([
+    [0, 60],
+    [{ env: "DEV_LIMIT", default: 0 }, "unlimited"],
+  ] as const)(
+    "retains authored devServer limits %j and %j",
+    (maxConcurrentDevServers, maxDurationMinutes) => {
+      const devServer = {
+        servers: [SPAWN_SERVER],
+        maxConcurrentDevServers,
+        maxDurationMinutes,
+      };
+      const parsed = validateProjectConfig({ schemaVersion: 1, devServer }, "config").devServer;
+      expect(parsed?.maxConcurrentDevServers).toEqual(maxConcurrentDevServers);
+      expect(parsed?.maxDurationMinutes).toBe(maxDurationMinutes);
     },
   );
 
@@ -197,6 +203,10 @@ describe("project config", () => {
           maxConcurrentDevServers: { env: "DEV_LIMIT", default: 1, extra: true },
         },
       },
+    ],
+    [
+      "/devServer/maxDurationMinutes",
+      { devServer: { servers: [SPAWN_SERVER], maxDurationMinutes: 0 } },
     ],
     ["/devServer/servers/0/error", { devServer: { servers: [{ ...SPAWN_SERVER, error: {} }] } }],
     [

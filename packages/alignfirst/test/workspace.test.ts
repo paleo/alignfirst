@@ -8,9 +8,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { git, makeTempDir, runMain, writeRegistry } from "./helpers.js";
+import { resolveMaxDurationMinutes } from "../src/commands/workspace.js";
+import { git, makeTempDir, runMain, writeRegistry, writeSettings } from "./helpers.js";
 import {
   commit,
   removeWorkspaceFixtures,
@@ -18,7 +19,10 @@ import {
   workspaceFixture as fixture,
 } from "./workspace-fixture.js";
 
-afterEach(removeWorkspaceFixtures);
+afterEach(() => {
+  vi.restoreAllMocks();
+  removeWorkspaceFixtures();
+});
 
 describe("alignfirst workspace recipes", () => {
   it("prepares companion defaults without checkout runtime/plans placeholders or a runtime ignore rule", async () => {
@@ -136,6 +140,46 @@ describe("alignfirst workspace recipes", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("fails dev up when the inherited defaultMaxDurationMinutes setting is invalid", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fx = fixture();
+    writeFileSync(
+      join(fx.repo, "alignfirst.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        devServer: {
+          servers: [
+            {
+              kind: "spawn",
+              name: "app",
+              exec: { run: "echo ready; exec sleep 60" },
+              ready: { log: "ready" },
+            },
+          ],
+        },
+      }),
+    );
+    writeSettings(fx.home, { devServer: { defaultMaxDurationMinutes: 0 } });
+    const result = await runMain(["dev", "up"], { cwd: fx.repo, home: fx.home });
+    try {
+      expect(result.code).toBe(1);
+      expect(existsSync(join(fx.repo, ".data"))).toBe(false);
+    } finally {
+      if (result.code === 0) await runMain(["dev", "down"], { cwd: fx.repo, home: fx.home });
+    }
+  });
+
+  it("resolves maxDurationMinutes without reading the machine default unless omitted", () => {
+    const unused = vi.fn(() => 90);
+    expect(resolveMaxDurationMinutes(30, unused)).toBe(30);
+    expect(resolveMaxDurationMinutes("unlimited", unused)).toBeUndefined();
+    expect(unused).not.toHaveBeenCalled();
+
+    const fallback = vi.fn(() => 90);
+    expect(resolveMaxDurationMinutes(undefined, fallback)).toBe(90);
+    expect(fallback).toHaveBeenCalledOnce();
   });
 });
 

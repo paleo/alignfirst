@@ -131,6 +131,8 @@ A workspace's ports are allocated at its first dev start, stay fixed, and are li
 
 **Concurrent cap.** `dev` / `dev up` count live dev environments within this repository, not individual processes. `maxConcurrentDevServers` accepts a number or `{ env, default }`; omission/zero means unlimited. Unset overrides use the default; defined values must be nonnegative safe decimal integers. Invalid values fail before startup effects. Inspection and cleanup do not resolve overrides; no dotenv is loaded. At the cap, the start errors with a table of active servers and exits non-zero. Make room via `down` in another worktree, `down --all`, or `up --evict` (stops the oldest live one and starts).
 
+**Maximum duration.** When a real start resolves a maximum duration from `devServer.maxDurationMinutes` or the machine default `devServer.defaultMaxDurationMinutes`, it registers an `expiresAt` deadline and launches a detached watchdog logging to `{{RUNTIME_DIR}}/logs/dev-server-watchdog.log`. At the deadline, the watchdog stops the run as `dev down` would, without purging infrastructure. Afterward `dev status` reports DOWN; a failed automatic stop leaves cleanup pending to retry with `dev down`.
+
 **Two-tier shutdown.** `down` (and a foreground CTRL+C) stops dev processes and configured callbacks, which may stop containers. Destructive infrastructure purge belongs to `workspace teardown`, `remove` and `prune`.
 
 ### Driving the dev server in another worktree

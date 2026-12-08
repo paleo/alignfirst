@@ -164,6 +164,12 @@
             }
           ]
         },
+        "maxDurationMinutes": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1, "maximum": 525600 },
+            { "const": "unlimited" }
+          ]
+        },
         "summary": {
           "$ref": "#/definitions/text"
         }
