@@ -113,7 +113,6 @@ export async function main(options?: MainOptions): Promise<number> {
           },
     codeOverrides: options?.codeOverrides,
   };
-  // A handover keeps the respawn argument in `argv`, so the target release stays a respawn too.
   const respawned = argv[2] === RESPAWN_ARGUMENT && RESPAWN_COMMANDS.includes(argv[3]);
   const [command, ...args] = argv.slice(respawned ? 3 : 2);
   try {
