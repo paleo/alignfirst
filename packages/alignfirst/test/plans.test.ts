@@ -225,7 +225,7 @@ describe("plans commands", () => {
     expect((await runMain(["sync"], { cwd: fixture.product })).code).toBe(0);
   });
 
-  it("archives a ticket and honors ALIGNFIRST_ARCHIVE_DAYS", async () => {
+  it("archives a ticket and its stale neighbors", async () => {
     const fixture = makeFixture();
     mkdirSync(join(fixture.product, ".plans", "78"), { recursive: true });
     const archive = await runMain(["plans", "archive", "78"], { cwd: fixture.product });
@@ -233,18 +233,17 @@ describe("plans commands", () => {
     expect(existsSync(join(fixture.product, ".plans", "_archives", "78"))).toBe(true);
     const stale = join(fixture.product, ".plans", "79");
     mkdirSync(stale);
-    const date = new Date(Date.now() - 2 * 86_400_000);
+    const date = new Date(Date.now() - 8 * 86_400_000);
     utimesSync(stale, date, date);
     const automatic = await runMain(["plans", "auto-archive"], {
       cwd: fixture.product,
-      env: { ALIGNFIRST_ARCHIVE_DAYS: "1" },
     });
     expect(automatic.code).toBe(0);
     expect(existsSync(stale)).toBe(false);
     expect(existsSync(join(fixture.product, ".plans", "_archives", "79"))).toBe(true);
   });
 
-  it("takes the archive threshold from the variable, then sync.archiveDays, then 7 days", async () => {
+  it("takes the archive threshold from sync.archiveDays, then 7 days", async () => {
     const { root, product } = makeFixture();
     const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000);
     const staleTicket = (name: string) => {
@@ -253,20 +252,16 @@ describe("plans commands", () => {
       utimesSync(ticket, threeDaysAgo, threeDaysAgo);
       return ticket;
     };
-    const autoArchive = (env: NodeJS.ProcessEnv = {}) =>
-      runMain(["plans", "auto-archive"], { cwd: product, home: root, env });
+    const autoArchive = () => runMain(["plans", "auto-archive"], { cwd: product, home: root });
     const byDefault = staleTicket("78");
     expect((await autoArchive()).code).toBe(0);
     expect(existsSync(byDefault)).toBe(true);
     writeSettings(root, { sync: { archiveDays: 2 } });
     expect((await autoArchive()).code).toBe(0);
     expect(existsSync(byDefault)).toBe(false);
-    const kept = staleTicket("79");
-    expect((await autoArchive({ ALIGNFIRST_ARCHIVE_DAYS: "10" })).code).toBe(0);
-    expect(existsSync(kept)).toBe(true);
   });
 
-  it("fails sync on an invalid sync.archiveDays only when the variable is unset", async () => {
+  it("fails sync on an invalid sync.archiveDays", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { root, product } = makeFixture();
     mkdirSync(join(product, ".plans"));
@@ -276,9 +271,6 @@ describe("plans commands", () => {
     expect(failed.stderr).toContain("sync.archiveDays");
     expect(failed.stderr).toContain(path);
     expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("sync.archiveDays"));
-    const env = { ALIGNFIRST_ARCHIVE_DAYS: "1" };
-    const succeeded = await runMain(["sync", "--auto-archive"], { cwd: product, home: root, env });
-    expect(succeeded.code, succeeded.stderr).toBe(0);
     warn.mockRestore();
   });
 
@@ -299,13 +291,12 @@ describe("plans commands", () => {
     writeFileSync(succeeded, "---\nstatus: succeeded\n---\n");
     writeFileSync(legacy, "---\nstatus: succeeded\n---\n");
     writeFileSync(ticketSession, "---\nstatus: running\n---\n");
-    const old = new Date(Date.now() - 2 * 86_400_000);
+    const old = new Date(Date.now() - 8 * 86_400_000);
     utimesSync(succeeded, old, old);
     utimesSync(legacy, old, old);
 
     const result = await runMain(["plans", "auto-archive"], {
       cwd: fixture.product,
-      env: { ALIGNFIRST_ARCHIVE_DAYS: "1" },
     });
 
     expect(result.code).toBe(0);
@@ -326,13 +317,12 @@ describe("plans commands", () => {
     mkdirSync(join(plansDir, "79", "_sessions"), { recursive: true });
     writeFileSync(running, "---\nstatus: running\n---\n");
     writeFileSync(ticketSession, "---\nstatus: running\n---\n");
-    const old = new Date(Date.now() - 2 * 86_400_000);
+    const old = new Date(Date.now() - 8 * 86_400_000);
     utimesSync(running, old, old);
     utimesSync(ticketSession, old, old);
 
     const result = await runMain(["plans", "auto-archive"], {
       cwd: fixture.product,
-      env: { ALIGNFIRST_ARCHIVE_DAYS: "1" },
     });
 
     expect(result.code).toBe(0);
@@ -369,14 +359,13 @@ describe("plans commands", () => {
       }),
     );
     await runMain(["plans", "setup", fixture.clone], { cwd: fixture.product });
-    const old = new Date(Date.now() - 2 * 86_400_000);
+    const old = new Date(Date.now() - 8 * 86_400_000);
     const staleFile = join(fixture.product, ".plans", "79", "A1-spec.md");
     mkdirSync(join(fixture.product, ".plans", "79"));
     writeFileSync(staleFile, "stale\n");
     utimesSync(staleFile, old, old);
     const archived = await runMain(["sync"], {
       cwd: fixture.product,
-      env: { ALIGNFIRST_ARCHIVE_DAYS: "1" },
     });
     expect(archived.code).toBe(0);
     expect(git(join(fixture.root, "remote.git"), "ls-tree", "-r", "HEAD", "--name-only")).toContain(
@@ -389,7 +378,6 @@ describe("plans commands", () => {
     utimesSync(keptFile, old, old);
     const kept = await runMain(["sync", "--no-auto-archive"], {
       cwd: fixture.product,
-      env: { ALIGNFIRST_ARCHIVE_DAYS: "1" },
     });
     expect(kept.code).toBe(0);
     expect(existsSync(join(fixture.product, ".plans", "80"))).toBe(true);
@@ -761,7 +749,7 @@ describe("plans refusals before command side effects", () => {
       const active = join(plans, "78", "A1-spec.md");
       writeFileSync(active, "active\n");
       writeFileSync(join(plans, "_archives", "79", "A1-spec.md"), "archived\n");
-      const old = new Date(Date.now() - 2 * 86_400_000);
+      const old = new Date(Date.now() - 8 * 86_400_000);
       utimesSync(active, old, old);
       if (kind === "tracked") git(cwd, "add", ".plans");
       const before = snapshotTree(cwd);
@@ -778,7 +766,6 @@ describe("plans refusals before command side effects", () => {
         const result = await runMain(args, {
           cwd,
           home: fixture.root,
-          env: { ALIGNFIRST_ARCHIVE_DAYS: "1" },
         });
         expect(result.code, `${args.join(" ")}: ${result.stderr}`).toBe(1);
         expect(result.stdout).toBe("");
@@ -885,12 +872,9 @@ describe("plans commands with a companion .plans", () => {
     expect(existsSync(join(fixture.clone, "product-plans", "_archives", "78"))).toBe(true);
     const stale = join(link, "79");
     mkdirSync(stale);
-    const old = new Date(Date.now() - 2 * 86_400_000);
+    const old = new Date(Date.now() - 8 * 86_400_000);
     utimesSync(stale, old, old);
-    const automatic = await runMain(["plans", "auto-archive"], {
-      ...options,
-      env: { ALIGNFIRST_ARCHIVE_DAYS: "1" },
-    });
+    const automatic = await runMain(["plans", "auto-archive"], options);
     expect(automatic.code).toBe(0);
     expect(existsSync(stale)).toBe(false);
     expect(existsSync(join(link, "_archives", "79"))).toBe(true);
@@ -920,7 +904,7 @@ describe("plans commands with a separate session tree", () => {
       const fixture = makeFixture();
       const plans = join(fixture.product, ".plans");
       const sessions = join(useSessionTree(fixture, profile), ".plans");
-      const old = new Date(Date.now() - 2 * 86_400_000);
+      const old = new Date(Date.now() - 8 * 86_400_000);
       for (const path of [
         join(plans, "79", "A1-spec.md"),
         join(sessions, "79", "_sessions", "a.md"),
@@ -936,7 +920,6 @@ describe("plans commands with a separate session tree", () => {
       const result = await runMain(["plans", "auto-archive"], {
         cwd: fixture.product,
         home: fixture.root,
-        env: { ALIGNFIRST_ARCHIVE_DAYS: "1" },
       });
 
       expect(result.code).toBe(0);

@@ -63,7 +63,7 @@ The handover imports the target's `dist/cli.js` and returns the result of its `m
 
 The handover passes `argv`, `cwd`, `home`, the streams and `codeOverrides` as the running `main` resolved them. In the launch evidence, `entryPoint` becomes the target's `bin/alignfirst.mjs`, so a child that the CLI respawns, such as a workspace kernel, starts in the target. For a redirected call, `env` and `evidence.env` lose the package-runner variables, so the target resolves a direct launch and prints the bare form.
 
-The workspace kernel respawns the CLI for its internal steps, such as `workspace __finalize` or a cross-worktree `dev down`, through `installedCliCommand`. The child receives `ALIGNFIRST_RESPAWN=1` (`RESPAWN_VARIABLE` of `@alignfirst/workspace`). For a `workspace` or `dev` command, the child runs in the parent's release, whatever the pins of its worktree, and skips the pin check. Any other command ignores the marker. `main` removes the variable from its environment, so no process that the child starts inherits it.
+The workspace kernel respawns the CLI for its internal steps, such as `workspace __finalize` or a cross-worktree `dev down`, through `installedCliCommand`. The child's arguments start with the hidden `__respawn` (`RESPAWN_ARGUMENT` of `@alignfirst/workspace`), which `main` strips before it reads the command. The child runs in the parent's release, whatever the pins of its worktree, and skips the pin check. A handover keeps the argument in `argv`; a respawn only hands over to its own version, so the target understands it.
 
 `doctor` reads the entry point from the launch evidence: after a handover, `process.argv[1]` belongs to the launching release.
 

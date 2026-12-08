@@ -4,7 +4,7 @@ import {
   readLaunchEvidence,
   resolveInvocation,
 } from "@alignfirst/docmap/invocation";
-import { RESPAWN_VARIABLE, renderWorkspaceCommands } from "@alignfirst/workspace";
+import { RESPAWN_ARGUMENT, renderWorkspaceCommands } from "@alignfirst/workspace";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,9 +58,6 @@ const PIN_EXEMPT_SUBCOMMANDS = new Map([
   ["code", ["status"]],
 ]);
 
-// The workspace kernel respawns them for its internal steps. Only they honor the respawn marker.
-const RESPAWNED_COMMANDS: (string | undefined)[] = ["workspace", "dev"];
-
 // They resolve the project configuration where they need it, or work without a project.
 const LAZY_CONFIG_COMMANDS = [
   "config",
@@ -80,7 +77,7 @@ const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Returns the exit code. Its signature is a contract between releases, as `MainOptions` is. */
 export async function main(options?: MainOptions): Promise<number> {
   const argv = options?.argv ?? process.argv;
-  const { env, respawnMarker } = takeRespawnMarker(options?.env);
+  const env = options?.env ?? process.env;
   const evidence = options?.evidence ?? {
     ...readLaunchEvidence(),
     env,
@@ -113,8 +110,9 @@ export async function main(options?: MainOptions): Promise<number> {
           },
     codeOverrides: options?.codeOverrides,
   };
-  const [command, ...args] = argv.slice(2);
-  const respawned = respawnMarker && RESPAWNED_COMMANDS.includes(command);
+  // A handover keeps the respawn argument in `argv`, so the target release stays a respawn too.
+  const respawned = argv[2] === RESPAWN_ARGUMENT;
+  const [command, ...args] = argv.slice(respawned ? 3 : 2);
   try {
     if (command === undefined || !STORE_COMMANDS.includes(command)) {
       const code = await runResolvedRelease({
@@ -150,21 +148,6 @@ export async function main(options?: MainOptions): Promise<number> {
     ctx.stderr.write(`${error.message}\n`);
     return 1;
   }
-}
-
-/** The marker of a workspace respawn reaches no process that this call starts. */
-function takeRespawnMarker(optionsEnv: NodeJS.ProcessEnv | undefined): {
-  env: NodeJS.ProcessEnv;
-  respawnMarker: boolean;
-} {
-  const env = optionsEnv ?? process.env;
-  const respawnMarker = env[RESPAWN_VARIABLE] === "1";
-  if (optionsEnv === undefined) {
-    delete process.env[RESPAWN_VARIABLE];
-    return { env, respawnMarker };
-  }
-  const { [RESPAWN_VARIABLE]: _, ...rest } = optionsEnv;
-  return { env: rest, respawnMarker };
 }
 
 function isSettingsExempt(command: string, args: string[]): boolean {

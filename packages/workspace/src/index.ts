@@ -76,7 +76,7 @@ export {
   renderWorkspaceCommands,
   installedCliCommand,
   defaultCommands,
-  RESPAWN_VARIABLE,
+  RESPAWN_ARGUMENT,
 } from "./invocation.js";
 export type { InstalledCliInvocation, WorkspaceCommands } from "./invocation.js";
 export { consoleWorkspaceOutput } from "./operation.js";

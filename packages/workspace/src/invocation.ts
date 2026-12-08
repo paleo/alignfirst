@@ -8,11 +8,10 @@ import {
 import { ConfigError } from "./errors.js";
 
 /**
- * Set to `1` in the environment of an internal respawn: the CLI then runs in the release of the
- * started entry point, whatever the pins of the target worktree, and removes the variable from its
- * own environment.
+ * Leads the arguments of an internal respawn: the CLI then runs in the release of the started entry
+ * point, whatever the pins of the target worktree.
  */
-export const RESPAWN_VARIABLE = "ALIGNFIRST_RESPAWN";
+export const RESPAWN_ARGUMENT = "__respawn";
 
 export const defaultCommands: WorkspaceCommands = {
   workspace: createCommand("alignfirst", ["workspace"]),
@@ -49,13 +48,11 @@ export function renderWorkspaceCommands(evidence: LaunchEvidence): WorkspaceComm
 export function installedCliCommand(
   invocation: InstalledCliInvocation,
   args: readonly string[],
-  env: NodeJS.ProcessEnv,
-): { executable: string; args: string[]; env: NodeJS.ProcessEnv } {
+): { executable: string; args: string[] } {
   assertInstalledCliInvocation(invocation);
   return {
     executable: invocation.executable,
-    args: [invocation.entryPoint, ...args],
-    env: { ...env, [RESPAWN_VARIABLE]: "1" },
+    args: [invocation.entryPoint, RESPAWN_ARGUMENT, ...args],
   };
 }
 

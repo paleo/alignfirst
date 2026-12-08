@@ -52,13 +52,13 @@ export async function stopTarget(input: TargetStopInput): Promise<void> {
     await input.local.stop();
     return;
   }
-  const child = installedCliCommand(
-    operation.invocation,
-    ["dev", "down", ...(input.retainCleanup === true ? ["--retain-cleanup"] : [])],
-    operation.env,
-  );
+  const child = installedCliCommand(operation.invocation, [
+    "dev",
+    "down",
+    ...(input.retainCleanup === true ? ["--retain-cleanup"] : []),
+  ]);
   await executeCommand(
-    { command: child.executable, args: child.args, cwd: target.worktree, env: child.env },
+    { command: child.executable, args: child.args, cwd: target.worktree, env: operation.env },
     {
       label: `dev down (${target.name})`,
       signal: input.signal,

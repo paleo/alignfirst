@@ -34,8 +34,6 @@ The `alignfirst` and `docmap` bins guide a user on a Node.js below the package's
 
 Each bin passes its CLI to `runCli()` through a dynamic import, so a CLI that fails to load still gets the hint. `runCli()` writes the hint to stderr after a nonzero exit code or a crash. On a supported Node.js, a crash propagates unchanged. The module must run on Node.js 18: it uses no newer API.
 
-`ALIGNFIRST_NODE_HINT=off` silences the hint. A CLI that runs another first-party CLI sets it in the child's environment, so the user sees only the parent's hint. No first-party CLI runs another one today.
-
 ## Listable Files
 
 Listings, `--recursive`, `--search`, `--check`, and the bare-invocation threshold all walk the tree through one gate: `isListable(name)` in `src/formatter.ts`. It matches the file's lowercased extension against `LISTABLE_EXTENSIONS` — a curated allowlist of readable text formats (Markdown and prose, diagrams-as-text, markup, data/config, schemas/IDLs) grouped by comment blocks in the source. `CHANGELOG*` files are excluded regardless of extension. Binary or hard-to-read formats (PDF, images, office documents) are simply absent from the set, so the choice is a cheap, predictable name check with no byte-sniffing.

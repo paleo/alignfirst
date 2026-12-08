@@ -107,7 +107,7 @@ A command that needs an ignored value fails with `Error: invalid setting <field>
 - A selection that names an ignored profile fails, whatever its origin: `--profile`, the project registry selection, a recorded profile, a `defaultAgentProfile` or `code.fallbackProfile`.
 - An automatic selection fails while `code`, `code.profiles` or any profile is ignored: the ignored profile could be the one to select, and the launch must not reach another account.
 - `assistant guide`, where it needs `project.root`, and `project` without `--root` fail on an ignored `project.root`.
-- `sync` and `plans auto-archive` fail on an ignored `sync.archiveDays` or `sync.retryMs` when its environment variable is unset.
+- `sync` and `plans auto-archive` fail on an ignored `sync.archiveDays` or `sync.retryMs`.
 
 An invalid `cliVersion` fails nothing: the pin check runs as without a machine pin.
 

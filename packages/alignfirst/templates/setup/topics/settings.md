@@ -13,8 +13,8 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 - `preferInstalled` — `true` sends a package-runner call to the installed CLI; see `{{CMD}} setup guide install`.
 - `code` — the profiles of the assistant; see "The `code` section" below.
 - `project.root` — the projects directory, required by the OpenClaw playbook and, under a coding-agent assistant, by project creation, onboarding and removal. `{{CMD}} project` scans it unless `--root` names another directory. `~/` uses the configured home; a relative path resolves against the settings directory.
-- `sync.archiveDays` — the staleness threshold of the automatic archive, in days, above 0; see `{{CMD}} setup guide work-files`. Default 7. `ALIGNFIRST_ARCHIVE_DAYS` overrides it when set.
-- `sync.retryMs` — how long `{{CMD}} sync` retries a busy or changing synchronization, in milliseconds, 0 or more. Default 30000. `ALIGNFIRST_SYNC_RETRY_MS` overrides it when set.
+- `sync.archiveDays` — the staleness threshold of the automatic archive, in days, above 0; see `{{CMD}} setup guide work-files`. Default 7.
+- `sync.retryMs` — how long `{{CMD}} sync` retries a busy or changing synchronization, in milliseconds, 0 or more. Default 30000.
 
 ```json
 {

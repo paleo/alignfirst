@@ -12,6 +12,7 @@ import {
   publishOther,
   remoteContent,
   removeSyncFixtures,
+  type SyncFixture,
   write,
 } from "./plan-sync-fixture.js";
 
@@ -43,37 +44,17 @@ it("reports a live lock when the retry budget expires", async () => {
   const path = join(fixture.clone, ".git/alignfirst-sync.lock");
   mkdirSync(path);
   writeFileSync(join(path, "pid"), String(process.pid));
+  const home = shortRetryHome(fixture);
   const started = Date.now();
-  const result = await runMain(["sync"], {
-    cwd: fixture.product,
-    env: { ALIGNFIRST_SYNC_RETRY_MS: String(RETRY_BUDGET_MS) },
-  });
+  const result = await runMain(["sync"], { cwd: fixture.product, home });
   expect(result.code).toBe(1);
   expect(result.stderr).toContain(path);
   expect(result.stderr).toContain(String(process.pid));
   const elapsed = Date.now() - started;
   expect(elapsed).toBeGreaterThanOrEqual(RETRY_BUDGET_MS);
+  // Under the default budget of 30 seconds, the run would exceed the test timeout.
   expect(elapsed).toBeLessThan(5000);
   expect(existsSync(path)).toBe(true);
-}, 10_000);
-
-it("takes the retry budget from the variable, then sync.retryMs", async () => {
-  vi.spyOn(Math, "random").mockReturnValue(0);
-  const fixture = await makeSyncFixture();
-  const lock = join(fixture.clone, ".git/alignfirst-sync.lock");
-  mkdirSync(lock);
-  writeFileSync(join(lock, "pid"), String(process.pid));
-  const home = join(fixture.root, "home");
-  const elapsedSync = async (settings: object, env: NodeJS.ProcessEnv = {}) => {
-    writeSettings(home, settings);
-    const started = Date.now();
-    expect((await runMain(["sync"], { cwd: fixture.product, home, env })).code).toBe(1);
-    return Date.now() - started;
-  };
-  // Under the default budget of 30 seconds, each run would exceed the test timeout.
-  expect(await elapsedSync({ sync: { retryMs: RETRY_BUDGET_MS } })).toBeLessThan(5000);
-  const env = { ALIGNFIRST_SYNC_RETRY_MS: String(RETRY_BUDGET_MS) };
-  expect(await elapsedSync({ sync: { retryMs: 600_000 } }, env)).toBeLessThan(5000);
 }, 10_000);
 
 it("retries after the remote advances just before the first push", async () => {
@@ -190,10 +171,7 @@ it("gives up when work files keep changing", async () => {
   writeFileSync(hook, `#!/bin/sh\nprintf 'concurrent\\n' >> '${path}'\n`);
   chmodSync(hook, 0o755);
 
-  const result = await runMain(["sync"], {
-    cwd: fixture.product,
-    env: { ALIGNFIRST_SYNC_RETRY_MS: String(RETRY_BUDGET_MS) },
-  });
+  const result = await runMain(["sync"], { cwd: fixture.product, home: shortRetryHome(fixture) });
 
   expect(result.code).toBe(1);
   expect(existsSync(join(fixture.clone, ".git/alignfirst-sync.lock"))).toBe(false);
@@ -204,19 +182,24 @@ it("gives up when work files keep changing", async () => {
   expect(Number(git(fixture.clone, "rev-list", "--count", "@{u}..HEAD"))).toBeGreaterThanOrEqual(1);
 });
 
-it.each(["-1", "NaN"])(
-  "rejects the retry budget %s before any work-file effect",
-  async (budget) => {
-    const fixture = await makeSyncFixture();
-    const head = git(fixture.clone, "rev-parse", "HEAD");
-    write(fixture.clone, "note.md", "not published\n");
-    const result = await runMain(["sync"], {
-      cwd: fixture.product,
-      env: { ALIGNFIRST_SYNC_RETRY_MS: budget },
-    });
-    expect(result.code).toBe(1);
-    expect(git(fixture.clone, "rev-parse", "HEAD")).toBe(head);
-    expect(git(fixture.remote, "rev-parse", "HEAD")).toBe(head);
-    expect(readFileSync(join(fixture.clone, "note.md"), "utf8")).toBe("not published\n");
-  },
-);
+it("rejects an invalid sync.retryMs before any work-file effect", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const fixture = await makeSyncFixture();
+  const home = join(fixture.root, "home");
+  writeSettings(home, { sync: { retryMs: -1 } });
+  const head = git(fixture.clone, "rev-parse", "HEAD");
+  write(fixture.clone, "note.md", "not published\n");
+  const result = await runMain(["sync"], { cwd: fixture.product, home });
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("sync.retryMs");
+  expect(git(fixture.clone, "rev-parse", "HEAD")).toBe(head);
+  expect(git(fixture.remote, "rev-parse", "HEAD")).toBe(head);
+  expect(readFileSync(join(fixture.clone, "note.md"), "utf8")).toBe("not published\n");
+});
+
+/** A home whose settings shorten the retry budget of `sync`. */
+function shortRetryHome(fixture: SyncFixture): string {
+  const home = join(fixture.root, "home");
+  writeSettings(home, { sync: { retryMs: RETRY_BUDGET_MS } });
+  return home;
+}

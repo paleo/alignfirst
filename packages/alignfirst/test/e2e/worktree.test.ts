@@ -173,7 +173,6 @@ function makeFixture(mode: Mode): Fixture {
     PATH: `${bin}${delimiter}${process.env.PATH}`,
     GIT_CONFIG_GLOBAL: globalConfig,
     GIT_CONFIG_NOSYSTEM: "1",
-    ALIGNFIRST_ARCHIVE_THRESHOLD_DAYS: "99999",
   };
   git(base, env, "init", "--quiet", "--initial-branch=main", repo);
   writeFileSync(join(repo, ".gitignore"), "/.plans\n/.local\n/.data/\n");

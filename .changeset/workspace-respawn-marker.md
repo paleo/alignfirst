@@ -2,4 +2,4 @@
 "@alignfirst/workspace": minor
 ---
 
-`installedCliCommand` takes the environment of the respawn and marks it with `RESPAWN_VARIABLE`, so the respawned CLI keeps the release of its parent.
+`installedCliCommand` starts the arguments of the respawned CLI with `RESPAWN_ARGUMENT`, so the respawn keeps the release of its parent.
