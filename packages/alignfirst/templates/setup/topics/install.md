@@ -39,7 +39,7 @@ The store installs releases with the runtime's package manager: npm under Node.j
 `install` sets two root keys of `~/.alignfirst/settings.json` to `true`, each only when it is absent. An explicit `false` stays.
 
 - `autoUpdate` — the installed CLI updates itself in the background, at most once a day. A global pin suspends it.
-- `preferInstalled` — a call through a package runner, such as the runner form of the project files, runs the installed CLI.
+- `preferInstalled` — a call through a package runner, such as the runner form of the project files, runs the installed CLI. A prerelease launched through a package runner runs itself.
 
 ## Update
 

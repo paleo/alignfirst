@@ -7,6 +7,13 @@ import {
 } from "@alignfirst/docmap/invocation";
 import { ConfigError } from "./errors.js";
 
+/**
+ * Set to `1` in the environment of an internal respawn: the CLI then runs in the release of the
+ * started entry point, whatever the pins of the target worktree, and removes the variable from its
+ * own environment.
+ */
+export const RESPAWN_VARIABLE = "ALIGNFIRST_RESPAWN";
+
 export const defaultCommands: WorkspaceCommands = {
   workspace: createCommand("alignfirst", ["workspace"]),
   dev: createCommand("alignfirst", ["dev"]),
@@ -42,13 +49,21 @@ export function renderWorkspaceCommands(evidence: LaunchEvidence): WorkspaceComm
 export function installedCliCommand(
   invocation: InstalledCliInvocation,
   args: readonly string[],
-): { executable: string; args: string[] } {
-  if (!isAbsolute(invocation.executable) || !isAbsolute(invocation.entryPoint)) {
-    throw new ConfigError(
-      "Internal workspace dispatch requires absolute runtime and installed AlignFirst bin paths.",
-    );
-  }
-  return { executable: invocation.executable, args: [invocation.entryPoint, ...args] };
+  env: NodeJS.ProcessEnv,
+): { executable: string; args: string[]; env: NodeJS.ProcessEnv } {
+  assertInstalledCliInvocation(invocation);
+  return {
+    executable: invocation.executable,
+    args: [invocation.entryPoint, ...args],
+    env: { ...env, [RESPAWN_VARIABLE]: "1" },
+  };
+}
+
+export function assertInstalledCliInvocation(invocation: InstalledCliInvocation): void {
+  if (isAbsolute(invocation.executable) && isAbsolute(invocation.entryPoint)) return;
+  throw new ConfigError(
+    "Internal workspace dispatch requires absolute runtime and installed AlignFirst bin paths.",
+  );
 }
 
 export function wsCmd(args: string, commands: WorkspaceCommands = defaultCommands): string {

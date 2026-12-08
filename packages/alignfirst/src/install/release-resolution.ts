@@ -7,6 +7,7 @@ import { CliError, toCliError } from "../cli-error.js";
 import { peekProjectPin } from "../cli-pin.js";
 import type { CommandContext, MainOptions } from "../context.js";
 import { externalProcessBaseline } from "../launcher-env.js";
+import { acquirePidLock, type PidLock, type PidLockBusy } from "../pid-lock.js";
 import { peekReleaseSettings } from "../settings.js";
 import { addRelease } from "./add-release.js";
 import { runningRuntime } from "./package-manager.js";
@@ -32,6 +33,8 @@ export interface ResolutionInput {
   installed: boolean;
   /** `invocation.launcher === "packageRunner"`. */
   runnerLaunch: boolean;
+  /** A workspace respawn: it runs in the release that the parent started. */
+  respawned: boolean;
   preferInstalled: boolean;
   defaultVersion?: string;
   projectPin?: string;
@@ -54,7 +57,7 @@ export interface HandoverSource {
   /** The running package root, such as `.../node_modules/alignfirst`. */
   packageRoot: string;
   command: string | undefined;
-  args: string[];
+  respawned: boolean;
   isPinExempt: boolean;
 }
 
@@ -71,6 +74,7 @@ export async function runResolvedRelease(source: HandoverSource): Promise<number
     runningVersion: ctx.version,
     installed,
     runnerLaunch: ctx.invocation?.launcher === "packageRunner",
+    respawned: source.respawned,
     preferInstalled: settings.preferInstalled,
     defaultVersion: readDefaultVersion(store),
   };
@@ -96,23 +100,30 @@ export async function runResolvedRelease(source: HandoverSource): Promise<number
 }
 
 export function resolveRelease(input: ResolutionInput): ReleaseResolution {
+  // A runner launch of a prerelease requests it explicitly, such as a preview under test.
   const redirected =
     !input.installed &&
     input.runnerLaunch &&
     input.preferInstalled &&
-    input.defaultVersion !== undefined;
+    input.defaultVersion !== undefined &&
+    !isPrerelease(input.runningVersion);
   const storeMode = input.installed || redirected;
-  const target =
-    input.projectPin ??
-    input.machinePin ??
-    (redirected ? input.defaultVersion : undefined) ??
-    input.runningVersion;
+  const target = input.respawned
+    ? input.runningVersion
+    : (input.projectPin ??
+      input.machinePin ??
+      (redirected ? input.defaultVersion : undefined) ??
+      input.runningVersion);
   return {
     storeMode,
     redirected,
     target,
     handover: storeMode && (redirected || target !== input.runningVersion),
   };
+}
+
+function isPrerelease(version: string): boolean {
+  return version.includes("-");
 }
 
 export interface UpdateSchedule {
@@ -132,20 +143,40 @@ export function shouldStartUpdate(schedule: UpdateSchedule): boolean {
 
 /**
  * Starts a detached `update` through the launcher, so it runs with the recorded runtime. Its
- * output goes to `update.log`; a failure is silent.
+ * output goes to `update.log`; a failure is silent. Of the concurrent calls that find the check
+ * due, the one that holds the claim starts it.
  */
 function startDueUpdate(
   store: Store,
   env: NodeJS.ProcessEnv,
   schedule: Omit<UpdateSchedule, "lastCheck" | "now">,
 ): void {
-  const now = Date.now();
-  if (!shouldStartUpdate({ ...schedule, lastCheck: modificationTime(store.lastUpdateCheck), now }))
-    return;
+  const isDue = () =>
+    shouldStartUpdate({
+      ...schedule,
+      lastCheck: modificationTime(store.lastUpdateCheck),
+      now: Date.now(),
+    });
+  if (!isDue()) return;
+  let claim: PidLock | PidLockBusy;
   try {
-    touch(store.lastUpdateCheck, now);
+    claim = acquirePidLock(store.updateClaim);
   } catch {
-    // A read-only home: no update, and no retry at each call.
+    // A read-only home: no update.
+    return;
+  }
+  if (claim.kind !== "acquired") return;
+  try {
+    if (isDue()) startUpdate(store, env);
+  } finally {
+    claim.release();
+  }
+}
+
+function startUpdate(store: Store, env: NodeJS.ProcessEnv): void {
+  try {
+    touch(store.lastUpdateCheck);
+  } catch {
     return;
   }
   let log: number | undefined;

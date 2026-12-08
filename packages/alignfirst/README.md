@@ -14,7 +14,7 @@ Install the CLI:
 npx -y alignfirst install
 ```
 
-With Bun: `bunx alignfirst install`.
+With Bun: `bunx --bun alignfirst install`.
 
 The CLI installs itself under `~/.alignfirst/install/` and links `alignfirst` from a directory of your `PATH`, such as `~/.local/bin`. When that directory is missing from `PATH`, the command prints the line to add to your shell profile. On native Windows, use WSL, or the [`npx` variant](#the-npx-variant) of the skills.
 

@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeDevServers } from "../src/dev-servers-registry.js";
 import { parseWorkspaceArgs } from "../src/cli.js";
 import { ConfigError, WorkspaceError } from "../src/errors.js";
-import { installedCliCommand } from "../src/invocation.js";
+import { installedCliCommand, RESPAWN_VARIABLE } from "../src/invocation.js";
 import type { WorkspaceOperation } from "../src/operation.js";
 import { runWorkspace, type WorkspaceConfig } from "../src/workspace.js";
 import {
@@ -86,12 +86,15 @@ function currentEntry() {
 
 describe("installed CLI boundary", () => {
   it("keeps exact runtime/bin argv, including spaces, independently from public runner hints", () => {
-    expect(installedCliCommand(operation.invocation, ["workspace", "__finalize"])).toEqual({
+    expect(
+      installedCliCommand(operation.invocation, ["workspace", "__finalize"], { KEPT: "1" }),
+    ).toEqual({
       executable: join(root, "runtime with spaces"),
       args: [join(root, "installed cli with spaces.mjs"), "workspace", "__finalize"],
+      env: { KEPT: "1", [RESPAWN_VARIABLE]: "1" },
     });
     expect(() =>
-      installedCliCommand({ executable: "npx", entryPoint: "alignfirst" }, ["dev", "down"]),
+      installedCliCommand({ executable: "npx", entryPoint: "alignfirst" }, ["dev", "down"], {}),
     ).toThrow(ConfigError);
   });
 

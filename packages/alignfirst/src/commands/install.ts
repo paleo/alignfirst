@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 
 import { CliError, toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
-import { addRelease } from "../install/add-release.js";
+import { type AddReleaseOptions, addRelease } from "../install/add-release.js";
 import {
   isReusableEntry,
   linkLauncher,
@@ -92,15 +92,17 @@ function assertSupportedPlatform(): void {
   );
 }
 
-/** Adds the running release, makes it the default when it is newer, then links and enables it. */
+/**
+ * Adds the running release, makes it the default unless a newer complete release is, then links
+ * and enables it.
+ */
 async function setUpInstall(ctx: CommandContext, store: Store, noLink: boolean): Promise<void> {
   const runtime = runningRuntime();
-  await addReleaseVerbosely(ctx, store, ctx.version, runtime);
+  await addReleaseVerbosely(ctx, store, ctx.version, runtime, { firstInstall: true });
   const installed: RuntimeRecord = { kind: runtime.kind, path: realpathSync(runtime.path) };
   const { defaultVersion, entry } = await withStoreLock(store, () => {
     const current = readDefaultVersion(store);
-    const defaultVersion =
-      current === undefined || compareVersions(current, ctx.version) < 0 ? ctx.version : current;
+    const defaultVersion = selectDefault(store, current, ctx.version);
     if (defaultVersion !== current) writeDefaultVersion(store, defaultVersion);
     writeLauncher(store, installed);
     const entry = linkPathEntry(ctx, store, noLink);
@@ -121,10 +123,23 @@ async function addReleaseVerbosely(
   store: Store,
   version: string,
   runtime: RuntimeRecord,
+  options?: AddReleaseOptions,
 ): Promise<void> {
   if (hasRelease(store, version)) return;
   ctx.stderr.write(`Adding alignfirst ${version} to ${store.root}…\n`);
-  await addRelease(store, version, runtime, ctx.env);
+  await addRelease(store, version, runtime, ctx.env, options);
+}
+
+/** Requires the store lock. The selected default must be complete: the launcher runs it. */
+function selectDefault(store: Store, current: string | undefined, running: string): string {
+  const keepsCurrent =
+    current !== undefined && compareVersions(current, running) > 0 && hasRelease(store, current);
+  const selected = keepsCurrent ? current : running;
+  if (!hasRelease(store, selected))
+    throw new CliError(
+      `Error: the release ${selected} left ${store.root} during the installation. Retry it.`,
+    );
+  return selected;
 }
 
 /**

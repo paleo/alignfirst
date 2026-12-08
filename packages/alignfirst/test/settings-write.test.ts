@@ -1,4 +1,13 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -37,3 +46,29 @@ it.each(["{", "[]"])("fails on %s and leaves the file untouched", (content) => {
   expect(() => updateSettingsFile(home, () => true)).toThrow(CliError);
   expect(readFileSync(path, "utf8")).toBe(content);
 });
+
+it("keeps the mode of the file, which the umask cannot widen", () => {
+  writeFileSync(path, "{}");
+  chmodSync(path, 0o600);
+  const umask = process.umask(0o022);
+  try {
+    updateSettingsFile(home, enableAutoUpdate);
+  } finally {
+    process.umask(umask);
+  }
+  expect(statSync(path).mode & 0o777).toBe(0o600);
+});
+
+it("writes through a symlink to the target, and keeps the symlink", () => {
+  const target = join(home, "dotfiles-settings.json");
+  writeFileSync(target, "{}");
+  symlinkSync(target, path);
+  updateSettingsFile(home, enableAutoUpdate);
+  expect(lstatSync(path).isSymbolicLink()).toBe(true);
+  expect(JSON.parse(readFileSync(target, "utf8"))).toEqual({ autoUpdate: true });
+});
+
+function enableAutoUpdate(settings: Record<string, unknown>): boolean {
+  settings.autoUpdate = true;
+  return true;
+}

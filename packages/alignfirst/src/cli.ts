@@ -4,7 +4,7 @@ import {
   readLaunchEvidence,
   resolveInvocation,
 } from "@alignfirst/docmap/invocation";
-import { renderWorkspaceCommands } from "@alignfirst/workspace";
+import { RESPAWN_VARIABLE, renderWorkspaceCommands } from "@alignfirst/workspace";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,7 +77,7 @@ const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Returns the exit code. Its signature is a contract between releases, as `MainOptions` is. */
 export async function main(options?: MainOptions): Promise<number> {
   const argv = options?.argv ?? process.argv;
-  const env = options?.env ?? process.env;
+  const { env, respawned } = takeRespawnMarker(options?.env);
   const evidence = options?.evidence ?? {
     ...readLaunchEvidence(),
     env,
@@ -119,7 +119,7 @@ export async function main(options?: MainOptions): Promise<number> {
         evidence,
         packageRoot: PACKAGE_ROOT,
         command,
-        args,
+        respawned,
         isPinExempt: isPinExemptCall(command, args),
       });
       if (code !== undefined) return code;
@@ -145,6 +145,21 @@ export async function main(options?: MainOptions): Promise<number> {
     ctx.stderr.write(`${error.message}\n`);
     return 1;
   }
+}
+
+/** The marker of a workspace respawn reaches no process that this call starts. */
+function takeRespawnMarker(optionsEnv: NodeJS.ProcessEnv | undefined): {
+  env: NodeJS.ProcessEnv;
+  respawned: boolean;
+} {
+  const env = optionsEnv ?? process.env;
+  const respawned = env[RESPAWN_VARIABLE] === "1";
+  if (optionsEnv === undefined) {
+    delete process.env[RESPAWN_VARIABLE];
+    return { env, respawned };
+  }
+  const { [RESPAWN_VARIABLE]: _, ...rest } = optionsEnv;
+  return { env: rest, respawned };
 }
 
 function isSettingsExempt(command: string, args: string[]): boolean {

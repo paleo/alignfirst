@@ -14,6 +14,7 @@ const RUNNER_CALL: ResolutionInput = {
   runningVersion: RUNNING,
   installed: false,
   runnerLaunch: true,
+  respawned: false,
   preferInstalled: true,
   defaultVersion: "2.0.0",
 };
@@ -21,6 +22,7 @@ const INSTALLED_CALL: ResolutionInput = {
   runningVersion: RUNNING,
   installed: true,
   runnerLaunch: false,
+  respawned: false,
   preferInstalled: true,
   defaultVersion: RUNNING,
 };
@@ -41,6 +43,11 @@ describe("release resolution", () => {
       "a runner call without a default release is not redirected",
       { ...RUNNER_CALL, defaultVersion: undefined },
       { storeMode: false, redirected: false, target: RUNNING, handover: false },
+    ],
+    [
+      "a runner call of a prerelease is not redirected",
+      { ...RUNNER_CALL, runningVersion: "2.1.0-preview.0" },
+      { storeMode: false, redirected: false, target: "2.1.0-preview.0", handover: false },
     ],
     [
       "a redirected call runs the default release",
@@ -76,6 +83,11 @@ describe("release resolution", () => {
       "an installed release hands over to a pinned one",
       { ...INSTALLED_CALL, machinePin: "0.9.0" },
       { storeMode: true, redirected: false, target: "0.9.0", handover: true },
+    ],
+    [
+      "a workspace respawn stays on the release that the parent started, despite the pins",
+      { ...INSTALLED_CALL, respawned: true, projectPin: "0.9.0", machinePin: "0.8.0" },
+      { storeMode: true, redirected: false, target: RUNNING, handover: false },
     ],
   ])("%s", (_, input, expected) => {
     expect(resolveRelease(input)).toEqual(expected);

@@ -4,6 +4,8 @@
 
 This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `openclaw-alignfirst-assistant` skill.
 
+Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate` and `preferInstalled` when they are absent, and `{{CMD}} uninstall` removes `preferInstalled`. Both keep the other keys, the file's mode and a symlink.
+
 ## Root keys
 
 - `cliVersion` — the exact `alignfirst` version required on the machine; see `{{CMD}} setup guide pin`.
@@ -259,7 +261,7 @@ Session metadata records profile, agent, chosen name, native ID and cwd; histori
 
 ## Retired keys
 
-Unknown or obsolete keys at the settings root, `code`, each profile and each quota object are ignored with warnings on stderr. Profile names, environment names and model aliases remain dynamic map keys. Warnings omit values, redact dynamic map names and escape control characters. Invalid values follow "Validation" above, and duplicate defaults fail. The CLI never rewrites the settings file.
+Unknown or obsolete keys at the settings root, `code`, each profile and each quota object are ignored with warnings on stderr. Profile names, environment names and model aliases remain dynamic map keys. Warnings omit values, redact dynamic map names and escape control characters. Invalid values follow "Validation" above, and duplicate defaults fail.
 
 `{{CMD}} setup guide upgrade` holds the conversion of each retired key:
 

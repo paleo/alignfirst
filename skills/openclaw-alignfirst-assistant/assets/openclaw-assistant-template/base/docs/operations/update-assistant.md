@@ -118,7 +118,15 @@ The login hook must remain after the environment bridge and any PATH assignments
 
 ## AlignFirst CLI
 
-`alignfirst` lives in its own service-writable store, outside the protected npm prefix, and follows the update policy of the settings ([configuration.md](../configuration.md#installed-alignfirst-cli)):
+`alignfirst` lives in its own service-writable store, outside the protected npm prefix. A deployment from an earlier template runs it through `npx` and has no store. Install or repair the store and its root-owned `PATH` link first, as in [03 § 4](../installations/03-toolchain.md#4-npm-prefix-and-global-clis); both commands are idempotent:
+
+```sh
+sudo -H -u {{SERVICE_USER}} bash --noprofile --norc -c \
+  'cd && PATH=/usr/bin:/bin /usr/bin/npx -y alignfirst install --no-link'
+sudo ln -sfn /home/{{SERVICE_USER}}/.alignfirst/install/bin/alignfirst /opt/{{SERVICE_USER}}/bin/alignfirst
+```
+
+`install` adds `autoUpdate` and `preferInstalled` to settings that lack them; the [re-seed](#re-seed) restores the rendered settings. The CLI then follows the update policy of the settings ([configuration.md](../configuration.md#installed-alignfirst-cli)):
 
 - **Follow each release**: nothing to do; it updates itself outside maintenance.
 - **Update in maintenance only**: the window runs `alignfirst update` as the service account.

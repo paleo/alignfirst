@@ -2,13 +2,15 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  renameSync,
+  rmSync,
   readFileSync,
   realpathSync,
   statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative, isAbsolute } from "node:path";
+import { dirname, join, relative, isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { writeFileAtomically } from "../atomic-write.js";
@@ -35,6 +37,9 @@ export interface Store {
   lastUpdateCheck: string;
   /** The output of the last background update. */
   updateLog: string;
+  /** Held while a call claims the background update. */
+  updateClaim: string;
+  /** The store lock, outside the store: it survives the removal of the store. */
   lock: string;
 }
 
@@ -59,7 +64,8 @@ export interface RuntimeRecord {
 }
 
 export function storeOf(home: string): Store {
-  const root = join(home, ".alignfirst", "install");
+  const parent = join(home, ".alignfirst");
+  const root = join(parent, "install");
   return {
     root,
     releases: join(root, "releases"),
@@ -69,7 +75,8 @@ export function storeOf(home: string): Store {
     installRecord: join(root, "install.json"),
     lastUpdateCheck: join(root, "last-update-check"),
     updateLog: join(root, "update.log"),
-    lock: join(root, "lock"),
+    updateClaim: join(root, "update-claim"),
+    lock: join(parent, "install.lock"),
   };
 }
 
@@ -82,6 +89,11 @@ export function treeBin(directory: string): string {
   return join(treePackage(directory), "bin", "alignfirst.mjs");
 }
 
+/** The module that exports `main`, in a release or a staged tree. */
+export function treeCli(directory: string): string {
+  return join(treePackage(directory), "dist", "cli.js");
+}
+
 function treePackage(directory: string): string {
   return join(directory, "node_modules", "alignfirst");
 }
@@ -91,7 +103,7 @@ export function releaseBin(store: Store, version: string): string {
 }
 
 export function releaseCli(store: Store, version: string): string {
-  return join(treePackage(releaseDir(store, version)), "dist", "cli.js");
+  return treeCli(releaseDir(store, version));
 }
 
 export function lastUsedMarker(directory: string): string {
@@ -137,8 +149,21 @@ export function listReleases(store: Store): string[] {
   }
 }
 
+/** The release tree holds both entry points of the CLI. */
 export function hasRelease(store: Store, version: string): boolean {
-  return existsSync(releaseDir(store, version));
+  return existsSync(releaseBin(store, version)) && existsSync(releaseCli(store, version));
+}
+
+/**
+ * Takes a release tree out of the store at once through a rename, then deletes it. Requires the
+ * store lock.
+ */
+export function removeReleaseTree(store: Store, version: string): void {
+  mkdirSync(store.staging, { recursive: true });
+  const removed = join(store.staging, `${version}.removed`);
+  rmSync(removed, { recursive: true, force: true });
+  renameSync(releaseDir(store, version), removed);
+  rmSync(removed, { recursive: true, force: true });
 }
 
 /** The time of the last use of a release, or undefined without a readable marker. */
@@ -195,7 +220,7 @@ export function writeInstallRecord(store: Store, record: InstallRecord): void {
 
 /** Runs `action` under the store lock, waiting while another session holds it. */
 export async function withStoreLock<T>(store: Store, action: () => T | Promise<T>): Promise<T> {
-  mkdirSync(store.root, { recursive: true });
+  mkdirSync(dirname(store.lock), { recursive: true });
   const deadline = Date.now() + LOCK_DEADLINE_MS;
   for (;;) {
     const lock = acquirePidLock(store.lock);

@@ -30,7 +30,7 @@ Install the CLI first. It installs itself under `~/.alignfirst/install/`, puts `
 npx -y alignfirst install
 ```
 
-With Bun: `bunx alignfirst install`. See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall and pins.
+With Bun: `bunx --bun alignfirst install`. See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall and pins.
 
 Then install the command skills. They call the installed CLI:
 

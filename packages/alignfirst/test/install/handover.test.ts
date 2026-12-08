@@ -70,6 +70,8 @@ function makeStore(version: string, defaultVersion = version) {
   const store = join(home, ".alignfirst", "install");
   const tree = join(store, "releases", version, "node_modules", "alignfirst");
   mkdirSync(join(tree, "dist"), { recursive: true });
+  mkdirSync(join(tree, "bin"));
+  writeFileSync(join(tree, "bin", "alignfirst.mjs"), "");
   writeFileSync(
     join(tree, "package.json"),
     JSON.stringify({ name: "alignfirst", version, type: "module" }),

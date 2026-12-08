@@ -41,7 +41,7 @@ import {
   type PollableServer,
   replayTail,
 } from "./log-polling.js";
-import { defaultCommands, devCmd, installedCliCommand } from "./invocation.js";
+import { assertInstalledCliInvocation, defaultCommands, devCmd } from "./invocation.js";
 import type { WorkspaceOperation, WorkspaceOutput } from "./operation.js";
 import {
   canonicalCwd,
@@ -145,7 +145,7 @@ export async function runDevServer(
     operation.output.text(renderDevHelp(operation.commands ?? defaultCommands));
     return;
   }
-  installedCliCommand(operation.invocation, []);
+  assertInstalledCliInvocation(operation.invocation);
   const kernel = createKernel(config, operation);
   assertRegistryOwnership(
     kernel.worktree.mainWorktree,

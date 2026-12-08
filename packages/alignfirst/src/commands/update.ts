@@ -28,26 +28,31 @@ export async function runUpdate(ctx: CommandContext, args: string[]): Promise<nu
   return 0;
 }
 
-/** Makes the `latest` release the default, records the runtime again, then prunes. */
+/**
+ * Makes the `latest` release the default, records the runtime again, then prunes. The activation
+ * and the pruning check the install again under the store lock: `uninstall` may have run meanwhile.
+ */
 async function update(ctx: CommandContext): Promise<void> {
   const store = storeOf(ctx.home);
-  const { record, defaultVersion: previous } = requireInstall(store, ctx.runnerForm);
+  requireInstall(store, ctx.runnerForm);
   const runtime = runningRuntime();
-  const latest = readLatestVersion(runtime, ctx.env);
+  const latest = readLatestVersion(runtime, store.root, ctx.env);
   if (!CLI_VERSION_PATTERN.test(latest))
     throw new CliError(`Error: the registry returned an invalid latest version: ${latest}`);
   await addRelease(store, latest, runtime, ctx.env);
   const installed: RuntimeRecord = { kind: runtime.kind, path: realpathSync(runtime.path) };
-  await withStoreLock(store, () => {
+  const machinePin = peekReleaseSettings(ctx.home).cliVersion;
+  const { previous, pruned } = await withStoreLock(store, () => {
+    const { record, defaultVersion: previous } = requireInstall(store, ctx.runnerForm);
     writeDefaultVersion(store, latest);
     writeInstallRecord(store, { ...record, runtime: installed });
     writeLauncher(store, installed);
-  });
-  const machinePin = peekReleaseSettings(ctx.home).cliVersion;
-  const pruned = await pruneStore(store, {
-    defaultVersion: latest,
-    previousDefault: previous,
-    machinePin,
+    const pruned = pruneStore(store, {
+      defaultVersion: latest,
+      previousDefault: previous,
+      machinePin,
+    });
+    return { previous, pruned };
   });
   ctx.stdout.write(
     latest === previous

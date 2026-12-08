@@ -50,7 +50,13 @@ import { renderGuide } from "./guide.js";
 import { formatDuration, setupLogPath, setupProgressPath } from "./helpers.js";
 import { followLogFile, LOG_TAIL_LINES, replayTail } from "./log-polling.js";
 import { findOrphanNames } from "./orphans.js";
-import { defaultCommands, devCmd, installedCliCommand, wsCmd } from "./invocation.js";
+import {
+  assertInstalledCliInvocation,
+  defaultCommands,
+  devCmd,
+  installedCliCommand,
+  wsCmd,
+} from "./invocation.js";
 import type { WorkspaceOperation, WorkspaceOutput } from "./operation.js";
 import type { WorkspaceManifest } from "./workspace-config-types.js";
 import { executeCommand } from "./command-executor.js";
@@ -260,7 +266,7 @@ export async function runWorkspace(
     );
     return;
   }
-  installedCliCommand(operation.invocation, []);
+  assertInstalledCliInvocation(operation.invocation);
   const ctx = detectWorktree(operation.cwd);
   const kernel: Kernel = {
     ...operation,
@@ -378,11 +384,11 @@ async function runDevSetupChild(input: DevSetupChildInput): Promise<string | und
   }
   if (input.force) args.push("--force");
   if (input.verbose) args.push("--verbose");
-  const child = installedCliCommand(kernel.invocation, args);
+  const child = installedCliCommand(kernel.invocation, args, kernel.env);
   let fallback: string;
   try {
     await executeCommand(
-      { command: child.executable, args: child.args, cwd: worktree, env: kernel.env },
+      { command: child.executable, args: child.args, cwd: worktree, env: child.env },
       {
         label: "dev setup",
         signal: kernel.config.signal,
@@ -578,12 +584,12 @@ async function runSetup(
   if (command.force) finalizeArgs.push("--force");
   if (command.full) finalizeArgs.push("--full");
   if (run.verbose) finalizeArgs.push("--verbose");
-  const invocation = installedCliCommand(kernel.invocation, finalizeArgs);
+  const invocation = installedCliCommand(kernel.invocation, finalizeArgs, kernel.env);
   const child = spawn(invocation.executable, invocation.args, {
     detached: true,
     stdio: ["ignore", log.fd, log.fd],
     cwd: setupCtx.currentWorktree,
-    env: kernel.env,
+    env: invocation.env,
   });
   try {
     await new Promise<void>((resolve, reject) => {
@@ -1611,9 +1617,9 @@ async function handleRemove(
     const args = ["workspace", "remove", worktree];
     if (command.force) args.push("--force");
     if (run.verbose) args.push("--verbose");
-    const child = installedCliCommand(kernel.invocation, args);
+    const child = installedCliCommand(kernel.invocation, args, kernel.env);
     await executeCommand(
-      { command: child.executable, args: child.args, cwd: ctx.mainWorktree, env: kernel.env },
+      { command: child.executable, args: child.args, cwd: ctx.mainWorktree, env: child.env },
       {
         label: "workspace remove",
         signal: kernel.config.signal,

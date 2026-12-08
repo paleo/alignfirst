@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CliError, toCliError } from "../cli-error.js";
@@ -8,29 +8,43 @@ import { auditSignatures, installTree } from "./package-manager.js";
 import {
   hasRelease,
   lastUsedMarker,
+  readInstall,
   releaseDir,
+  removeReleaseTree,
   type RuntimeRecord,
   type Store,
   touch,
   treeBin,
+  treeCli,
   withStoreLock,
 } from "./store.js";
 
 const VERSION_CHECK_TIMEOUT_MS = 60_000;
 
+export interface AddReleaseOptions {
+  /** The first `install` creates the store; any other caller requires an existing install. */
+  firstInstall?: boolean;
+}
+
 /**
  * Adds the exact release `version` to the store, through `staging/` and a rename. Another session
- * that adds the same release waits on the store lock, then finds it.
+ * that adds the same release waits on the store lock, then finds it. An incomplete tree of the
+ * release is replaced.
  */
 export async function addRelease(
   store: Store,
   version: string,
   runtime: RuntimeRecord,
   env: NodeJS.ProcessEnv,
+  options: AddReleaseOptions = {},
 ): Promise<void> {
   if (hasRelease(store, version)) return;
   await withStoreLock(store, () => {
     if (hasRelease(store, version)) return;
+    // A concurrent `uninstall` removed the store: adding a release would recreate it.
+    if (options.firstInstall !== true && readInstall(store) === undefined)
+      throw new CliError(`Error: the CLI is no longer installed in ${store.root}.`);
+    if (existsSync(releaseDir(store, version))) removeReleaseTree(store, version);
     // Under the lock, no other session stages: what remains was interrupted.
     rmSync(store.staging, { recursive: true, force: true });
     const staged = join(store.staging, version);
@@ -61,6 +75,7 @@ function stageRelease(
   installTree(runtime, staged, env);
   auditSignatures(runtime, staged, env);
   assertStagedVersion(staged, version, runtime, env);
+  if (!existsSync(treeCli(staged))) throw new CliError(`the staged tree has no ${treeCli(staged)}`);
   touch(lastUsedMarker(staged));
 }
 

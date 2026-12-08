@@ -1,14 +1,4 @@
-import { mkdirSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
-
-import {
-  DAY_MS,
-  listReleases,
-  readLastUsed,
-  releaseDir,
-  type Store,
-  withStoreLock,
-} from "./store.js";
+import { DAY_MS, listReleases, readLastUsed, removeReleaseTree, type Store } from "./store.js";
 
 const RECENT_USE_MS = 30 * DAY_MS;
 
@@ -38,31 +28,20 @@ export interface PruneOptions {
   machinePin?: string;
 }
 
-/** Removes the releases to prune, under the store lock. Returns the removed versions. */
-export function pruneStore(store: Store, options: PruneOptions): Promise<string[]> {
-  return withStoreLock(store, () => {
-    const releases = listReleases(store);
-    const pruned = releasesToPrune({
-      ...options,
-      releases,
-      lastUsed: new Map(
-        releases.flatMap((version) => {
-          const used = readLastUsed(store, version);
-          return used === undefined ? [] : [[version, used] as const];
-        }),
-      ),
-      now: Date.now(),
-    });
-    for (const version of pruned) removeRelease(store, version);
-    return pruned;
+/** Removes the releases to prune. Requires the store lock. Returns the removed versions. */
+export function pruneStore(store: Store, options: PruneOptions): string[] {
+  const releases = listReleases(store);
+  const pruned = releasesToPrune({
+    ...options,
+    releases,
+    lastUsed: new Map(
+      releases.flatMap((version) => {
+        const used = readLastUsed(store, version);
+        return used === undefined ? [] : [[version, used] as const];
+      }),
+    ),
+    now: Date.now(),
   });
-}
-
-/** The rename takes the release out of the store at once; the deletion may then take its time. */
-function removeRelease(store: Store, version: string): void {
-  mkdirSync(store.staging, { recursive: true });
-  const removed = join(store.staging, `${version}.removed`);
-  rmSync(removed, { recursive: true, force: true });
-  renameSync(releaseDir(store, version), removed);
-  rmSync(removed, { recursive: true, force: true });
+  for (const version of pruned) removeReleaseTree(store, version);
+  return pruned;
 }
