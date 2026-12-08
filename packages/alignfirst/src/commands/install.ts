@@ -43,6 +43,8 @@ import { renderSkillsInstall } from "../setup/topics.js";
 import { callerInvocation, skillsCommand } from "../skills.js";
 
 const ENABLED_SETTINGS = ["autoUpdate", "preferInstalled"];
+const YES_ANSWERS = ["", "y", "yes"];
+const NO_ANSWERS = ["n", "no"];
 
 interface InstallOptions {
   version?: string;
@@ -200,39 +202,58 @@ async function preparePathStep(
   if (found !== undefined) ctx.stdout.write(`The alignfirst found first on PATH is ${found}.\n`);
   const directory = dirname(entry);
   const setup = pathSetupOf(directory, ctx.home, ctx.env, process.platform);
-  if (await ensureInProfile(ctx, directory, setup))
+  const state = await ensureInProfile(ctx, store, directory, setup);
+  if (state === "added")
     return ["- Open a new shell, or run this line in the current one:", `  ${setup.line}`];
+  if (state === "present")
+    return [
+      "- Open a new shell. If alignfirst there is still not the launcher, move this line of " +
+        `${setup.profile} below any later line that changes PATH:`,
+      `  ${setup.line}`,
+    ];
   return [`- Add this line to ${setup.profile}, then open a new shell:`, `  ${setup.line}`];
 }
 
-/** The profile holds the line, or the user had it added at a terminal. */
+/** Whether the profile held the line already, got it now, or still lacks it. */
+type ProfileState = "present" | "added" | "absent";
+
+/** At a terminal, the user can have a missing line added. */
 async function ensureInProfile(
   ctx: CommandContext,
+  store: Store,
   directory: string,
   setup: PathSetup,
-): Promise<boolean> {
+): Promise<ProfileState> {
   if (profileHoldsLine(setup)) {
-    ctx.stdout.write(`${setup.profile} already adds ${directory} to PATH.\n`);
-    return true;
+    ctx.stdout.write(`${setup.profile} already holds the line that adds ${directory} to PATH.\n`);
+    return "present";
   }
-  if (ctx.stdin.isTTY !== true) return false;
+  if (ctx.stdin.isTTY !== true) return "absent";
   const question = `Add ${directory} to your PATH in ${setup.profile} now? [Y/n] `;
-  if (!(await confirm(ctx, question))) return false;
+  if (!(await confirm(ctx, question))) return "absent";
   try {
-    appendToProfile(setup);
+    // Another install may have added the line while this one waited for the answer.
+    await withStoreLock(store, () => {
+      if (!profileHoldsLine(setup)) appendToProfile(setup);
+    });
   } catch (error) {
     ctx.stderr.write(`Could not write ${setup.profile}: ${errorMessage(error)}\n`);
-    return false;
+    return "absent";
   }
   ctx.stdout.write(`Added ${directory} to PATH in ${setup.profile}.\n`);
-  return true;
+  return "added";
 }
 
-/** An empty answer means yes; an end of input means no. */
+/** Enter, `y` and `yes` mean yes; `n`, `no` and an end of input mean no; another answer asks again. */
 async function confirm(ctx: CommandContext, question: string): Promise<boolean> {
   ctx.stderr.write(question);
   const answers = createInterface({ input: ctx.stdin, crlfDelay: Number.POSITIVE_INFINITY });
-  for await (const answer of answers) return !/^no?$/i.test(answer.trim());
+  for await (const answer of answers) {
+    const normalized = answer.trim().toLowerCase();
+    if (YES_ANSWERS.includes(normalized)) return true;
+    if (NO_ANSWERS.includes(normalized)) return false;
+    ctx.stderr.write(`Answer y or n. ${question}`);
+  }
   return false;
 }
 

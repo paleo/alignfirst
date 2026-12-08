@@ -15,23 +15,25 @@ beforeEach(() => {
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 describe("shell profile", () => {
-  it.each<{ shell?: string; zdotdir?: string; profile: string }>([
+  // A terminal on Linux opens a non-login bash, which reads only ~/.bashrc, even when it is absent.
+  it.each<{ shell?: string; zdotdir?: string; xdgConfig?: string; profile: string }>([
     { shell: "/bin/zsh", profile: ".zshrc" },
     { shell: "/bin/zsh", zdotdir: "zdot", profile: "zdot/.zshrc" },
-    { shell: "/bin/bash", profile: ".profile" },
+    { shell: "/bin/bash", profile: ".bashrc" },
     { shell: "/usr/bin/fish", profile: ".config/fish/config.fish" },
+    { shell: "/usr/bin/fish", xdgConfig: "xdg", profile: "xdg/fish/config.fish" },
     { shell: "/bin/dash", profile: ".profile" },
     { profile: ".profile" },
-  ])("follows $shell, ZDOTDIR $zdotdir", ({ shell, zdotdir, profile }) => {
-    const env = { SHELL: shell, ZDOTDIR: zdotdir === undefined ? undefined : join(home, zdotdir) };
+  ])("follows $shell, ZDOTDIR $zdotdir, XDG_CONFIG_HOME $xdgConfig", (example) => {
+    const inHome = (name: string | undefined) =>
+      name === undefined ? undefined : join(home, name);
+    const env = {
+      SHELL: example.shell,
+      ZDOTDIR: inHome(example.zdotdir),
+      XDG_CONFIG_HOME: inHome(example.xdgConfig),
+    };
     const setup = pathSetupOf(join(home, ".local", "bin"), home, env, "linux");
-    expect(setup.profile).toBe(join(home, profile));
-  });
-
-  it("takes ~/.bashrc for bash when it exists", () => {
-    writeFileSync(join(home, ".bashrc"), "");
-    const setup = pathSetupOf(join(home, ".local", "bin"), home, { SHELL: "/bin/bash" }, "linux");
-    expect(setup.profile).toBe(join(home, ".bashrc"));
+    expect(setup.profile).toBe(join(home, example.profile));
   });
 
   // A login shell reads only the first existing file: writing to another one would be ignored, and
@@ -54,14 +56,15 @@ describe("PATH line", () => {
     expect(setup.line).toBe('export PATH="$HOME/.local/bin:$PATH"');
   });
 
-  it("uses fish_add_path under fish", () => {
+  // Without --move, fish_add_path leaves a directory already on PATH behind a shadowing binary.
+  it("moves the directory first under fish", () => {
     const setup = pathSetupOf(
       join(home, ".local", "bin"),
       home,
       { SHELL: "/usr/bin/fish" },
       "linux",
     );
-    expect(setup.line).toBe('fish_add_path "$HOME/.local/bin"');
+    expect(setup.line).toBe('fish_add_path --path --move "$HOME/.local/bin"');
   });
 
   it("keeps a directory outside the home absolute", () => {

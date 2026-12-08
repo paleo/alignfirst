@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { CliError } from "./cli-error.js";
 import type { CommandContext } from "./context.js";
 import type { InspectionLine } from "./inspection.js";
-import { findBinaryOnPath, runsLauncher } from "./install/launcher.js";
+import { findBinaryOnPath, leadsToLauncher, runsLauncher } from "./install/launcher.js";
 import { pathSetupOf } from "./install/shell-profile.js";
 import { readInstall, storeOf } from "./install/store.js";
 import { isPlainObject } from "./json-shape.js";
@@ -85,7 +85,7 @@ function inspectInstall(ctx: CommandContext): InspectionLine[] {
     });
   const found = ctx.env.PATH === undefined ? undefined : findBinaryOnPath(ctx.env.PATH);
   if (found === undefined)
-    lines.push(describeMissingFromPath(ctx, record.pathEntry ?? store.launcher));
+    lines.push(describeMissingFromPath(ctx, record.pathEntry ?? store.launcher, store.launcher));
   else if (!runsLauncher(found, store.launcher))
     lines.push({
       level: "warn",
@@ -97,8 +97,20 @@ function inspectInstall(ctx: CommandContext): InspectionLine[] {
   return lines;
 }
 
-/** The skills call the bare `alignfirst`: they fail without it. */
-function describeMissingFromPath(ctx: CommandContext, entry: string): InspectionLine {
+/**
+ * The skills call the bare `alignfirst`: they fail without it. A broken entry needs a new install;
+ * a working one, its directory on `PATH`.
+ */
+function describeMissingFromPath(
+  ctx: CommandContext,
+  entry: string,
+  launcher: string,
+): InspectionLine {
+  if (!leadsToLauncher(entry, launcher))
+    return {
+      level: "error",
+      text: `alignfirst is missing from PATH: ${entry} does not run the launcher ${launcher}; repair: ${ctx.runnerForm} install`,
+    };
   const { profile, line } = pathSetupOf(dirname(entry), ctx.home, ctx.env, process.platform);
   const text = `alignfirst is missing from PATH; repair: add \`${line}\` to ${profile}, then open a new shell`;
   // A macOS app started from the Dock gets a minimal PATH, without the shell profile.

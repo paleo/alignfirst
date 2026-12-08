@@ -147,7 +147,8 @@ describe("doctor command", () => {
     expect(levelOf(withoutInstall.stdout, installHint)).toBe("warn");
 
     const store = join(home, ".alignfirst", "install");
-    mkdirSync(store, { recursive: true });
+    mkdirSync(join(store, "bin"), { recursive: true });
+    writeFileSync(join(store, "bin", "alignfirst"), "#!/bin/sh\n", { mode: 0o755 });
     writeFileSync(join(store, "current-version"), "5.0.0\n");
     writeFileSync(
       join(store, "install.json"),
@@ -185,6 +186,12 @@ describe("doctor command", () => {
     const onPath = { ...env, PATH: `${localBin}:/usr/bin:/bin` };
     const found = await runMain(["doctor"], { cwd: home, env: onPath, home });
     expect(found.stdout).not.toContain(line);
+
+    // A profile edit cannot bring back a deleted link.
+    rmSync(pathEntry);
+    const unlinked = await runMain(["doctor"], { cwd: home, env: onPath, home });
+    expect(unlinked.stdout).not.toContain(line);
+    expect(levelOf(unlinked.stdout, "alignfirst install")).toBe("error");
   });
 
   it("reports the alassistant skill at info level without expecting it", async () => {

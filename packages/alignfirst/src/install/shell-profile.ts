@@ -16,15 +16,22 @@ export function pathSetupOf(
   platform: NodeJS.Platform,
 ): PathSetup {
   const shell = basename(env.SHELL ?? "sh");
+  // `--move` puts the directory first even when it is already on `PATH`.
   if (shell === "fish")
     return {
-      profile: join(home, ".config", "fish", "config.fish"),
-      line: `fish_add_path "${shellPath(directory, home, "fish")}"`,
+      profile: join(configHome(home, env), "fish", "config.fish"),
+      line: `fish_add_path --path --move "${shellPath(directory, home, "fish")}"`,
     };
   return {
     profile: posixProfile(shell, home, env, platform),
     line: `export PATH="${shellPath(directory, home, "posix")}:$PATH"`,
   };
+}
+
+/** Fish reads its configuration from `$XDG_CONFIG_HOME`, which must be absolute to count. */
+function configHome(home: string, env: NodeJS.ProcessEnv): string {
+  const configured = env.XDG_CONFIG_HOME;
+  return configured !== undefined && isAbsolute(configured) ? configured : join(home, ".config");
 }
 
 function posixProfile(
@@ -44,15 +51,13 @@ function posixProfile(
 /**
  * The macOS Terminal opens login shells. They skip `~/.bashrc` and read the first existing file
  * among `~/.bash_profile`, `~/.bash_login` and `~/.profile`: a new `~/.bash_profile` would hide
- * the other two.
+ * the other two. Elsewhere, terminals open non-login shells, which read only `~/.bashrc`; the
+ * default login files of the distributions load it.
  */
 function bashProfile(home: string, platform: NodeJS.Platform): string {
-  if (platform === "darwin") {
-    const loginFiles = [".bash_profile", ".bash_login", ".profile"].map((name) => join(home, name));
-    return loginFiles.find((file) => existsSync(file)) ?? loginFiles[0];
-  }
-  const bashrc = join(home, ".bashrc");
-  return existsSync(bashrc) ? bashrc : join(home, ".profile");
+  if (platform !== "darwin") return join(home, ".bashrc");
+  const loginFiles = [".bash_profile", ".bash_login", ".profile"].map((name) => join(home, name));
+  return loginFiles.find((file) => existsSync(file)) ?? loginFiles[0];
 }
 
 /** The directory inside double quotes, as `$HOME/…` when it lies under the home. */

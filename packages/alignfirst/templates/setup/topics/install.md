@@ -30,7 +30,7 @@ A candidate must be writable and hold no other `alignfirst`. When `~/.local/bin/
 
 ### The shell profile
 
-When the first `alignfirst` on `PATH` is another one, or none, `install` puts the link's directory first on `PATH` through the shell profile. At a terminal, it asks `Add <dir> to your PATH in <profile> now? [Y/n]`; Enter means yes. It appends the line once, then prints it to run in the current shell. Without a terminal, such as when an agent runs it, `install` prints the line and the profile, and edits nothing.
+When the first `alignfirst` on `PATH` is another one, or none, `install` puts the link's directory first on `PATH` through the shell profile. At a terminal, it asks `Add <dir> to your PATH in <profile> now? [Y/n]`. Enter, `y` or `yes` means yes; `n` or `no` means no; another answer asks again. It appends the line once, then prints it to run in the current shell. Without a terminal, such as when an agent runs it, `install` prints the line and the profile, and edits nothing.
 
 The profile follows `$SHELL`:
 
@@ -38,11 +38,11 @@ The profile follows `$SHELL`:
 | --- | --- | --- |
 | zsh | `${ZDOTDIR:-$HOME}/.zshrc` | `export PATH="$HOME/.local/bin:$PATH"` |
 | bash on macOS | The first of `~/.bash_profile`, `~/.bash_login` and `~/.profile`, else a new `~/.bash_profile` | `export PATH="$HOME/.local/bin:$PATH"` |
-| bash elsewhere | `~/.bashrc`, else `~/.profile` | `export PATH="$HOME/.local/bin:$PATH"` |
-| fish | `~/.config/fish/config.fish` | `fish_add_path "$HOME/.local/bin"` |
+| bash elsewhere | `~/.bashrc` | `export PATH="$HOME/.local/bin:$PATH"` |
+| fish | `${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish` | `fish_add_path --path --move "$HOME/.local/bin"` |
 | Other | `~/.profile` | `export PATH="$HOME/.local/bin:$PATH"` |
 
-The macOS Terminal opens login shells. They skip `~/.bashrc` and read only the first of the three login files. On macOS, `~/.local/bin` is missing from the default `PATH`. An app started from the Dock gets a minimal `PATH` and may ignore the shell profile, so a harness started this way may not find `alignfirst`. Start it from a terminal, or check its documentation.
+The macOS Terminal opens login shells. They skip `~/.bashrc` and read only the first of the three login files. Terminals elsewhere open non-login shells, which read only `~/.bashrc`; the default login files of Linux distributions load it. On macOS, `~/.local/bin` is missing from the default `PATH`. An app started from the Dock gets a minimal `PATH` and may ignore the shell profile, so a harness started this way may not find `alignfirst`. Start it from a terminal, or check its documentation.
 
 ### The runtime
 
@@ -73,7 +73,7 @@ A pin selects a release of the store, fetched on first use; see `{{CMD}} setup g
 
 ## Diagnose
 
-`{{CMD}} doctor` shows the install with its default release and launcher, and the two settings. It reports a missing recorded runtime, an `alignfirst` missing from `PATH` with the line for the shell profile, an `alignfirst` on `PATH` that is not the launcher, and the error of a failed background update.
+`{{CMD}} doctor` shows the install with its default release and launcher, and the two settings. It reports a missing recorded runtime, an `alignfirst` missing from `PATH` with the line for the shell profile, a link that no longer runs the launcher, an `alignfirst` on `PATH` that is not the launcher, and the error of a failed background update.
 
 | Path under `~/.alignfirst/install/` | Content |
 | --- | --- |
@@ -83,6 +83,6 @@ A pin selects a release of the store, fetched on first use; see `{{CMD}} setup g
 | `install.json` | The recorded runtime and `PATH` entry |
 | `update.log` | The output of the last background update |
 
-- `alignfirst` not found: the link's directory is missing from `PATH`. Add the line that `doctor` prints to the shell profile, then open a new shell. A harness started from the macOS Dock may still miss it: start the harness from a terminal.
-- Another `alignfirst` on `PATH`, such as a global npm install, shadows the launcher. Remove it, or move the link's directory earlier in `PATH`.
+- `alignfirst` not found: the link is gone, or its directory is missing from `PATH`. For a gone link, run `{{RUNNER_CMD}} install`. Otherwise, add the line that `doctor` prints to the shell profile, then open a new shell. A harness started from the macOS Dock may still miss it: start the harness from a terminal.
+- Another `alignfirst` on `PATH`, such as a global npm install, shadows the launcher. Remove it, or move the link's directory earlier in `PATH`. When the profile already holds the line, a later line of the profile may put the other directory first: move the AlignFirst line below it.
 - A missing runtime, default or release: run `{{RUNNER_CMD}} install`.

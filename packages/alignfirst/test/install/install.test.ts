@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -59,8 +67,38 @@ describe("install at a terminal", () => {
     expect(profile.split("\n").filter((candidate) => candidate === line)).toHaveLength(1);
   });
 
+  it("asks again after an unrecognized answer", async () => {
+    writeStubRelease(packageVersion);
+    const result = await runMain(["install"], {
+      cwd: home,
+      home,
+      env,
+      stdin: terminal("cancel\ny\n"),
+    });
+    expect(result.code, result.stderr).toBe(0);
+    expect(readFileSync(join(home, ".zshrc"), "utf8")).toContain(line);
+  });
+
+  it("adds no second line when another install adds it during the question", async () => {
+    writeStubRelease(packageVersion);
+    const profile = join(home, ".zshrc");
+    const answeredAfterConcurrentAdd = new Readable({
+      read() {
+        appendFileSync(profile, `${line}\n`);
+        this.push("\n");
+        this.push(null);
+      },
+    });
+    const stdin = Object.assign(answeredAfterConcurrentAdd, { isTTY: true });
+    const result = await runMain(["install"], { cwd: home, home, env, stdin });
+    expect(result.code, result.stderr).toBe(0);
+    const lines = readFileSync(profile, "utf8").split("\n");
+    expect(lines.filter((candidate) => candidate === line)).toHaveLength(1);
+  });
+
   it.each([
     { case: "declined", stdin: terminal("n\n") },
+    { case: "after an unrecognized answer and no other", stdin: terminal("cancel\n") },
     { case: "without a terminal", stdin: Readable.from(["y\n"]) },
   ])("prints the PATH line and leaves the profile alone, $case", async ({ stdin }) => {
     writeStubRelease(packageVersion);

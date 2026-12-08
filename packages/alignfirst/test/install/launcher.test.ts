@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { CliError } from "../../src/cli-error.js";
-import { selectPathEntry } from "../../src/install/launcher.js";
+import { findBinaryOnPath, selectPathEntry } from "../../src/install/launcher.js";
 import { storeOf } from "../../src/install/store.js";
 import { makeTempDir } from "../helpers.js";
 
@@ -80,3 +80,18 @@ function writeExecutable(path: string): void {
   writeFileSync(path, "#!/bin/sh\n");
   chmodSync(path, 0o755);
 }
+
+describe("alignfirst lookup on PATH", () => {
+  // The shell searches an empty component of PATH as the current directory.
+  it("searches an empty component as the current directory", () => {
+    writeExecutable(join(homeBin, "alignfirst"));
+    writeExecutable(join(localBin, "alignfirst"));
+    const cwd = process.cwd();
+    process.chdir(homeBin);
+    try {
+      expect(findBinaryOnPath(`:${localBin}`)).toBe(join(homeBin, "alignfirst"));
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+});

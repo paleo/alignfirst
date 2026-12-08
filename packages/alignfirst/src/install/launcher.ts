@@ -165,9 +165,18 @@ export function runsLauncher(binary: string, launcher: string): boolean {
   return binary === launcher || resolvesTo(binary, launcher);
 }
 
-/** The first `alignfirst` that a shell finds, once a package runner's directories are left out. */
+/** The entry runs the launcher, and the launcher is still there to run. */
+export function leadsToLauncher(entry: string, launcher: string): boolean {
+  return runsLauncher(entry, launcher) && isExecutable(launcher);
+}
+
+/**
+ * The first `alignfirst` that a shell finds, once a package runner's directories are left out. An
+ * empty component of `PATH` is the current directory to the shell.
+ */
 export function findBinaryOnPath(path: string): string | undefined {
-  return pathDirectories(path)
-    .map((directory) => join(directory, BINARY))
+  return withoutLeadingLauncherBins(path)
+    .split(delimiter)
+    .map((directory) => join(resolve(directory), BINARY))
     .find(isExecutable);
 }
