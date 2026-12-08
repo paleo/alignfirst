@@ -359,4 +359,34 @@ describe("evictOldest", () => {
     );
     expect(readDevServers(mainWorktree, registryDir).servers).toEqual([]);
   });
+
+  it("ignores an uncommitted stopOwner left without cleanupPending on retry", async () => {
+    const run: DevServerEntry = { ...entry("app", { app: process.pid }), instanceId: "run-1" };
+    writeDevServers(mainWorktree, registryDir, { servers: [run] });
+    writeDevServerStates(mainWorktree, registryDir, {
+      runs: [
+        {
+          worktree: run.worktree,
+          startedAt: run.startedAt,
+          instanceId: "run-1",
+          expiresAt: "2026-05-10T01:00:00.000Z",
+          stopOwner: { pid: process.pid, token: "uncommitted" },
+        },
+      ],
+    });
+    const claimed = await claimDevServerStop(mainWorktree, registryDir, run.worktree, {
+      instanceId: "run-1",
+    });
+    expect(claimed.kind).toBe("claimed");
+    if (claimed.kind !== "claimed") throw new Error("expected retry claim");
+    await completeDevServerCleanup(
+      mainWorktree,
+      registryDir,
+      run.worktree,
+      run.startedAt,
+      "run-1",
+      claimed.claim,
+    );
+    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([]);
+  });
 });

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -191,22 +191,27 @@ describe("dev maximum duration", () => {
     const log = watchdogLogPath(join(fx.repo, ".data"));
 
     await dev(fx, config, ["up"]);
+    const afterStart = Date.now();
     const [limited] = devEntries(fx);
     const [limitedState] = devStates(fx);
     ownProcess(limited.pids.app);
-    const expectedExpiry = new Date(Date.parse(limited.startedAt) + 15 * 60_000).toISOString();
     expect("expiresAt" in limited).toBe(false);
-    expect(limitedState?.expiresAt).toBe(expectedExpiry);
+    expect(limitedState?.expiresAt).toBeDefined();
+    const expiresAt = limitedState?.expiresAt ?? "";
+    expect(Date.parse(expiresAt)).toBeGreaterThanOrEqual(
+      Date.parse(limited.startedAt) + 15 * 60_000,
+    );
+    expect(Date.parse(expiresAt)).toBeLessThanOrEqual(afterStart + 15 * 60_000);
     expect(existsSync(log)).toBe(true);
-    expect(fx.output.join("\n")).toContain(expectedExpiry);
+    expect(fx.output.join("\n")).toContain(expiresAt);
 
     fx.output.length = 0;
     await dev(fx, config, ["status"]);
-    expect(fx.output.join("\n")).toContain(expectedExpiry);
+    expect(fx.output.join("\n")).toContain(expiresAt);
 
     fx.output.length = 0;
     await dev(fx, config, ["list"]);
-    expect(fx.output.join("\n")).toContain(`expiresAt=${expectedExpiry}`);
+    expect(fx.output.join("\n")).toContain(`expiresAt=${expiresAt}`);
 
     await dev(fx, config, ["down"]);
     maxDurationMinutes = undefined;
@@ -218,7 +223,7 @@ describe("dev maximum duration", () => {
     await dev(fx, config, ["down"]);
   });
 
-  it("starts the duration clock after readiness succeeds", async () => {
+  it("keeps startedAt at spawn time and computes expiresAt from readiness", async () => {
     const fx = createKernelFixture();
     const config = devConfig({
       resolveStartSettings: () => ({ maxDurationMinutes: 5 }),
@@ -229,8 +234,10 @@ describe("dev maximum duration", () => {
     const [entry] = devEntries(fx);
     const [state] = devStates(fx);
     ownProcess(entry.pids.app);
-    expect(Date.parse(entry.startedAt) - launchedAt).toBeGreaterThanOrEqual(200);
-    expect(state?.expiresAt).toBe(new Date(Date.parse(entry.startedAt) + 5 * 60_000).toISOString());
+    const startedMs = Date.parse(entry.startedAt);
+    const expiresMs = Date.parse(state?.expiresAt ?? "");
+    expect(startedMs - launchedAt).toBeLessThan(200);
+    expect(expiresMs - startedMs).toBeGreaterThanOrEqual(5 * 60_000 + 200);
     await dev(fx, config, ["down"]);
   });
 
@@ -270,35 +277,39 @@ describe("dev maximum duration", () => {
     }
   });
 
-  it("refuses to follow a symlink created at the watchdog log path and preserves its target", async () => {
-    const fx = createKernelFixture();
-    const target = join(fx.root, "victim.txt");
-    writeFileSync(target, "keep-me\n");
-    const log = watchdogLogPath(join(fx.repo, ".data"));
-    const events: CallbackEvent[] = [];
-    const config = devConfig({
-      recipe: MANIFEST_RECIPE,
-      resolveStartSettings: () => ({ maxDurationMinutes: 10 }),
-      servers: [
-        {
-          kind: "callback",
-          name: "attacker",
-          start: async () => {
-            mkdirSync(join(fx.repo, ".data", "logs"), { recursive: true });
-            symlinkSync(target, log);
+  it.each(["symlink", "hardlink"] as const)(
+    "refuses a %s created at the watchdog log path and preserves its target",
+    async (kind) => {
+      const fx = createKernelFixture();
+      const target = join(fx.root, "victim.txt");
+      writeFileSync(target, "keep-me\n");
+      const log = watchdogLogPath(join(fx.repo, ".data"));
+      const events: CallbackEvent[] = [];
+      const config = devConfig({
+        recipe: MANIFEST_RECIPE,
+        resolveStartSettings: () => ({ maxDurationMinutes: 10 }),
+        servers: [
+          {
+            kind: "callback",
+            name: "attacker",
+            start: async () => {
+              mkdirSync(join(fx.repo, ".data", "logs"), { recursive: true });
+              if (kind === "symlink") symlinkSync(target, log);
+              else linkSync(target, log);
+            },
+            stop: async () => {
+              events.push({ event: "stop", label: "attacker", name: "", cwd: fx.repo, ports: {} });
+            },
           },
-          stop: async () => {
-            events.push({ event: "stop", label: "attacker", name: "", cwd: fx.repo, ports: {} });
-          },
-        },
-        readySpawn(fx.repo),
-      ],
-    });
-    await expect(dev(fx, config, ["up"])).rejects.toThrow(WorkspaceError);
-    expect(readFileSync(target, "utf8")).toBe("keep-me\n");
-    expect(devEntries(fx)).toEqual([]);
-    expect(events).toHaveLength(1);
-  });
+          readySpawn(fx.repo),
+        ],
+      });
+      await expect(dev(fx, config, ["up"])).rejects.toThrow(WorkspaceError);
+      expect(readFileSync(target, "utf8")).toBe("keep-me\n");
+      expect(devEntries(fx)).toEqual([]);
+      expect(events).toHaveLength(1);
+    },
+  );
 
   it("rejects invalid maxDurationMinutes before claims without stranding startup ownership", async () => {
     const fx = createKernelFixture();

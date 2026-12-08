@@ -181,27 +181,32 @@ export async function registerDevServer(
   owner?: StartupOwner,
   expiresAt?: string,
 ): Promise<void> {
-  await updateDevServersAndState(mainWorktree, registryDir, (data, states) => {
-    if (owner) assertStartupOwner(mainWorktree, registryDir, owner);
-    const existing = data.servers.find(
-      (server) => resolve(server.worktree) === resolve(entry.worktree),
-    );
-    if (existing?.cleanupPending === true) throw cleanupPendingError(entry.worktree);
-    if (existing && hasLiveSpawnPids(existing))
-      throw new WorkspaceError(`Dev-server already registered at ${entry.worktree}.`);
-    data.servers = pruneDeadServers(data).servers;
-    const stored: DevServerEntry = { ...entry, worktree: resolve(entry.worktree) };
-    data.servers.push(stored);
-    states.runs = states.runs.filter((run) => resolve(run.worktree) !== stored.worktree);
-    if (expiresAt !== undefined) {
-      states.runs.push({
-        worktree: stored.worktree,
-        startedAt: stored.startedAt,
-        ...(stored.instanceId === undefined ? {} : { instanceId: stored.instanceId }),
-        expiresAt,
-      });
-    }
-  });
+  await updateDevServersAndState(
+    mainWorktree,
+    registryDir,
+    (data, states) => {
+      if (owner) assertStartupOwner(mainWorktree, registryDir, owner);
+      const existing = data.servers.find(
+        (server) => resolve(server.worktree) === resolve(entry.worktree),
+      );
+      if (existing?.cleanupPending === true) throw cleanupPendingError(entry.worktree);
+      if (existing && hasLiveSpawnPids(existing))
+        throw new WorkspaceError(`Dev-server already registered at ${entry.worktree}.`);
+      data.servers = pruneDeadServers(data).servers;
+      const stored: DevServerEntry = { ...entry, worktree: resolve(entry.worktree) };
+      data.servers.push(stored);
+      states.runs = states.runs.filter((run) => resolve(run.worktree) !== stored.worktree);
+      if (expiresAt !== undefined) {
+        states.runs.push({
+          worktree: stored.worktree,
+          startedAt: stored.startedAt,
+          ...(stored.instanceId === undefined ? {} : { instanceId: stored.instanceId }),
+          expiresAt,
+        });
+      }
+    },
+    "state-first",
+  );
 }
 
 /** Fresh, unpruned state closes the dead-PID window before an asynchronous stop or rollback. */
@@ -237,58 +242,63 @@ export async function claimDevServerStop(
   worktree: string,
   options: ClaimStopOptions = {},
 ): Promise<StopClaimResult> {
-  return updateDevServersAndState(mainWorktree, registryDir, (data, states) => {
-    if (options.startupOwner) assertStartupOwner(mainWorktree, registryDir, options.startupOwner);
-    let entry = data.servers.find((server) => resolve(server.worktree) === resolve(worktree));
-    if (options.rollback) {
+  return updateDevServersAndState(
+    mainWorktree,
+    registryDir,
+    (data, states) => {
+      if (options.startupOwner) assertStartupOwner(mainWorktree, registryDir, options.startupOwner);
+      let entry = data.servers.find((server) => resolve(server.worktree) === resolve(worktree));
+      if (options.rollback) {
+        if (
+          entry &&
+          (entry.instanceId !== options.rollback.instanceId ||
+            entry.startedAt !== options.rollback.startedAt)
+        )
+          return { kind: "none" };
+        if (!entry) {
+          if (resolve(options.rollback.worktree) !== resolve(worktree))
+            throw new WorkspaceError("Rollback identity does not match cleanup path.");
+          entry = { ...options.rollback, worktree: resolve(worktree) };
+          data.servers.push(entry);
+        }
+      }
+      if (!entry) return { kind: "none" };
       if (
-        entry &&
-        (entry.instanceId !== options.rollback.instanceId ||
-          entry.startedAt !== options.rollback.startedAt)
+        options.instanceId !== undefined &&
+        (entry.instanceId !== options.instanceId || entry.cleanupPending === true)
       )
         return { kind: "none" };
-      if (!entry) {
-        if (resolve(options.rollback.worktree) !== resolve(worktree))
-          throw new WorkspaceError("Rollback identity does not match cleanup path.");
-        entry = { ...options.rollback, worktree: resolve(worktree) };
-        data.servers.push(entry);
+      let state = findMatchingState(entry, states);
+      if (hasLiveStopOwner(entry, state)) {
+        if (options.instanceId !== undefined) return { kind: "none" };
+        return { kind: "busy", entry };
       }
-    }
-    if (!entry) return { kind: "none" };
-    if (
-      options.instanceId !== undefined &&
-      (entry.instanceId !== options.instanceId || entry.cleanupPending === true)
-    )
-      return { kind: "none" };
-    let state = findMatchingState(entry, states);
-    if (hasLiveStopOwner(state)) {
-      if (options.instanceId !== undefined) return { kind: "none" };
-      return { kind: "busy", entry };
-    }
-    entry.cleanupPending = true;
-    const owner: StopOwner = { pid: process.pid, token: randomUUID() };
-    if (state) {
-      state.stopOwner = owner;
-    } else {
-      state = {
-        worktree: resolve(entry.worktree),
-        startedAt: entry.startedAt,
-        ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
-        stopOwner: owner,
+      entry.cleanupPending = true;
+      const owner: StopOwner = { pid: process.pid, token: randomUUID() };
+      if (state) {
+        state.stopOwner = owner;
+      } else {
+        state = {
+          worktree: resolve(entry.worktree),
+          startedAt: entry.startedAt,
+          ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
+          stopOwner: owner,
+        };
+        states.runs.push(state);
+      }
+      return {
+        kind: "claimed",
+        entry,
+        claim: {
+          worktree: resolve(entry.worktree),
+          startedAt: entry.startedAt,
+          ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
+          owner,
+        },
       };
-      states.runs.push(state);
-    }
-    return {
-      kind: "claimed",
-      entry,
-      claim: {
-        worktree: resolve(entry.worktree),
-        startedAt: entry.startedAt,
-        ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
-        owner,
-      },
-    };
-  });
+    },
+    "state-first",
+  );
 }
 
 /** Releases only this caller's stop claim, preserving `cleanupPending` for retry or purge. */
@@ -427,13 +437,34 @@ async function updateDevServersAndState<T>(
   mainWorktree: string,
   registryDir: string,
   mutate: (data: DevServersData, states: DevServerStates) => T,
+  order: "servers-first" | "state-first" = "servers-first",
 ): Promise<T> {
   return withRegistryLock(mainWorktree, registryDir, () => {
     const data = readDevServers(mainWorktree, registryDir);
     const states = readDevServerStates(mainWorktree, registryDir);
+    const previousRuns = states.runs.map((run) => ({
+      ...run,
+      ...(run.stopOwner === undefined ? {} : { stopOwner: { ...run.stopOwner } }),
+    }));
     const result = mutate(data, states);
+    const prunedStates = pruneDevServerStates(states, data.servers);
+    if (order === "state-first") {
+      claimRegistryStorage(mainWorktree, resolve(mainWorktree, registryDir));
+      writeDevServerStates(mainWorktree, registryDir, prunedStates);
+      try {
+        writeDevServers(mainWorktree, registryDir, data);
+      } catch (error) {
+        try {
+          writeDevServerStates(mainWorktree, registryDir, { runs: previousRuns });
+        } catch {
+          // Uncommitted stopOwner without cleanupPending is ignored on retry.
+        }
+        throw error;
+      }
+      return result;
+    }
     writeDevServers(mainWorktree, registryDir, data);
-    writeDevServerStates(mainWorktree, registryDir, pruneDevServerStates(states, data.servers));
+    writeDevServerStates(mainWorktree, registryDir, prunedStates);
     return result;
   });
 }
@@ -443,12 +474,16 @@ function assertNoLiveStopOwner(
   states: DevServerStates,
   worktree: string,
 ): void {
-  if (hasLiveStopOwner(findMatchingState(entry, states)))
+  if (hasLiveStopOwner(entry, findMatchingState(entry, states)))
     throw devServerStopInProgressError(worktree);
 }
 
-function hasLiveStopOwner(state: DevServerRunState | undefined): boolean {
-  return state?.stopOwner !== undefined && isProcessAlive(state.stopOwner.pid);
+function hasLiveStopOwner(entry: DevServerEntry, state: DevServerRunState | undefined): boolean {
+  return (
+    entry.cleanupPending === true &&
+    state?.stopOwner !== undefined &&
+    isProcessAlive(state.stopOwner.pid)
+  );
 }
 
 function matchesStopClaim(state: DevServerRunState, claim: DevServerStopClaim): boolean {

@@ -3,6 +3,7 @@ import {
   closeSync,
   constants,
   fstatSync,
+  ftruncateSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -586,12 +587,10 @@ async function spawnWithRollback(
   try {
     await spawnAndAwait(config, ctx, state, servers, onSpawned);
     ctx.signal?.throwIfAborted();
-    const readyAt = new Date();
-    entry.startedAt = readyAt.toISOString();
     const expiresAt =
       config.maxDurationMinutes === undefined
         ? undefined
-        : new Date(readyAt.getTime() + config.maxDurationMinutes * 60_000).toISOString();
+        : new Date(Date.now() + config.maxDurationMinutes * 60_000).toISOString();
     await registerDevServer(
       kernel.worktree.mainWorktree,
       kernel.registryDir,
@@ -659,8 +658,11 @@ async function launchMaxDurationWatchdog(
   instanceId: string,
   expiresAt: string | undefined,
 ): Promise<void> {
-  if (kernel.config.storage)
-    assertRuntimeOwnership(resolveWorkspaceStorage(kernel.config.storage, entry.worktree));
+  const verifyOwnership = (): void => {
+    if (kernel.config.storage)
+      assertRuntimeOwnership(resolveWorkspaceStorage(kernel.config.storage, entry.worktree));
+  };
+  verifyOwnership();
   const log = watchdogLogPath(runtimeDirForTarget(kernel.config, entry.worktree));
   if (expiresAt === undefined) {
     removeWatchdogLog(log);
@@ -674,7 +676,7 @@ async function launchMaxDurationWatchdog(
     "--ack-fd",
     "3",
   ]);
-  const fd = openWatchdogLog(log);
+  const fd = openWatchdogLog(log, verifyOwnership);
   let child: ChildProcess;
   try {
     child = spawn(invocation.executable, invocation.args, {
@@ -694,33 +696,46 @@ async function launchMaxDurationWatchdog(
 function removeWatchdogLog(log: string): void {
   const existing = lstatSync(log, { throwIfNoEntry: false });
   if (existing === undefined) return;
-  if (!existing.isFile() || existing.isSymbolicLink())
+  if (!existing.isFile() || existing.isSymbolicLink() || existing.nlink !== 1)
     throw new WorkspaceError(`Conflicting runtime log destination: ${log}.`);
   rmSync(log, { force: true });
 }
 
-function openWatchdogLog(log: string): number {
+function openWatchdogLog(log: string, verifyOwnership: () => void): number {
   mkdirSync(dirname(log), { recursive: true });
   const existing = lstatSync(log, { throwIfNoEntry: false });
-  if (existing !== undefined && (!existing.isFile() || existing.isSymbolicLink()))
+  if (
+    existing !== undefined &&
+    (!existing.isFile() || existing.isSymbolicLink() || existing.nlink !== 1)
+  )
     throw new WorkspaceError(`Conflicting runtime log destination: ${log}.`);
   const flags =
-    constants.O_WRONLY |
-    constants.O_CREAT |
-    constants.O_TRUNC |
-    constants.O_APPEND |
-    (constants.O_NOFOLLOW ?? 0);
+    constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | (constants.O_NOFOLLOW ?? 0);
   let fd: number;
   try {
     fd = openSync(log, flags, 0o666);
   } catch (cause) {
     throw new WorkspaceError(`Conflicting runtime log destination: ${log}.`, { cause });
   }
-  if (!fstatSync(fd).isFile()) {
+  try {
+    verifyOwnership();
+    const fdStat = fstatSync(fd);
+    const pathStat = lstatSync(log);
+    if (
+      !fdStat.isFile() ||
+      fdStat.nlink !== 1 ||
+      !pathStat.isFile() ||
+      pathStat.isSymbolicLink() ||
+      fdStat.dev !== pathStat.dev ||
+      fdStat.ino !== pathStat.ino
+    )
+      throw new WorkspaceError(`Conflicting runtime log destination: ${log}.`);
+    ftruncateSync(fd, 0);
+    return fd;
+  } catch (error) {
     closeSync(fd);
-    throw new WorkspaceError(`Conflicting runtime log destination: ${log}.`);
+    throw error;
   }
-  return fd;
 }
 
 function awaitWatchdogReady(child: ChildProcess, signal?: AbortSignal): Promise<void> {

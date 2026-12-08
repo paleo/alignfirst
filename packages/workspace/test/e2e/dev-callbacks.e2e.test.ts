@@ -430,27 +430,41 @@ describe("registered callback identity (e2e)", () => {
           "",
         ].join("\n"),
       );
-      const env = { ...ENV, NODE_OPTIONS: `--require ${clockShim}` };
+      const env = {
+        ...ENV,
+        NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`]
+          .filter(Boolean)
+          .join(" "),
+        BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`].filter(Boolean).join(" "),
+      };
       const started = runDev(root, ["up"], env);
+      const afterStart = Date.now();
       expect(started.status, started.stderr).toBe(0);
       const [entry] = devEntries(fx);
       expect(entry.instanceId).toBeDefined();
       expect("expiresAt" in entry).toBe(false);
-      const expectedExpiry = new Date(Date.parse(entry.startedAt) + 60 * 60_000).toISOString();
       const stateFile = join(fixtureRegistryDir(fx.repo), "dev-server-state.json");
-      expect(JSON.parse(readFileSync(stateFile, "utf8")).runs).toMatchObject([
-        { worktree: root, instanceId: entry.instanceId, expiresAt: expectedExpiry },
-      ]);
+      const [runState] = JSON.parse(readFileSync(stateFile, "utf8")).runs as {
+        worktree: string;
+        instanceId?: string;
+        expiresAt?: string;
+      }[];
+      expect(runState).toMatchObject({ worktree: root, instanceId: entry.instanceId });
+      const expiresAt = runState?.expiresAt ?? "";
+      expect(Date.parse(expiresAt)).toBeGreaterThanOrEqual(
+        Date.parse(entry.startedAt) + 60 * 60_000,
+      );
+      expect(Date.parse(expiresAt)).toBeLessThanOrEqual(afterStart + 60 * 60_000);
       const watchdogLog = join(root, ".data", "logs", "dev-server-watchdog.log");
       expect(existsSync(watchdogLog)).toBe(true);
 
       const listed = runDev(root, ["list"], ENV);
       expect(listed.status, listed.stderr).toBe(0);
-      expect(listed.stdout).toContain(`expiresAt=${expectedExpiry}`);
+      expect(listed.stdout).toContain(`expiresAt=${expiresAt}`);
 
       const statusUp = runDev(root, ["status"], ENV);
       expect(statusUp.status, statusUp.stderr).toBe(0);
-      expect(statusUp.stdout).toContain(expectedExpiry);
+      expect(statusUp.stdout).toContain(expiresAt);
 
       writeFileSync(triggerFile, "go\n");
       await waitUntil(() => devEntries(fx).length === 0, "detached watchdog expiry");
@@ -458,7 +472,7 @@ describe("registered callback identity (e2e)", () => {
       expect(devEntries(fx)).toEqual([]);
       expect(JSON.parse(readFileSync(stateFile, "utf8")).runs).toEqual([]);
       expect(readFileSync(watchdogLog, "utf8")).toContain(
-        `Maximum duration reached (${expectedExpiry})`,
+        `Maximum duration reached (${expiresAt})`,
       );
       await waitUntil(() => !isAlive(spawns(fx)[0].pid), "expired spawn pid");
       const statusDown = runDev(root, ["status"], ENV);
