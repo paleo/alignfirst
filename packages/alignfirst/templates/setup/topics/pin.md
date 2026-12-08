@@ -1,54 +1,50 @@
 # Pin the CLI Version
 
-By default, nothing is pinned: the runner follows each release. A pin lets the user choose when to update. No command writes a pin; the steps below are manual.
+By default, nothing is pinned: the installed CLI follows each release. A pin lets the user choose when to update. No command writes a pin; the steps below are manual.
 
 ## How a pin works
 
-`{{CMD}}` names no version. Through `npx` or `bunx`, it runs the project's local dev-dependency when there is one, else the global install, else the latest release. A pin installs the chosen version where the runner finds it.
+The `cliVersion` field states the exact version that must run: `x.y.z`, with an optional prerelease suffix. A range, a tag or a URL is invalid. An invalid global pin is ignored with a warning: the commands then run without a global pin. A settings file that is not valid JSON blocks the commands; see `{{CMD}} setup guide settings`.
 
-The `cliVersion` field states the exact version that must run: `x.y.z`, with an optional prerelease suffix. A range, a tag or a URL is invalid. Any other version fails before running a command. An invalid machine pin is ignored with a warning: the commands then run without a machine pin. A settings file that is not valid JSON blocks the commands; see `{{CMD}} setup guide settings`.
+The installed CLI runs the pinned release from its store; see `{{CMD}} setup guide install`. Each call resolves the pin of its own directory, so projects pinned to different versions run side by side. A release missing from the store is fetched on first use, with one line on stderr. When it cannot be added, the command fails with the reason.
 
-`--version`, `--help`, `doctor`, `setup` and `config` run under any version, so a mismatch can be diagnosed and repaired. So do `workspace setup`, `workspace wait`, `dev setup` and `dev down`: a fresh worktree can be prepared before its dependencies are installed, and the services of another worktree can be stopped. `code status` runs under any version too, so a running coding agent can be followed.
+A runner call without the installed CLI fails on any version other than the pin, so a pinned project also needs that version as an exact dev-dependency.
+
+Some commands run on another release when the pinned one is unavailable. `--version`, `--help`, `doctor`, `setup` and `config` diagnose and repair the pin. `workspace setup`, `workspace wait`, `dev setup` and `dev down` prepare a worktree and stop the services of another one. `code status` follows a running coding agent. `install`, `update` and `uninstall` always run on the launched release.
 
 ## Project pin
 
-It pins `alignfirst` in one project:
-
-1. Add `alignfirst` as an exact dev-dependency: `npm install --save-dev --save-exact alignfirst@<version>`, or `bun add --dev --exact alignfirst@<version>`. Another package manager uses its own exact dev-dependency command.
-2. Set the top-level `"cliVersion": "<version>"` in the selected configuration file; see `{{CMD}} setup guide configuration`.
-3. Commit the manifest, the lockfile and the configuration file together. The lockfile also pins the transitive dependencies.
+It pins `alignfirst` in one project. Set the top-level `"cliVersion": "<version>"` in the selected configuration file, and commit it; see `{{CMD}} setup guide configuration`.
 
 The project pin takes precedence over the global pin.
 
 ## Global pin
 
-It pins `alignfirst` on the machine. Obtain the user's approval first, as for any global installation.
+It pins `alignfirst` on the machine. Set the root key `cliVersion` in `~/.alignfirst/settings.json`:
 
-1. Install with the package manager of the runner: `npm install --global alignfirst@<version>` for `npx`, `bun add --global alignfirst@<version>` for `bunx`. A runner may miss a global install made by another tool.
-2. Set the root key `cliVersion` in `~/.alignfirst/settings.json`:
+```json
+{ "cliVersion": "<version>" }
+```
 
-   ```json
-   { "cliVersion": "<version>" }
-   ```
+A global pin suspends the background update. `{{CMD}} setup guide settings` describes the other keys of the file.
 
-   `{{CMD}} setup guide settings` describes the other keys of the file.
+## Prepare a release
+
+`{{CMD}} install <version>` adds a release to the store before its first use, such as before working offline. It requires the installed CLI, and changes nothing else.
 
 ## Verify
 
-Run `{{CMD}} --version` and compare its output with `cliVersion`. Another version means the runner does not find the install. `{{CMD}} doctor` shows the pins and whether the running version matches.
+Run `{{CMD}} --version` from the project and compare its output with `cliVersion`. `{{CMD}} doctor` shows the pins, the install and whether the running version matches.
 
 ## Upgrade and unpin
 
-To upgrade, install the new version and edit `cliVersion` in the same change.
+To upgrade, edit `cliVersion`. The next call fetches the new release. Without the installed CLI, update the dev-dependency in the same change.
 
-To unpin, remove `cliVersion`. The install can stay.
+To unpin, remove `cliVersion`. The default release then runs, and `update` prunes the former pinned release once it has been unused for 30 days.
 
 ## Limits
 
-- A project without a `package.json` relies on the global install, so one machine holds one version for all such projects.
-- `pnpm dlx` and `yarn dlx` always download a release, so they fail the check in a pinned project. `npx` and `bunx` find the local install.
-- Under fnm or nvm, a global install belongs to one Node.js version.
-- A worktree without installed dependencies runs the global install or the latest release. `workspace setup` works there; a command that enforces the pin can fail until the dependencies are installed.
-- Workspace setup and cross-worktree stops run the caller's version in the target worktree, even when the target pins another one.
-- `workspace remove`, run on the current worktree, continues in the main worktree under the caller's version. When the main worktree pins another version, run it from the main worktree.
-- A release older than the field rejects it in the project configuration.
+- Without the installed CLI, workspace setup and cross-worktree stops run the caller's version in the target worktree, even when the target pins another one.
+- Without the installed CLI, `workspace remove`, run on the current worktree, continues in the main worktree under the caller's version. When the main worktree pins another version, run it from the main worktree.
+- A release older than the `cliVersion` field rejects it in the project configuration.
+- A release older than the installer warns "ignoring unknown alignfirst global setting" for `autoUpdate` and `preferInstalled`.

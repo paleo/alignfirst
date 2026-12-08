@@ -51,25 +51,26 @@ To add a topic:
 
 | Placeholder | Rendered as |
 | --- | --- |
-| `{{CMD}}` | The caller's invocation form, such as `npx -y alignfirst` or `bunx --bun alignfirst` |
+| `{{CMD}}` | The caller's invocation form, for a command the agent runs: `alignfirst` from a direct launch, or the runner it was launched with, such as `npx -y alignfirst` |
+| `{{RUNNER_CMD}}` | The caller's runner form (`ctx.runnerForm`), for a command written into a file committed in the project: `npx -y alignfirst` from a direct launch under Node.js, `bunx --bun alignfirst` under Bun, otherwise the caller's runner |
 | `{{TOPICS}}` | The topic list from the registry |
 | `{{SKILLS}}` | The `skills` CLI through the caller's package runner, such as `npx -y skills` or `pnpm dlx skills` |
-| `{{SKILLS_INSTALL}}` | The `skills add` command for every command skill plus `alassistant`, with `--agent <host>`, from the variant of the caller's runtime (see [agent-skills.md](agent-skills.md)); templates add the code fence |
+| `{{SKILLS_INSTALL}}` | The `skills add` command for every command skill plus `alassistant`, with `--agent <host>`, from the default source (see [agent-skills.md](agent-skills.md)); templates add the code fence |
 | `{{SAMPLE_MANIFEST}}` | The content of `examples/alignfirst.json` |
 | `{{PROJECT_PATH}}` | The main-worktree path, in `snippets/global-bootstrap.md` only |
 
 ## Writing Rules
 
-- **One home per concept.** A fact lives in one topic. Other topics point to it.
+- **One home per concept.** A fact lives in one topic. Other topics point to it. The `install` topic, for example, is the home of the installed CLI: its commands, store, `PATH` entry, runtime and settings.
 - **Pointers are commands.** Write `` `{{CMD}} setup guide <topic>` ``, and quote a section title when the pointer targets a section. Error messages in the packages cite topics the same way, such as "Convert the Companion Registry" in `alignfirst setup guide upgrade`. A message renders the caller's form when it knows it; otherwise it writes `alignfirst`. Keep those titles stable.
-- **Launchers are placeholders.** Write `{{CMD}}` for `alignfirst` and `{{SKILLS}}` for the `skills` CLI. A literal launcher states a fixed fact, such as the explicit Bun form `bunx --bun alignfirst`.
+- **Launchers are placeholders.** Write `{{CMD}}` for `alignfirst`, `{{RUNNER_CMD}}` for an `alignfirst` command that lands in a committed project file or installs the CLI, and `{{SKILLS}}` for the `skills` CLI. The runner form works for a teammate without the installed CLI. A literal launcher states a fixed fact, such as the explicit Bun form `bunx --bun alignfirst` or the launcher of the `npx` skill variant; `FIXED_LAUNCHERS` in `test/setup.test.ts` lists them.
 - **Mechanical steps are commands.** When a command performs a step (`setup init`, `setup instructions --write`, `companion register --item`), the topic gives the command instead of the manual procedure.
 - **Never restate another guide.** A fact already stated by `workspace --guide`, `docmap --guide` or `assistant guide` is pointed to.
 - **No pointer to a README.** A README addresses human readers. A guide states what its reader needs, or points to a command. `test/setup.test.ts` fails on a link to a README and on the words "package README".
 
 ## The Bootstrap Section
 
-`snippets/bootstrap.md` is the canonical `## Start every session with the project context` section. `setup instructions` diagnoses the project's `AGENTS.md` and `CLAUDE.md` against it, with the status `absent`, `current`, `differs`, `ambiguous` or `global`. The comparison covers the heading and the paragraph holding `alignfirst context`, with whitespace normalized and the launcher ignored. `global` applies when the companion registration's `defaultLocation` is `companion`; the command then prints `snippets/global-bootstrap.md` instead.
+`snippets/bootstrap.md` is the canonical `## Start every session with the project context` section. It is written in the runner form, `{{RUNNER_CMD}} context`, as is `snippets/global-bootstrap.md`; a team can edit the line to the bare `alignfirst context`. `setup instructions` diagnoses the project's `AGENTS.md` and `CLAUDE.md` against it, with the status `absent`, `current`, `differs`, `ambiguous` or `global`. The comparison covers the heading and the paragraph holding `alignfirst context`, with whitespace normalized and the launcher ignored. `global` applies when the companion registration's `defaultLocation` is `companion`; the command then prints `snippets/global-bootstrap.md` instead.
 
 The same diagnosis feeds the `Instructions` item of the `setup` report, the `Instructions` step of `setup init`, and the `Instructions` section of `doctor`: `ok` for `current` and `global`, `info` for `absent`, `warn` for `differs` and `ambiguous`.
 

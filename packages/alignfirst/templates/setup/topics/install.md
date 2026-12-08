@@ -1,0 +1,72 @@
+# Install the CLI
+
+The installed CLI runs as the bare `alignfirst`, without a package runner. The skills call it in that form, so they require it.
+
+Supported systems: Linux and macOS, and Windows through WSL. On native Windows, `install` fails: run AlignFirst in WSL, or install the `npx` variant of the skills (`{{CMD}} setup guide skills`).
+
+## Install
+
+With the user's approval, as for any global installation, run:
+
+```sh
+{{RUNNER_CMD}} install
+```
+
+It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. It prints the installed version, the launcher path and the next steps: the skills install command, and the `export PATH` line when the link's directory is missing from `PATH`. It edits no shell profile.
+
+A repeated `install` repairs the install: it records the runtime again and rewrites the launcher and the link.
+
+### The `PATH` entry
+
+`install` links `alignfirst` to the launcher, in the first match:
+
+1. `~/.local/bin` or `~/bin`, whichever comes first in `PATH`.
+2. A directory of `PATH` that holds an executable `brew`.
+3. `~/.local/bin`, created when missing.
+
+A candidate must be writable and hold no other `alignfirst`. When `~/.local/bin/alignfirst` is another file, `install` fails: remove that file, or install with `--no-link`.
+
+`--no-link` writes no `PATH` entry. The output then gives the launcher path, `~/.alignfirst/install/bin/alignfirst`, to link or call directly.
+
+### The runtime
+
+The launcher runs the CLI with the runtime that ran `install` or `update`, recorded by its real path. A project's `.nvmrc` or a version manager's shim thus leaves the CLI unaffected. When the recorded runtime is gone, such as a removed Node.js version, the launcher falls back to `node` or `bun` on `PATH`, according to the recorded kind; `{{RUNNER_CMD}} install` records the current one.
+
+The store installs releases with the runtime's package manager: npm under Node.js, which also verifies the registry signatures, or Bun under Bun.
+
+## Settings
+
+`install` sets two root keys of `~/.alignfirst/settings.json` to `true`, each only when it is absent. An explicit `false` stays.
+
+- `autoUpdate` — the installed CLI updates itself in the background, at most once a day. A global pin suspends it.
+- `preferInstalled` — a call through a package runner, such as the runner form of the project files, runs the installed CLI.
+
+## Update
+
+`{{CMD}} update` adds the `latest` release, makes it the default and records the runtime again. It then prunes the store: it keeps the default, the previous default, the global pin and the releases used in the last 30 days. Under a global pin, it warns that `cliVersion` still selects the pinned release.
+
+With `autoUpdate`, a call starts this update in the background once a day, without waiting for it. The new release serves the next call. A failure leaves its output in `~/.alignfirst/install/update.log`, and the next attempt comes a day later.
+
+## Pinned releases
+
+A pin selects a release of the store, fetched on first use; see `{{CMD}} setup guide pin`. `{{CMD}} install <version>` adds an exact release to an existing install in advance, and changes nothing else.
+
+## Uninstall
+
+`{{CMD}} uninstall` removes the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, and the rest of `~/.alignfirst/` stay. The skills of the default variant then fail: reinstall the CLI, or switch to the `npx` variant.
+
+## Diagnose
+
+`{{CMD}} doctor` shows the install with its default release and launcher, and the two settings. It reports a missing recorded runtime, an `alignfirst` on `PATH` that is not the launcher, and the error of a failed background update.
+
+| Path under `~/.alignfirst/install/` | Content |
+| --- | --- |
+| `current-version` | The default release |
+| `releases/<version>/` | One release |
+| `bin/alignfirst` | The launcher |
+| `install.json` | The recorded runtime and `PATH` entry |
+| `update.log` | The output of the last background update |
+
+- `alignfirst` not found: the link's directory is missing from `PATH`. Add the `export PATH` line that `install` printed to the shell profile.
+- Another `alignfirst` on `PATH`, such as a global npm install, shadows the launcher. Remove it, or move the link's directory earlier in `PATH`.
+- A missing runtime, default or release: run `{{RUNNER_CMD}} install`.

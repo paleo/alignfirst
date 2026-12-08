@@ -1,6 +1,6 @@
 # Install the Skills
 
-The skills invoke the CLI through `npx`, or through `bunx` with Bun; they need no separate CLI installation. For a skills-only request, install the skills and leave the project unchanged. Configure the project only when the user also wants the repository to adopt AlignFirst (`{{CMD}} setup guide protocols`).
+The skills call the installed CLI, so its installation comes first: `{{CMD}} setup guide install`. Without it, install the `npx` variant; see "Variants". For a skills-only request, install the CLI and the skills, and leave the project unchanged. Configure the project only when the user also wants the repository to adopt AlignFirst (`{{CMD}} setup guide protocols`).
 
 When preparing a project for an assistant, skip the skills and the global bootstrap line; see `{{CMD}} setup guide assistant-project`.
 
@@ -16,7 +16,7 @@ The command skills keep `disable-model-invocation: true`: only a human invokes t
 
 ## Snyk findings
 
-On skills.sh, Snyk flags the skills because each one runs an unpinned package through `npx -y`. The finding is expected: a skill is a stub, and its instructions come from the npm package. GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from, so anyone can audit the exact code of a release. The Provenance box of its npm page shows it. Provenance proves where the package comes from and covers the AlignFirst tarballs only; preview versions carry none. A pin installs an exact version where the runner finds it, so the user chooses when to update; see `{{CMD}} setup guide pin`.
+On skills.sh, Snyk flags the skills of the `npx` variant because each one runs an unpinned package through `npx -y`. The finding is expected: a skill is a stub, and its instructions come from the npm package. GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from, so anyone can audit the exact code of a release. The Provenance box of its npm page shows it. Provenance proves where the package comes from and covers the AlignFirst tarballs only; preview versions carry none. A pin fixes the release that runs, so the user chooses when to update; see `{{CMD}} setup guide pin`.
 
 ## Availability
 
@@ -30,7 +30,7 @@ The skills are installed globally only. With the user's approval, run:
 {{SKILLS_INSTALL}}
 ```
 
-This command installs the variant of the current runtime; see "Variants". Replace `<host>` with the user's coding host: `claude-code`, `codex`, `pi` or `antigravity-cli`. Repeat `--agent` for several hosts, as in `--agent claude-code --agent codex`. To list the package's skills without installing them:
+This command installs the default variant; see "Variants". Replace `<host>` with the user's coding host: `claude-code`, `codex`, `pi` or `antigravity-cli`. Repeat `--agent` for several hosts, as in `--agent claude-code --agent codex`. To list the package's skills without installing them:
 
 ```sh
 {{SKILLS}} add https://github.com/paleo/alignfirst --list </dev/null
@@ -42,18 +42,18 @@ Restart the target agent after installation. Update the skills with `{{SKILLS}} 
 
 ## Variants
 
-The skills above, except `paseo-alignfirst-workspace`, exist in a Node.js and a Bun variant under the same names. `paseo-alignfirst-workspace` comes from the default source only.
+The skills above, except `paseo-alignfirst-workspace`, exist in two variants under the same names. `paseo-alignfirst-workspace` comes from the default source only.
 
-| Variant | Source |
-| --- | --- |
-| Node.js | `https://github.com/paleo/alignfirst` |
-| Bun | `https://github.com/paleo/alignfirst/tree/main/skills-variants/bun` |
+| Variant | Runs | Source |
+| --- | --- | --- |
+| Default | The installed `alignfirst` | `https://github.com/paleo/alignfirst` |
+| `npx` | `npx -y alignfirst`, with Node.js or Bun | `https://github.com/paleo/alignfirst/tree/main/skills-variants/npx` |
 
-To install another variant, run the install command with its source in place of the default one.
+The `npx` variant needs no installation, such as on native Windows. Each of its skills ends with the line that adapts it to Bun. To install it, run the install command with its source in place of the default one.
 
 ## Antigravity
 
-Antigravity also reads the shared `~/.agents/skills/`. The AlignFirst commands need the network, so they must leave Antigravity's sandbox. An interactive session asks the developer when Antigravity's own evaluation refuses a command. See "Antigravity permissions" in `{{CMD}} setup guide coding-agent-assistant`.
+Antigravity also reads the shared `~/.agents/skills/`. The installed CLI needs the network only for `sync` and updates. The `npx` variant needs it for every command, which must then leave Antigravity's sandbox. An interactive session asks the developer when Antigravity's own evaluation refuses a command. See "Antigravity permissions" in `{{CMD}} setup guide coding-agent-assistant`.
 
 ## Pi
 

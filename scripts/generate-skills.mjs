@@ -6,17 +6,13 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SOURCES_DIR = join(ROOT, "scripts", "skill-sources");
 const VARIANTS_DIR = join(ROOT, "skills-variants");
 const CLI_PLACEHOLDER = "{{CLI}}";
+const RUNNER_CLI_PLACEHOLDER = "{{RUNNER_CLI}}";
+const RUNTIME_PLACEHOLDER = "{{RUNTIME}}";
+const RUNNER_CLI = "npx -y alignfirst";
+const CLOSING = "With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.";
 const VARIANTS = [
-  {
-    dir: "skills",
-    runner: "npx -y",
-    closing: "With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.",
-  },
-  {
-    dir: "skills-variants/bun",
-    runner: "bunx --bun",
-    closing: "With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.",
-  },
+  { dir: "skills", cli: "alignfirst", runtime: "the AlignFirst CLI" },
+  { dir: "skills-variants/npx", cli: RUNNER_CLI, runtime: "Node.js or Bun" },
 ];
 
 const skills = renderSkills();
@@ -39,10 +35,14 @@ function renderSkills() {
 }
 
 function renderSkill(file, source, variant) {
-  if (!source.includes(CLI_PLACEHOLDER))
-    throw new Error(`${file}: no ${CLI_PLACEHOLDER} placeholder`);
-  const launcher = `${variant.runner} alignfirst`;
-  return `${source.replaceAll(CLI_PLACEHOLDER, launcher).trimEnd()}\n\n${variant.closing}\n`;
+  if (!source.includes(CLI_PLACEHOLDER) && !source.includes(RUNNER_CLI_PLACEHOLDER))
+    throw new Error(`${file}: no ${CLI_PLACEHOLDER} or ${RUNNER_CLI_PLACEHOLDER} placeholder`);
+  const body = source
+    .replaceAll(CLI_PLACEHOLDER, variant.cli)
+    .replaceAll(RUNNER_CLI_PLACEHOLDER, RUNNER_CLI)
+    .replaceAll(RUNTIME_PLACEHOLDER, variant.runtime)
+    .trimEnd();
+  return body.includes(RUNNER_CLI) ? `${body}\n\n${CLOSING}\n` : `${body}\n`;
 }
 
 function checkSkills(skills) {

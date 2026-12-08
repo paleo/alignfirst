@@ -18,6 +18,11 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
     description: "The `alignfirst.json` format and its sections.",
   },
   {
+    name: "install",
+    title: "Install the CLI",
+    description: "Install, update or remove the AlignFirst CLI on the machine.",
+  },
+  {
     name: "skills",
     title: "Install the Skills",
     description: "Install the global command skills.",
@@ -77,7 +82,7 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
     name: "settings",
     title: "Machine Settings",
     description:
-      "The `~/.alignfirst/settings.json` reference: the pin, the assistant profiles, the projects root and the sync preferences.",
+      "The `~/.alignfirst/settings.json` reference: the pin and updates, the assistant profiles, the projects root and the sync preferences.",
   },
   {
     name: "upgrade",
@@ -111,6 +116,7 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
   },
 ];
 export const PROJECT_PATH_PLACEHOLDER = "{{PROJECT_PATH}}";
+const RUNNER_CMD_PLACEHOLDER = "{{RUNNER_CMD}}";
 const TOPICS_PLACEHOLDER = "{{TOPICS}}";
 const SKILLS_PLACEHOLDER = "{{SKILLS}}";
 const SKILLS_INSTALL_PLACEHOLDER = "{{SKILLS_INSTALL}}";
@@ -144,6 +150,7 @@ export function renderSetupTemplate(ctx: CommandContext, path: string): string {
   const invocation = callerInvocation(ctx);
   const skills = skillsCommand(invocation);
   return template
+    .replaceAll(RUNNER_CMD_PLACEHOLDER, () => ctx.runnerForm)
     .replaceAll(TOPICS_PLACEHOLDER, () => renderTopicList())
     .replaceAll(SKILLS_PLACEHOLDER, () => skills.base)
     .replaceAll(SKILLS_INSTALL_PLACEHOLDER, () => renderSkillsInstall(skills))

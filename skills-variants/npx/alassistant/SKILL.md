@@ -6,12 +6,12 @@ license: CC0 1.0
 compatibility: Requires Node.js or Bun, and Git.
 metadata:
   author: Paleo
-  version: "1.0.0"
+  version: "2.0.0"
   repository: https://github.com/paleo/alignfirst
 ---
 
-Follow the AlignFirst Assistant playbook if it is already in context. Otherwise, run `bunx --bun alignfirst assistant guide` and follow it.
+Follow the AlignFirst Assistant playbook if it is already in context. Otherwise, run `npx -y alignfirst assistant guide` and follow it.
 
 This command relies on the host environment, which a restricted shell can block.
 
-With Node.js instead of Bun, replace `bunx --bun` with `npx -y`.
+With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.

@@ -3,10 +3,10 @@ name: alcatchup
 description: "Catch up with the current AlignFirst task: load its history, then continue with the user's instructions or summarize it."
 disable-model-invocation: true
 license: CC0 1.0
-compatibility: Requires Node.js or Bun.
+compatibility: Requires {{RUNTIME}}.
 metadata:
   author: Paleo
-  version: "4.0.2"
+  version: "5.0.0"
   repository: https://github.com/paleo/alignfirst
 ---
 

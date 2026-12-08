@@ -48,7 +48,7 @@ Only after every old identity's processes and resources are accounted for may th
 
 ## 5. Cut over commands and instructions
 
-Update every participating branch's scripts, guides, hooks and automation to `{{CMD}} workspace` and `{{CMD}} dev`, or the explicit Bun form `bunx --bun alignfirst`. Remove `aligndev worktree` invocations and wrapper bootstrap paths. Use the selected installed CLI for all children; never invoke a different published kernel during acceptance.
+Update every participating branch's scripts, guides, hooks and automation to `{{RUNNER_CMD}} workspace` and `{{RUNNER_CMD}} dev`, or the explicit Bun form `bunx --bun alignfirst`. Remove `aligndev worktree` invocations and wrapper bootstrap paths. Use the selected installed CLI for all children; never invoke a different published kernel during acceptance.
 
 `workspace setup` adopts the current exact Git root. `setup <branch>` reuses a branch; `setup -c <branch> --from <ref> --path <path>` creates at an explicit destination. Ordinary setup waits; detached setup requires `wait`. `dev setup` reconciles ports, files and infrastructure; `dev` or `dev up` starts the declared services. Manifest-free setup is protocol-ready and performs no install, build or start.
 
