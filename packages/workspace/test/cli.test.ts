@@ -115,10 +115,6 @@ describe("parseDevArgs", () => {
       { kind: "setup", force: true, resetPorts: true, fromFinalize: true, verbose: true },
     ],
     [["__expire", "--instance", "x"], { kind: "expire", instanceId: "x" }],
-    [
-      ["__expire", "--instance", "x", "--ack-fd", "3"],
-      { kind: "expire", instanceId: "x", ackFd: 3 },
-    ],
     [["-h"], { kind: "help" }],
   ])("accepts %j", (argv, command) => {
     expect(parseDevArgs(argv)).toMatchObject(command);
@@ -128,8 +124,6 @@ describe("parseDevArgs", () => {
     ["an unknown subcommand", ["bogus"]],
     ["positionals", ["status", "x"]],
     ["__expire without --instance", ["__expire"]],
-    ["__expire with invalid --ack-fd", ["__expire", "--instance", "x", "--ack-fd", "2"]],
-    ["__expire with non-numeric --ack-fd", ["__expire", "--instance", "x", "--ack-fd", "abc"]],
   ])("rejects %s", (_case, argv) => {
     expect(() => parseDevArgs(argv)).toThrow(ConfigError);
   });

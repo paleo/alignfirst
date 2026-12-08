@@ -411,73 +411,35 @@ describe("registered callback identity (e2e)", () => {
   );
 
   it(
-    "applies the global defaultMaxDurationMinutes and stops the run through the detached watchdog",
+    "applies the global defaultMaxDurationMinutes and stops the run through dev __expire",
     async () => {
       const { fx, root, ctx } = prepareTarget();
       const settingsPath = join(fx.root, "home", ".alignfirst", "settings.json");
       mkdirSync(dirname(settingsPath), { recursive: true });
       writeFileSync(settingsPath, JSON.stringify({ devServer: { defaultMaxDurationMinutes: 60 } }));
-      const triggerFile = join(fx.root, "expire-now");
-      const clockShim = join(fx.root, "watchdog-clock.cjs");
-      writeFileSync(
-        clockShim,
-        [
-          'const { existsSync } = require("node:fs");',
-          'if (process.argv.includes("__expire")) {',
-          "  const realNow = Date.now;",
-          `  Date.now = () => (existsSync(${JSON.stringify(triggerFile)}) ? realNow() + 65 * 60_000 : realNow());`,
-          "}",
-          "",
-        ].join("\n"),
-      );
-      const env = {
-        ...ENV,
-        NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`]
-          .filter(Boolean)
-          .join(" "),
-        BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`].filter(Boolean).join(" "),
-      };
-      const started = runDev(root, ["up"], env);
-      const afterStart = Date.now();
+      const started = runDev(root, ["up"], ENV);
       expect(started.status, started.stderr).toBe(0);
       const [entry] = devEntries(fx);
       expect(entry.instanceId).toBeDefined();
-      expect("expiresAt" in entry).toBe(false);
-      const stateFile = join(fixtureRegistryDir(fx.repo), "dev-server-state.json");
-      const [runState] = JSON.parse(readFileSync(stateFile, "utf8")).runs as {
-        worktree: string;
-        instanceId?: string;
-        expiresAt?: string;
-      }[];
-      expect(runState).toMatchObject({ worktree: root, instanceId: entry.instanceId });
-      const expiresAt = runState?.expiresAt ?? "";
-      expect(Date.parse(expiresAt)).toBeGreaterThanOrEqual(
-        Date.parse(entry.startedAt) + 60 * 60_000,
+      expect(entry.expiresAt).toBe(
+        new Date(Date.parse(entry.startedAt) + 60 * 60_000).toISOString(),
       );
-      expect(Date.parse(expiresAt)).toBeLessThanOrEqual(afterStart + 60 * 60_000);
-      const watchdogLog = join(root, ".data", "logs", "dev-server-watchdog.log");
-      expect(existsSync(watchdogLog)).toBe(true);
+      expect(existsSync(join(root, ".data", "logs", "dev-max-duration.log"))).toBe(true);
 
-      const listed = runDev(root, ["list"], ENV);
-      expect(listed.status, listed.stderr).toBe(0);
-      expect(listed.stdout).toContain(`expiresAt=${expiresAt}`);
+      const registryFile = join(fixtureRegistryDir(fx.repo), "dev-servers.json");
+      const stored = JSON.parse(readFileSync(registryFile, "utf8"));
+      stored.servers[0].expiresAt = "2020-01-01T00:00:00.000Z";
+      writeFileSync(registryFile, JSON.stringify(stored));
 
-      const statusUp = runDev(root, ["status"], ENV);
-      expect(statusUp.status, statusUp.stderr).toBe(0);
-      expect(statusUp.stdout).toContain(expiresAt);
-
-      writeFileSync(triggerFile, "go\n");
-      await waitUntil(() => devEntries(fx).length === 0, "detached watchdog expiry");
+      const expired = runDev(root, ["__expire", "--instance", entry.instanceId ?? ""], ENV);
+      expect(expired.status, expired.stderr).toBe(0);
+      await waitUntil(() => devEntries(fx).length === 0, "expired cleanup");
       expect(stops(fx)).toEqual(expectedStops(ctx));
       expect(devEntries(fx)).toEqual([]);
-      expect(JSON.parse(readFileSync(stateFile, "utf8")).runs).toEqual([]);
-      expect(readFileSync(watchdogLog, "utf8")).toContain(
-        `Maximum duration reached (${expiresAt})`,
-      );
       await waitUntil(() => !isAlive(spawns(fx)[0].pid), "expired spawn pid");
-      const statusDown = runDev(root, ["status"], ENV);
-      expect(statusDown.status, statusDown.stderr).toBe(0);
-      expect(statusDown.stdout).toContain("DOWN");
+      const status = runDev(root, ["status"], ENV);
+      expect(status.status, status.stderr).toBe(0);
+      expect(status.stdout).toContain("DOWN");
     },
     TIMEOUT_MS,
   );

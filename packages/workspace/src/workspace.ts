@@ -32,13 +32,11 @@ import {
   type WorkspaceSelector,
 } from "./cli.js";
 import {
-  claimDevServerStop,
-  devServerStopInProgressError,
   findOwnEntry,
   liveWorktrees,
   readDevServers,
-  releaseDevServerStopClaim,
   updateDevServers,
+  markDevServerCleanupPending,
   assertNoPendingCleanup,
 } from "./dev-servers-registry.js";
 import { errorMessage, WorkspaceError } from "./errors.js";
@@ -1289,21 +1287,16 @@ async function killRecordedDevServer(
   registryDir: string,
   worktree: string,
 ): Promise<number> {
-  const result = await claimDevServerStop(mainWorktree, registryDir, worktree);
-  if (result.kind === "none") return 0;
-  if (result.kind === "busy") throw devServerStopInProgressError(worktree);
-  try {
-    let stopped = 0;
-    for (const pid of Object.values(result.entry.pids)) {
-      if (isProcessAlive(pid)) {
-        await stopProcessGroup(pid);
-        ++stopped;
-      }
+  const devEntry = await markDevServerCleanupPending(mainWorktree, registryDir, worktree);
+  if (!devEntry) return 0;
+  let stopped = 0;
+  for (const pid of Object.values(devEntry.pids)) {
+    if (isProcessAlive(pid)) {
+      await stopProcessGroup(pid);
+      ++stopped;
     }
-    return stopped;
-  } finally {
-    await releaseDevServerStopClaim(mainWorktree, registryDir, result.claim);
   }
+  return stopped;
 }
 
 async function runPurgeInfrastructure(config: WorkspaceConfig, ctx: PurgeContext): Promise<void> {

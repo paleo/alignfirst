@@ -214,7 +214,6 @@ describe("alignfirst CLI version pin", () => {
     [["workspace", "__finalize"]],
     [["dev", "setup"]],
     [["dev", "down"]],
-    [["dev", "__expire", "--instance", "run-1"]],
   ])("runs %j under another version than the pin", async (args) => {
     const cwd = temp();
     writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });

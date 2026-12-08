@@ -1,11 +1,11 @@
-import { existsSync, linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { parseDevArgs } from "../src/cli.js";
 import { type DevServerConfig, runDevServer } from "../src/dev-server.js";
 import { ConfigError, WorkspaceError } from "../src/errors.js";
-import { watchdogLogPath } from "../src/helpers.js";
+import { maxDurationLogPath } from "../src/helpers.js";
 import { isProcessAlive } from "../src/process-control.js";
 import type { CallbackServer, SpawnServer } from "../src/server-descriptor.js";
 import { updateWorkspaces } from "../src/workspaces.js";
@@ -14,13 +14,10 @@ import {
   createKernelFixture,
   devEntries,
   devEntry,
-  devStates,
   exitedPid,
-  MANIFEST_RECIPE,
   ownProcess,
   sleeper,
   writeDevEntries,
-  writeDevStates,
   type KernelFixture,
   registryDir,
   removeKernelFixtures,
@@ -181,238 +178,65 @@ describe("dev callbacks", () => {
 });
 
 describe("dev maximum duration", () => {
-  it("records expiresAt in the sidecar and creates the watchdog log on a limited start, then removes it on an unlimited start", async () => {
+  it("registers expiresAt and creates the log on a limited start, then removes it on an unlimited start", async () => {
     const fx = createKernelFixture();
     let maxDurationMinutes: number | undefined = 15;
     const config = devConfig({
       resolveStartSettings: () => ({ maxDurationMinutes }),
       servers: [readySpawn(fx.repo)],
     });
-    const log = watchdogLogPath(join(fx.repo, ".data"));
+    const log = maxDurationLogPath(join(fx.repo, ".data"));
 
     await dev(fx, config, ["up"]);
-    const afterStart = Date.now();
     const [limited] = devEntries(fx);
-    const [limitedState] = devStates(fx);
     ownProcess(limited.pids.app);
-    expect("expiresAt" in limited).toBe(false);
-    expect(limitedState?.expiresAt).toBeDefined();
-    const expiresAt = limitedState?.expiresAt ?? "";
-    expect(Date.parse(expiresAt)).toBeGreaterThanOrEqual(
-      Date.parse(limited.startedAt) + 15 * 60_000,
-    );
-    expect(Date.parse(expiresAt)).toBeLessThanOrEqual(afterStart + 15 * 60_000);
+    const expectedExpiry = new Date(Date.parse(limited.startedAt) + 15 * 60_000).toISOString();
+    expect(limited.expiresAt).toBe(expectedExpiry);
     expect(existsSync(log)).toBe(true);
-    expect(fx.output.join("\n")).toContain(expiresAt);
+    expect(fx.output.join("\n")).toContain(expectedExpiry);
 
     fx.output.length = 0;
     await dev(fx, config, ["status"]);
-    expect(fx.output.join("\n")).toContain(expiresAt);
+    expect(fx.output.join("\n")).toContain(expectedExpiry);
 
     fx.output.length = 0;
     await dev(fx, config, ["list"]);
-    expect(fx.output.join("\n")).toContain(`expiresAt=${expiresAt}`);
+    expect(fx.output.join("\n")).toContain(`expiresAt=${expectedExpiry}`);
 
     await dev(fx, config, ["down"]);
     maxDurationMinutes = undefined;
     await dev(fx, config, ["up"]);
     const [unlimited] = devEntries(fx);
     ownProcess(unlimited.pids.app);
-    expect(devStates(fx)).toEqual([]);
+    expect(unlimited.expiresAt).toBeUndefined();
     expect(existsSync(log)).toBe(false);
     await dev(fx, config, ["down"]);
   });
 
-  it("keeps startedAt at spawn time and computes expiresAt from readiness", async () => {
+  it("fails and rolls back the start when launching the watchdog fails", async () => {
     const fx = createKernelFixture();
-    const config = devConfig({
-      resolveStartSettings: () => ({ maxDurationMinutes: 5 }),
-      servers: [readySpawn(fx.repo, "sleep 0.25; echo READY; exec sleep 600")],
-    });
-    const launchedAt = Date.now();
-    await dev(fx, config, ["up"]);
-    const [entry] = devEntries(fx);
-    const [state] = devStates(fx);
-    ownProcess(entry.pids.app);
-    const startedMs = Date.parse(entry.startedAt);
-    const expiresMs = Date.parse(state?.expiresAt ?? "");
-    expect(startedMs - launchedAt).toBeLessThan(200);
-    expect(expiresMs - startedMs).toBeGreaterThanOrEqual(5 * 60_000 + 200);
-    await dev(fx, config, ["down"]);
-  });
-
-  it("fails and rolls back when launching the watchdog fails or it exits before acknowledging", async () => {
-    for (const mode of ["missing-executable", "early-exit"] as const) {
-      const fx = createKernelFixture();
-      const pidFile = join(fx.root, "spawn.pid");
-      const events: CallbackEvent[] = [];
-      if (mode === "missing-executable") {
-        fx.operation.invocation = {
-          ...fx.operation.invocation,
-          executable: join(fx.root, "missing-runtime"),
-        };
-      } else {
-        const silentShim = join(fx.root, "silent-cli.mjs");
-        writeFileSync(silentShim, "process.exit(1);\n");
-        fx.operation.invocation = { ...fx.operation.invocation, entryPoint: silentShim };
-      }
-      const config = devConfig({
-        recipe: MANIFEST_RECIPE,
-        resolveStartSettings: () => ({ maxDurationMinutes: 10 }),
-        servers: [
-          callback("docker", events),
-          readySpawn(fx.repo, `echo $$ > ${JSON.stringify(pidFile)}; echo READY; exec sleep 600`),
-        ],
-      });
-      await expect(dev(fx, config, ["up"])).rejects.toThrow(WorkspaceError);
-      const spawnedPid = Number(readFileSync(pidFile, "utf8").trim());
-      ownProcess(spawnedPid);
-      expect(isProcessAlive(spawnedPid)).toBe(false);
-      expect(events.map(({ event, label }) => `${event} ${label}`)).toEqual([
-        "start docker",
-        "stop docker",
-      ]);
-      expect(devEntries(fx)).toEqual([]);
-      expect(devStates(fx)).toEqual([]);
-    }
-  });
-
-  it.each(["symlink", "hardlink"] as const)(
-    "refuses a %s created at the watchdog log path and preserves its target",
-    async (kind) => {
-      const fx = createKernelFixture();
-      const target = join(fx.root, "victim.txt");
-      writeFileSync(target, "keep-me\n");
-      const log = watchdogLogPath(join(fx.repo, ".data"));
-      const events: CallbackEvent[] = [];
-      const config = devConfig({
-        recipe: MANIFEST_RECIPE,
-        resolveStartSettings: () => ({ maxDurationMinutes: 10 }),
-        servers: [
-          {
-            kind: "callback",
-            name: "attacker",
-            start: async () => {
-              mkdirSync(join(fx.repo, ".data", "logs"), { recursive: true });
-              if (kind === "symlink") symlinkSync(target, log);
-              else linkSync(target, log);
-            },
-            stop: async () => {
-              events.push({ event: "stop", label: "attacker", name: "", cwd: fx.repo, ports: {} });
-            },
-          },
-          readySpawn(fx.repo),
-        ],
-      });
-      await expect(dev(fx, config, ["up"])).rejects.toThrow(WorkspaceError);
-      expect(readFileSync(target, "utf8")).toBe("keep-me\n");
-      expect(devEntries(fx)).toEqual([]);
-      expect(events).toHaveLength(1);
-    },
-  );
-
-  it("rejects invalid maxDurationMinutes before claims without stranding startup ownership", async () => {
-    const fx = createKernelFixture();
-    let duration: number | undefined = Number.NaN;
-    const config = devConfig({
-      resolveStartSettings: () => ({ maxDurationMinutes: duration }),
-      servers: [readySpawn(fx.repo)],
-    });
-    await expect(dev(fx, config, ["up"])).rejects.toThrow(ConfigError);
-
-    duration = 10;
-    await dev(fx, config, ["up"]);
-    const [started] = devEntries(fx);
-    ownProcess(started.pids.app);
-    await dev(fx, config, ["down"]);
-  });
-
-  it("rejects maxDurationMinutes on non-manifest recipes with callback servers", async () => {
-    const fx = createKernelFixture();
+    const pidFile = join(fx.root, "spawn.pid");
     const events: CallbackEvent[] = [];
+    fx.operation.invocation = {
+      ...fx.operation.invocation,
+      executable: join(fx.root, "missing-runtime"),
+    };
     const config = devConfig({
-      recipe: { kind: "defaults" },
-      maxDurationMinutes: 10,
-      servers: [callback("docker", events), readySpawn(fx.repo)],
-    });
-    await expect(dev(fx, config, ["up"])).rejects.toThrow(ConfigError);
-    expect(events).toEqual([]);
-    expect(devEntries(fx)).toEqual([]);
-  });
-
-  it("rejects reserved kernel log names case-insensitively on spawn start without blocking callbacks or dev down", async () => {
-    const fx = createKernelFixture();
-    for (const reserved of ["Workspace-Setup", "DEV-SERVER-WATCHDOG"]) {
-      const spawnConfig = devConfig({
-        servers: [{ ...readySpawn(fx.repo), name: reserved }],
-      });
-      await expect(dev(fx, spawnConfig, ["up"])).rejects.toThrow(ConfigError);
-      await expect(dev(fx, spawnConfig, ["down"])).resolves.toBeUndefined();
-    }
-
-    const events: CallbackEvent[] = [];
-    const callbackConfig = devConfig({
-      servers: [callback("dev-server-watchdog", events), readySpawn(fx.repo)],
-    });
-    await dev(fx, callbackConfig, ["up"]);
-    const [started] = devEntries(fx);
-    ownProcess(started.pids.app);
-    await dev(fx, callbackConfig, ["down"]);
-    expect(events.map(({ event, label }) => `${event} ${label}`)).toEqual([
-      "start dev-server-watchdog",
-      "stop dev-server-watchdog",
-    ]);
-  });
-
-  it("prevents concurrent dev down while expiry stop is in progress", async () => {
-    const fx = createKernelFixture();
-    let releaseStop!: () => void;
-    const stopBlocked = new Promise<void>((resolve) => {
-      releaseStop = resolve;
-    });
-    let enteredStop!: () => void;
-    const stopEntered = new Promise<void>((resolve) => {
-      enteredStop = resolve;
-    });
-    let stopCalls = 0;
-    const config = devConfig({
+      resolveStartSettings: () => ({ maxDurationMinutes: 10 }),
       servers: [
-        {
-          kind: "callback",
-          name: "docker",
-          start: async () => {},
-          stop: async () => {
-            ++stopCalls;
-            enteredStop();
-            await stopBlocked;
-          },
-        },
+        callback("docker", events),
+        readySpawn(fx.repo, `echo $$ > ${JSON.stringify(pidFile)}; echo READY; exec sleep 600`),
       ],
     });
-    await dev(fx, config, ["setup"]);
-    const pid = sleeper();
-    const stored = { ...devEntry("app", fx.repo, pid), instanceId: "run-1" };
-    writeDevEntries(fx, [stored]);
-    writeDevStates(fx, [
-      {
-        worktree: stored.worktree,
-        startedAt: stored.startedAt,
-        instanceId: "run-1",
-        expiresAt: "2020-01-01T00:00:00.000Z",
-      },
+    await expect(dev(fx, config, ["up"])).rejects.toThrow(WorkspaceError);
+    const spawnedPid = Number(readFileSync(pidFile, "utf8").trim());
+    ownProcess(spawnedPid);
+    expect(isProcessAlive(spawnedPid)).toBe(false);
+    expect(events.map(({ event, label }) => `${event} ${label}`)).toEqual([
+      "start docker",
+      "stop docker",
     ]);
-
-    const expirePromise = dev(fx, config, ["__expire", "--instance", "run-1"]);
-    await stopEntered;
-    await expect(dev(fx, config, ["down"])).rejects.toThrow(/stop already in progress/i);
-    expect(stopCalls).toBe(1);
-    expect(devEntries(fx)).toHaveLength(1);
-
-    releaseStop();
-    await expirePromise;
-    expect(stopCalls).toBe(1);
     expect(devEntries(fx)).toEqual([]);
-    expect(devStates(fx)).toEqual([]);
   });
 
   it("stops the spawn PID and callbacks and removes the entry when past its deadline", async () => {
@@ -421,12 +245,9 @@ describe("dev maximum duration", () => {
     const config = devConfig({ servers: [callback("docker", events), callback("cache", events)] });
     await dev(fx, config, ["setup"]);
     const pid = sleeper();
-    const stored = { ...devEntry("app", fx.repo, pid), instanceId: "run-1" };
-    writeDevEntries(fx, [stored]);
-    writeDevStates(fx, [
+    writeDevEntries(fx, [
       {
-        worktree: stored.worktree,
-        startedAt: stored.startedAt,
+        ...devEntry("app", fx.repo, pid),
         instanceId: "run-1",
         expiresAt: "2020-01-01T00:00:00.000Z",
       },
@@ -438,18 +259,20 @@ describe("dev maximum duration", () => {
       "stop docker",
     ]);
     expect(devEntries(fx)).toEqual([]);
-    expect(devStates(fx)).toEqual([]);
   });
 
   it.each([
-    ["another instanceId", { instanceId: "run-2" }, "2020-01-01T00:00:00.000Z"],
+    ["another instanceId", { instanceId: "run-2", expiresAt: "2020-01-01T00:00:00.000Z" }],
     [
       "an entry already cleanupPending",
-      { instanceId: "run-1", cleanupPending: true as const },
-      "2020-01-01T00:00:00.000Z",
+      {
+        instanceId: "run-1",
+        expiresAt: "2020-01-01T00:00:00.000Z",
+        cleanupPending: true as const,
+      },
     ],
-    ["an entry without expiresAt", { instanceId: "run-1" }, undefined],
-  ])("leaves the run untouched for %s", async (_label, patch, expiresAt) => {
+    ["an entry without expiresAt", { instanceId: "run-1" }],
+  ])("leaves the run untouched for %s", async (_label, patch) => {
     const fx = createKernelFixture();
     const events: CallbackEvent[] = [];
     const config = devConfig({ servers: [callback("docker", events)] });
@@ -457,16 +280,6 @@ describe("dev maximum duration", () => {
     const pid = sleeper();
     const stored = { ...devEntry("app", fx.repo, pid), ...patch };
     writeDevEntries(fx, [stored]);
-    if (expiresAt !== undefined) {
-      writeDevStates(fx, [
-        {
-          worktree: stored.worktree,
-          startedAt: stored.startedAt,
-          instanceId: stored.instanceId,
-          expiresAt,
-        },
-      ]);
-    }
     await dev(fx, config, ["__expire", "--instance", "run-1"]);
     expect(isProcessAlive(pid)).toBe(true);
     expect(events).toEqual([]);
@@ -478,16 +291,12 @@ describe("dev maximum duration", () => {
     const events: CallbackEvent[] = [];
     const config = devConfig({ servers: [callback("docker", events)] });
     await dev(fx, config, ["setup"]);
-    const stored = { ...devEntry("app", fx.repo, exitedPid()), instanceId: "run-1" };
+    const stored = {
+      ...devEntry("app", fx.repo, exitedPid()),
+      instanceId: "run-1",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    };
     writeDevEntries(fx, [stored]);
-    writeDevStates(fx, [
-      {
-        worktree: stored.worktree,
-        startedAt: stored.startedAt,
-        instanceId: "run-1",
-        expiresAt: "2099-01-01T00:00:00.000Z",
-      },
-    ]);
     await dev(fx, config, ["__expire", "--instance", "run-1"]);
     expect(events).toEqual([]);
     expect(devEntries(fx)).toEqual([stored]);
@@ -500,12 +309,9 @@ describe("dev maximum duration", () => {
     const config = devConfig({ servers: [callback("docker", events, () => stopFails)] });
     await dev(fx, config, ["setup"]);
     const pid = sleeper();
-    const stored = { ...devEntry("app", fx.repo, pid), instanceId: "run-1" };
-    writeDevEntries(fx, [stored]);
-    writeDevStates(fx, [
+    writeDevEntries(fx, [
       {
-        worktree: stored.worktree,
-        startedAt: stored.startedAt,
+        ...devEntry("app", fx.repo, pid),
         instanceId: "run-1",
         expiresAt: "2020-01-01T00:00:00.000Z",
       },
@@ -518,7 +324,6 @@ describe("dev maximum duration", () => {
     stopFails = false;
     await dev(fx, config, ["down"]);
     expect(devEntries(fx)).toEqual([]);
-    expect(devStates(fx)).toEqual([]);
   });
 });
 

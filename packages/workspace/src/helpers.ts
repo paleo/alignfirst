@@ -6,7 +6,7 @@ import { assertFileDestination } from "./file-destinations.js";
 import { devCmd, wsCmd } from "./invocation.js";
 
 export const SETUP_LOG_NAME = "workspace-setup";
-export const WATCHDOG_LOG_NAME = "dev-server-watchdog";
+export const MAX_DURATION_LOG_NAME = "dev-max-duration";
 
 export function setupLogPath(runtimeDir: string): string {
   return join(runtimeDir, "logs", `${SETUP_LOG_NAME}.log`);
@@ -16,8 +16,8 @@ export function setupProgressPath(runtimeDir: string): string {
   return join(runtimeDir, "logs", `${SETUP_LOG_NAME}.progress`);
 }
 
-export function watchdogLogPath(runtimeDir: string): string {
-  return join(runtimeDir, "logs", `${WATCHDOG_LOG_NAME}.log`);
+export function maxDurationLogPath(runtimeDir: string): string {
+  return join(runtimeDir, "logs", `${MAX_DURATION_LOG_NAME}.log`);
 }
 
 export function patchEnvFile(content: string, patches: Record<string, string>): string {
