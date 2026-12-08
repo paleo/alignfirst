@@ -22,11 +22,12 @@ main() {
   install -d -m 700 "$HOME/backups" "$base"
   destination=$(mktemp -d "$base/$(date +%Y%m%d-%H%M%S)-XXXXXX")
   # Retain original modes and links inside a private archive. Never dereference legacy skill links.
+  # The AlignFirst CLI store is reinstalled, never restored.
   tar --create --gzip --file "$destination/service-home.tar.gz.partial" \
-    --directory "$HOME" --exclude=./backups .
+    --directory "$HOME" --exclude=./backups --exclude=./.alignfirst/install .
   tar --list --gzip --file "$destination/service-home.tar.gz.partial" >/dev/null
   mv "$destination/service-home.tar.gz.partial" "$destination/service-home.tar.gz"
-  printf '%s\n' 'Complete service-home snapshot; excludes only ./backups; links are not followed.' \
+  printf '%s\n' 'Complete service-home snapshot; excludes ./backups and ./.alignfirst/install; links are not followed.' \
     > "$destination/COMPLETE"
   echo "$destination"
 }

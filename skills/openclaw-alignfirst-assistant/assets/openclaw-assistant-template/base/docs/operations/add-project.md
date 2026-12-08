@@ -11,7 +11,7 @@ read_when:
 clone uses the service account's git access from `03`. Before onboarding Pi, agree on a dedicated parent containing the clone and all future worktrees. Verify the workspace's actual layout against it. If the direct-child inventory layout prevents that boundary, arrange a compatible layout and discovery policy with the operator before cloning; do not silently trust all `~/projects`.
 
 ```sh
-sudo -H -u {{SERVICE_USER}} bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw npx -y alignfirst assistant guide project'
+sudo -H -u {{SERVICE_USER}} bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst assistant guide project'
 ```
 
 ## Clone and prepare
@@ -22,7 +22,7 @@ sudo -H -u {{SERVICE_USER}} bash -lc 'git -C ~/projects clone <repository-url>'
 
 Prepare the clone by following `npx -y alignfirst setup guide assistant-project`.
 The preparation writes the bootstrap section and `alignfirst.json` or `alignfirst.jsonc`, and configures docmap, workspace, and
-the assistant guide `ASSISTANTS.md`. Read it with `npx -y alignfirst assistant context`; use `locations.assistantInstructionsFile` from the config report for edits. It installs no AlignFirst skill.
+the assistant guide `ASSISTANTS.md`. Read it with `alignfirst assistant context`; use `locations.assistantInstructionsFile` from the config report for edits. It installs no AlignFirst skill.
 
 <!-- TEAM_PLANS_SECTION -->
 ## Work-files repository
@@ -43,7 +43,7 @@ From the new project root, link the work-files folder configured in the selected
 ```sh
 sudo -H -u {{SERVICE_USER}} bash -lc '
 cd ~/projects/<repo>
-npx -y alignfirst plans setup ~/projects/{{PLANS_CLONE_NAME}}
+alignfirst plans setup ~/projects/{{PLANS_CLONE_NAME}}
 '
 ```
 
@@ -65,7 +65,7 @@ The deployment default is the `openclaw` profile's `defaultAgentProfile`. To rou
 Use the real main-worktree path, not a linked worktree. A selection alone creates no companion and relocates no work files. The registry stays service-writable; it can choose any provisioned account. Both the registry and the AlignFirst settings are service-writable routing, not account authorization.
 
 ```sh
-sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && npx -y alignfirst config --json && ALIGNFIRST_ASSISTANT_HARNESS=openclaw npx -y alignfirst assistant guide code'
+sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && alignfirst config --json && ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst assistant guide code'
 ```
 
 Confirm the effective profile, native directory and model without printing credentials. An explicit `--profile` overrides the registry. Changing a profile on resume must retain the native agent/session and selected account's conversation; it never copies sessions or silently starts another. Pi also requires the recorded real cwd.
@@ -109,7 +109,7 @@ A portless project needs no claim. For a dev-server with ports, calculate
 
 ```sh
 sudo -H -u {{SERVICE_USER}} bash -lc '
-npx -y alignfirst project free-ports --size <size> --within {{PORT_RANGE_FIRST}}..{{PORT_RANGE_LAST}}
+alignfirst project free-ports --size <size> --within {{PORT_RANGE_FIRST}}..{{PORT_RANGE_LAST}}
 '
 ```
 
@@ -120,7 +120,7 @@ The command returns the lowest free block inside the deployment's dev-server ran
 After writing the merged configuration, prepare usable effective plans and selected runtime storage. Only project-local runtime requires an ignored `.data/`; companion runtime creates no checkout directory or link. Before workspace setup, run the read-only inventory gate:
 
 ```sh
-sudo -H -u {{SERVICE_USER}} bash -lc 'npx -y alignfirst project doctor'
+sudo -H -u {{SERVICE_USER}} bash -lc 'alignfirst project doctor'
 ```
 
 Stop when it reports an error. Resolve every configuration, discovery, and port conflict first.
@@ -128,7 +128,7 @@ Stop when it reports an error. Resolve every configuration, discovery, and port 
 ## Set up the workspace
 
 ```sh
-sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && npx -y alignfirst workspace setup'
+sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && alignfirst workspace setup'
 ```
 
 <!-- DEV_SERVER_GATEWAY_SECTION -->
@@ -141,10 +141,10 @@ run-file patches read `REMOTE_DEV_DOMAIN` from `environment.d/common.conf`.
 Bring the dev server up, probe the URL it prints, bring it down, then inspect the discovered project:
 
 ```sh
-sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && npx -y alignfirst dev up'
+sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && alignfirst dev up'
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:<port>/
-sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && npx -y alignfirst dev down'
-sudo -H -u {{SERVICE_USER}} bash -lc 'npx -y alignfirst project status ~/projects/<repo>'
+sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && alignfirst dev down'
+sudo -H -u {{SERVICE_USER}} bash -lc 'alignfirst project status ~/projects/<repo>'
 ```
 
 ## Remove
@@ -153,7 +153,7 @@ Remove every linked workspace through the project's workspace command, then dele
 next listing no longer shows it:
 
 ```sh
-sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && npx -y alignfirst workspace remove <workspace>'
+sudo -H -u {{SERVICE_USER}} bash -lc 'cd ~/projects/<repo> && alignfirst workspace remove <workspace>'
 sudo -H -u {{SERVICE_USER}} bash -lc 'rm -rf ~/projects/<repo>'
-sudo -H -u {{SERVICE_USER}} bash -lc 'npx -y alignfirst project list'
+sudo -H -u {{SERVICE_USER}} bash -lc 'alignfirst project list'
 ```

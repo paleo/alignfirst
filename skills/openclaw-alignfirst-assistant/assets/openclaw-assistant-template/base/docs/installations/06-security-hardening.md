@@ -60,7 +60,7 @@ Accepted gap: the heartbeat checklist is the `heartbeat:main` cron job's scratch
 
 ### Writable AlignFirst home
 
-The entire `~/.alignfirst/` tree stays service-owned and writable, including `settings.json`, companions and their registry. The assistant can create, edit, atomically replace and remove entries without a maintenance window. Settings can change delegated commands and account routing; they are not a protected authorization boundary.
+The entire `~/.alignfirst/` tree stays service-owned and writable, including `settings.json`, the CLI store, companions and their registry. The assistant can create, edit, atomically replace and remove entries without a maintenance window. Settings can change delegated commands and account routing; they are not a protected authorization boundary.
 
 `~/.alignfirst/ASSISTANTS.md` is optional. `alignfirst assistant guide` prints it on every activation as the global assistant instructions. It has the trust level of the settings: any process of the service account can rewrite it. A policy that needs protection belongs in the workspace `AGENTS.md`.
 
@@ -82,7 +82,7 @@ A fully locked deployment can make `~/.alignfirst/` read-only for the service ac
 - `machine-id` exists before the lock. The first `alignfirst code` run creates it.
 - `companions/` exists before the lock. The seed creates it.
 
-The settings and `ASSISTANTS.md` then change only in a maintenance window. The maintenance wrapper does not manage this lock: unlock the directory around a re-seed that changes the settings, then lock it again. A release that adds a file at the root of `~/.alignfirst/` fails until the next window.
+A locked home requires `autoUpdate: false`, since the CLI store `install/` is locked too. Updates and pinned releases are then installed in a maintenance window, through [update-assistant.md](../operations/update-assistant.md#alignfirst-cli). The settings and `ASSISTANTS.md` also change only in a maintenance window. The maintenance wrapper does not manage this lock: unlock the directory around a re-seed that changes the settings or a CLI installation, then lock it again. A release that adds a file at the root of `~/.alignfirst/` fails until the next window.
 
 ## Skills and instructions
 
@@ -125,10 +125,10 @@ Authenticate and save approved parent trust before this step ([08-coding-agent.m
 
 ## Runtime launchers
 
-The launchers and initialization files under `/opt/{{SERVICE_USER}}/` are root-owned. The gateway drop-in remains service-owned because `openclaw gateway install` refuses a unit definition owned by another user.
+The launchers and initialization files under `/opt/{{SERVICE_USER}}/` are root-owned, and so is the `alignfirst` symlink. Its target, the launcher in `~/.alignfirst/install/`, stays service-owned: each update rewrites it. The commands below change the link without following it. The gateway drop-in remains service-owned because `openclaw gateway install` refuses a unit definition owned by another user.
 
 ```sh
-sudo chown -R root:root /opt/{{SERVICE_USER}}
+sudo chown -Rh root:root /opt/{{SERVICE_USER}}
 sudo find /opt/{{SERVICE_USER}} -type d -exec chmod 755 {} +
 sudo chmod 755 /opt/{{SERVICE_USER}}/bin/openclaw \
   /opt/{{SERVICE_USER}}/libexec/project-shell \
@@ -143,7 +143,7 @@ sudo chmod 644 \
 
 ## Global packages
 
-`~/.npm-system-global/` holds `openclaw`, the coding agent and `ctx7`. It is root-owned and immutable. A global install by the service account instead lands in its selected fnm runtime. The audited PATH keeps that writable runtime from shadowing `openclaw` or the coding agent. `alignfirst` runs through `npx` from the service-writable npm cache ([configuration.md](../configuration.md#alignfirst-clis-through-npx)).
+`~/.npm-system-global/` holds `openclaw`, the coding agent and `ctx7`. It is root-owned and immutable. A global install by the service account instead lands in its selected fnm runtime. The audited PATH keeps that writable runtime from shadowing `openclaw`, `alignfirst` or the coding agent. `alignfirst` lives outside the prefix, in the service-writable store `~/.alignfirst/install/` ([configuration.md](../configuration.md#installed-alignfirst-cli)).
 
 ```sh
 sudo chown -R root:root /home/{{SERVICE_USER}}/.npm-system-global
@@ -223,7 +223,7 @@ sudo find /home/{{SERVICE_USER}}/.alignfirst \( -type d -o -type f \) -exec lsat
 # Expected: no immutable (i) or append-only (a) flags.
 ```
 
-A project-runtime global install must succeed and leave the protected launcher selected. The trap removes the test package on success or failure. If this runtime already contains `cowsay`, use a clean test runtime to preserve that installation:
+A project-runtime global install must succeed and leave the protected launchers selected. The trap removes the test package on success or failure. If this runtime already contains `cowsay`, use a clean test runtime to preserve that installation:
 
 ```sh
 sudo -H -u {{SERVICE_USER}} bash -l <<'EOS'
@@ -240,9 +240,10 @@ done
 trap 'npm uninstall -g cowsay' EXIT
 npm install -g cowsay
 test "$(command -v openclaw)" = /opt/{{SERVICE_USER}}/bin/openclaw
-command -v openclaw
+test "$(command -v alignfirst)" = /opt/{{SERVICE_USER}}/bin/alignfirst
+command -v openclaw alignfirst
 EOS
-# Expected: /opt/{{SERVICE_USER}}/bin/openclaw
+# Expected: /opt/{{SERVICE_USER}}/bin/openclaw and /opt/{{SERVICE_USER}}/bin/alignfirst
 sudo -i -u {{SERVICE_USER}} -- /opt/{{SERVICE_USER}}/libexec/admin-npm ls -g --depth=0
 # Expected: the reviewed deployment inventory, including any explicit quota CLI
 sudo -H -u {{SERVICE_USER}} bash -lc '

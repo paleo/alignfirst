@@ -156,7 +156,11 @@ function readSettings(settingsFile) {
   } catch {
     throw new Error(`${settingsFile}: must contain valid JSON`);
   }
-  const settings = settingsObject(value, ["cliVersion", "project", "code", "sync"], "");
+  const settings = settingsObject(
+    value,
+    ["cliVersion", "autoUpdate", "preferInstalled", "project", "code", "sync"],
+    "",
+  );
   if (settings.project !== undefined) {
     const project = settingsObject(settings.project, ["root"], "project");
     if (project.root !== undefined && (typeof project.root !== "string" || project.root === ""))
@@ -268,7 +272,7 @@ function migrationHint(path, key) {
       "code.defaultProfiles is retired: manually move each needed preference to its referenced " +
       "matching-agent profile's default: true (omit singleton flags), remove the map and " +
       'keep profile names unchanged. See "Convert AlignDev Profile Defaults" in ' +
-      "`npx -y alignfirst setup guide upgrade`."
+      "`alignfirst setup guide upgrade`."
     );
   if (path === "code" && ["agent", "defaultModel", "models", "skipPermissions", "unset"].includes(key))
     return (

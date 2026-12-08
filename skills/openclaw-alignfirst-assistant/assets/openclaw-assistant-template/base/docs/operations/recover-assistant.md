@@ -38,7 +38,7 @@ sudo -i -u {{SERVICE_USER}} -- ls /home/{{SERVICE_USER}}/backups/deployment/
 # Select a reviewed backup below; <stamp> is its directory name.
 ```
 
-A backup at `~/backups/deployment/<stamp>/` contains plain deployment files, an OpenClaw archive, and a mapped `native/` subtree. Restore locked files through the listed maintenance scope:
+A backup at `~/backups/deployment/<stamp>/` contains plain deployment files, an OpenClaw archive, and a mapped `native/` subtree. The CLI store `~/.alignfirst/install/` is never backed up: [Reinstall the AlignFirst CLI](#reinstall-the-alignfirst-cli) rebuilds it. Restore locked files through the listed maintenance scope:
 
 | Backup file | Live path | Maintenance scope |
 | --- | --- | --- |
@@ -124,6 +124,18 @@ The target must be absent or empty. Extraction retains the archive root, manifes
 
 Restoring the configuration rarely beats re-seeding: the seed rebuilds `openclaw.json`, `secrets.json`, `~/.openclaw/.env`, `environment.d/` and the AlignFirst settings from the repository and `.env`. Prefer the backup for workspace files and the companions with their registry, which the seed does not write.
 
+## Reinstall the AlignFirst CLI
+
+The seed validates the profiles through the CLI. Reinstall it and its symlink as in [03 § 4](../installations/03-toolchain.md#4-npm-prefix-and-global-clis); `install` also repairs an existing store:
+
+```sh
+sudo -H -u {{SERVICE_USER}} bash --noprofile --norc -c \
+  'cd && PATH=/usr/bin:/bin /usr/bin/npx -y alignfirst install --no-link'
+sudo ln -sfn /home/{{SERVICE_USER}}/.alignfirst/install/bin/alignfirst /opt/{{SERVICE_USER}}/bin/alignfirst
+```
+
+Under a pinned policy, the first call adds the pinned release.
+
 ## Re-seed and validate
 
 Follow [configure-assistant.md](configure-assistant.md) to re-seed through a contained maintenance window. Then follow [update-workspace.md](update-workspace.md) when the workspace files were touched.
@@ -133,7 +145,7 @@ Follow [configure-assistant.md](configure-assistant.md) to re-seed through a con
 ```sh
 sudo -i -u {{SERVICE_USER}} -- systemctl --user start openclaw-gateway
 sudo -i -u {{SERVICE_USER}} -- systemctl --user status openclaw-gateway
-sudo -H -u {{SERVICE_USER}} bash -lc 'npx -y alignfirst project list'
+sudo -H -u {{SERVICE_USER}} bash -lc 'alignfirst project list'
 ```
 
 Finish with the selected agent's verification/acceptance section in [08-coding-agent.md](../installations/08-coding-agent.md), the real-UID permission and authentication-renewal checks in [06](../installations/06-security-hardening.md#deployment-acceptance), and the smoke test of [07-channel.md](../installations/07-channel.md) before reopening the channel. For Pi, restart in the recorded approved parent and a new linked worktree to check trust, then verify package/tool identity without duplicate subagents. Rehearse reboot recovery separately. These are live deployment acceptance procedures, not checks performed by the offline template suite.

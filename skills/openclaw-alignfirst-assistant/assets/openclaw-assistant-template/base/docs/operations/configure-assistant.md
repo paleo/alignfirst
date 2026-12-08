@@ -52,7 +52,7 @@ jq -r '.code.profiles | to_entries[]
   | select(.value.harness != "openclaw" and .value.disabled != true) | .key' \
   "$HOME/.alignfirst/settings.json" |
   while IFS= read -r profile; do
-    ALIGNFIRST_ASSISTANT_HARNESS=openclaw npx -y alignfirst assistant guide code --profile "$profile"
+    ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst assistant guide code --profile "$profile"
   done
 EOS
 ```

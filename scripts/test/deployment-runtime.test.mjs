@@ -233,7 +233,7 @@ for (const agent of ["codex", "pi"]) {
       const runtimeBin = join(fixture.root, "runtime/bin");
       for (const path of [audited, protectedBin, runtimeBin]) mkdirSync(path, { recursive: true });
       for (const name of ["node", "npm"]) script(join(runtimeBin, name), "exit 0");
-      script(join(audited, "openclaw"), "exit 0");
+      for (const name of ["openclaw", "alignfirst"]) script(join(audited, name), "exit 0");
       script(join(agent === "pi" ? audited : protectedBin, agent), "exit 0");
       const shell = join(fixture.root, "project-shell");
       script(
@@ -252,7 +252,7 @@ for (const agent of ["codex", "pi"]) {
         DEFAULT_NODE: "26.0.0",
         PINNED_NODE: "24.0.0",
       });
-      for (const name of ["openclaw", agent])
+      for (const name of ["openclaw", "alignfirst", agent])
         assert.equal(
           existsSync(join(runtimeBin, name)),
           false,
@@ -262,13 +262,14 @@ for (const agent of ["codex", "pi"]) {
   });
 }
 
-test("runtime checker runs the AlignFirst CLI through npx", () => {
+test("runtime checker runs the installed AlignFirst CLI", () => {
   withFixture((fixture) => {
     const bin = join(fixture.root, "bin");
-    const calls = join(fixture.root, "npx-calls");
+    const calls = join(fixture.root, "alignfirst-calls");
     mkdirSync(bin);
     for (const name of ["pnpm", "openclaw", "codex"]) script(join(bin, name), "exit 0");
-    script(join(bin, "npx"), `printf '%s\\n' "$*" >> ${quote(calls)}`);
+    script(join(bin, "npx"), "exit 97");
+    script(join(bin, "alignfirst"), `printf '%s\\n' "$*" >> ${quote(calls)}`);
     const shell = join(fixture.root, "project-shell");
     script(shell, `export PATH=${quote(`${bin}:/usr/bin:/bin`)}\nexec /bin/bash "$@"`);
     const checker = renderChecker(join(fixture.root, "service"), fixture.root).replace(
@@ -283,7 +284,7 @@ test("runtime checker runs the AlignFirst CLI through npx", () => {
       DEFAULT_NODE: "26.0.0",
       PINNED_NODE: "24.0.0",
     });
-    assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["-y alignfirst --version"]);
+    assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["--version"]);
   });
 });
 

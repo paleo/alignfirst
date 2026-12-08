@@ -23,7 +23,7 @@ Authentication is preset through `CONTEXT7_API_KEY`. On a quota or authenticatio
 
 ## AlignFirst
 
-`npx -y alignfirst guide <protocol>` prints an AlignFirst protocol to follow: `spec`, `plan`, `aad` (AAD), `description`, `review`, or `merge`.
+`alignfirst guide <protocol>` prints an AlignFirst protocol to follow: `spec`, `plan`, `aad` (AAD), `description`, `review`, or `merge`.
 
 ## Node
 

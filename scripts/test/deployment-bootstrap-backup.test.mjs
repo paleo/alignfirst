@@ -82,8 +82,13 @@ test("rendered bootstrap precedes seed replacement and profile-only backup", () 
       "--directory",
       staging,
     ]);
-    assert.deepEqual(snapshot(staging), original, "Every original file, mode and link survives");
+    assert.deepEqual(
+      snapshot(staging),
+      original.filter(([path]) => !path.startsWith(".alignfirst/install")),
+      "Every original file, mode and link survives",
+    );
     assert(!existsSync(join(staging, "backups")), "Never recursively archive previous backups");
+    assert(!existsSync(join(staging, ".alignfirst/install")), "The CLI store is reinstalled");
     runSection(f, "Bootstrap backup before conversion", 1);
     assert.equal(readFileSync(f.deployed, "utf8"), f.originalSettings);
     assert(!existsSync(join(f.home, "seed/old-seed-only")), "Execute the actual seed refresh");
@@ -222,6 +227,7 @@ function fixture(agent, callback) {
           .replaceAll("{{ADMIN_REPOSITORY_NAME}}", "admin")
           .replaceAll("{{PORT_RANGE_FIRST}}", "28000")
           .replaceAll("{{PORT_RANGE_LAST}}", "28599")
+          .replaceAll("{{ALIGNFIRST_UPDATE_JSON}}", '"autoUpdate": true')
           .replaceAll("/home/fixture", f.home)
           .replaceAll("~/admin", f.admin)
           .replaceAll("/opt/fixture", join(root, "opt/fixture"))
@@ -248,6 +254,7 @@ function fixture(agent, callback) {
       ".config/environment.d/common.conf": "ORIGINAL=1\n",
       ".config/systemd/user/openclaw-gateway.service": "original unit\n",
       ".alignfirst/companions/registry.json": '{"projects":{}}\n',
+      ".alignfirst/install/current-version": "1.0.0\n",
       ".alignfirst/companions/project/docs/keep.md": "original companion\n",
       ".agents/skills/sharp-writing/SKILL.md": "original shared skill\n",
       "projects/work-files/.plans/ticket.md": "original work files\n",

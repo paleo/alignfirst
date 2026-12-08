@@ -68,8 +68,8 @@ The dev-server range `{{PORT_RANGE_FIRST}}–{{PORT_RANGE_LAST}}` is closed.
 `alignfirst project` discovers Git projects and reads `alignfirst.json`/`alignfirst.jsonc` plus branch-local workspace metadata; this repository keeps no project list.
 
 ```sh
-sudo -H -u {{SERVICE_USER}} bash -lc 'npx -y alignfirst project list'
-sudo -H -u {{SERVICE_USER}} bash -lc 'npx -y alignfirst project status ~/projects/<repo>'
+sudo -H -u {{SERVICE_USER}} bash -lc 'alignfirst project list'
+sudo -H -u {{SERVICE_USER}} bash -lc 'alignfirst project status ~/projects/<repo>'
 ```
 
 Adding one: [add-project.md](operations/add-project.md).

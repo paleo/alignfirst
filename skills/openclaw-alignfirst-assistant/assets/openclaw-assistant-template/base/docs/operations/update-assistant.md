@@ -1,7 +1,7 @@
 ---
 title: Update the Assistant
 read_when:
-  - upgrading OpenClaw, its plugins, the coding agent, ctx7 or the skills
+  - upgrading OpenClaw, its plugins, the coding agent, ctx7, the AlignFirst CLI or the skills
 ---
 
 # Update the Assistant
@@ -45,7 +45,7 @@ sudo -H -u {{SERVICE_USER}} -- /opt/{{SERVICE_USER}}/libexec/bootstrap-backup.sh
 
 Record the printed `~/backups/bootstrap/<stamp>/` path in the report, without its contents. Proceed only when the command succeeds and that directory contains `COMPLETE` and `service-home.tar.gz`. A failed attempt retains an incomplete directory; it is not a recovery point. Correct the failure and rerun before changing deployed state.
 
-The private archive preserves the entire service home except `~/backups/`, including the original deployed settings, old seed and `.env`, native credentials, trust, sessions, shared skills, companions and registry, project files, npm/fnm trees, and all OpenClaw and thread-handoff database sidecars. Original modes and symlinks are retained inside the archive; the archive and marker are `0600`, and backup directories are `0700`. Check free space for the complete home. Symlink targets outside the home, external mounts and system-owned files outside the home need a separate reviewed private backup before proceeding. Links are never followed. Transient sockets are not persistent state.
+The private archive preserves the entire service home except `~/backups/` and the CLI store `~/.alignfirst/install/`, which [03 § 4](../installations/03-toolchain.md#4-npm-prefix-and-global-clis) reinstalls. It includes the original deployed settings, old seed and `.env`, native credentials, trust, sessions, shared skills, companions and registry, project files, npm/fnm trees, and all OpenClaw and thread-handoff database sidecars. Original modes and symlinks are retained inside the archive; the archive and marker are `0600`, and backup directories are `0700`. Check free space for the complete home. Symlink targets outside the home, external mounts and system-owned files outside the home need a separate reviewed private backup before proceeding. Links are never followed. Transient sockets are not persistent state.
 
 This is a pre-conversion recovery snapshot, distinct from the mapped profile backup in [recover-assistant.md](recover-assistant.md#restore). To inspect or recover it, extract as the service account into a fresh private staging directory while contained. Review original destinations and symlinks before activating individual files. Keep legacy settings as evidence or for a reviewed rollback with the matching old packages and controls. The CLI ignores retired settings keys with warnings; the deployment helpers require an enabled `openclaw` profile. Do not overlay the archive onto a live home or use it as a `native-recovery` mapping.
 
@@ -116,9 +116,24 @@ EOS
 
 The login hook must remain after the environment bridge and any PATH assignments. The [gateway step](#gateway-unit-and-restart) installs or refreshes the systemd drop-in before restarting.
 
+## AlignFirst CLI
+
+`alignfirst` lives in its own service-writable store, outside the protected npm prefix, and follows the update policy of the settings ([configuration.md](../configuration.md#installed-alignfirst-cli)):
+
+- **Follow each release**: nothing to do; it updates itself outside maintenance.
+- **Update in maintenance only**: the window runs `alignfirst update` as the service account.
+- **Pinned**: the window installs the new release with `alignfirst install <version>` and changes `cliVersion` in `infra/openclaw/alignfirst.settings.json`; the [re-seed](#re-seed) deploys the settings.
+
+```sh
+# Update in maintenance only:
+sudo -i -u {{SERVICE_USER}} -- alignfirst update
+# Pinned:
+sudo -i -u {{SERVICE_USER}} -- alignfirst install <version>
+```
+
 ## npm packages
 
-The prefix is root-owned and immutable ([06](../installations/06-security-hardening.md)). The maintenance wrapper gives the service account this scope for the command, then restores root ownership, modes and the immutable flag through an `EXIT` trap. `openclaw update` is channel-aware and refreshes its plugins at the core's version; the other packages ride `@latest`. `alignfirst` is not installed here: `npx` fetches each release outside maintenance ([configuration.md](../configuration.md#alignfirst-clis-through-npx)).
+The prefix is root-owned and immutable ([06](../installations/06-security-hardening.md)). The maintenance wrapper gives the service account this scope for the command, then restores root ownership, modes and the immutable flag through an `EXIT` trap. `openclaw update` is channel-aware and refreshes its plugins at the core's version; the other packages ride `@latest`.
 
 ```sh
 sudo /usr/local/sbin/alignfirst-assistant-maintenance packages -- bash -lc '
@@ -149,7 +164,7 @@ sudo /opt/{{SERVICE_USER}}/libexec/install-pi-launcher.sh
 Then verify:
 
 ```sh
-sudo -i -u {{SERVICE_USER}} -- bash -lc 'openclaw --version && npx -y alignfirst --version && ctx7 --version'
+sudo -i -u {{SERVICE_USER}} -- bash -lc 'openclaw --version && alignfirst --version && ctx7 --version'
 sudo -i -u {{SERVICE_USER}} -- /opt/{{SERVICE_USER}}/libexec/admin-npm ls -g --depth=0
 sudo -H -u {{SERVICE_USER}} bash -lc '
 PROJECT_SHELL=/opt/{{SERVICE_USER}}/libexec/project-shell \
@@ -214,7 +229,7 @@ A new OpenClaw release can retire keys the seed sets, change defaults and widen 
 Then check the current AlignFirst against the service settings, with or without a re-seed:
 
 ```sh
-sudo -i -u {{SERVICE_USER}} -- bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw npx -y alignfirst code --help >/dev/null && echo alignfirst-ok'
+sudo -i -u {{SERVICE_USER}} -- bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst code --help >/dev/null && echo alignfirst-ok'
 ```
 
 ## Gateway unit and restart
