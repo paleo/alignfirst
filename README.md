@@ -6,7 +6,7 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
 ## From AlignDev to AlignFirst Assistant - HOW TO UPGRADE
 
-ℹ️ **The _AlignDev_ CLI has been merged into the _AlignFirst_ CLI. So there is now only a single CLI. AlignDev has been renamed _AlignFirst Assistant_. And the `/aligndev` skill has been renamed to `/alassistant`.** ℹ️
+> The _AlignDev_ CLI is merged into the _AlignFirst_ CLI, now the only CLI. AlignDev is renamed _AlignFirst Assistant_, and the `/aligndev` skill is renamed `/alassistant`. First, [install the CLI](#install) with `npx -y alignfirst install`.
 
 To install the CLI and the new skill manually:
 
