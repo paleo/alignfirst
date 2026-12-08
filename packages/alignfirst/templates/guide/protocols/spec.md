@@ -28,7 +28,7 @@ Nothing is written in TICKET_DIR before the user agrees.
 
 The user is a developer who carries the global vision of the project and decides the choices that matter. You carry the details of the code you just read. The discussion keeps the user aware of what you found and hands them every decision worth taking.
 
-Manage the reader's attention. Open with the task as you understand it and the approach you propose, in one to three sentences. Then write one block per question that needs the user's judgement. Each question opens its own topic. Write for a reader who has not opened the code today: a function, module or mechanism gets a few words of definition the first time you name it.
+Avoid walls of text. Preserve the user's attention for what matters. Open with the task as you understand it and your approach, in one to three sentences. Then write one block per question that needs the user's judgement. Assume the user has read neither the ticket nor the code. Each question carries the context needed to answer it. Technical language is welcome.
 
 A block presents a topic and a recommendation:
 
