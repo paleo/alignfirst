@@ -26,7 +26,7 @@ The CLI installs npm releases of itself in `~/.alignfirst/install/` and runs the
 | `update.log` | The output of the last background update. |
 | `update-claim` | Held by the call that starts the background update. |
 
-`store.ts` computes the paths from a home and never reads the environment. An install exists when the record and the default release are both readable (`readInstall`). `install` writes the record last, so a failed first install leaves none. A release is present when its tree holds both entry points (`hasRelease`).
+`store.ts` computes the paths from a home and never reads the environment. An install exists when `install.json` and `current-version` are both readable and valid (`readInstall`). It reads no release tree. `install` writes the record last, so a failed first install leaves none. A release is present when its tree holds both entry points (`hasRelease`).
 
 A mutation takes the store lock `~/.alignfirst/install.lock` (`withStoreLock`, on `acquirePidLock` of `src/pid-lock.ts`, shared with the work-files sync). The lock lies outside the store, so it still excludes the other sessions while `uninstall` removes the store. A busy lock is polled for five minutes, long enough for a package installation. A dead owner's lock is taken over. Files are replaced through a temporary file and a rename.
 
@@ -49,7 +49,7 @@ The recorded runtime is the real path of the runtime that ran `install` or `upda
 `main` resolves the release of every call except `install`, `update` and `uninstall`, before `--version` and `--help`. The rules are in `resolveRelease`, a pure function:
 
 - **Installed**: the real path of the running package lies under `releases/`.
-- **Redirected**: `invocation.launcher` is `packageRunner`, `preferInstalled` is `true`, an install exists, and the running version is no prerelease. A package script that the invocation module cannot verify counts as a runner launch. A runner launch of a prerelease requests it explicitly, such as a preview under test.
+- **Redirected**: `invocation.launcher` is `packageRunner`, `preferInstalled` is `true`, an install exists, and the running version is no prerelease. The gate reads only the install metadata: a default release whose tree is missing goes through the addition below. A package script that the invocation module cannot verify counts as a runner launch. A runner launch of a prerelease requests it explicitly, such as a preview under test.
 - **Target**: for a respawn, the running version. Otherwise the project pin, else the machine pin, else the default for a redirected call, else the running version.
 - **Handover**: in store mode, when the target differs from the running version or the call is redirected.
 
