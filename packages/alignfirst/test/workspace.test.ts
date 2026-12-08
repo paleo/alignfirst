@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { resolveMaxDurationMinutes } from "../src/commands/workspace.js";
 import { git, makeTempDir, runMain, writeRegistry, writeSettings } from "./helpers.js";
 import {
   commit,
@@ -168,6 +169,17 @@ describe("alignfirst workspace recipes", () => {
     } finally {
       if (result.code === 0) await runMain(["dev", "down"], { cwd: fx.repo, home: fx.home });
     }
+  });
+
+  it("resolves maxDurationMinutes without reading the machine default unless omitted", () => {
+    const unused = vi.fn(() => 90);
+    expect(resolveMaxDurationMinutes(30, unused)).toBe(30);
+    expect(resolveMaxDurationMinutes("unlimited", unused)).toBeUndefined();
+    expect(unused).not.toHaveBeenCalled();
+
+    const fallback = vi.fn(() => 90);
+    expect(resolveMaxDurationMinutes(undefined, fallback)).toBe(90);
+    expect(fallback).toHaveBeenCalledOnce();
   });
 });
 

@@ -94,8 +94,6 @@ export interface DevServerConfig {
   runtimeDir: string;
   /** Maximum concurrent dev environments across worktrees. Zero or omission means unlimited. */
   maxConcurrentDevServers?: number;
-  /** Resolved duration of the run. Undefined means unlimited. */
-  maxDurationMinutes?: number;
   /** Evaluated only for a real start, before any startup mutation. */
   resolveStartSettings?: () => DevStartSettings;
   /** The project's port range and the ports declared in it. Omit for a portless dev-server. */
@@ -126,8 +124,6 @@ export interface DevServerConfig {
 
 export interface DevStartSettings {
   maxConcurrentDevServers?: number;
-  /** Resolved duration of the run. Undefined means unlimited. */
-  maxDurationMinutes?: number;
 }
 
 export type DevSummaryFormatter = (ctx: DevServerSummaryContext) => string | Promise<string>;
@@ -341,10 +337,9 @@ interface StartOptions {
 async function start(kernel: DevKernel, options: StartOptions): Promise<void> {
   const prepared = await runStartChecks(kernel, options);
   if (!prepared) return;
-  const { workspace, ctx, servers } = prepared;
 
   const state: StartState = { spawnPids: Object.create(null), startedCallbacks: [] };
-  await spawnWithRollback(kernel, workspace, ctx, state, servers, prepared.owner);
+  await spawnWithRollback(kernel, prepared, state);
 }
 
 /**
@@ -385,10 +380,10 @@ async function runForeground(kernel: DevKernel, options: StartOptions): Promise<
   try {
     prepared = await runStartChecks(kernel, options);
     if (!prepared) process.exit(0);
-    const { workspace, ctx, servers } = prepared;
+    const { workspace, ctx } = prepared;
     const streamLogs = (): void =>
       tailLogs(config, workspace.worktree, state.spawnPids, { fromStart: true });
-    await spawnWithRollback(kernel, workspace, ctx, state, servers, prepared.owner, streamLogs);
+    await spawnWithRollback(kernel, prepared, state, streamLogs);
     ctx.signal?.throwIfAborted();
   } catch (error) {
     process.removeListener("SIGINT", onSignal);
@@ -472,6 +467,7 @@ interface PreparedStart {
   workspace: ResolvedWorkspace;
   ctx: ServerContext;
   servers: ResolvedServerDescriptor[];
+  maxDurationMinutes?: number;
 }
 
 /** Claims the worktree before setup, restart, eviction or stale-port cleanup can run. */
@@ -482,11 +478,8 @@ async function runStartChecks(
   const { mainWorktree, currentWorktree } = kernel.worktree;
   if (!options.restart && (await handleAlreadyRunning(kernel, currentWorktree, false))) return;
   const settings = kernel.config.resolveStartSettings?.();
-  if (settings) {
-    kernel.config.maxConcurrentDevServers = settings.maxConcurrentDevServers;
-    kernel.config.maxDurationMinutes = settings.maxDurationMinutes;
-  }
-  assertWatchdogCanStop(kernel.config);
+  if (settings) kernel.config.maxConcurrentDevServers = settings.maxConcurrentDevServers;
+  const maxDurationMinutes = kernel.host?.resolveMaxDurationMinutes?.();
   await admitDevWorkspace(
     devSetupInput(kernel, {
       force: false,
@@ -503,26 +496,18 @@ async function runStartChecks(
   );
   let prepared: PreparedStart | undefined;
   try {
-    prepared = await prepareStart(kernel, options, owner);
+    prepared = await prepareStart(kernel, options, owner, maxDurationMinutes);
     return prepared;
   } finally {
     if (!prepared) await releaseStartup(mainWorktree, kernel.registryDir, owner);
   }
 }
 
-/** The detached watchdog reloads recipe and storage through the installed CLI. */
-function assertWatchdogCanStop(config: DevServerConfig): void {
-  if (config.maxDurationMinutes === undefined) return;
-  if (config.recipe.kind === "manifest" && config.storage !== undefined) return;
-  throw new ConfigError(
-    "A maximum duration requires a manifest recipe and host-managed storage: the watchdog reloads them through the CLI.",
-  );
-}
-
 async function prepareStart(
   kernel: DevKernel,
   { evict, restart }: StartOptions,
   owner: StartupOwner,
+  maxDurationMinutes?: number,
 ): Promise<PreparedStart | undefined> {
   const { mainWorktree, currentWorktree } = kernel.worktree;
   assertNoPendingCleanup(mainWorktree, kernel.registryDir, currentWorktree);
@@ -547,7 +532,7 @@ async function prepareStart(
   const servers = resolveServers(kernel.config.servers, ctx);
   const pins = workspace.main === true ? (kernel.ports?.mainWorktree ?? {}) : {};
   await checkPortsFree(servers, ctx.cwd, pins, kernel.output);
-  return { workspace, ctx, servers, owner };
+  return { workspace, ctx, servers, owner, maxDurationMinutes };
 }
 
 /**
@@ -555,14 +540,12 @@ async function prepareStart(
  */
 async function spawnWithRollback(
   kernel: DevKernel,
-  workspace: ResolvedWorkspace,
-  ctx: ServerContext,
+  prepared: PreparedStart,
   state: StartState,
-  servers: ResolvedServerDescriptor[],
-  owner: StartupOwner,
   onSpawned?: () => void,
 ): Promise<void> {
   const { config } = kernel;
+  const { workspace, ctx, servers, owner, maxDurationMinutes } = prepared;
   const entry: DevServerEntry = {
     name: workspace.name,
     worktree: workspace.worktree,
@@ -574,8 +557,8 @@ async function spawnWithRollback(
   try {
     await spawnAndAwait(config, ctx, state, servers, onSpawned);
     ctx.signal?.throwIfAborted();
-    if (config.maxDurationMinutes !== undefined)
-      entry.expiresAt = new Date(Date.now() + config.maxDurationMinutes * 60_000).toISOString();
+    if (maxDurationMinutes !== undefined)
+      entry.expiresAt = new Date(Date.now() + maxDurationMinutes * 60_000).toISOString();
     await registerDevServer(kernel.worktree.mainWorktree, kernel.registryDir, entry, owner);
     ctx.signal?.throwIfAborted();
     if (entry.expiresAt !== undefined) await launchMaxDurationWatchdog(kernel, entry, owner.id);

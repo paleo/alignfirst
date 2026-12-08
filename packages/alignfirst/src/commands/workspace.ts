@@ -183,7 +183,6 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
       env: ctx.env,
       output,
       signal: controller.signal,
-      defaultMaxDurationMinutes: () => defaultMaxDurationMinutes(ctx),
     });
     const needsServices = ["foreground", "setup", "up", "restart"].includes(command.kind);
     if (needsServices && adapted.devServer === undefined)
@@ -203,6 +202,19 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
       validateRuntimeStorage({ cwd: root.currentWorktree, env: ctx.env }, selected.storage);
       await operation.host?.validateWorkFiles(root.currentWorktree);
     }
+    const devOperation =
+      operation.host && adapted.devServer
+        ? {
+            ...operation,
+            host: {
+              ...operation.host,
+              resolveMaxDurationMinutes: () =>
+                resolveMaxDurationMinutes(selected.settings?.devServer?.maxDurationMinutes, () =>
+                  defaultMaxDurationMinutes(ctx),
+                ),
+            },
+          }
+        : operation;
     await runDevServer(
       adapted.devServer ?? {
         runtimeDir: selected.runtimeDir,
@@ -212,7 +224,7 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
         signal: controller.signal,
       },
       {
-        ...operation,
+        ...devOperation,
         command,
       },
     );
@@ -225,6 +237,15 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
       process.removeListener("SIGTERM", cancel);
     }
   }
+}
+
+export function resolveMaxDurationMinutes(
+  configured: number | "unlimited" | undefined,
+  readDefault: () => number | undefined,
+): number | undefined {
+  if (configured === "unlimited") return;
+  if (configured !== undefined) return configured;
+  return readDefault();
 }
 
 function defaultMaxDurationMinutes(ctx: CommandContext): number | undefined {
