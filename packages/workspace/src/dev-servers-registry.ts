@@ -242,63 +242,84 @@ export async function claimDevServerStop(
   worktree: string,
   options: ClaimStopOptions = {},
 ): Promise<StopClaimResult> {
-  return updateDevServersAndState(
-    mainWorktree,
-    registryDir,
-    (data, states) => {
-      if (options.startupOwner) assertStartupOwner(mainWorktree, registryDir, options.startupOwner);
-      let entry = data.servers.find((server) => resolve(server.worktree) === resolve(worktree));
-      if (options.rollback) {
-        if (
-          entry &&
-          (entry.instanceId !== options.rollback.instanceId ||
-            entry.startedAt !== options.rollback.startedAt)
-        )
-          return { kind: "none" };
-        if (!entry) {
-          if (resolve(options.rollback.worktree) !== resolve(worktree))
-            throw new WorkspaceError("Rollback identity does not match cleanup path.");
-          entry = { ...options.rollback, worktree: resolve(worktree) };
-          data.servers.push(entry);
-        }
-      }
-      if (!entry) return { kind: "none" };
+  return withRegistryLock(mainWorktree, registryDir, () => {
+    const data = readDevServers(mainWorktree, registryDir);
+    const states = readDevServerStates(mainWorktree, registryDir);
+    if (options.startupOwner) assertStartupOwner(mainWorktree, registryDir, options.startupOwner);
+    let entry = data.servers.find((server) => resolve(server.worktree) === resolve(worktree));
+    let needsServerWrite = false;
+    if (options.rollback) {
       if (
-        options.instanceId !== undefined &&
-        (entry.instanceId !== options.instanceId || entry.cleanupPending === true)
+        entry &&
+        (entry.instanceId !== options.rollback.instanceId ||
+          entry.startedAt !== options.rollback.startedAt)
       )
         return { kind: "none" };
-      let state = findMatchingState(entry, states);
-      if (hasLiveStopOwner(entry, state)) {
-        if (options.instanceId !== undefined) return { kind: "none" };
-        return { kind: "busy", entry };
+      if (!entry) {
+        if (resolve(options.rollback.worktree) !== resolve(worktree))
+          throw new WorkspaceError("Rollback identity does not match cleanup path.");
+        entry = { ...options.rollback, worktree: resolve(worktree) };
+        data.servers.push(entry);
+        needsServerWrite = true;
       }
+    }
+    if (!entry) return { kind: "none" };
+    if (
+      options.instanceId !== undefined &&
+      (entry.instanceId !== options.instanceId || entry.cleanupPending === true)
+    )
+      return { kind: "none" };
+    let state = findMatchingState(entry, states);
+    if (hasLiveStopOwner(entry, state)) {
+      if (options.instanceId !== undefined) return { kind: "none" };
+      return { kind: "busy", entry };
+    }
+    const previousRuns = states.runs.map((run) => ({
+      ...run,
+      ...(run.stopOwner === undefined ? {} : { stopOwner: { ...run.stopOwner } }),
+    }));
+    if (entry.cleanupPending !== true) {
       entry.cleanupPending = true;
-      const owner: StopOwner = { pid: process.pid, token: randomUUID() };
-      if (state) {
-        state.stopOwner = owner;
-      } else {
-        state = {
-          worktree: resolve(entry.worktree),
-          startedAt: entry.startedAt,
-          ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
-          stopOwner: owner,
-        };
-        states.runs.push(state);
-      }
-      return {
-        kind: "claimed",
-        entry,
-        claim: {
-          worktree: resolve(entry.worktree),
-          startedAt: entry.startedAt,
-          ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
-          owner,
-        },
+      needsServerWrite = true;
+    }
+    const owner: StopOwner = { pid: process.pid, token: randomUUID() };
+    if (state) {
+      state.stopOwner = owner;
+    } else {
+      state = {
+        worktree: resolve(entry.worktree),
+        startedAt: entry.startedAt,
+        ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
+        stopOwner: owner,
       };
-    },
-    "state-first",
-  );
+      states.runs.push(state);
+    }
+    const prunedStates = pruneDevServerStates(states, data.servers);
+    claimRegistryStorage(mainWorktree, resolve(mainWorktree, registryDir));
+    writeDevServerStates(mainWorktree, registryDir, prunedStates);
+    if (needsServerWrite) {
+      try {
+        writeDevServers(mainWorktree, registryDir, data);
+      } catch (error) {
+        try {
+          writeDevServerStates(mainWorktree, registryDir, { runs: previousRuns });
+        } catch {
+          // Uncommitted stopOwner without cleanupPending is ignored on retry.
+        }
+        throw error;
+      }
+    }
+    return {
+      kind: "claimed",
+      entry,
+      claim: {
+        worktree: resolve(entry.worktree),
+        startedAt: entry.startedAt,
+        ...(entry.instanceId === undefined ? {} : { instanceId: entry.instanceId }),
+        owner,
+      },
+    };
+  });
 }
 
 /** Releases only this caller's stop claim, preserving `cleanupPending` for retry or purge. */

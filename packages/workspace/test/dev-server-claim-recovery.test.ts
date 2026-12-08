@@ -25,6 +25,7 @@ import {
   completeDevServerCleanup,
   readDevServers,
   registerDevServer,
+  writeDevServers,
   type DevServerEntry,
 } from "../src/dev-servers-registry.js";
 import { writeWorkspaces } from "../src/workspaces.js";
@@ -84,4 +85,39 @@ describe("claimDevServerStop write failure recovery", () => {
       expect(readDevServerStates(mainWorktree, registryDir).runs).toEqual([]);
     },
   );
+
+  it("commits a stop claim for an already-pending run with a sidecar write alone", async () => {
+    const run: DevServerEntry = {
+      name: "app",
+      worktree: join(mainWorktree, "wt-app"),
+      pids: { app: process.pid },
+      startedAt: "2026-05-10T00:00:00.000Z",
+      instanceId: "run-1",
+      cleanupPending: true,
+    };
+    writeDevServers(mainWorktree, registryDir, { servers: [run] });
+
+    failOnceFor.suffix = "dev-server-state.json";
+    await expect(claimDevServerStop(mainWorktree, registryDir, run.worktree)).rejects.toThrow(
+      "transient write failure",
+    );
+
+    failOnceFor.suffix = "dev-servers.json";
+    const claimed = await claimDevServerStop(mainWorktree, registryDir, run.worktree);
+    expect(claimed.kind).toBe("claimed");
+    if (claimed.kind !== "claimed") throw new Error("expected pending retry claim");
+    expect(failOnceFor.suffix).toBe("dev-servers.json");
+
+    failOnceFor.suffix = undefined;
+    await completeDevServerCleanup(
+      mainWorktree,
+      registryDir,
+      run.worktree,
+      run.startedAt,
+      "run-1",
+      claimed.claim,
+    );
+    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([]);
+    expect(readDevServerStates(mainWorktree, registryDir).runs).toEqual([]);
+  });
 });
