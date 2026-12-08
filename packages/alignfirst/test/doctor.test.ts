@@ -192,6 +192,14 @@ describe("doctor command", () => {
     const unlinked = await runMain(["doctor"], { cwd: home, env: onPath, home });
     expect(unlinked.stdout).not.toContain(line);
     expect(levelOf(unlinked.stdout, "alignfirst install")).toBe("error");
+
+    // A competing alignfirst on PATH does not hide the broken link.
+    const otherBin = join(home, "other-bin");
+    mkdirSync(otherBin);
+    writeFileSync(join(otherBin, "alignfirst"), "#!/bin/sh\n", { mode: 0o755 });
+    const shadowed = { ...onPath, PATH: `${otherBin}:${onPath.PATH}` };
+    const competing = await runMain(["doctor"], { cwd: home, env: shadowed, home });
+    expect(levelOf(competing.stdout, "alignfirst install")).toBe("error");
   });
 
   it("reports the alassistant skill at info level without expecting it", async () => {

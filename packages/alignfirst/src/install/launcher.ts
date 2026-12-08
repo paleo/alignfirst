@@ -170,13 +170,9 @@ export function leadsToLauncher(entry: string, launcher: string): boolean {
   return runsLauncher(entry, launcher) && isExecutable(launcher);
 }
 
-/**
- * The first `alignfirst` that a shell finds, once a package runner's directories are left out. An
- * empty component of `PATH` is the current directory to the shell.
- */
+/** The first `alignfirst` that a shell finds, once a package runner's directories are left out. */
 export function findBinaryOnPath(path: string): string | undefined {
-  return withoutLeadingLauncherBins(path)
-    .split(delimiter)
-    .map((directory) => join(resolve(directory), BINARY))
+  return pathDirectories(path)
+    .map((directory) => join(directory, BINARY))
     .find(isExecutable);
 }

@@ -42,7 +42,7 @@ The profile follows `$SHELL`:
 | fish | `${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish` | `fish_add_path --path --move "$HOME/.local/bin"` |
 | Other | `~/.profile` | `export PATH="$HOME/.local/bin:$PATH"` |
 
-The macOS Terminal opens login shells. They skip `~/.bashrc` and read only the first of the three login files. Terminals elsewhere open non-login shells, which read only `~/.bashrc`; the default login files of Linux distributions load it. On macOS, `~/.local/bin` is missing from the default `PATH`. An app started from the Dock gets a minimal `PATH` and may ignore the shell profile, so a harness started this way may not find `alignfirst`. Start it from a terminal, or check its documentation.
+The macOS Terminal opens login shells. They skip `~/.bashrc` and read only the first of the three login files. Terminals elsewhere open non-login shells, which read only `~/.bashrc`. A login bash, such as over SSH, reads `~/.bashrc` only when its login file loads it. The default login files of Linux distributions do; otherwise, load `~/.bashrc` from `~/.bash_profile` or `~/.profile`. On macOS, `~/.local/bin` is missing from the default `PATH`. An app started from the Dock gets a minimal `PATH` and may ignore the shell profile, so a harness started this way may not find `alignfirst`. Start it from a terminal, or check its documentation.
 
 ### The runtime
 

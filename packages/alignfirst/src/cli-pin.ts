@@ -83,14 +83,8 @@ function inspectInstall(ctx: CommandContext): InspectionLine[] {
       level: "error",
       text: `the recorded runtime ${record.runtime.path} is missing; repair: ${ctx.runnerForm} install`,
     });
-  const found = ctx.env.PATH === undefined ? undefined : findBinaryOnPath(ctx.env.PATH);
-  if (found === undefined)
-    lines.push(describeMissingFromPath(ctx, record.pathEntry ?? store.launcher, store.launcher));
-  else if (!runsLauncher(found, store.launcher))
-    lines.push({
-      level: "warn",
-      text: `the alignfirst on PATH is ${found}, not the launcher ${store.launcher}`,
-    });
+  const pathLine = inspectLauncherOnPath(ctx, record.pathEntry ?? store.launcher, store.launcher);
+  if (pathLine !== undefined) lines.push(pathLine);
   const failure = lastUpdateFailure(store.updateLog);
   if (failure !== undefined)
     lines.push({ level: "warn", text: `the last background update failed: ${failure}` });
@@ -98,19 +92,30 @@ function inspectInstall(ctx: CommandContext): InspectionLine[] {
 }
 
 /**
- * The skills call the bare `alignfirst`: they fail without it. A broken entry needs a new install;
- * a working one, its directory on `PATH`.
+ * The skills call the bare `alignfirst`. A broken entry needs a new install, whatever comes first on
+ * `PATH`; a working one, its directory on `PATH`.
  */
-function describeMissingFromPath(
+function inspectLauncherOnPath(
   ctx: CommandContext,
   entry: string,
   launcher: string,
-): InspectionLine {
+): InspectionLine | undefined {
+  const found = ctx.env.PATH === undefined ? undefined : findBinaryOnPath(ctx.env.PATH);
+  if (found !== undefined && runsLauncher(found, launcher)) return;
   if (!leadsToLauncher(entry, launcher))
     return {
       level: "error",
-      text: `alignfirst is missing from PATH: ${entry} does not run the launcher ${launcher}; repair: ${ctx.runnerForm} install`,
+      text: `${entry} does not run the launcher ${launcher}; repair: ${ctx.runnerForm} install`,
     };
+  if (found !== undefined)
+    return {
+      level: "warn",
+      text: `the alignfirst on PATH is ${found}, not the launcher ${launcher}`,
+    };
+  return describeMissingFromPath(ctx, entry);
+}
+
+function describeMissingFromPath(ctx: CommandContext, entry: string): InspectionLine {
   const { profile, line } = pathSetupOf(dirname(entry), ctx.home, ctx.env, process.platform);
   const text = `alignfirst is missing from PATH; repair: add \`${line}\` to ${profile}, then open a new shell`;
   // A macOS app started from the Dock gets a minimal PATH, without the shell profile.
