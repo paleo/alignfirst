@@ -136,6 +136,8 @@ export interface DevSettings {
   maxConcurrentDevServers?:
     | /** Fixed nonnegative safe integer. */ number
     | /** Invocation-environment binding with a fallback. */ EnvNumber;
+  /** Minutes after which the run stops as `dev down` would. Omission inherits the machine default. */
+  maxDurationMinutes?: number | "unlimited";
   /** Post-start output; omit to use the kernel's default dev-stack summary. */
   summary?: TextOutput;
 }

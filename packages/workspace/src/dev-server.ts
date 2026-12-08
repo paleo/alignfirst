@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { type DevCommand, renderDevHelp } from "./cli.js";
 import {
@@ -14,6 +15,7 @@ import {
 import {
   type DevServerEntry,
   assertNoPendingCleanup,
+  claimDevServerStop,
   completeDevServerCleanup,
   markDevServerCleanupPending,
   hasLiveSpawnPids,
@@ -33,6 +35,7 @@ import { claimStartup, releaseStartup } from "./startup-ownership.js";
 import type { StartupOwner } from "./startup-registry.js";
 import { ConfigError, errorMessage, StartupError, WorkspaceError } from "./errors.js";
 import type { RunFileEntry } from "./file-entries.js";
+import { maxDurationLogPath } from "./helpers.js";
 import {
   awaitAllReady,
   followLogFile,
@@ -48,6 +51,7 @@ import {
   detectPortConflicts,
   type PortConflict,
   type PortHolder,
+  type SweepPort,
   sweepStalePorts,
   waitForPortsFree,
 } from "./port-holder.js";
@@ -78,6 +82,8 @@ import {
 } from "./workspaces.js";
 import { detectWorktree, getWorktreeBranch, type WorktreeContext } from "./worktree.js";
 
+const LIVENESS_POLL_MS = 1000;
+
 export type { CallbackServer, ServerContext, ServerDescriptor, SpawnServer };
 
 /** Configuration accepted by {@link runDevServer}. */
@@ -88,6 +94,8 @@ export interface DevServerConfig {
   runtimeDir: string;
   /** Maximum concurrent dev environments across worktrees. Zero or omission means unlimited. */
   maxConcurrentDevServers?: number;
+  /** Resolved duration of the run. Undefined means unlimited. */
+  maxDurationMinutes?: number;
   /** Evaluated only for a real start, before any startup mutation. */
   resolveStartSettings?: () => DevStartSettings;
   /** The project's port range and the ports declared in it. Omit for a portless dev-server. */
@@ -118,6 +126,8 @@ export interface DevServerConfig {
 
 export interface DevStartSettings {
   maxConcurrentDevServers?: number;
+  /** Resolved duration of the run. Undefined means unlimited. */
+  maxDurationMinutes?: number;
 }
 
 export type DevSummaryFormatter = (ctx: DevServerSummaryContext) => string | Promise<string>;
@@ -250,6 +260,9 @@ async function dispatch(command: DevCommand, kernel: DevKernel): Promise<void> {
       await runDevSetup(devSetupInput(kernel, { ...command, beforeStart: false }));
       kernel.output.text("Dev setup done.");
       return;
+    case "expire":
+      await expireAtDeadline(kernel, command.instanceId);
+      return;
   }
 }
 
@@ -307,6 +320,7 @@ async function printStatus(kernel: DevKernel): Promise<void> {
     }),
     entry.pids,
     portsLookup(kernel)(cwd),
+    entry.expiresAt,
   );
 }
 
@@ -468,7 +482,10 @@ async function runStartChecks(
   const { mainWorktree, currentWorktree } = kernel.worktree;
   if (!options.restart && (await handleAlreadyRunning(kernel, currentWorktree, false))) return;
   const settings = kernel.config.resolveStartSettings?.();
-  if (settings) kernel.config.maxConcurrentDevServers = settings.maxConcurrentDevServers;
+  if (settings) {
+    kernel.config.maxConcurrentDevServers = settings.maxConcurrentDevServers;
+    kernel.config.maxDurationMinutes = settings.maxDurationMinutes;
+  }
   await admitDevWorkspace(
     devSetupInput(kernel, {
       force: false,
@@ -536,11 +553,17 @@ async function spawnWithRollback(
   onSpawned?: () => void,
 ): Promise<void> {
   const { config } = kernel;
+  const started = new Date();
+  const expiresAt =
+    config.maxDurationMinutes === undefined
+      ? undefined
+      : new Date(started.getTime() + config.maxDurationMinutes * 60_000).toISOString();
   const entry: DevServerEntry = {
     name: workspace.name,
     worktree: workspace.worktree,
     pids: state.spawnPids,
-    startedAt: new Date().toISOString(),
+    startedAt: started.toISOString(),
+    ...(expiresAt === undefined ? {} : { expiresAt }),
     instanceId: owner.id,
     ...(workspace.main ? { main: true } : {}),
   };
@@ -549,7 +572,16 @@ async function spawnWithRollback(
     ctx.signal?.throwIfAborted();
     await registerDevServer(kernel.worktree.mainWorktree, kernel.registryDir, entry, owner);
     ctx.signal?.throwIfAborted();
-    await printStartSummary(config, workspace, servers, state.spawnPids, ctx.ports);
+    await launchMaxDurationWatchdog(kernel, entry, owner.id);
+    ctx.signal?.throwIfAborted();
+    await printStartSummary(
+      config,
+      workspace,
+      servers,
+      state.spawnPids,
+      ctx.ports,
+      entry.expiresAt,
+    );
     ctx.signal?.throwIfAborted();
   } catch (err) {
     try {
@@ -569,6 +601,44 @@ async function spawnWithRollback(
     throw err;
   } finally {
     await releaseStartup(kernel.worktree.mainWorktree, kernel.registryDir, owner);
+  }
+}
+
+async function launchMaxDurationWatchdog(
+  kernel: DevKernel,
+  entry: DevServerEntry,
+  instanceId: string,
+): Promise<void> {
+  const log = maxDurationLogPath(runtimeDirForTarget(kernel.config, entry.worktree));
+  if (entry.expiresAt === undefined) {
+    rmSync(log, { force: true });
+    return;
+  }
+  const invocation = installedCliCommand(kernel.invocation, [
+    "dev",
+    "__expire",
+    "--instance",
+    instanceId,
+  ]);
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, "");
+  const fd = openSync(log, "a");
+  try {
+    const child = spawn(invocation.executable, invocation.args, {
+      detached: true,
+      stdio: ["ignore", fd, fd],
+      cwd: entry.worktree,
+      env: kernel.env,
+    });
+    await new Promise<void>((resolve, reject) => {
+      child.once("spawn", resolve);
+      child.once("error", reject);
+    });
+    child.unref();
+  } catch (cause) {
+    throw new WorkspaceError("Could not launch the maximum-duration watchdog.", { cause });
+  } finally {
+    closeSync(fd);
   }
 }
 
@@ -628,6 +698,7 @@ async function printStartSummary(
   servers: ResolvedServerDescriptor[],
   spawnPids: Record<string, number>,
   ports: Record<string, number>,
+  expiresAt?: string,
 ): Promise<void> {
   const summaryServers = servers.map((server) => {
     if (server.kind === "spawn") {
@@ -657,9 +728,9 @@ async function printStartSummary(
       config.output,
     );
   }
+  if (expiresAt !== undefined)
+    config.output.text(`Maximum duration: stops automatically at ${expiresAt}.`);
 }
-
-const LIVENESS_POLL_MS = 1000;
 
 // `fromStart` follows from the first byte (fresh start); `replayLines` prints the last N lines of
 // an existing log before following (attaching to a running server).
@@ -906,33 +977,85 @@ async function checkNoLocalRegistryConflict(
 }
 
 async function stopLocal(kernel: DevKernel, retainCleanup = false): Promise<void> {
-  const { config, registryDir } = kernel;
   const { mainWorktree, currentWorktree } = kernel.worktree;
-  const entry = findOwnEntry(mainWorktree, registryDir, currentWorktree);
-  const cwd = entry?.worktree ?? currentWorktree;
-  const ports = portsLookup(kernel)(cwd);
-  const servers = config.servers.flatMap((server) => {
+  const entry = findOwnEntry(mainWorktree, kernel.registryDir, currentWorktree);
+  if (!entry) {
+    kernel.output.text("No dev-server running in this worktree.");
+    const ports = portsLookup(kernel)(currentWorktree);
+    await sweepStalePorts(sweepTargets(kernel.config, ports), currentWorktree);
+    return;
+  }
+  await markDevServerCleanupPending(mainWorktree, kernel.registryDir, entry.worktree);
+  await stopMarkedRun(kernel, entry, retainCleanup);
+}
+
+/** Stops a run already marked `cleanupPending`. The record is released only on success. */
+async function stopMarkedRun(
+  kernel: DevKernel,
+  entry: DevServerEntry,
+  retainCleanup = false,
+): Promise<void> {
+  const ports = portsLookup(kernel)(entry.worktree);
+  const ctx: ServerContext = {
+    name: entry.name,
+    cwd: entry.worktree,
+    ports,
+    signal: kernel.config.signal,
+  };
+  await stopOwnedServices(kernel, entry, callbackServersOf(kernel.config), ctx);
+  await sweepStalePorts(sweepTargets(kernel.config, ports), ctx.cwd);
+  if (retainCleanup) return;
+  await completeDevServerCleanup(
+    kernel.worktree.mainWorktree,
+    kernel.registryDir,
+    ctx.cwd,
+    entry.startedAt,
+    entry.instanceId,
+  );
+}
+
+function sweepTargets(config: DevServerConfig, ports: Record<string, number>): SweepPort[] {
+  return config.servers.flatMap((server) => {
     if (server.kind !== "spawn") return [];
     const port = typeof server.port === "string" ? ports[server.port] : server.port;
     return port === undefined ? [] : [{ name: server.name, port }];
   });
-  if (!entry) {
-    kernel.output.text("No dev-server running in this worktree.");
-    await sweepStalePorts(servers, cwd);
-    return;
+}
+
+/** Detached watchdog of one run: stops it at its deadline, as `dev down` would. */
+async function expireAtDeadline(kernel: DevKernel, instanceId: string): Promise<void> {
+  const { mainWorktree, currentWorktree } = kernel.worktree;
+  const run = findOwnEntry(mainWorktree, kernel.registryDir, currentWorktree);
+  if (run?.instanceId !== instanceId || run.expiresAt === undefined) return;
+  const claimed = await claimAtDeadline(kernel, run, instanceId, Date.parse(run.expiresAt));
+  if (!claimed) return;
+  kernel.output.text(`Maximum duration reached (${run.expiresAt}). Stopping dev servers...`);
+  await stopMarkedRun(kernel, claimed);
+}
+
+/** Polls without reading any file. Undefined when the run ended or its stop has another owner. */
+async function claimAtDeadline(
+  kernel: DevKernel,
+  run: DevServerEntry,
+  instanceId: string,
+  deadline: number,
+): Promise<DevServerEntry | undefined> {
+  const pids = Object.values(run.pids);
+  while (pids.some(isProcessAlive)) {
+    if (Date.now() >= deadline) {
+      try {
+        return await claimDevServerStop(
+          kernel.worktree.mainWorktree,
+          kernel.registryDir,
+          run.worktree,
+          instanceId,
+        );
+      } catch (error) {
+        kernel.output.diagnostic(errorMessage(error));
+      }
+    }
+    await delay(LIVENESS_POLL_MS, undefined, { signal: kernel.config.signal });
   }
-  await markDevServerCleanupPending(mainWorktree, registryDir, cwd);
-  const ctx: ServerContext = { name: entry.name, cwd, ports, signal: config.signal };
-  await stopOwnedServices(kernel, entry, callbackServersOf(config), ctx);
-  await sweepStalePorts(servers, ctx.cwd);
-  if (!retainCleanup)
-    await completeDevServerCleanup(
-      mainWorktree,
-      registryDir,
-      ctx.cwd,
-      entry.startedAt,
-      entry.instanceId,
-    );
 }
 
 function dispatchStop(kernel: DevKernel, target: DevServerEntry): Promise<void> {

@@ -114,6 +114,7 @@ describe("parseDevArgs", () => {
       ["setup", "--force", "--reset-ports", "--from-finalize", "--verbose"],
       { kind: "setup", force: true, resetPorts: true, fromFinalize: true, verbose: true },
     ],
+    [["__expire", "--instance", "x"], { kind: "expire", instanceId: "x" }],
     [["-h"], { kind: "help" }],
   ])("accepts %j", (argv, command) => {
     expect(parseDevArgs(argv)).toMatchObject(command);
@@ -122,6 +123,7 @@ describe("parseDevArgs", () => {
   it.each([
     ["an unknown subcommand", ["bogus"]],
     ["positionals", ["status", "x"]],
+    ["__expire without --instance", ["__expire"]],
   ])("rejects %s", (_case, argv) => {
     expect(() => parseDevArgs(argv)).toThrow(ConfigError);
   });

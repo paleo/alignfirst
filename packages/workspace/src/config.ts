@@ -5,9 +5,11 @@ import { fullFormats } from "ajv-formats/dist/formats.js";
 import { getNodeValue, type ParseError, parseTree } from "jsonc-parser";
 
 import { ConfigError } from "./errors.js";
+import { MAX_DURATION_LOG_NAME, SETUP_LOG_NAME } from "./helpers.js";
 import { resolveDevPortsConfig } from "./ports.js";
 import type { ConfigFileLocation, EnvNumber, WorkspaceManifest } from "./workspace-config-types.js";
 
+export const MAX_DEV_DURATION_MINUTES = 525_600;
 const validators = new WeakMap<object, ValidateFunction>();
 const ajv = new Ajv({ allErrors: true, ownProperties: true });
 ajv.addFormat("uri", fullFormats.uri);
@@ -117,6 +119,7 @@ export function validateWorkspaceSettings(value: WorkspaceManifest, label: strin
       throw new ConfigError("devServer.maxConcurrentDevServers: invalid environment binding.");
     }
   }
+  if (dev?.maxDurationMinutes !== undefined) validateMaxDuration(dev.maxDurationMinutes, label);
   if (dev?.ports !== undefined) {
     try {
       resolveDevPortsConfig(dev.ports);
@@ -127,6 +130,8 @@ export function validateWorkspaceSettings(value: WorkspaceManifest, label: strin
   }
   const names = new Set<string>();
   for (const [index, server] of (dev?.servers ?? []).entries()) {
+    if (server.name === SETUP_LOG_NAME || server.name === MAX_DURATION_LOG_NAME)
+      throw new ConfigError(`Invalid ${label}: devServer.servers[${index}].name is reserved.`);
     if (names.has(server.name))
       throw new ConfigError(
         `Invalid ${label}: duplicate server name at devServer.servers[${index}].name.`,
@@ -181,6 +186,19 @@ export function resolveDevServerLimit(
 function validateLimit(value: number): void {
   if (!Number.isSafeInteger(value) || value < 0)
     throw new ConfigError("devServer.maxConcurrentDevServers must be a nonnegative safe integer.");
+}
+
+function validateMaxDuration(value: unknown, label: string): void {
+  if (value === "unlimited") return;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > MAX_DEV_DURATION_MINUTES
+  )
+    throw new ConfigError(
+      `Invalid ${label}: devServer.maxDurationMinutes must be an integer from 1 to ${MAX_DEV_DURATION_MINUTES}, or "unlimited".`,
+    );
 }
 
 function validateLogPattern(pattern: string, label: string, field: string): void {

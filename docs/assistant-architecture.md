@@ -81,7 +81,7 @@ Playbook-topic rendering reads no project report and performs no guide-file disc
 
 ## Settings
 
-`src/settings.ts` loads `~/.alignfirst/settings.json` once per invocation (`settingsOf`), and only for a command that needs it. Before that, every command checks that the file parses (see [Invalid File](#invalid-file)). The readers are the pin check, `sync` and the archive, the assistant commands, `doctor` and the setup report. The document holds `cliVersion`, `code`, `project.root` and `sync`. Every key is optional, and an absent file is an empty document.
+`src/settings.ts` loads `~/.alignfirst/settings.json` once per invocation (`settingsOf`), and only for a command that needs it. Before that, every command checks that the file parses (see [Invalid File](#invalid-file)). The readers are the pin check, `sync` and the archive, real dev starts that inherit the machine duration default, the assistant commands, `doctor` and the setup report. The document holds `cliVersion`, `code`, `devServer`, `project.root` and `sync`. Every key is optional, and an absent file is an empty document.
 
 ### Invalid File
 
@@ -96,7 +96,7 @@ The old settings file follows the same rule while it is in use. A `settings.json
 A load validates the whole document, whatever the command. An invalid property of a parsable file never fails the load:
 
 - It is ignored with one warning, `Warning: ignoring invalid setting <field> in <path>: <reason>`, and recorded in `ignored`. The other properties apply.
-- Only the smallest invalid part is ignored: a key (`cliVersion`, `project.root`, `sync.archiveDays`, `sync.retryMs`, `code.fallbackProfile`); a profile, whole, when one of its properties is invalid or a load-time check fails; a section or map that is not an object (`code`, `code.profiles`, `project`, `sync`).
+- Only the smallest invalid part is ignored: a key (`cliVersion`, `devServer.defaultMaxDurationMinutes`, `project.root`, `sync.archiveDays`, `sync.retryMs`, `code.fallbackProfile`); a profile, whole, when one of its properties is invalid or a load-time check fails; a section or map that is not an object (`code`, `code.profiles`, `devServer`, `project`, `sync`).
 
 A command that needs an ignored value fails with `Error: invalid setting <field> in <path>: <reason>` and exit code 1. It never falls back to a default or to another value (`assertSettingValid`, `assertSectionValid`):
 
@@ -104,6 +104,7 @@ A command that needs an ignored value fails with `Error: invalid setting <field>
 - An automatic selection fails while `code`, `code.profiles` or any profile is ignored: the ignored profile could be the one to select, and the launch must not reach another account.
 - `assistant guide`, where it needs `project.root`, and `project` without `--root` fail on an ignored `project.root`.
 - `sync` and `plans auto-archive` fail on an ignored `sync.archiveDays` or `sync.retryMs` when its environment variable is unset.
+- A real dev start fails on an ignored `devServer.defaultMaxDurationMinutes` when the project manifest omits `devServer.maxDurationMinutes`.
 
 An invalid `cliVersion` fails nothing: the pin check runs as without a machine pin.
 

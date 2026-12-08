@@ -198,6 +198,10 @@ describe("project config", () => {
         },
       },
     ],
+    [
+      "/devServer/maxDurationMinutes",
+      { devServer: { servers: [SPAWN_SERVER], maxDurationMinutes: 0 } },
+    ],
     ["/devServer/servers/0/error", { devServer: { servers: [{ ...SPAWN_SERVER, error: {} }] } }],
     [
       "/devServer/servers/0/error/preset",

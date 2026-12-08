@@ -8,9 +8,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { git, makeTempDir, runMain, writeRegistry } from "./helpers.js";
+import { git, makeTempDir, runMain, writeRegistry, writeSettings } from "./helpers.js";
 import {
   commit,
   removeWorkspaceFixtures,
@@ -18,7 +18,10 @@ import {
   workspaceFixture as fixture,
 } from "./workspace-fixture.js";
 
-afterEach(removeWorkspaceFixtures);
+afterEach(() => {
+  vi.restoreAllMocks();
+  removeWorkspaceFixtures();
+});
 
 describe("alignfirst workspace recipes", () => {
   it("prepares companion defaults without checkout runtime/plans placeholders or a runtime ignore rule", async () => {
@@ -136,6 +139,25 @@ describe("alignfirst workspace recipes", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("fails dev up when the inherited defaultMaxDurationMinutes setting is invalid", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fx = fixture();
+    writeFileSync(
+      join(fx.repo, "alignfirst.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        devServer: {
+          servers: [{ kind: "spawn", name: "app", exec: { run: "true" }, ready: { log: "ready" } }],
+        },
+      }),
+    );
+    writeSettings(fx.home, { devServer: { defaultMaxDurationMinutes: 0 } });
+    const result = await runMain(["dev", "up"], { cwd: fx.repo, home: fx.home });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("devServer.defaultMaxDurationMinutes");
+    expect(existsSync(join(fx.repo, ".data/workspace-registry/dev-servers.json"))).toBe(false);
   });
 });
 

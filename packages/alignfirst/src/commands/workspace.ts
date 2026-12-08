@@ -45,6 +45,7 @@ import {
   projectRoot,
   type ProjectLayout,
 } from "../project-layout.js";
+import { assertSettingValid, settingsOf } from "../settings.js";
 
 export async function runWorkspaceCommand(ctx: CommandContext, args: string[]): Promise<number> {
   const controller = new AbortController();
@@ -182,6 +183,7 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
       env: ctx.env,
       output,
       signal: controller.signal,
+      defaultMaxDurationMinutes: () => defaultMaxDurationMinutes(ctx),
     });
     const needsServices = ["foreground", "setup", "up", "restart"].includes(command.kind);
     if (needsServices && adapted.devServer === undefined)
@@ -223,6 +225,12 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
       process.removeListener("SIGTERM", cancel);
     }
   }
+}
+
+function defaultMaxDurationMinutes(ctx: CommandContext): number | undefined {
+  const settings = settingsOf(ctx);
+  assertSettingValid(settings, "devServer.defaultMaxDurationMinutes");
+  return settings.devServer?.defaultMaxDurationMinutes;
 }
 
 function workspaceOperation(

@@ -69,6 +69,8 @@ export interface ManifestAdapterOptions {
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
   output?: WorkspaceOutput;
+  /** Machine default, read only by a real start whose manifest sets no `maxDurationMinutes`. */
+  defaultMaxDurationMinutes?: () => number | undefined;
 }
 
 /** Pure wiring: commands and context lookups stay lazy until their kernel phase. */
@@ -180,6 +182,7 @@ function adaptDev(
         dev.maxConcurrentDevServers,
         options.env ?? process.env,
       ),
+      maxDurationMinutes: resolveMaxDurationMinutes(dev.maxDurationMinutes, options),
     }),
     runFiles: (dev.runFiles ?? []).map((entry) =>
       adaptFile<RunFileContext>(entry, true, paths, options),
@@ -199,6 +202,15 @@ function adaptDev(
     servers: dev.servers.map((server) => adaptServer(server, options)),
     formatSummary: adaptDevSummary(dev.summary, options),
   };
+}
+
+function resolveMaxDurationMinutes(
+  value: number | "unlimited" | undefined,
+  options: ManifestAdapterOptions,
+): number | undefined {
+  if (value === "unlimited") return;
+  if (value !== undefined) return value;
+  return options.defaultMaxDurationMinutes?.();
 }
 
 function adaptInputs(

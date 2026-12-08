@@ -607,6 +607,31 @@ describe("manifest adapters", () => {
     expect(() => inherited?.resolveStartSettings?.()).toThrow(ConfigError);
   });
 
+  it("resolves maxDurationMinutes without calling the machine default unless omitted", () => {
+    const adapt = (
+      maxDurationMinutes: number | "unlimited" | undefined,
+      defaultMaxDurationMinutes: () => number | undefined,
+    ) =>
+      adaptWorkspaceManifest(
+        {
+          devServer: {
+            servers: [],
+            ...(maxDurationMinutes === undefined ? {} : { maxDurationMinutes }),
+          },
+        },
+        { mainWorktree: root, recipe: { kind: "defaults" }, defaultMaxDurationMinutes },
+      ).devServer?.resolveStartSettings?.().maxDurationMinutes;
+
+    const unused = vi.fn(() => 90);
+    expect(adapt(30, unused)).toBe(30);
+    expect(adapt("unlimited", unused)).toBeUndefined();
+    expect(unused).not.toHaveBeenCalled();
+
+    const fallback = vi.fn(() => 90);
+    expect(adapt(undefined, fallback)).toBe(90);
+    expect(fallback).toHaveBeenCalledOnce();
+  });
+
   it("selects defined invocation inputs and uses the parent environment only as a default", async () => {
     const key = "SIDE32_SCRIPT_INPUT";
     vi.stubEnv(key, "parent-only");
