@@ -1,9 +1,24 @@
-import type { Invocation, InvocationCommand } from "@alignfirst/docmap/invocation";
+import type { Invocation, InvocationCommand, LaunchEvidence } from "@alignfirst/docmap/invocation";
 import type { WorkspaceCommands } from "@alignfirst/workspace";
 import type { CodeOverrides } from "./code/code-cli.js";
 import type { ResolvedProjectConfig } from "./project-config-types.js";
 import type { ConfigSelection, ProjectLayout } from "./project-layout.js";
 import type { AssistantSettingsSource, Settings } from "./settings.js";
+
+/**
+ * The options of `main`. They are a contract between releases: a release calls the `main` of
+ * another one with them, so a later release must keep accepting these fields.
+ */
+export interface MainOptions {
+  argv?: string[];
+  evidence?: LaunchEvidence;
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  home?: string;
+  stdout?: Output;
+  stderr?: Output;
+  codeOverrides?: CodeOverrides;
+}
 
 export interface Output {
   write(text: string): void;
@@ -20,7 +35,10 @@ export interface CommandContext extends Streams {
   cwd: string;
   env: NodeJS.ProcessEnv;
   home: string;
+  /** How the caller launched this CLI, for the commands it runs. */
   form: string;
+  /** The caller's package runner with an explicit package, for the commands written to a file. */
+  runnerForm: string;
   invocation?: Invocation;
   command?: InvocationCommand;
   version: string;

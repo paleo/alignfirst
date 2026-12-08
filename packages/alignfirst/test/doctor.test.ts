@@ -133,6 +133,29 @@ describe("doctor command", () => {
     expect(result.stdout).toContain("3.12.0");
   });
 
+  it("asks for the install only when a runner-free skill is installed without it", async () => {
+    const home = temp();
+    const root = join(home, ".agents", "skills");
+    const installHint = "npx -y alignfirst install";
+    installSkill(root, "alspec", "5.0.0", "Run `npx -y alignfirst guide spec`.\n");
+    const runnerSkill = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(runnerSkill.stdout).not.toContain(installHint);
+
+    installSkill(root, "alplan", "5.0.0", "Run `alignfirst guide plan`.\n");
+    const withoutInstall = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(withoutInstall.stdout, installHint)).toBe("warn");
+
+    const store = join(home, ".alignfirst", "install");
+    mkdirSync(store, { recursive: true });
+    writeFileSync(join(store, "current-version"), "5.0.0\n");
+    writeFileSync(
+      join(store, "install.json"),
+      JSON.stringify({ schemaVersion: 1, runtime: { kind: "node", path: process.execPath } }),
+    );
+    const installed = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(installed.stdout).not.toContain(installHint);
+  });
+
   it("reports the alassistant skill at info level without expecting it", async () => {
     const home = temp();
     const root = join(home, ".agents", "skills");
@@ -273,6 +296,7 @@ describe("resolveSkillRoots", () => {
     expect(findInstalledSkill(roots, "al")).toEqual({
       root: join(home, ".claude", "skills"),
       version: "4.0.1",
+      runnerFree: true,
     });
     expect(findInstalledSkill(roots, "alplan")).toBeUndefined();
   });
@@ -352,6 +376,7 @@ function makeContext(home: string, cwd: string, env: NodeJS.ProcessEnv): Command
     cwd,
     env,
     form: "alignfirst",
+    runnerForm: "npx -y alignfirst",
     version: "0.0.0",
     stdout: makeSink(),
     stderr: makeSink(),
@@ -367,10 +392,10 @@ function writeHomeFile(home: string, name: string, content: string): void {
   writeFileSync(join(home, ".alignfirst", name), content);
 }
 
-function installSkill(root: string, name: string, version: string): void {
+function installSkill(root: string, name: string, version: string, body = ""): void {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "SKILL.md"), `---\nmetadata:\n  version: "${version}"\n---\n`);
+  writeFileSync(join(dir, "SKILL.md"), `---\nmetadata:\n  version: "${version}"\n---\n${body}`);
 }
 
 function temp(): string {

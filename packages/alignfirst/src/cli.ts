@@ -1,17 +1,18 @@
 import {
-  type LaunchEvidence,
   invocationCommand,
+  packageCommand,
   readLaunchEvidence,
   resolveInvocation,
 } from "@alignfirst/docmap/invocation";
 import { renderWorkspaceCommands } from "@alignfirst/workspace";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { runAssistant } from "./assistant/assistant-cli.js";
 import { CliError } from "./cli-error.js";
 import { assertPinnedVersion } from "./cli-pin.js";
-import { type CodeOverrides, runCode } from "./code/code-cli.js";
+import { runCode } from "./code/code-cli.js";
 import { runAssistantContext } from "./commands/assistant-context.js";
 import { runCompanion } from "./commands/companion.js";
 import { runConfig } from "./commands/config.js";
@@ -20,21 +21,25 @@ import { runConventions } from "./commands/conventions.js";
 import { runDoctor } from "./commands/doctor.js";
 import { runDocmap } from "./commands/docmap.js";
 import { runGuide } from "./commands/guide.js";
+import { runInstall } from "./commands/install.js";
 import { runPlans } from "./commands/plans.js";
 import { runSetup } from "./commands/setup.js";
 import { runSync } from "./commands/sync.js";
 import { runDevCommand, runWorkspaceCommand } from "./commands/workspace.js";
 import { runTicket } from "./commands/ticket.js";
-import type { CommandContext, Output } from "./context.js";
+import { runUninstall } from "./commands/uninstall.js";
+import { runUpdate } from "./commands/update.js";
+import type { CommandContext, MainOptions } from "./context.js";
 import { assertNotDelegatedAgent } from "./delegated-agent.js";
+import { runResolvedRelease, STORE_COMMANDS } from "./install/release-resolution.js";
 import { readPackageVersion } from "./package-version.js";
 import { runProject } from "./project/project-cli.js";
 import { resolveProjectConfig } from "./project-config.js";
 import { layoutOf } from "./project-layout.js";
 import { assertSettingsFilesValid } from "./settings.js";
 
-// They stay available under any version, to diagnose and repair a pin.
-const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup"];
+// They stay available under any version, to diagnose and repair a pin, or manage the store.
+const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", ...STORE_COMMANDS];
 
 // Read-only, they diagnose an invalid settings file, or watch the running agents during its repair;
 // any other command refuses to run on it. The help of every command is exempt too.
@@ -63,19 +68,13 @@ const LAZY_CONFIG_COMMANDS = [
   "assistant",
   "code",
   "project",
+  ...STORE_COMMANDS,
 ];
 
-export interface MainOptions {
-  argv?: string[];
-  evidence?: LaunchEvidence;
-  cwd?: string;
-  env?: NodeJS.ProcessEnv;
-  home?: string;
-  stdout?: Output;
-  stderr?: Output;
-  codeOverrides?: CodeOverrides;
-}
+/** The package root of the running release. */
+const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
+/** Returns the exit code. Its signature is a contract between releases, as `MainOptions` is. */
 export async function main(options?: MainOptions): Promise<number> {
   const argv = options?.argv ?? process.argv;
   const env = options?.env ?? process.env;
@@ -89,6 +88,7 @@ export async function main(options?: MainOptions): Promise<number> {
     evidence,
   );
   const invocationForm = invocationCommand(invocation);
+  const runnerForm = packageCommand(invocation, invocation.target, invocation.target.packageName);
   const ctx: CommandContext = {
     cwd: options?.cwd ?? process.cwd(),
     env,
@@ -96,6 +96,7 @@ export async function main(options?: MainOptions): Promise<number> {
     stdout: options?.stdout ?? process.stdout,
     stderr: options?.stderr ?? process.stderr,
     form: invocationForm.withArgs,
+    runnerForm: runnerForm.base,
     invocation,
     command: invocationForm,
     version: readPackageVersion(),
@@ -111,6 +112,18 @@ export async function main(options?: MainOptions): Promise<number> {
   };
   const [command, ...args] = argv.slice(2);
   try {
+    if (command === undefined || !STORE_COMMANDS.includes(command)) {
+      const code = await runResolvedRelease({
+        ctx,
+        argv,
+        evidence,
+        packageRoot: PACKAGE_ROOT,
+        command,
+        args,
+        isPinExempt: isPinExemptCall(command, args),
+      });
+      if (code !== undefined) return code;
+    }
     if (command === "--version" || command === "-v") {
       ctx.stdout.write(`${ctx.version}\n`);
       return 0;
@@ -143,6 +156,12 @@ function isSettingsExempt(command: string, args: string[]): boolean {
 function isHelpRequest(args: string[]): boolean {
   const end = args.indexOf("--");
   return (end === -1 ? args : args.slice(0, end)).some((arg) => arg === "--help" || arg === "-h");
+}
+
+/** No command, the version, the help, or a pin-exempt command. */
+function isPinExemptCall(command: string | undefined, args: string[]): boolean {
+  if (command === undefined || ["--version", "-v", "--help", "-h"].includes(command)) return true;
+  return isPinExempt(command, args);
 }
 
 function isPinExempt(command: string, args: string[]): boolean {
@@ -182,6 +201,11 @@ Setup:
   ${ctx.form} companion register | unregister
   ${ctx.form} config [--json [<dir>...]]
   ${ctx.form} doctor
+
+Install:
+  ${ctx.runnerForm} install [<version>] [--no-link]
+  ${ctx.form} update
+  ${ctx.form} uninstall
 
   ${ctx.form} --help
   ${ctx.form} --version
@@ -227,6 +251,12 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
       return runDoctor(ctx, args);
     case "setup":
       return runSetup(ctx, args);
+    case "install":
+      return runInstall(ctx, args);
+    case "update":
+      return runUpdate(ctx, args);
+    case "uninstall":
+      return runUninstall(ctx, args);
     default:
       throw new CliError(`Error: unknown command "${command}".\n\n${renderHelp(ctx)}`);
   }

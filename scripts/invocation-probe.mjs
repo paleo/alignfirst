@@ -85,7 +85,7 @@ function runProbe() {
     assert.ok(existsSync(bunx), "the actual .bin/bunx alias is required");
     assert.ok(existsSync(fullBunx), "npm-distributed bunx.exe is required");
     cases.push(
-      ["direct-bun", bun, ["probe.mjs"], "bun", "direct", "bunx --bun side20-invocation-probe"],
+      ["direct-bun", bun, ["probe.mjs"], "bun", "direct", "side20-invocation-probe"],
       [
         "bunx-alias",
         bunx,
@@ -194,7 +194,8 @@ function runProbe() {
     assert.equal(record.runtime, runtime, name);
     assert.equal(record.launcher, launcher, name);
     assert.equal(record.self.base, prefix, name);
-    if (runtime === "bun")
+    if (launcher === "direct") assert.equal(record.counterpart.base, "docmap", name);
+    else if (runtime === "bun")
       assert.equal(record.counterpart.base, "bunx --bun @alignfirst/docmap", name);
     if (name === "bunx-full-path-forced") {
       // npm-distributed Bun can use bunx.exe as execPath. Re-exec that exact path, without a basename gate.

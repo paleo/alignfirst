@@ -16,14 +16,15 @@ describe("an invalid property of settings.json", () => {
   it("is ignored with one warning when the command needs none of the invalid values", async () => {
     const { home, project } = makeFixture();
     const path = writeSettings(home, {
+      autoUpdate: "yes",
       sync: { retryMs: -1 },
       project: { root: "" },
       code: { profiles: { broken: { harness: "bogus" } } },
     });
     const result = await runMain(["ticket", "78"], { cwd: project, home });
     expect(result.code, result.stderr).toBe(0);
-    expect(warnings()).toHaveLength(3);
-    for (const property of ["sync.retryMs", "project.root", "code.profiles.broken"])
+    expect(warnings()).toHaveLength(4);
+    for (const property of ["autoUpdate", "sync.retryMs", "project.root", "code.profiles.broken"])
       expect(
         warnings().filter((text) => text.includes(property) && text.includes(path)),
       ).toHaveLength(1);

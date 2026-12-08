@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  type ReleaseResolution,
+  type ResolutionInput,
+  resolveRelease,
+  shouldStartUpdate,
+} from "../../src/install/release-resolution.js";
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = 100 * DAY;
+const RUNNING = "1.0.0";
+const RUNNER_CALL: ResolutionInput = {
+  runningVersion: RUNNING,
+  installed: false,
+  runnerLaunch: true,
+  preferInstalled: true,
+  defaultVersion: "2.0.0",
+};
+const INSTALLED_CALL: ResolutionInput = {
+  runningVersion: RUNNING,
+  installed: true,
+  runnerLaunch: false,
+  preferInstalled: true,
+  defaultVersion: RUNNING,
+};
+
+describe("release resolution", () => {
+  it.each<[string, ResolutionInput, ReleaseResolution]>([
+    [
+      "a direct launch outside the store stays on the running release",
+      { ...RUNNER_CALL, runnerLaunch: false },
+      { storeMode: false, redirected: false, target: RUNNING, handover: false },
+    ],
+    [
+      "a runner call without preferInstalled is not redirected",
+      { ...RUNNER_CALL, preferInstalled: false },
+      { storeMode: false, redirected: false, target: RUNNING, handover: false },
+    ],
+    [
+      "a runner call without a default release is not redirected",
+      { ...RUNNER_CALL, defaultVersion: undefined },
+      { storeMode: false, redirected: false, target: RUNNING, handover: false },
+    ],
+    [
+      "a redirected call runs the default release",
+      RUNNER_CALL,
+      { storeMode: true, redirected: true, target: "2.0.0", handover: true },
+    ],
+    [
+      "a redirected call hands over even to its own version, to drop the runner variables",
+      { ...RUNNER_CALL, defaultVersion: RUNNING },
+      { storeMode: true, redirected: true, target: RUNNING, handover: true },
+    ],
+    [
+      "the project pin wins over the machine pin and the default",
+      { ...RUNNER_CALL, projectPin: "1.5.0", machinePin: "1.6.0" },
+      { storeMode: true, redirected: true, target: "1.5.0", handover: true },
+    ],
+    [
+      "the machine pin wins over the default",
+      { ...RUNNER_CALL, machinePin: "1.6.0" },
+      { storeMode: true, redirected: true, target: "1.6.0", handover: true },
+    ],
+    [
+      "an installed release runs itself without a pin",
+      INSTALLED_CALL,
+      { storeMode: true, redirected: false, target: RUNNING, handover: false },
+    ],
+    [
+      "an installed release launched through a runner is not redirected to the default",
+      { ...INSTALLED_CALL, runnerLaunch: true, defaultVersion: "2.0.0" },
+      { storeMode: true, redirected: false, target: RUNNING, handover: false },
+    ],
+    [
+      "an installed release hands over to a pinned one",
+      { ...INSTALLED_CALL, machinePin: "0.9.0" },
+      { storeMode: true, redirected: false, target: "0.9.0", handover: true },
+    ],
+  ])("%s", (_, input, expected) => {
+    expect(resolveRelease(input)).toEqual(expected);
+  });
+});
+
+describe("background update schedule", () => {
+  const due = { autoUpdate: true, lastCheck: NOW - 25 * 60 * 60 * 1000, now: NOW, command: "sync" };
+
+  it.each([
+    ["starts once the last check is a day old", due, true],
+    ["starts when no check ever ran", { ...due, lastCheck: undefined }, true],
+    [
+      "waits for a day after the last check",
+      { ...due, lastCheck: NOW - 23 * 60 * 60 * 1000 },
+      false,
+    ],
+    ["never starts without autoUpdate", { ...due, autoUpdate: false }, false],
+    ["never starts under a machine pin", { ...due, machinePin: "1.2.3" }, false],
+    ["never starts from update itself", { ...due, command: "update" }, false],
+  ])("%s", (_, schedule, expected) => {
+    expect(shouldStartUpdate(schedule)).toBe(expected);
+  });
+});

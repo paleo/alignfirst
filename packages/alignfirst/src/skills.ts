@@ -34,10 +34,13 @@ export const SKILLS_UPDATE_ARGS: readonly string[] = [
 ];
 
 const SKILL_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"] as const;
+const PACKAGE_RUNNER_PATTERN = /\b(?:npx|bunx|pnpm dlx|yarn dlx)\b/;
 
 export interface InstalledSkill {
   root: string;
   version: string | undefined;
+  /** The `SKILL.md` names no package runner: it calls the installed CLI. */
+  runnerFree: boolean;
 }
 
 export function resolveSkillRoots(ctx: CommandContext): string[] {
@@ -71,13 +74,17 @@ export function findInstalledSkill(
   for (const root of roots) {
     const skillFile = join(root, name, "SKILL.md");
     if (!existsSync(skillFile)) continue;
-    return { root, version: readSkillVersion(skillFile) };
+    const content = readFileSync(skillFile, "utf-8");
+    return {
+      root,
+      version: readSkillVersion(content),
+      runnerFree: !PACKAGE_RUNNER_PATTERN.test(content),
+    };
   }
   return;
 }
 
-function readSkillVersion(path: string): string | undefined {
-  const content = readFileSync(path, "utf-8");
+function readSkillVersion(content: string): string | undefined {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1];
   if (frontmatter === undefined) return;
   const metadata = /^metadata:\s*\r?\n((?:^[ \t]+.*(?:\r?\n|$))*)/m.exec(frontmatter)?.[1];

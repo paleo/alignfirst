@@ -44,7 +44,9 @@ describe("command form", () => {
         const { code, output } = await runWithEvidence(args, evidence);
         expect(code).toBe(0);
         expect(output).toContain(form);
-        if (form === "alignfirst") expect(output).not.toMatch(/\b(?:npx|bunx)\b/);
+        // The help names `install` in the runner form: it runs before the CLI is installed.
+        const commands = output.replace("npx -y alignfirst install", "");
+        if (form === "alignfirst") expect(commands).not.toMatch(/\b(?:npx|bunx)\b/);
         if (args[0] === "docmap")
           expect(output).toContain(`${form} docmap --root 'docs with spaces'`);
       }

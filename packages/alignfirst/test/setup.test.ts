@@ -274,10 +274,7 @@ describe("setup guide", () => {
     expect(launchers.filter((launcher) => !allowed.has(launcher))).toEqual([]);
   });
 
-  it.each([
-    ["node", "https://github.com/paleo/alignfirst"],
-    ["bun", "https://github.com/paleo/alignfirst/tree/main/skills-variants/bun"],
-  ] as const)("installs the skills variant of the %s runtime", async (runtime, source) => {
+  it.each(["node", "bun"] as const)("installs the default skills under %s", async (runtime) => {
     const cwd = temp();
     const env = { PATH: "" };
     const stdout = makeSink();
@@ -291,7 +288,7 @@ describe("setup guide", () => {
       stderr: makeSink(),
     });
     expect(code).toBe(0);
-    expect(stdout.text()).toContain(`skills add ${source} --global`);
+    expect(stdout.text()).toContain("skills add https://github.com/paleo/alignfirst --global");
   });
 
   it("prints the settings topic for the former name aligndev-settings", async () => {
