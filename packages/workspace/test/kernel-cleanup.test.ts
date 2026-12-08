@@ -198,7 +198,7 @@ describe("prune", () => {
     expect(fx.purges).toEqual([]);
   });
 
-  it("refuses a manifest-backed orphan when main has no purge recipe", async () => {
+  it("releases a manifest-backed orphan without purge when main has no purge recipe", async () => {
     const fx = createKernelFixture();
     fx.config.recipe = MANIFEST_RECIPE;
     const linked = addWorktree(fx, "orphan/review", "review");
@@ -206,10 +206,13 @@ describe("prune", () => {
     const target = requiredEntry(fx, linked);
     rmSync(linked, { recursive: true, force: true });
     fx.config.purgeInfrastructure = undefined;
-    const pruned = runKernel(fx, ["prune"]);
-    await expect(pruned).rejects.toBeInstanceOf(AggregateError);
-    await expect(pruned).rejects.toHaveProperty("errors", [expect.any(WorkspaceError)]);
-    expect(requiredEntry(fx, linked)).toEqual(target);
+    const diagnostics: string[] = [];
+    fx.operation.output.diagnostic = (message) => diagnostics.push(message);
+    await runKernel(fx, ["prune"]);
+    expect(entryAt(fx, linked)).toBeUndefined();
+    expect(fx.purges).toEqual([]);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toContain(target.name);
   });
 
   it("rechecks the captured orphan path on the fresh locked deletion read", async () => {
