@@ -413,7 +413,8 @@ describe("registered callback identity (e2e)", () => {
   it(
     "stops a run started with the global default through the detached watchdog",
     async () => {
-      const { fx, root, ctx } = prepareTarget();
+      const target = prepareTarget();
+      const { fx, ctx } = target;
       const settingsPath = join(fx.root, "home", ".alignfirst", "settings.json");
       mkdirSync(dirname(settingsPath), { recursive: true });
       writeFileSync(settingsPath, JSON.stringify({ devServer: { defaultMaxDurationMinutes: 60 } }));
@@ -429,19 +430,30 @@ describe("registered callback identity (e2e)", () => {
           "}",
         ].join("\n"),
       );
-      const started = runDev(root, ["up"], {
-        ...ENV,
-        NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`]
-          .filter(Boolean)
-          .join(" "),
-        BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`].filter(Boolean).join(" "),
-      });
+      const readyBarrier = newBarrier(fx, "watchdog-ready.release");
+      const started = foreground(
+        target,
+        {
+          E2E_READY_BARRIER: readyBarrier,
+          NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`]
+            .filter(Boolean)
+            .join(" "),
+          BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`]
+            .filter(Boolean)
+            .join(" "),
+        },
+        ["up"],
+      );
+      await waitUntil(() => spawns(fx).length === 1, "spawn before readiness");
+      const beforeReady = Date.now();
+      writeFileSync(readyBarrier, "release\n");
+      await exited(started, 0);
       const afterStart = Date.now();
-      expect(started.status, started.stderr).toBe(0);
       const [entry] = devEntries(fx);
       expect(entry.instanceId).toBeDefined();
+      expect(beforeReady).toBeGreaterThan(Date.parse(entry.startedAt));
       const expiresAt = Date.parse(entry.expiresAt ?? "");
-      expect(expiresAt).toBeGreaterThanOrEqual(Date.parse(entry.startedAt) + 60 * 60_000);
+      expect(expiresAt).toBeGreaterThanOrEqual(beforeReady + 60 * 60_000);
       expect(expiresAt).toBeLessThanOrEqual(afterStart + 60 * 60_000);
 
       writeFileSync(trigger, "");

@@ -149,14 +149,25 @@ describe("alignfirst workspace recipes", () => {
       JSON.stringify({
         schemaVersion: 1,
         devServer: {
-          servers: [{ kind: "spawn", name: "app", exec: { run: "true" }, ready: { log: "ready" } }],
+          servers: [
+            {
+              kind: "spawn",
+              name: "app",
+              exec: { run: "echo ready; exec sleep 60" },
+              ready: { log: "ready" },
+            },
+          ],
         },
       }),
     );
     writeSettings(fx.home, { devServer: { defaultMaxDurationMinutes: 0 } });
     const result = await runMain(["dev", "up"], { cwd: fx.repo, home: fx.home });
-    expect(result.code).toBe(1);
-    expect(existsSync(join(fx.repo, ".data/workspace-registry/dev-servers.json"))).toBe(false);
+    try {
+      expect(result.code).toBe(1);
+      expect(existsSync(join(fx.repo, ".data"))).toBe(false);
+    } finally {
+      if (result.code === 0) await runMain(["dev", "down"], { cwd: fx.repo, home: fx.home });
+    }
   });
 });
 

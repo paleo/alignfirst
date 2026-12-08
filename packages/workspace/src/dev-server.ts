@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, rmSync } from "node:fs";
+import { closeSync, mkdirSync, openSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -510,12 +510,12 @@ async function runStartChecks(
   }
 }
 
-/** The detached watchdog loads its stop commands from the manifest. */
+/** The detached watchdog reloads recipe and storage through the installed CLI. */
 function assertWatchdogCanStop(config: DevServerConfig): void {
-  if (config.maxDurationMinutes === undefined || config.recipe.kind === "manifest") return;
-  if (callbackServersOf(config).length === 0) return;
+  if (config.maxDurationMinutes === undefined) return;
+  if (config.recipe.kind === "manifest" && config.storage !== undefined) return;
   throw new ConfigError(
-    "A maximum duration with callback servers requires a manifest recipe: the watchdog cannot stop in-memory callbacks.",
+    "A maximum duration requires a manifest recipe and host-managed storage: the watchdog reloads them through the CLI.",
   );
 }
 
@@ -578,7 +578,7 @@ async function spawnWithRollback(
       entry.expiresAt = new Date(Date.now() + config.maxDurationMinutes * 60_000).toISOString();
     await registerDevServer(kernel.worktree.mainWorktree, kernel.registryDir, entry, owner);
     ctx.signal?.throwIfAborted();
-    await launchMaxDurationWatchdog(kernel, entry, owner.id);
+    if (entry.expiresAt !== undefined) await launchMaxDurationWatchdog(kernel, entry, owner.id);
     ctx.signal?.throwIfAborted();
     await printStartSummary(
       config,
@@ -617,10 +617,6 @@ async function launchMaxDurationWatchdog(
 ): Promise<void> {
   const { config } = kernel;
   const log = watchdogLogPath(runtimeDirForTarget(config, entry.worktree));
-  if (entry.expiresAt === undefined) {
-    rmSync(log, { force: true });
-    return;
-  }
   const invocation = installedCliCommand(kernel.invocation, [
     "dev",
     "__expire",

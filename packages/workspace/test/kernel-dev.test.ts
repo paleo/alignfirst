@@ -6,7 +6,9 @@ import { parseDevArgs } from "../src/cli.js";
 import { type DevServerConfig, runDevServer } from "../src/dev-server.js";
 import { ConfigError, WorkspaceError } from "../src/errors.js";
 import { isProcessAlive } from "../src/process-control.js";
+import { withRegistryLock } from "../src/registry-lock.js";
 import type { CallbackServer, SpawnServer } from "../src/server-descriptor.js";
+import { resolveWorkspaceStorage } from "../src/storage.js";
 import { updateWorkspaces } from "../src/workspaces.js";
 import {
   addWorktree,
@@ -191,6 +193,7 @@ describe("dev maximum duration", () => {
     };
     const config = devConfig({
       recipe: MANIFEST_RECIPE,
+      storage: resolveWorkspaceStorage({ in: "project", mainWorktree: fx.repo }, fx.repo),
       resolveStartSettings: () => ({ maxDurationMinutes: 10 }),
       servers: [
         callback("docker", events),
@@ -209,27 +212,50 @@ describe("dev maximum duration", () => {
   });
 
   it.each([
-    ["another instanceId", { instanceId: "run-2", expiresAt: PAST }, sleeper],
+    [
+      "a replaced instanceId",
+      { instanceId: "run-1", expiresAt: PAST },
+      sleeper,
+      { instanceId: "run-2", expiresAt: PAST },
+    ],
     [
       "an entry already cleanupPending",
       { instanceId: "run-1", expiresAt: PAST, cleanupPending: true as const },
       sleeper,
+      undefined,
     ],
-    ["an entry without expiresAt", { instanceId: "run-1" }, sleeper],
-    ["dead PIDs before the deadline", { instanceId: "run-1", expiresAt: FUTURE }, exitedPid],
-  ])("leaves the run untouched for %s", async (_label, patch, spawnPid) => {
+    ["an entry without expiresAt", { instanceId: "run-1" }, sleeper, undefined],
+    [
+      "dead PIDs before the deadline",
+      { instanceId: "run-1", expiresAt: FUTURE },
+      exitedPid,
+      undefined,
+    ],
+  ])("leaves the run untouched for %s", async (_label, patch, spawnPid, replacedPatch) => {
     const fx = createKernelFixture();
     const events: CallbackEvent[] = [];
     const config = devConfig({ servers: [callback("docker", events)] });
     await dev(fx, config, ["setup"]);
     const pid = spawnPid();
     const alive = isProcessAlive(pid);
-    const stored = { ...devEntry("app", fx.repo, pid), ...patch };
-    writeDevEntries(fx, [stored]);
-    await dev(fx, config, ["__expire", "--instance", "run-1"]);
+    const initial = { ...devEntry("app", fx.repo, pid), ...patch };
+    const expected = replacedPatch
+      ? { ...devEntry("app", fx.repo, pid), ...replacedPatch }
+      : initial;
+    writeDevEntries(fx, [initial]);
+    if (replacedPatch) {
+      let expiring: Promise<void> | undefined;
+      await withRegistryLock(fx.repo, registryDir(fx), () => {
+        expiring = dev(fx, config, ["__expire", "--instance", "run-1"]);
+        writeDevEntries(fx, [expected]);
+      });
+      await expiring;
+    } else {
+      await dev(fx, config, ["__expire", "--instance", "run-1"]);
+    }
     expect(isProcessAlive(pid)).toBe(alive);
     expect(events).toEqual([]);
-    expect(devEntries(fx)).toEqual([stored]);
+    expect(devEntries(fx)).toEqual([expected]);
   });
 });
 
