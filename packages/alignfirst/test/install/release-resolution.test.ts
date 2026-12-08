@@ -89,6 +89,11 @@ describe("release resolution", () => {
       { ...INSTALLED_CALL, respawned: true, projectPin: "0.9.0", machinePin: "0.8.0" },
       { storeMode: true, redirected: false, target: RUNNING, handover: false },
     ],
+    [
+      "a workspace respawn under a package runner stays on the running release",
+      { ...RUNNER_CALL, respawned: true },
+      { storeMode: false, redirected: false, target: RUNNING, handover: false },
+    ],
   ])("%s", (_, input, expected) => {
     expect(resolveRelease(input)).toEqual(expected);
   });

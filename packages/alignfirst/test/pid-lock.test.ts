@@ -1,4 +1,5 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import type * as Fs from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -8,6 +9,22 @@ import { makeTempDir } from "./helpers.js";
 
 // Above the Linux pid limit: probing it fails with ESRCH.
 const DEAD_PID = "2147483647";
+const DEAD_TOKEN = "0b6c3f5e-8a1d-4c2b-9e7f-1a2b3c4d5e6f";
+
+const fsHooks = vi.hoisted(() => ({
+  beforeRename: undefined as ((from: string) => void) | undefined,
+}));
+
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof Fs>();
+  return {
+    ...fs,
+    renameSync: (from: Fs.PathLike, to: Fs.PathLike) => {
+      fsHooks.beforeRename?.(String(from));
+      fs.renameSync(from, to);
+    },
+  };
+});
 
 let dir: string;
 let path: string;
@@ -18,36 +35,49 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  fsHooks.beforeRename = undefined;
   rmSync(dir, { recursive: true, force: true });
 });
 
-it.each(["missing", "0", "1-../../escape"])("leaves an unreadable owner busy: %s", (value) => {
+it.each([[{ pid: "0" }], [{ pid: "1-../../escape" }], [{ pid: DEAD_PID, token: "../../escape" }]])(
+  "leaves an unreadable owner busy: %j",
+  (files) => {
+    writeLock(path, files);
+    expect(acquirePidLock(path)).toEqual({ kind: "busy", path, pid: undefined });
+  },
+);
+
+it("takes over an empty lock directory", () => {
   mkdirSync(path);
-  if (value !== "missing") writeFileSync(join(path, "pid"), value);
-  expect(acquirePidLock(path)).toEqual({ kind: "busy", path, pid: undefined });
+  expect(acquirePidLock(path).kind).toBe("acquired");
 });
 
-it("takes over the lock of a dead process from an older release", () => {
-  mkdirSync(path);
-  writeFileSync(join(path, "pid"), DEAD_PID);
+// Older releases read the decimal pid to take over the lock of a dead process.
+it("takes over the lock of a dead process from an older release, and writes the pid alone", () => {
+  writeLock(path, { pid: DEAD_PID });
   expect(acquirePidLock(path).kind).toBe("acquired");
-  expect(acquirePidLock(path)).toEqual({ kind: "busy", path, pid: process.pid });
+  expect(readFileSync(join(path, "pid"), "utf8")).toBe(String(process.pid));
 });
 
 it("lets one of two reclaimers of the same dead lock hold it", () => {
-  mkdirSync(path);
-  writeFileSync(join(path, "pid"), DEAD_PID);
-  const kill = process.kill.bind(process);
+  writeLock(path, { pid: DEAD_PID, token: DEAD_TOKEN });
   let rival: PidLock | PidLockBusy | undefined;
-  vi.spyOn(process, "kill").mockImplementationOnce((pid, signal) => {
-    // The rival saw the same dead pid and reclaims the lock first.
+  fsHooks.beforeRename = (from) => {
+    if (from !== path || rival !== undefined) return;
+    // The rival saw the same dead owner and reclaims it while the first moves it aside.
     rival = acquirePidLock(path);
-    return kill(pid, signal);
+  };
+  expect(acquirePidLock(path).kind).toBe("acquired");
+  expect(rival?.kind).toBe("busy");
+});
+
+it("recovers a takeover interrupted by the death of its reclaimer", () => {
+  writeLock(path, { pid: DEAD_PID, token: DEAD_TOKEN });
+  writeLock(join(path, `reclaim-${DEAD_TOKEN}`), {
+    pid: DEAD_PID,
+    token: "7d2e9a41-3b5c-4f6d-8e1a-2b3c4d5e6f70",
   });
-  const lock = acquirePidLock(path);
-  expect(rival?.kind).toBe("acquired");
-  expect(lock).toEqual({ kind: "busy", path, pid: process.pid });
+  expect(acquirePidLock(path).kind).toBe("acquired");
 });
 
 it("leaves the lock of a later holder on release", () => {
@@ -59,3 +89,9 @@ it("leaves the lock of a later holder on release", () => {
   first.release();
   expect(acquirePidLock(path)).toEqual({ kind: "busy", path, pid: process.pid });
 });
+
+function writeLock(lockPath: string, files: { pid: string; token?: string }): void {
+  mkdirSync(lockPath);
+  writeFileSync(join(lockPath, "pid"), files.pid);
+  if (files.token !== undefined) writeFileSync(join(lockPath, "token"), files.token);
+}

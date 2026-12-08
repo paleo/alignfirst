@@ -71,6 +71,9 @@ const LAZY_CONFIG_COMMANDS = [
   ...STORE_COMMANDS,
 ];
 
+// The workspace kernel launches its internal children with the respawn argument.
+const RESPAWN_COMMANDS = ["workspace", "dev"];
+
 /** The package root of the running release. */
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -111,7 +114,7 @@ export async function main(options?: MainOptions): Promise<number> {
     codeOverrides: options?.codeOverrides,
   };
   // A handover keeps the respawn argument in `argv`, so the target release stays a respawn too.
-  const respawned = argv[2] === RESPAWN_ARGUMENT;
+  const respawned = argv[2] === RESPAWN_ARGUMENT && RESPAWN_COMMANDS.includes(argv[3]);
   const [command, ...args] = argv.slice(respawned ? 3 : 2);
   try {
     if (command === undefined || !STORE_COMMANDS.includes(command)) {

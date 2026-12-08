@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// `<pid>-<uuid>`, unique to one acquisition. Older releases wrote the pid alone.
-const OWNER_PATTERN = /^(\d+)(?:-[0-9a-f-]{36})?$/;
+const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface PidLock {
   kind: "acquired";
@@ -17,37 +16,42 @@ export interface PidLockBusy {
 }
 
 interface LockOwner {
+  /** The acquisition token, or the pid alone for a lock of an older release. */
   identity: string;
   pid: number;
 }
 
-/** A directory lock that holds its owner's pid and token. A dead owner's lock is taken over. */
+/**
+ * A directory lock that holds its owner's decimal pid, as older releases read it, and a token
+ * unique to the acquisition. A dead owner's lock is taken over.
+ */
 export function acquirePidLock(path: string): PidLock | PidLockBusy {
-  const token = `${process.pid}-${randomUUID()}`;
-  if (createLock(path, token)) return lockHandle(path, token);
+  const token = randomUUID();
+  if (publishLock(path, token)) return lockHandle(path, token);
   const owner = readOwner(path);
   if (owner !== undefined && processGone(owner.pid)) {
     reclaimStaleLock(path, owner.identity);
-    if (createLock(path, token)) return lockHandle(path, token);
+    if (publishLock(path, token)) return lockHandle(path, token);
     return { kind: "busy", path, pid: readOwner(path)?.pid };
   }
   return { kind: "busy", path, pid: owner?.pid };
 }
 
-function createLock(path: string, token: string): boolean {
+// The rename publishes the lock with its owner, and fails on a lock that holds files. It replaces
+// an empty directory: an older release that died before writing its pid.
+function publishLock(path: string, token: string): boolean {
+  const staged = `${path}.${token}.tmp`;
+  mkdirSync(staged);
   try {
-    mkdirSync(path);
+    writeFileSync(join(staged, "token"), token);
+    writeFileSync(join(staged, "pid"), String(process.pid));
+    renameSync(staged, path);
+    return true;
   } catch (error) {
-    if (hasCode(error, "EEXIST")) return false;
+    rmSync(staged, { recursive: true, force: true });
+    if (hasCode(error, "ENOTEMPTY") || hasCode(error, "EEXIST")) return false;
     throw error;
   }
-  try {
-    writeFileSync(join(path, "pid"), token);
-  } catch (error) {
-    rmSync(path, { recursive: true, force: true });
-    throw error;
-  }
-  return true;
 }
 
 function hasCode(error: unknown, code: string): boolean {
@@ -65,16 +69,24 @@ function lockHandle(path: string, token: string): PidLock {
   };
 }
 
+// The token is read first: when the lock is replaced between the two reads, the pid is the live
+// one of the new owner.
 function readOwner(path: string): LockOwner | undefined {
-  let identity: string;
+  const token = readLockFile(path, "token");
+  const pidValue = readLockFile(path, "pid");
+  if (pidValue === undefined || !/^\d+$/.test(pidValue)) return;
+  const pid = Number(pidValue);
+  if (!Number.isSafeInteger(pid) || pid === 0) return;
+  if (token === undefined) return { identity: pidValue, pid };
+  if (TOKEN_PATTERN.test(token)) return { identity: token, pid };
+}
+
+function readLockFile(path: string, name: string): string | undefined {
   try {
-    identity = readFileSync(join(path, "pid"), "utf8").trim();
+    return readFileSync(join(path, name), "utf8").trim();
   } catch {
     return;
   }
-  const match = OWNER_PATTERN.exec(identity);
-  const pid = Number(match?.[1]);
-  if (match && Number.isSafeInteger(pid) && pid > 0) return { identity, pid };
 }
 
 function processGone(pid: number): boolean {
@@ -86,21 +98,22 @@ function processGone(pid: number): boolean {
   }
 }
 
-// The guard, created inside the lock and named after the dead identity, admits one reclaimer of
-// that identity at a time. An identity never returns once its lock is gone, so a guard holder
-// that still reads the identity moves aside the stale lock and nothing else. A guard created in
-// another lock only ever concerns a gone identity.
+// The guard, a pid lock inside the stale lock and named after the dead identity, admits one
+// reclaimer of that identity at a time. A reclaimer that dies holding it leaves a dead guard, taken
+// over the same way. An identity never returns once its lock is gone, so a guard holder that still
+// reads it moves aside the stale lock and nothing else.
 function reclaimStaleLock(path: string, identity: string): void {
-  const guard = join(path, `reclaim-${identity}`);
+  let guard: PidLock | PidLockBusy;
   try {
-    mkdirSync(guard);
+    guard = acquirePidLock(join(path, `reclaim-${identity}`));
   } catch (error) {
-    // The lock is gone, or another process reclaims it.
-    if (hasCode(error, "ENOENT") || hasCode(error, "EEXIST")) return;
+    // The stale lock is gone.
+    if (hasCode(error, "ENOENT")) return;
     throw error;
   }
+  if (guard.kind === "busy") return;
   if (readOwner(path)?.identity === identity) discardLock(path);
-  else rmSync(guard, { recursive: true, force: true });
+  else guard.release();
 }
 
 // The rename detaches the lock at once: a reclaimer can no longer create its guard in a directory

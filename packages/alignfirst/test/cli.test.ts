@@ -212,8 +212,17 @@ describe("alignfirst CLI version pin", () => {
   it("runs a respawn under another version than the pin", async () => {
     const cwd = temp();
     writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
+    // The temporary directory is no Git repository, so the command fails after the check.
+    const result = await runMain([RESPAWN_ARGUMENT, "workspace", "remove", cwd], { cwd });
+    expect(result.stderr).not.toContain(OTHER_VERSION);
+  });
+
+  it("checks the pin of a command that the kernel never respawns", async () => {
+    const cwd = temp();
+    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
     const result = await runMain([RESPAWN_ARGUMENT, "conventions"], { cwd });
-    expect(result.code, result.stderr).toBe(0);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(OTHER_VERSION);
   });
 
   // Workspace setup and cross-worktree stops launch them with the caller's CLI.

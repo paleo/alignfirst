@@ -105,6 +105,7 @@ export function resolveRelease(input: ResolutionInput): ReleaseResolution {
   // A runner launch of a prerelease requests it explicitly, such as a preview under test.
   const redirected =
     !input.installed &&
+    !input.respawned &&
     input.runnerLaunch &&
     input.preferInstalled &&
     input.defaultVersion !== undefined &&

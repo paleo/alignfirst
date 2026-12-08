@@ -39,7 +39,8 @@ A command that needs an ignored value fails with the same message, and never fal
 - a selection that names an ignored profile, through `--profile`, the project's registry selection, a recorded profile, a `defaultAgentProfile` or `code.fallbackProfile`;
 - an automatic selection, without a named profile, while any profile is ignored: the ignored profile could be the one to select;
 - `{{CMD}} project` without `--root`, and the guides that need the projects root, on an ignored `project.root`;
-- `{{CMD}} sync` and `{{CMD}} plans auto-archive` on an ignored `sync.archiveDays` or `sync.retryMs` whose variable is unset.
+- `{{CMD}} plans auto-archive` on an ignored `sync.archiveDays`;
+- `{{CMD}} sync` on an ignored `sync.archiveDays` when it archives, and on an ignored `sync.retryMs` when the work files live in a Git repository.
 
 An ignored `cliVersion` only removes the global pin. The `Assistant` item of the `{{CMD}} setup` report lists the ignored parts of `code` and `project`.
 
