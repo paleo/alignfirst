@@ -26,7 +26,7 @@ The CLI installs npm releases of itself in `~/.alignfirst/install/` and runs the
 | `update.log` | The output of the last background update. |
 | `update-claim` | Held by the call that starts the background update. |
 
-`store.ts` computes the paths from a home and never reads the environment. An install exists when the record and the default release are both readable (`readInstall`). A release is present when its tree holds both entry points (`hasRelease`).
+`store.ts` computes the paths from a home and never reads the environment. An install exists when the record and the default release are both readable (`readInstall`). `install` writes the record last, so a failed first install leaves none. A release is present when its tree holds both entry points (`hasRelease`).
 
 A mutation takes the store lock `~/.alignfirst/install.lock` (`withStoreLock`, on `acquirePidLock` of `src/pid-lock.ts`, shared with the work-files sync). The lock lies outside the store, so it still excludes the other sessions while `uninstall` removes the store. A busy lock is polled for five minutes, long enough for a package installation. A dead owner's lock is taken over. Files are replaced through a temporary file and a rename.
 
@@ -42,14 +42,14 @@ The launcher is a POSIX `sh` script with the store and the runtime as absolute, 
 
 The recorded runtime is the real path of the runtime that ran `install` or `update`, so a project's `.nvmrc` and a version-manager shim leave the CLI unaffected.
 
-`install` first enables `autoUpdate` and `preferInstalled` in the settings, so an invalid settings file fails before any change to the store. Without an install, both settings have no effect. Then, in one hold of the lock, it adds the running release and makes it the default, unless the store holds a newer complete release. It links the launcher from the first match of `selectPathEntry`: `~/.local/bin` or `~/bin`, in `PATH` order; a directory of `PATH` that holds `brew`; `~/.local/bin`. Each must be writable and hold no foreign `alignfirst`, which is an entry whose target is not the launcher. A repeated `install` reuses the recorded entry while it stays valid. `uninstall` removes an entry only when it links to the launcher.
+`install` runs in one hold of the lock. It first enables `autoUpdate` and `preferInstalled` in the settings, so an invalid settings file fails before any change to the store. Without an install, both settings have no effect. It then adds the running release and makes it the default, unless the store holds a newer complete release. It links the launcher from the first match of `selectPathEntry`: `~/.local/bin` or `~/bin`, in `PATH` order; a directory of `PATH` that holds `brew`; `~/.local/bin`. Each must be writable and hold no foreign `alignfirst`, which is an entry whose target is not the launcher. A repeated `install` reuses the recorded entry while it stays valid. `uninstall` removes `preferInstalled`, the entry and the store under the lock, so its settings change never interleaves with an `install`. It removes the entry only when it links to the launcher.
 
 ## Release resolution
 
 `main` resolves the release of every call except `install`, `update` and `uninstall`, before `--version` and `--help`. The rules are in `resolveRelease`, a pure function:
 
 - **Installed**: the real path of the running package lies under `releases/`.
-- **Redirected**: `invocation.launcher` is `packageRunner`, `preferInstalled` is `true`, the store has a default release, and the running version is no prerelease. A package script that the invocation module cannot verify counts as a runner launch. A runner launch of a prerelease requests it explicitly, such as a preview under test.
+- **Redirected**: `invocation.launcher` is `packageRunner`, `preferInstalled` is `true`, an install exists, and the running version is no prerelease. A package script that the invocation module cannot verify counts as a runner launch. A runner launch of a prerelease requests it explicitly, such as a preview under test.
 - **Target**: for a respawn, the running version. Otherwise the project pin, else the machine pin, else the default for a redirected call, else the running version.
 - **Handover**: in store mode, when the target differs from the running version or the call is redirected.
 
@@ -63,7 +63,7 @@ The handover imports the target's `dist/cli.js` and returns the result of its `m
 
 The handover passes `argv`, `cwd`, `home`, the streams and `codeOverrides` as the running `main` resolved them. In the launch evidence, `entryPoint` becomes the target's `bin/alignfirst.mjs`, so a child that the CLI respawns, such as a workspace kernel, starts in the target. For a redirected call, `env` and `evidence.env` lose the package-runner variables, so the target resolves a direct launch and prints the bare form.
 
-The workspace kernel respawns the CLI for its internal steps, such as `workspace __finalize` or a cross-worktree `dev down`, through `installedCliCommand`. The child receives `ALIGNFIRST_RESPAWN=1` (`RESPAWN_VARIABLE` of `@alignfirst/workspace`): it runs in the parent's release, whatever the pins of its worktree, and skips the pin check. `main` removes the variable from its environment, so no process that the child starts inherits it.
+The workspace kernel respawns the CLI for its internal steps, such as `workspace __finalize` or a cross-worktree `dev down`, through `installedCliCommand`. The child receives `ALIGNFIRST_RESPAWN=1` (`RESPAWN_VARIABLE` of `@alignfirst/workspace`). For a `workspace` or `dev` command, the child runs in the parent's release, whatever the pins of its worktree, and skips the pin check. Any other command ignores the marker. `main` removes the variable from its environment, so no process that the child starts inherits it.
 
 `doctor` reads the entry point from the launch evidence: after a handover, `process.argv[1]` belongs to the launching release.
 

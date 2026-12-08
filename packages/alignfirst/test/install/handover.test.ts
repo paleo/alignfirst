@@ -85,6 +85,10 @@ function makeStore(version: string, defaultVersion = version) {
 `,
   );
   writeFileSync(join(store, "current-version"), `${defaultVersion}\n`);
+  writeFileSync(
+    join(store, "install.json"),
+    JSON.stringify({ schemaVersion: 1, runtime: { kind: "node", path: process.execPath } }),
+  );
   return { home, cwd, bin: join(tree, "bin", "alignfirst.mjs") };
 }
 

@@ -15,7 +15,7 @@ import {
   DAY_MS,
   hasRelease,
   isInstalledRelease,
-  readDefaultVersion,
+  readInstall,
   refreshLastUsed,
   releaseBin,
   releaseCli,
@@ -36,6 +36,7 @@ export interface ResolutionInput {
   /** A workspace respawn: it runs in the release that the parent started. */
   respawned: boolean;
   preferInstalled: boolean;
+  /** The default release of a complete install. */
   defaultVersion?: string;
   projectPin?: string;
   machinePin?: string;
@@ -76,7 +77,8 @@ export async function runResolvedRelease(source: HandoverSource): Promise<number
     runnerLaunch: ctx.invocation?.launcher === "packageRunner",
     respawned: source.respawned,
     preferInstalled: settings.preferInstalled,
-    defaultVersion: readDefaultVersion(store),
+    // A failed first install may leave a default release, but no install record.
+    defaultVersion: readInstall(store)?.defaultVersion,
   };
   // The pins never change the store mode: the project pin is read only in store mode.
   if (!resolveRelease(input).storeMode) return;

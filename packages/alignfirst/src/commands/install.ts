@@ -93,16 +93,17 @@ function assertSupportedPlatform(): void {
 }
 
 /**
- * Enables the installed CLI in the settings, then adds the running release, makes it the default
- * unless a newer complete release is, and links it, in one hold of the store lock.
+ * In one hold of the store lock: enables the installed CLI in the settings, adds the running
+ * release, makes it the default unless a newer complete release is, links it, then writes the
+ * install record, which completes the install.
  */
 async function setUpInstall(ctx: CommandContext, store: Store, noLink: boolean): Promise<void> {
-  // First: an invalid settings file fails before any change to the store. Without an install,
-  // both settings have no effect.
-  enableInstalledCli(ctx.home);
   const runtime = runningRuntime();
   const installed: RuntimeRecord = { kind: runtime.kind, path: realpathSync(runtime.path) };
   const { defaultVersion, entry } = await withStoreLock(store, () => {
+    // First: an invalid settings file fails before any change to the store. Without a complete
+    // install, both settings have no effect.
+    enableInstalledCli(ctx.home);
     if (!hasRelease(store, ctx.version)) announceAddition(ctx, store, ctx.version);
     addReleaseUnderLock(store, ctx.version, runtime, ctx.env);
     const current = readDefaultVersion(store);

@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 
 import { toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
@@ -8,20 +8,23 @@ import { parseBareCommandArgs } from "../parse-args.js";
 import { updateSettingsFile } from "../settings-write.js";
 
 /**
- * Removes the `PATH` entry, the store and `preferInstalled`. It may run from a release it deletes:
- * once the store is gone, it loads no other module.
+ * Removes `preferInstalled`, the `PATH` entry and the store, under the store lock, which serializes
+ * the settings changes with `install`. It may run from a release it deletes: once the store is
+ * gone, it loads no other module.
  */
 export async function runUninstall(ctx: CommandContext, args: string[]): Promise<number> {
   const usage = `Usage: ${ctx.form} uninstall\n`;
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
   const store = storeOf(ctx.home);
   try {
-    // First: an invalid settings file fails before any removal.
-    updateSettingsFile(
-      ctx.home,
-      (settings) => Object.hasOwn(settings, "preferInstalled") && delete settings.preferInstalled,
-    );
-    if (existsSync(store.root)) await withStoreLock(store, () => removeStore(store));
+    await withStoreLock(store, () => {
+      // First: an invalid settings file fails before any removal.
+      updateSettingsFile(
+        ctx.home,
+        (settings) => Object.hasOwn(settings, "preferInstalled") && delete settings.preferInstalled,
+      );
+      removeStore(store);
+    });
   } catch (error) {
     throw toPrefixedCliError(error);
   }
