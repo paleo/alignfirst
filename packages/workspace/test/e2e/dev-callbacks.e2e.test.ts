@@ -4,8 +4,10 @@ import { dirname, join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { parseDevArgs } from "../../src/cli.js";
+import { runDevServer } from "../../src/dev-server.js";
+import { type DevServerEntry, readDevServers } from "../../src/dev-servers-registry.js";
 import { resolveWorkspaceStorage } from "../../src/storage.js";
-import type { DevServerEntry } from "../../src/dev-servers-registry.js";
 import type { ServerContext } from "../../src/server-descriptor.js";
 import type { StartupOwners } from "../../src/startup-registry.js";
 import {
@@ -460,6 +462,65 @@ describe("registered callback identity (e2e)", () => {
       await waitUntil(() => devEntries(fx).length === 0, "detached watchdog stop");
       expect(stops(fx)).toEqual(expectedStops(ctx));
       await waitUntil(() => !isAlive(spawns(fx)[0].pid), "expired spawn pid");
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "expires a programmatic run whose storage differs from the CLI project layout",
+    async () => {
+      const fx = createFixtureRepo({ portBlock: PORT_BLOCKS.devCallbacks }, (created) =>
+        fixtures.push(created),
+      );
+      const companionDir = join(fx.root, "programmatic-companion");
+      mkdirSync(companionDir, { recursive: true });
+      const storage = resolveWorkspaceStorage(
+        { in: "companion", mainWorktree: fx.repo, companionDir },
+        fx.repo,
+      );
+      await runDevServer(
+        {
+          recipe: { kind: "manifest", file: "alignfirst.json", in: "project" },
+          runtimeDir: storage.runtimeDirName,
+          storage,
+          maxDurationMinutes: 0,
+          servers: [
+            {
+              kind: "spawn",
+              name: "ready",
+              exec: {
+                command: cliExecutable,
+                args: ["scripts/ready-server.mjs"],
+                cwd: fx.repo,
+              },
+              detectReady: (log) => log.includes("FIXTURE_READY"),
+            },
+          ],
+        },
+        {
+          cwd: fx.repo,
+          env: { ...process.env, HOME: join(fx.root, "home"), ...ENV },
+          invocation: { executable: cliExecutable, entryPoint: alignfirstBin },
+          output: { text: () => {}, diagnostic: () => {}, write: () => {}, isTTY: false },
+          command: parseDevArgs(["up"]),
+        },
+      );
+      const spawnedPid = spawns(fx)[0].pid;
+      try {
+        await waitUntil(
+          () => readDevServers(fx.repo, storage.registryDir).servers.length === 0,
+          "detached watchdog companion-registry stop",
+        );
+        await waitUntil(() => !isAlive(spawnedPid), "expired companion spawn pid");
+      } finally {
+        if (isAlive(spawnedPid)) {
+          try {
+            process.kill(-spawnedPid, "SIGKILL");
+          } catch {
+            /* already gone */
+          }
+        }
+      }
     },
     TIMEOUT_MS,
   );

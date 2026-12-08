@@ -8,7 +8,6 @@ import { ConfigError, WorkspaceError } from "../src/errors.js";
 import { isProcessAlive } from "../src/process-control.js";
 import { withRegistryLock } from "../src/registry-lock.js";
 import type { CallbackServer, SpawnServer } from "../src/server-descriptor.js";
-import { resolveWorkspaceStorage } from "../src/storage.js";
 import { updateWorkspaces } from "../src/workspaces.js";
 import {
   addWorktree,
@@ -193,7 +192,6 @@ describe("dev maximum duration", () => {
     };
     const config = devConfig({
       recipe: MANIFEST_RECIPE,
-      storage: resolveWorkspaceStorage({ in: "project", mainWorktree: fx.repo }, fx.repo),
       resolveStartSettings: () => ({ maxDurationMinutes: 10 }),
       servers: [
         callback("docker", events),

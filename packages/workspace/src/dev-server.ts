@@ -190,16 +190,22 @@ interface RuntimeDevConfig extends DevServerConfig {
   output: WorkspaceOutput;
 }
 
-function createKernel(config: DevServerConfig, operation: WorkspaceOperation): DevKernel {
+function createKernel(
+  config: DevServerConfig,
+  operation: WorkspaceOperation & { command: DevCommand },
+): DevKernel {
   const ports = config.ports === undefined ? undefined : resolveDevPortsConfig(config.ports);
   checkSpawnPortNames(config.servers, ports);
   const worktree = detectWorktree(operation.cwd);
+  const explicitRegistryDir =
+    operation.command.kind === "expire" ? operation.command.registryDir : undefined;
   return {
     ...operation,
     config: { ...config, output: operation.output },
     ports,
     worktree,
     registryDir:
+      explicitRegistryDir ??
       config.storage?.registryDir ??
       resolve(worktree.mainWorktree, registryDirFor(config.runtimeDir)),
   };
@@ -510,12 +516,12 @@ async function runStartChecks(
   }
 }
 
-/** The detached watchdog reloads recipe and storage through the installed CLI. */
+/** The detached watchdog loads its stop commands from the manifest. */
 function assertWatchdogCanStop(config: DevServerConfig): void {
-  if (config.maxDurationMinutes === undefined) return;
-  if (config.recipe.kind === "manifest" && config.storage !== undefined) return;
+  if (config.maxDurationMinutes === undefined || config.recipe.kind === "manifest") return;
+  if (callbackServersOf(config).length === 0) return;
   throw new ConfigError(
-    "A maximum duration requires a manifest recipe and host-managed storage: the watchdog reloads them through the CLI.",
+    "A maximum duration with callback servers requires a manifest recipe: the watchdog cannot stop in-memory callbacks.",
   );
 }
 
@@ -622,6 +628,8 @@ async function launchMaxDurationWatchdog(
     "__expire",
     "--instance",
     instanceId,
+    "--registry-dir",
+    kernel.registryDir,
   ]);
   if (config.storage)
     assertRuntimeOwnership(resolveWorkspaceStorage(config.storage, entry.worktree));
