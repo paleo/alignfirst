@@ -199,7 +199,7 @@ async function preparePathStep(
   if (found !== undefined && runsLauncher(found, store.launcher)) return [];
   if (found !== undefined) ctx.stdout.write(`The alignfirst found first on PATH is ${found}.\n`);
   const directory = dirname(entry);
-  const setup = pathSetupOf(directory, ctx.home, ctx.env);
+  const setup = pathSetupOf(directory, ctx.home, ctx.env, process.platform);
   if (await ensureInProfile(ctx, directory, setup))
     return ["- Open a new shell, or run this line in the current one:", `  ${setup.line}`];
   return [`- Add this line to ${setup.profile}, then open a new shell:`, `  ${setup.line}`];

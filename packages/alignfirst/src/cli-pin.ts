@@ -99,7 +99,7 @@ function inspectInstall(ctx: CommandContext): InspectionLine[] {
 
 /** The skills call the bare `alignfirst`: they fail without it. */
 function describeMissingFromPath(ctx: CommandContext, entry: string): InspectionLine {
-  const { profile, line } = pathSetupOf(dirname(entry), ctx.home, ctx.env);
+  const { profile, line } = pathSetupOf(dirname(entry), ctx.home, ctx.env, process.platform);
   const text = `alignfirst is missing from PATH; repair: add \`${line}\` to ${profile}, then open a new shell`;
   // A macOS app started from the Dock gets a minimal PATH, without the shell profile.
   const dock =

@@ -9,7 +9,12 @@ export interface PathSetup {
   line: string;
 }
 
-export function pathSetupOf(directory: string, home: string, env: NodeJS.ProcessEnv): PathSetup {
+export function pathSetupOf(
+  directory: string,
+  home: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): PathSetup {
   const shell = basename(env.SHELL ?? "sh");
   if (shell === "fish")
     return {
@@ -17,19 +22,30 @@ export function pathSetupOf(directory: string, home: string, env: NodeJS.Process
       line: `fish_add_path "${shellPath(directory, home, "fish")}"`,
     };
   return {
-    profile: posixProfile(shell, home, env),
+    profile: posixProfile(shell, home, env, platform),
     line: `export PATH="${shellPath(directory, home, "posix")}:$PATH"`,
   };
 }
 
-function posixProfile(shell: string, home: string, env: NodeJS.ProcessEnv): string {
+function posixProfile(
+  shell: string,
+  home: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): string {
   if (shell === "zsh") {
     const zdotdir = env.ZDOTDIR === undefined || env.ZDOTDIR === "" ? home : env.ZDOTDIR;
     return join(zdotdir, ".zshrc");
   }
-  const bashrc = join(home, ".bashrc");
-  if (shell === "bash" && existsSync(bashrc)) return bashrc;
+  if (shell === "bash") return bashProfile(home, platform);
   return join(home, ".profile");
+}
+
+/** The macOS Terminal opens login shells, which read `~/.bash_profile` and skip `~/.bashrc`. */
+function bashProfile(home: string, platform: NodeJS.Platform): string {
+  if (platform === "darwin") return join(home, ".bash_profile");
+  const bashrc = join(home, ".bashrc");
+  return existsSync(bashrc) ? bashrc : join(home, ".profile");
 }
 
 /** The directory inside double quotes, as `$HOME/…` when it lies under the home. */
