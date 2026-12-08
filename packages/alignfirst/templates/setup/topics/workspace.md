@@ -132,7 +132,7 @@ The cleanup commands and their guarantees are in `{{CMD}} workspace --guide`. An
 
 ### Teardown by name
 
-An existing target uses its current branch's recipe, commands, cwd and env. A missing manifest-backed target requires main's purge recipe, which runs there with the missing target's recorded identity and path. Name or label resources with `composeProject`, or with durable name-keyed records under main; never depend on deleted target files. Main's recipe must cover the resource families of every participating branch. Pass an explicit Compose `-p` on every operation. Stop and purge scripts must be idempotent and propagate failures.
+An existing target uses its current branch's recipe, commands, cwd and env. For a missing manifest-backed target, main's purge recipe runs from main with the missing target's recorded identity and path when declared. Without one, cleanup releases the target without purge and reports it on stderr. Name or label resources with `composeProject`, or with durable name-keyed records under main; never depend on deleted target files. Main's recipe must cover the resource families of every participating branch. Pass an explicit Compose `-p` on every operation. Stop and purge scripts must be idempotent and propagate failures.
 
 Failed cleanup keeps its records, even after the PIDs exit. The workspace's `cleanupPending` gate then blocks setup, dev setup and startup until a successful workspace cleanup completes both stop and purge. A successful `dev down` alone cannot clear that gate: repair, then retry `workspace teardown`.
 
