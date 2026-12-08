@@ -21,44 +21,51 @@ import {
 
 const VERSION_CHECK_TIMEOUT_MS = 60_000;
 
-export interface AddReleaseOptions {
-  /** The first `install` creates the store; any other caller requires an existing install. */
-  firstInstall?: boolean;
-}
-
 /**
- * Adds the exact release `version` to the store, through `staging/` and a rename. Another session
- * that adds the same release waits on the store lock, then finds it. An incomplete tree of the
- * release is replaced.
+ * Adds the exact release `version` to an existing install. Another session that adds the same
+ * release waits on the store lock, then finds it.
  */
 export async function addRelease(
   store: Store,
   version: string,
   runtime: RuntimeRecord,
   env: NodeJS.ProcessEnv,
-  options: AddReleaseOptions = {},
 ): Promise<void> {
   if (hasRelease(store, version)) return;
   await withStoreLock(store, () => {
-    if (hasRelease(store, version)) return;
     // A concurrent `uninstall` removed the store: adding a release would recreate it.
-    if (options.firstInstall !== true && readInstall(store) === undefined)
+    if (readInstall(store) === undefined)
       throw new CliError(`Error: the CLI is no longer installed in ${store.root}.`);
-    if (existsSync(releaseDir(store, version))) removeReleaseTree(store, version);
-    // Under the lock, no other session stages: what remains was interrupted.
-    rmSync(store.staging, { recursive: true, force: true });
-    const staged = join(store.staging, version);
-    try {
-      stageRelease(staged, version, runtime, env);
-      mkdirSync(store.releases, { recursive: true });
-      renameSync(staged, releaseDir(store, version));
-    } catch (error) {
-      rmSync(staged, { recursive: true, force: true });
-      throw new CliError(
-        `Error: cannot add alignfirst ${version} to ${store.root}: ${reasonOf(error)}`,
-      );
-    }
+    addReleaseUnderLock(store, version, runtime, env);
   });
+}
+
+/**
+ * Adds the release when it is absent, through `staging/` and a rename. An incomplete tree of the
+ * release is replaced. Requires the store lock, so the caller can activate the release in the same
+ * hold.
+ */
+export function addReleaseUnderLock(
+  store: Store,
+  version: string,
+  runtime: RuntimeRecord,
+  env: NodeJS.ProcessEnv,
+): void {
+  if (hasRelease(store, version)) return;
+  if (existsSync(releaseDir(store, version))) removeReleaseTree(store, version);
+  // Under the lock, no other session stages: what remains was interrupted.
+  rmSync(store.staging, { recursive: true, force: true });
+  const staged = join(store.staging, version);
+  try {
+    stageRelease(staged, version, runtime, env);
+    mkdirSync(store.releases, { recursive: true });
+    renameSync(staged, releaseDir(store, version));
+  } catch (error) {
+    rmSync(staged, { recursive: true, force: true });
+    throw new CliError(
+      `Error: cannot add alignfirst ${version} to ${store.root}: ${reasonOf(error)}`,
+    );
+  }
 }
 
 function stageRelease(

@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { RESPAWN_VARIABLE } from "@alignfirst/workspace";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { writeInitialSessionFile } from "../src/code/session-file.js";
@@ -205,6 +206,14 @@ describe("alignfirst CLI version pin", () => {
     const quota = await runMain(["code", "quota"], { cwd, home: temp() });
     expect(quota.code).toBe(1);
     expect(quota.stderr).toContain(OTHER_VERSION);
+  });
+
+  // A self-removal respawns `workspace remove` in the main worktree, whose pin may differ.
+  it("runs a workspace respawn under another version than the pin", async () => {
+    const cwd = temp();
+    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
+    const result = await runMain(["conventions"], { cwd, env: { [RESPAWN_VARIABLE]: "1" } });
+    expect(result.code, result.stderr).toBe(0);
   });
 
   // Workspace setup and cross-worktree stops launch them with the caller's CLI.

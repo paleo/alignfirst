@@ -134,7 +134,8 @@ export async function main(options?: MainOptions): Promise<number> {
     }
     assertNotDelegatedAgent(env, command, args);
     if (!isSettingsExempt(command, args)) assertSettingsFilesValid(ctx);
-    if (!isPinExempt(command, args)) assertPinnedVersion(ctx);
+    // A respawn runs in the parent's release, which passed its own pin check.
+    if (!respawned && !isPinExempt(command, args)) assertPinnedVersion(ctx);
     if (!LAZY_CONFIG_COMMANDS.includes(command)) {
       ctx.projectConfig = resolveProjectConfig(layoutOf(ctx));
     }

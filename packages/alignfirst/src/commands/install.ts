@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 
 import { CliError, toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
-import { type AddReleaseOptions, addRelease } from "../install/add-release.js";
+import { addRelease, addReleaseUnderLock } from "../install/add-release.js";
 import {
   isReusableEntry,
   linkLauncher,
@@ -93,14 +93,18 @@ function assertSupportedPlatform(): void {
 }
 
 /**
- * Adds the running release, makes it the default unless a newer complete release is, then links
- * and enables it.
+ * Enables the installed CLI in the settings, then adds the running release, makes it the default
+ * unless a newer complete release is, and links it, in one hold of the store lock.
  */
 async function setUpInstall(ctx: CommandContext, store: Store, noLink: boolean): Promise<void> {
+  // First: an invalid settings file fails before any change to the store. Without an install,
+  // both settings have no effect.
+  enableInstalledCli(ctx.home);
   const runtime = runningRuntime();
-  await addReleaseVerbosely(ctx, store, ctx.version, runtime, { firstInstall: true });
   const installed: RuntimeRecord = { kind: runtime.kind, path: realpathSync(runtime.path) };
   const { defaultVersion, entry } = await withStoreLock(store, () => {
+    if (!hasRelease(store, ctx.version)) announceAddition(ctx, store, ctx.version);
+    addReleaseUnderLock(store, ctx.version, runtime, ctx.env);
     const current = readDefaultVersion(store);
     const defaultVersion = selectDefault(store, current, ctx.version);
     if (defaultVersion !== current) writeDefaultVersion(store, defaultVersion);
@@ -113,33 +117,19 @@ async function setUpInstall(ctx: CommandContext, store: Store, noLink: boolean):
     });
     return { defaultVersion, entry };
   });
-  enableInstalledCli(ctx.home);
   writeSummary(ctx, store, defaultVersion, entry);
 }
 
 /** The installation takes a while: it says so first. */
-async function addReleaseVerbosely(
-  ctx: CommandContext,
-  store: Store,
-  version: string,
-  runtime: RuntimeRecord,
-  options?: AddReleaseOptions,
-): Promise<void> {
-  if (hasRelease(store, version)) return;
+function announceAddition(ctx: CommandContext, store: Store, version: string): void {
   ctx.stderr.write(`Adding alignfirst ${version} to ${store.root}…\n`);
-  await addRelease(store, version, runtime, ctx.env, options);
 }
 
-/** Requires the store lock. The selected default must be complete: the launcher runs it. */
+/** Requires the store lock and the running release. A newer default stays when it is complete. */
 function selectDefault(store: Store, current: string | undefined, running: string): string {
   const keepsCurrent =
     current !== undefined && compareVersions(current, running) > 0 && hasRelease(store, current);
-  const selected = keepsCurrent ? current : running;
-  if (!hasRelease(store, selected))
-    throw new CliError(
-      `Error: the release ${selected} left ${store.root} during the installation. Retry it.`,
-    );
-  return selected;
+  return keepsCurrent ? current : running;
 }
 
 /**
@@ -201,6 +191,7 @@ async function addVersion(ctx: CommandContext, store: Store, version: string): P
     ctx.stdout.write(`alignfirst ${version} is already in ${store.root}.\n`);
     return;
   }
-  await addReleaseVerbosely(ctx, store, version, runningRuntime());
+  announceAddition(ctx, store, version);
+  await addRelease(store, version, runningRuntime(), ctx.env);
   ctx.stdout.write(`Added alignfirst ${version} to ${store.root}.\n`);
 }
