@@ -421,28 +421,13 @@ describe("registered callback identity (e2e)", () => {
       mkdirSync(dirname(settingsPath), { recursive: true });
       writeFileSync(settingsPath, JSON.stringify({ devServer: { defaultMaxDurationMinutes: 60 } }));
       const trigger = join(fx.root, "expire-now");
-      const clockShim = join(fx.root, "watchdog-clock.cjs");
-      writeFileSync(
-        clockShim,
-        [
-          'const { existsSync } = require("node:fs");',
-          'if (process.argv.includes("__expire")) {',
-          "  const realNow = Date.now;",
-          `  Date.now = () => realNow() + (existsSync(${JSON.stringify(trigger)}) ? 65 * 60_000 : 0);`,
-          "}",
-        ].join("\n"),
-      );
+      const clockEnv = clockShimEnv(fx.root, trigger);
       const readyBarrier = newBarrier(fx, "watchdog-ready.release");
       const started = foreground(
         target,
         {
           E2E_READY_BARRIER: readyBarrier,
-          NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`]
-            .filter(Boolean)
-            .join(" "),
-          BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`]
-            .filter(Boolean)
-            .join(" "),
+          ...clockEnv,
         },
         ["up"],
       );
@@ -466,24 +451,53 @@ describe("registered callback identity (e2e)", () => {
     TIMEOUT_MS,
   );
 
-  it(
-    "expires a programmatic run whose storage differs from the CLI project layout",
-    async () => {
+  it.each(["companion", "customProject"] as const)(
+    "expires a programmatic run (%s) whose storage differs from the CLI project layout",
+    async (mode) => {
       const fx = createFixtureRepo({ portBlock: PORT_BLOCKS.devCallbacks }, (created) =>
         fixtures.push(created),
       );
+      const runtimeRecord = join(fx.root, "stop-runtime-dir.txt");
+      const manifestPath = join(fx.repo, "alignfirst.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      manifest.devServer.servers = [
+        {
+          kind: "command",
+          name: "record-runtime",
+          start: { run: "true" },
+          stop: {
+            run: [
+              cliExecutable,
+              "-e",
+              `require("node:fs").writeFileSync(${JSON.stringify(runtimeRecord)}, JSON.parse(process.env.ALIGNFIRST_WORKSPACE_CONTEXT).runtimeDir)`,
+            ],
+          },
+        },
+        manifest.devServer.servers.at(-1),
+      ];
+      writeFileSync(manifestPath, JSON.stringify(manifest));
+
       const companionDir = join(fx.root, "programmatic-companion");
-      mkdirSync(companionDir, { recursive: true });
-      const storage = resolveWorkspaceStorage(
-        { in: "companion", mainWorktree: fx.repo, companionDir },
-        fx.repo,
-      );
+      if (mode === "companion") mkdirSync(companionDir, { recursive: true });
+      const storage =
+        mode === "companion"
+          ? resolveWorkspaceStorage(
+              { in: "companion", mainWorktree: fx.repo, companionDir },
+              fx.repo,
+            )
+          : undefined;
+      const runtimeDir = storage ? storage.runtimeDirName : ".test-runtime";
+      const expectedRegistryDir =
+        storage?.registryDir ?? join(fx.repo, ".test-runtime", "workspace-registry");
+      const expectedRuntimeDir = storage?.runtimeDir ?? join(fx.repo, ".test-runtime");
+      const trigger = join(fx.root, "expire-now");
+      const clockEnv = clockShimEnv(fx.root, trigger);
       await runDevServer(
         {
           recipe: { kind: "manifest", file: "alignfirst.json", in: "project" },
-          runtimeDir: storage.runtimeDirName,
+          runtimeDir,
           storage,
-          maxDurationMinutes: 0,
+          maxDurationMinutes: 60,
           servers: [
             {
               kind: "spawn",
@@ -499,7 +513,7 @@ describe("registered callback identity (e2e)", () => {
         },
         {
           cwd: fx.repo,
-          env: { ...process.env, HOME: join(fx.root, "home"), ...ENV },
+          env: { ...process.env, HOME: join(fx.root, "home"), ...ENV, ...clockEnv },
           invocation: { executable: cliExecutable, entryPoint: alignfirstBin },
           output: { text: () => {}, diagnostic: () => {}, write: () => {}, isTTY: false },
           command: parseDevArgs(["up"]),
@@ -507,11 +521,13 @@ describe("registered callback identity (e2e)", () => {
       );
       const spawnedPid = spawns(fx)[0].pid;
       try {
+        writeFileSync(trigger, "");
         await waitUntil(
-          () => readDevServers(fx.repo, storage.registryDir).servers.length === 0,
-          "detached watchdog companion-registry stop",
+          () => readDevServers(fx.repo, expectedRegistryDir).servers.length === 0,
+          `detached watchdog ${mode} stop`,
         );
-        await waitUntil(() => !isAlive(spawnedPid), "expired companion spawn pid");
+        await waitUntil(() => !isAlive(spawnedPid), `expired ${mode} spawn pid`);
+        expect(readFileSync(runtimeRecord, "utf8")).toBe(expectedRuntimeDir);
       } finally {
         if (isAlive(spawnedPid)) {
           try {
@@ -525,6 +541,24 @@ describe("registered callback identity (e2e)", () => {
     TIMEOUT_MS,
   );
 });
+
+function clockShimEnv(root: string, trigger: string): Record<string, string> {
+  const clockShim = join(root, "watchdog-clock.cjs");
+  writeFileSync(
+    clockShim,
+    [
+      'const { existsSync } = require("node:fs");',
+      'if (process.argv.includes("__expire")) {',
+      "  const realNow = Date.now;",
+      `  Date.now = () => realNow() + (existsSync(${JSON.stringify(trigger)}) ? 65 * 60_000 : 0);`,
+      "}",
+    ].join("\n"),
+  );
+  return {
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`].filter(Boolean).join(" "),
+    BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`].filter(Boolean).join(" "),
+  };
+}
 
 function prepareTarget(devSetup = true, companionRuntime = false, legacyService = false): Target {
   const fx = createFixtureRepo(

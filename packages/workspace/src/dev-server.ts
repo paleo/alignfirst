@@ -622,7 +622,8 @@ async function launchMaxDurationWatchdog(
   instanceId: string,
 ): Promise<void> {
   const { config } = kernel;
-  const log = watchdogLogPath(runtimeDirForTarget(config, entry.worktree));
+  const runtimeDir = runtimeDirForTarget(config, entry.worktree);
+  const log = watchdogLogPath(runtimeDir);
   const invocation = installedCliCommand(kernel.invocation, [
     "dev",
     "__expire",
@@ -630,6 +631,8 @@ async function launchMaxDurationWatchdog(
     instanceId,
     "--registry-dir",
     kernel.registryDir,
+    "--runtime-dir",
+    runtimeDir,
   ]);
   if (config.storage)
     assertRuntimeOwnership(resolveWorkspaceStorage(config.storage, entry.worktree));

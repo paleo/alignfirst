@@ -347,7 +347,7 @@ export type DevCommand =
       preparationToken?: string;
       verbose?: boolean;
     }
-  | { kind: "expire"; instanceId: string; registryDir?: string }
+  | { kind: "expire"; instanceId: string; registryDir?: string; runtimeDir?: string }
   | { kind: "help" };
 
 export function parseDevArgs(argv: string[]): DevCommand {
@@ -489,6 +489,7 @@ function parseExpire(tokens: string[]): DevCommand {
     options: {
       instance: { type: "string" },
       "registry-dir": { type: "string" },
+      "runtime-dir": { type: "string" },
     },
     allowPositionals: true,
     strict: true,
@@ -499,10 +500,14 @@ function parseExpire(tokens: string[]): DevCommand {
   const registryDir = values["registry-dir"];
   if (registryDir !== undefined && !isAbsolute(registryDir))
     throw new ConfigError("`dev __expire --registry-dir` requires an absolute path.");
+  const runtimeDir = values["runtime-dir"];
+  if (runtimeDir !== undefined && !isAbsolute(runtimeDir))
+    throw new ConfigError("`dev __expire --runtime-dir` requires an absolute path.");
   return {
     kind: "expire",
     instanceId: values.instance,
     ...(registryDir === undefined ? {} : { registryDir }),
+    ...(runtimeDir === undefined ? {} : { runtimeDir }),
   };
 }
 

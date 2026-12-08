@@ -139,7 +139,7 @@ export type {
 } from "./file-entries.js";
 
 export { withRegistryLock } from "./registry-lock.js";
-export { assertRegistryOwnership, registryOwner } from "./registry-ownership.js";
+export { assertRegistryOwnership } from "./registry-ownership.js";
 export type { RegistryOwner } from "./registry-ownership.js";
 export {
   assertRuntimeOwnership,

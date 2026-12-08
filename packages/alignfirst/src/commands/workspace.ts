@@ -13,10 +13,8 @@ import {
   readWorkspaceInventory,
   readWorkspaces,
   registryDirFor,
-  registryOwner,
   renderWorkspaceHelp,
   renderDevHelp,
-  resolveWorkspaceStorage,
   runDevServer,
   runWorkspace,
   selectWorkspaceRecord,
@@ -33,7 +31,7 @@ import {
 } from "@alignfirst/workspace";
 import { git, canonicalPath } from "@alignfirst/workspace/git";
 import { realpathSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { CliError } from "../cli-error.js";
@@ -172,23 +170,19 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
     const root = detectWorktree(ctx.cwd);
     const selected = operation.host?.loadWorkspace?.(root.currentWorktree);
     if (selected === undefined) throw new WorkspaceError("Missing workspace configuration host.");
-    const expireTarget =
-      command.kind === "expire" && command.registryDir !== undefined
-        ? expireStorage(root, command.registryDir, selected.storage)
-        : undefined;
-    const storage = expireTarget ? expireTarget.storage : selected.storage;
-    const runtimeDir = expireTarget ? expireTarget.runtimeDir : selected.runtimeDir;
-    const registryDir =
-      expireTarget?.registryDir ?? storage?.registryDir ?? registryDirFor(runtimeDir);
-    warnLegacyRuntime(ctx, storage);
     const recipe = selected.recipe;
-    assertRegistryOwnership(root.mainWorktree, root.currentWorktree, registryDir);
+    const registryDir = selected.storage?.registryDir ?? registryDirFor(selected.runtimeDir);
+    if (command.kind !== "expire") {
+      warnLegacyRuntime(ctx, selected.storage);
+      assertRegistryOwnership(root.mainWorktree, root.currentWorktree, registryDir);
+    }
     const adapted = adaptWorkspaceManifest(selected.settings ?? {}, {
       recipe,
       mainWorktree: root.mainWorktree,
       configurationDir: selected.configurationDir,
-      companionDir: storage?.companionDir ?? selected.companionDir,
-      storage,
+      companionDir: selected.companionDir,
+      storage: selected.storage,
+      runtimeDir: command.kind === "expire" ? command.runtimeDir : undefined,
       env: ctx.env,
       output,
       signal: controller.signal,
@@ -214,8 +208,8 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
     }
     await runDevServer(
       adapted.devServer ?? {
-        runtimeDir,
-        storage,
+        runtimeDir: selected.runtimeDir,
+        storage: selected.storage,
         recipe,
         servers: [],
         signal: controller.signal,
@@ -234,37 +228,6 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
       process.removeListener("SIGTERM", cancel);
     }
   }
-}
-
-function expireStorage(
-  root: { mainWorktree: string; currentWorktree: string },
-  explicitRegistryDir: string,
-  selectedStorage: WorkspaceStorage | undefined,
-): { storage?: WorkspaceStorage; runtimeDir: string; registryDir: string } {
-  const owner = registryOwner(root.mainWorktree, explicitRegistryDir);
-  if (selectedStorage?.registryDir === owner.registryDir) {
-    return {
-      storage: selectedStorage,
-      runtimeDir: selectedStorage.runtimeDirName,
-      registryDir: owner.registryDir,
-    };
-  }
-  if (owner.in === "companion") {
-    const companionDir = dirname(dirname(owner.registryDir));
-    const storage = resolveWorkspaceStorage(
-      { in: "companion", mainWorktree: root.mainWorktree, companionDir },
-      root.currentWorktree,
-    );
-    return {
-      storage: storage.registryDir === owner.registryDir ? storage : undefined,
-      runtimeDir: storage.runtimeDirName,
-      registryDir: owner.registryDir,
-    };
-  }
-  return {
-    runtimeDir: relative(root.mainWorktree, dirname(owner.registryDir)),
-    registryDir: owner.registryDir,
-  };
 }
 
 function defaultMaxDurationMinutes(ctx: CommandContext): number | undefined {
