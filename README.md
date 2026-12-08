@@ -18,7 +18,7 @@ npx skills add https://github.com/paleo/alignfirst --global --skill alassistant
 Or (if your AlignDev had settings) just ask your agent:
 
 ```
-The `aligndev` skill and setup is outdated. Run `npx -y alignfirst setup`, understand the output. We don't want to rename the `_aligndev` session directories: we keep them for history, except for the most recent sessions that could be not finished. Ask your user for confirmation before upgrading your setup. When you write to your user, avoid any wall of text, be concise and simple, however give all the context your user need.
+The `aligndev` skill and setup are outdated. Run `npx -y alignfirst setup`, understand the output. We don't want to rename the `_aligndev` session directories: we keep them for history, except for the most recent sessions that could be not finished. Ask your user for confirmation before upgrading your setup. When you write to your user, avoid any wall of text, be concise and simple, however give all the context your user need.
 ```
 
 ## Install the command skills
