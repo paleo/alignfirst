@@ -272,7 +272,7 @@ Topic identifiers:
 
 ### Plan files are the agent's material
 
-Before acting on any file the user names under `.plans/`, complete `{{GUIDE}} work-files-setup`, then run `{{CMD}} sync`. Then never read a plan file, main plans included. A request to execute a plan means: read the spec next to it when one exists — same directory, same leading letter (`A1-spec.md` for `A2-plan.md`) — then hand the plan's path to the agent, as the delegation guide describes.
+Before acting on any file the user names under `.plans/`, complete `{{GUIDE}} work-files-setup`, then run `{{CMD}} sync`. Then never read a plan file, main plans included. A request to execute a plan means: read the spec next to it when one exists — same directory, same leading letter (`A1-spec.md` for `A2-plan.md`) — then hand the plan's path to the agent, as the delegation guide describes. A spec or a plan handed over without an action asks you to carry its ticket to the end.
 
 For the `.plans/` directory's task directories, cycles, filenames, and artifact conventions, run `{{CMD}} guide` from PROJECT_PATH; its output ends with the ticket directory and work file rules. Project instructions only define whether and how the directory is shared.
 

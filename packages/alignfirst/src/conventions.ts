@@ -63,9 +63,15 @@ function renderAgentAttribution(ctx: CommandContext): string | undefined {
 
 export function commitSubject(commit: CommitConfig): CommitSubject {
   if (commit.ticketReference === "bracketed")
-    return { subject: "`type: [TICKET_ID] summary`", side: "`type: summary` for `side-N`" };
+    return {
+      subject: "`type: [TICKET_ID] summary`, one `[TICKET_ID]` per ticket",
+      side: "`type: summary` for `side-N`",
+    };
   if (commit.ticketReference === "bracketedHash")
-    return { subject: "`type: [#TICKET_ID] summary`", side: "`type: summary` for `side-N`" };
+    return {
+      subject: "`type: [#TICKET_ID] summary`, one `[#TICKET_ID]` per ticket",
+      side: "`type: summary` for `side-N`",
+    };
   return { subject: "`type: summary`" };
 }
 
