@@ -34,10 +34,17 @@ describe("shell profile", () => {
     expect(setup.profile).toBe(join(home, ".bashrc"));
   });
 
-  it("takes ~/.bash_profile for bash on macOS, even beside ~/.bashrc", () => {
-    writeFileSync(join(home, ".bashrc"), "");
+  // A login shell reads only the first existing file: writing to another one would be ignored, and
+  // creating ~/.bash_profile would hide the existing one.
+  it.each([
+    { existing: [".bashrc"], profile: ".bash_profile" },
+    { existing: [".bashrc", ".profile"], profile: ".profile" },
+    { existing: [".bash_login", ".profile"], profile: ".bash_login" },
+    { existing: [".bash_profile", ".bash_login", ".profile"], profile: ".bash_profile" },
+  ])("takes $profile for bash on macOS beside $existing", ({ existing, profile }) => {
+    for (const name of existing) writeFileSync(join(home, name), "");
     const setup = pathSetupOf(join(home, ".local", "bin"), home, { SHELL: "/bin/bash" }, "darwin");
-    expect(setup.profile).toBe(join(home, ".bash_profile"));
+    expect(setup.profile).toBe(join(home, profile));
   });
 });
 

@@ -37,12 +37,12 @@ The profile follows `$SHELL`:
 | Shell | Profile | Line for `~/.local/bin` |
 | --- | --- | --- |
 | zsh | `${ZDOTDIR:-$HOME}/.zshrc` | `export PATH="$HOME/.local/bin:$PATH"` |
-| bash on macOS | `~/.bash_profile` | `export PATH="$HOME/.local/bin:$PATH"` |
+| bash on macOS | The first of `~/.bash_profile`, `~/.bash_login` and `~/.profile`, else a new `~/.bash_profile` | `export PATH="$HOME/.local/bin:$PATH"` |
 | bash elsewhere | `~/.bashrc`, else `~/.profile` | `export PATH="$HOME/.local/bin:$PATH"` |
 | fish | `~/.config/fish/config.fish` | `fish_add_path "$HOME/.local/bin"` |
 | Other | `~/.profile` | `export PATH="$HOME/.local/bin:$PATH"` |
 
-The macOS Terminal opens login shells, which read `~/.bash_profile` and skip `~/.bashrc`. On macOS, `~/.local/bin` is missing from the default `PATH`. An app started from the Dock gets a minimal `PATH` and may ignore the shell profile, so a harness started this way may not find `alignfirst`. Start it from a terminal, or check its documentation.
+The macOS Terminal opens login shells. They skip `~/.bashrc` and read only the first of the three login files. On macOS, `~/.local/bin` is missing from the default `PATH`. An app started from the Dock gets a minimal `PATH` and may ignore the shell profile, so a harness started this way may not find `alignfirst`. Start it from a terminal, or check its documentation.
 
 ### The runtime
 

@@ -41,9 +41,16 @@ function posixProfile(
   return join(home, ".profile");
 }
 
-/** The macOS Terminal opens login shells, which read `~/.bash_profile` and skip `~/.bashrc`. */
+/**
+ * The macOS Terminal opens login shells. They skip `~/.bashrc` and read the first existing file
+ * among `~/.bash_profile`, `~/.bash_login` and `~/.profile`: a new `~/.bash_profile` would hide
+ * the other two.
+ */
 function bashProfile(home: string, platform: NodeJS.Platform): string {
-  if (platform === "darwin") return join(home, ".bash_profile");
+  if (platform === "darwin") {
+    const loginFiles = [".bash_profile", ".bash_login", ".profile"].map((name) => join(home, name));
+    return loginFiles.find((file) => existsSync(file)) ?? loginFiles[0];
+  }
   const bashrc = join(home, ".bashrc");
   return existsSync(bashrc) ? bashrc : join(home, ".profile");
 }
