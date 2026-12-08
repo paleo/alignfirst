@@ -57,12 +57,6 @@ npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx
   --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
-### Why you are protected despite the Snyk red flags
-
-On skills.sh, Snyk randomly flags some skills of the `npx` variant because they run an unpinned package through `npx -y`. These skills are stubs, and the instructions come from the npm package. The default skills call the installed CLI instead.
-
-GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from. Anyone can audit the exact code of a release: the **Provenance** box of its [npm page](https://www.npmjs.com/package/alignfirst) shows it. Opt-in preview versions carry no provenance. Under Node.js, the installed CLI verifies the registry signatures of every release it adds.
-
 ## Protocols
 
 These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
