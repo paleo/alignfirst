@@ -64,6 +64,16 @@ function shellQuote(value: string): string {
  * `brew`; `~/.local/bin`. Each must be writable and hold no foreign `alignfirst`.
  */
 export function selectPathEntry(home: string, path: string): string {
+  const selected = freePathEntry(home, path);
+  if (selected !== undefined) return selected;
+  throw new CliError(
+    `Error: ${fallbackEntry(home)} exists and is not the AlignFirst launcher. Remove it, or ` +
+      "install with --no-link and link the launcher yourself.",
+  );
+}
+
+/** The entry that `selectPathEntry` takes, none when a foreign `alignfirst` holds the fallback. */
+export function freePathEntry(home: string, path: string): string | undefined {
   const { launcher } = storeOf(home);
   const directories = pathDirectories(path);
   const personal = [join(home, ".local", "bin"), join(home, "bin")];
@@ -73,13 +83,13 @@ export function selectPathEntry(home: string, path: string): string {
     directories.find((directory) => personal.includes(directory) && usable(directory)) ??
     directories.find((directory) => isExecutable(join(directory, "brew")) && usable(directory));
   if (selected !== undefined) return join(selected, BINARY);
-  const fallback = personal[0];
-  if (holdsForeignEntry(fallback, launcher))
-    throw new CliError(
-      `Error: ${join(fallback, BINARY)} exists and is not the AlignFirst launcher. Remove it, or ` +
-        "install with --no-link and link the launcher yourself.",
-    );
-  return join(fallback, BINARY);
+  const fallback = fallbackEntry(home);
+  return holdsForeignEntry(dirname(fallback), launcher) ? undefined : fallback;
+}
+
+/** The last candidate of the entry selection: `~/.local/bin/alignfirst`. */
+export function fallbackEntry(home: string): string {
+  return join(home, ".local", "bin", BINARY);
 }
 
 function pathDirectories(path: string): string[] {

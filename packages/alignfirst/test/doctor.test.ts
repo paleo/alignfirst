@@ -202,6 +202,29 @@ describe("doctor command", () => {
     expect(levelOf(competing.stdout, "alignfirst install")).toBe("error");
   });
 
+  // `install` rejects a foreign ~/.local/bin/alignfirst when no other entry is free.
+  it("names the file that blocks the install", async () => {
+    const home = temp();
+    const store = join(home, ".alignfirst", "install");
+    const blocking = join(home, ".local", "bin", "alignfirst");
+    mkdirSync(join(store, "bin"), { recursive: true });
+    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    writeFileSync(join(store, "current-version"), "5.0.0\n");
+    writeFileSync(join(store, "bin", "alignfirst"), "#!/bin/sh\n", { mode: 0o755 });
+    writeFileSync(blocking, "#!/bin/sh\n", { mode: 0o755 });
+    writeFileSync(
+      join(store, "install.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        runtime: { kind: "node", path: process.execPath },
+        pathEntry: join(home, "bin", "alignfirst"),
+      }),
+    );
+    const env = { SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" };
+    const result = await runMain(["doctor"], { cwd: home, env, home });
+    expect(levelOf(result.stdout, blocking)).toBe("error");
+  });
+
   it("reports the alassistant skill at info level without expecting it", async () => {
     const home = temp();
     const root = join(home, ".agents", "skills");

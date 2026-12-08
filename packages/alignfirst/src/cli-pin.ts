@@ -5,7 +5,14 @@ import { dirname } from "node:path";
 import { CliError } from "./cli-error.js";
 import type { CommandContext } from "./context.js";
 import type { InspectionLine } from "./inspection.js";
-import { findBinaryOnPath, leadsToLauncher, runsLauncher } from "./install/launcher.js";
+import {
+  fallbackEntry,
+  findBinaryOnPath,
+  freePathEntry,
+  isReusableEntry,
+  leadsToLauncher,
+  runsLauncher,
+} from "./install/launcher.js";
 import { pathSetupOf } from "./install/shell-profile.js";
 import { readInstall, storeOf } from "./install/store.js";
 import { isPlainObject } from "./json-shape.js";
@@ -102,17 +109,31 @@ function inspectLauncherOnPath(
 ): InspectionLine | undefined {
   const found = ctx.env.PATH === undefined ? undefined : findBinaryOnPath(ctx.env.PATH);
   if (found !== undefined && runsLauncher(found, launcher)) return;
-  if (!leadsToLauncher(entry, launcher))
-    return {
-      level: "error",
-      text: `${entry} does not run the launcher ${launcher}; repair: ${ctx.runnerForm} install`,
-    };
+  if (!leadsToLauncher(entry, launcher)) return describeBrokenEntry(ctx, entry, launcher);
   if (found !== undefined)
     return {
       level: "warn",
       text: `the alignfirst on PATH is ${found}, not the launcher ${launcher}`,
     };
   return describeMissingFromPath(ctx, entry);
+}
+
+/**
+ * `install` repairs the entry, or takes another one. It fails when every candidate is taken: the
+ * foreign file in the way comes first.
+ */
+function describeBrokenEntry(ctx: CommandContext, entry: string, launcher: string): InspectionLine {
+  const blocked =
+    !isReusableEntry(entry, launcher) && freePathEntry(ctx.home, ctx.env.PATH ?? "") === undefined;
+  if (blocked)
+    return {
+      level: "error",
+      text: `${fallbackEntry(ctx.home)} is not the launcher and leaves no free PATH entry; repair: remove it, then run ${ctx.runnerForm} install`,
+    };
+  return {
+    level: "error",
+    text: `${entry} does not run the launcher ${launcher}; repair: ${ctx.runnerForm} install`,
+  };
 }
 
 function describeMissingFromPath(ctx: CommandContext, entry: string): InspectionLine {

@@ -42,7 +42,7 @@ The profile follows `$SHELL`:
 | fish | `${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish` | `fish_add_path --path --move "$HOME/.local/bin"` |
 | Other | `~/.profile` | `export PATH="$HOME/.local/bin:$PATH"` |
 
-The macOS Terminal opens login shells. They skip `~/.bashrc` and read only the first of the three login files. Terminals elsewhere open non-login shells, which read only `~/.bashrc`. A login bash, such as over SSH, reads `~/.bashrc` only when its login file loads it. The default login files of Linux distributions do; otherwise, load `~/.bashrc` from `~/.bash_profile` or `~/.profile`. On macOS, `~/.local/bin` is missing from the default `PATH`. An app started from the Dock gets a minimal `PATH` and may ignore the shell profile, so a harness started this way may not find `alignfirst`. Start it from a terminal, or check its documentation.
+The macOS Terminal opens login shells. They skip `~/.bashrc` and read only the first of the three login files. Terminals elsewhere open non-login shells, which read only `~/.bashrc`. A login bash, such as over SSH, reads only the first existing file among `~/.bash_profile`, `~/.bash_login` and `~/.profile`, and reads `~/.bashrc` only when that file loads it. The default login files of Linux distributions do; otherwise, load `~/.bashrc` from that file. On macOS, `~/.local/bin` is missing from the default `PATH`. An app started from the Dock gets a minimal `PATH` and may ignore the shell profile, so a harness started this way may not find `alignfirst`. Start it from a terminal, or check its documentation.
 
 ### The runtime
 
@@ -73,7 +73,7 @@ A pin selects a release of the store, fetched on first use; see `{{CMD}} setup g
 
 ## Diagnose
 
-`{{CMD}} doctor` shows the install with its default release and launcher, and the two settings. It reports a missing recorded runtime, an `alignfirst` missing from `PATH` with the line for the shell profile, a link that no longer runs the launcher, an `alignfirst` on `PATH` that is not the launcher, and the error of a failed background update.
+`{{CMD}} doctor` shows the install with its default release and launcher, and the two settings. It reports a missing recorded runtime, an `alignfirst` missing from `PATH` with the line for the shell profile, a link that no longer runs the launcher, with the file to remove when it blocks the repair, an `alignfirst` on `PATH` that is not the launcher, and the error of a failed background update.
 
 | Path under `~/.alignfirst/install/` | Content |
 | --- | --- |
