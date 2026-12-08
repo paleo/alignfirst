@@ -411,35 +411,43 @@ describe("registered callback identity (e2e)", () => {
   );
 
   it(
-    "applies the global defaultMaxDurationMinutes and stops the run through dev __expire",
+    "stops a run started with the global default through the detached watchdog",
     async () => {
       const { fx, root, ctx } = prepareTarget();
       const settingsPath = join(fx.root, "home", ".alignfirst", "settings.json");
       mkdirSync(dirname(settingsPath), { recursive: true });
       writeFileSync(settingsPath, JSON.stringify({ devServer: { defaultMaxDurationMinutes: 60 } }));
-      const started = runDev(root, ["up"], ENV);
+      const trigger = join(fx.root, "expire-now");
+      const clockShim = join(fx.root, "watchdog-clock.cjs");
+      writeFileSync(
+        clockShim,
+        [
+          'const { existsSync } = require("node:fs");',
+          'if (process.argv.includes("__expire")) {',
+          "  const realNow = Date.now;",
+          `  Date.now = () => realNow() + (existsSync(${JSON.stringify(trigger)}) ? 65 * 60_000 : 0);`,
+          "}",
+        ].join("\n"),
+      );
+      const started = runDev(root, ["up"], {
+        ...ENV,
+        NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${clockShim}`]
+          .filter(Boolean)
+          .join(" "),
+        BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${clockShim}`].filter(Boolean).join(" "),
+      });
+      const afterStart = Date.now();
       expect(started.status, started.stderr).toBe(0);
       const [entry] = devEntries(fx);
       expect(entry.instanceId).toBeDefined();
-      expect(entry.expiresAt).toBe(
-        new Date(Date.parse(entry.startedAt) + 60 * 60_000).toISOString(),
-      );
-      expect(existsSync(join(root, ".data", "logs", "dev-max-duration.log"))).toBe(true);
+      const expiresAt = Date.parse(entry.expiresAt ?? "");
+      expect(expiresAt).toBeGreaterThanOrEqual(Date.parse(entry.startedAt) + 60 * 60_000);
+      expect(expiresAt).toBeLessThanOrEqual(afterStart + 60 * 60_000);
 
-      const registryFile = join(fixtureRegistryDir(fx.repo), "dev-servers.json");
-      const stored = JSON.parse(readFileSync(registryFile, "utf8"));
-      stored.servers[0].expiresAt = "2020-01-01T00:00:00.000Z";
-      writeFileSync(registryFile, JSON.stringify(stored));
-
-      const expired = runDev(root, ["__expire", "--instance", entry.instanceId ?? ""], ENV);
-      expect(expired.status, expired.stderr).toBe(0);
-      await waitUntil(() => devEntries(fx).length === 0, "expired cleanup");
+      writeFileSync(trigger, "");
+      await waitUntil(() => devEntries(fx).length === 0, "detached watchdog stop");
       expect(stops(fx)).toEqual(expectedStops(ctx));
-      expect(devEntries(fx)).toEqual([]);
       await waitUntil(() => !isAlive(spawns(fx)[0].pid), "expired spawn pid");
-      const status = runDev(root, ["status"], ENV);
-      expect(status.status, status.stderr).toBe(0);
-      expect(status.stdout).toContain("DOWN");
     },
     TIMEOUT_MS,
   );

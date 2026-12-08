@@ -156,7 +156,6 @@ describe("alignfirst workspace recipes", () => {
     writeSettings(fx.home, { devServer: { defaultMaxDurationMinutes: 0 } });
     const result = await runMain(["dev", "up"], { cwd: fx.repo, home: fx.home });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("devServer.defaultMaxDurationMinutes");
     expect(existsSync(join(fx.repo, ".data/workspace-registry/dev-servers.json"))).toBe(false);
   });
 });

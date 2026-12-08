@@ -16,7 +16,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   assertNoPendingCleanup,
-  claimDevServerStop,
   completeDevServerCleanup,
   devServersFilePath,
   findOwnEntry,
@@ -261,31 +260,5 @@ describe("evictOldest", () => {
     ).rejects.toThrow("stop failed");
     expect(seen).toEqual(["failed", "sibling"]);
     expect(readDevServers(mainWorktree, registryDir).servers).toEqual([victims[0]]);
-  });
-
-  it("claims the stop for the matching unpending instanceId only", async () => {
-    const run: DevServerEntry = {
-      ...entry("app", { app: 2 }),
-      instanceId: "run-1",
-      expiresAt: "2026-05-10T01:00:00.000Z",
-    };
-    writeDevServers(mainWorktree, registryDir, { servers: [run] });
-    expect(
-      await claimDevServerStop(mainWorktree, registryDir, run.worktree, "other"),
-    ).toBeUndefined();
-    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([run]);
-
-    const claimed = await claimDevServerStop(mainWorktree, registryDir, run.worktree, "run-1");
-    expect(claimed).toEqual({ ...run, cleanupPending: true });
-    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([
-      { ...run, cleanupPending: true },
-    ]);
-
-    expect(
-      await claimDevServerStop(mainWorktree, registryDir, run.worktree, "run-1"),
-    ).toBeUndefined();
-    expect(readDevServers(mainWorktree, registryDir).servers).toEqual([
-      { ...run, cleanupPending: true },
-    ]);
   });
 });

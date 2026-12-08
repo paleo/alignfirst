@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -35,7 +35,7 @@ import { claimStartup, releaseStartup } from "./startup-ownership.js";
 import type { StartupOwner } from "./startup-registry.js";
 import { ConfigError, errorMessage, StartupError, WorkspaceError } from "./errors.js";
 import type { RunFileEntry } from "./file-entries.js";
-import { maxDurationLogPath } from "./helpers.js";
+import { watchdogLogPath } from "./helpers.js";
 import {
   awaitAllReady,
   followLogFile,
@@ -486,6 +486,7 @@ async function runStartChecks(
     kernel.config.maxConcurrentDevServers = settings.maxConcurrentDevServers;
     kernel.config.maxDurationMinutes = settings.maxDurationMinutes;
   }
+  assertWatchdogCanStop(kernel.config);
   await admitDevWorkspace(
     devSetupInput(kernel, {
       force: false,
@@ -507,6 +508,15 @@ async function runStartChecks(
   } finally {
     if (!prepared) await releaseStartup(mainWorktree, kernel.registryDir, owner);
   }
+}
+
+/** The detached watchdog loads its stop commands from the manifest. */
+function assertWatchdogCanStop(config: DevServerConfig): void {
+  if (config.maxDurationMinutes === undefined || config.recipe.kind === "manifest") return;
+  if (callbackServersOf(config).length === 0) return;
+  throw new ConfigError(
+    "A maximum duration with callback servers requires a manifest recipe: the watchdog cannot stop in-memory callbacks.",
+  );
 }
 
 async function prepareStart(
@@ -553,23 +563,19 @@ async function spawnWithRollback(
   onSpawned?: () => void,
 ): Promise<void> {
   const { config } = kernel;
-  const started = new Date();
-  const expiresAt =
-    config.maxDurationMinutes === undefined
-      ? undefined
-      : new Date(started.getTime() + config.maxDurationMinutes * 60_000).toISOString();
   const entry: DevServerEntry = {
     name: workspace.name,
     worktree: workspace.worktree,
     pids: state.spawnPids,
-    startedAt: started.toISOString(),
-    ...(expiresAt === undefined ? {} : { expiresAt }),
+    startedAt: new Date().toISOString(),
     instanceId: owner.id,
     ...(workspace.main ? { main: true } : {}),
   };
   try {
     await spawnAndAwait(config, ctx, state, servers, onSpawned);
     ctx.signal?.throwIfAborted();
+    if (config.maxDurationMinutes !== undefined)
+      entry.expiresAt = new Date(Date.now() + config.maxDurationMinutes * 60_000).toISOString();
     await registerDevServer(kernel.worktree.mainWorktree, kernel.registryDir, entry, owner);
     ctx.signal?.throwIfAborted();
     await launchMaxDurationWatchdog(kernel, entry, owner.id);
@@ -609,7 +615,8 @@ async function launchMaxDurationWatchdog(
   entry: DevServerEntry,
   instanceId: string,
 ): Promise<void> {
-  const log = maxDurationLogPath(runtimeDirForTarget(kernel.config, entry.worktree));
+  const { config } = kernel;
+  const log = watchdogLogPath(runtimeDirForTarget(config, entry.worktree));
   if (entry.expiresAt === undefined) {
     rmSync(log, { force: true });
     return;
@@ -620,9 +627,10 @@ async function launchMaxDurationWatchdog(
     "--instance",
     instanceId,
   ]);
+  if (config.storage)
+    assertRuntimeOwnership(resolveWorkspaceStorage(config.storage, entry.worktree));
   mkdirSync(dirname(log), { recursive: true });
-  writeFileSync(log, "");
-  const fd = openSync(log, "a");
+  const fd = openSync(log, "w");
   try {
     const child = spawn(invocation.executable, invocation.args, {
       detached: true,

@@ -115,33 +115,20 @@ it("checks source-independent recipe semantics after structural validation", () 
     expect(() => validateWorkspaceSettings(settings, "recipe")).toThrow(ConfigError);
 });
 
-it.each([0, 1.5, 525_601, "forever"])("rejects maxDurationMinutes %j", (maxDurationMinutes) => {
-  expect(() =>
+it.each([
+  [0, false],
+  [1, true],
+  [1.5, false],
+  [525_600, true],
+  [525_601, false],
+  ["unlimited", true],
+  ["forever", false],
+])("validates maxDurationMinutes %j (accepted=%s)", (maxDurationMinutes, accepted) => {
+  const validate = () =>
     validateWorkspaceSettings(
       { devServer: { servers: [], maxDurationMinutes: maxDurationMinutes as never } },
       "recipe",
-    ),
-  ).toThrow(ConfigError);
-});
-
-it.each([1, 525_600, "unlimited"] as const)(
-  "accepts maxDurationMinutes %j",
-  (maxDurationMinutes) => {
-    expect(() =>
-      validateWorkspaceSettings({ devServer: { servers: [], maxDurationMinutes } }, "recipe"),
-    ).not.toThrow();
-  },
-);
-
-it.each(["workspace-setup", "dev-max-duration"])("rejects reserved server name %s", (name) => {
-  expect(() =>
-    validateWorkspaceSettings(
-      {
-        devServer: {
-          servers: [{ kind: "spawn", name, exec: { run: "true" }, ready: { log: "ready" } }],
-        },
-      },
-      "recipe",
-    ),
-  ).toThrow(ConfigError);
+    );
+  if (accepted) expect(validate).not.toThrow();
+  else expect(validate).toThrow(ConfigError);
 });

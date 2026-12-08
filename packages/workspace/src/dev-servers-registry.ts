@@ -185,7 +185,7 @@ export async function markDevServerCleanupPending(
   });
 }
 
-/** Claims the stop of one run. Undefined when another command owns it or the run was replaced. */
+/** Marks one run `cleanupPending`. Undefined when a stop is already underway or the run was replaced. */
 export async function claimDevServerStop(
   mainWorktree: string,
   registryDir: string,
