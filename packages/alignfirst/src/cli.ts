@@ -96,6 +96,7 @@ export async function main(options?: MainOptions): Promise<number> {
     cwd: options?.cwd ?? process.cwd(),
     env,
     home: options?.home ?? env.HOME ?? env.USERPROFILE ?? homedir(),
+    stdin: options?.stdin ?? process.stdin,
     stdout: options?.stdout ?? process.stdout,
     stderr: options?.stderr ?? process.stderr,
     form: invocationForm.withArgs,

@@ -1,5 +1,6 @@
 import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -154,6 +155,36 @@ describe("doctor command", () => {
     );
     const installed = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
     expect(installed.stdout).not.toContain(installHint);
+  });
+
+  it("reports an install missing from PATH, with the line for the shell profile", async () => {
+    const home = temp();
+    const store = join(home, ".alignfirst", "install");
+    const localBin = join(home, ".local", "bin");
+    mkdirSync(join(store, "bin"), { recursive: true });
+    writeFileSync(join(store, "current-version"), "5.0.0\n");
+    writeFileSync(join(store, "bin", "alignfirst"), "#!/bin/sh\n", { mode: 0o755 });
+    const pathEntry = join(localBin, "alignfirst");
+    writeFileSync(
+      join(store, "install.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        runtime: { kind: "node", path: process.execPath },
+        pathEntry,
+      }),
+    );
+    mkdirSync(localBin, { recursive: true });
+    symlinkSync(join(store, "bin", "alignfirst"), pathEntry);
+    const line = 'export PATH="$HOME/.local/bin:$PATH"';
+    const env = { SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" };
+
+    const missing = await runMain(["doctor"], { cwd: home, env, home });
+    expect(levelOf(missing.stdout, line)).toBe("error");
+    expect(lineOf(missing.stdout, line)).toContain(join(home, ".zshrc"));
+
+    const onPath = { ...env, PATH: `${localBin}:/usr/bin:/bin` };
+    const found = await runMain(["doctor"], { cwd: home, env: onPath, home });
+    expect(found.stdout).not.toContain(line);
   });
 
   it("reports the alassistant skill at info level without expecting it", async () => {
@@ -378,6 +409,7 @@ function makeContext(home: string, cwd: string, env: NodeJS.ProcessEnv): Command
     form: "alignfirst",
     runnerForm: "npx -y alignfirst",
     version: "0.0.0",
+    stdin: Readable.from([]),
     stdout: makeSink(),
     stderr: makeSink(),
   };

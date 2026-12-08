@@ -3,7 +3,7 @@ title: CLI Installation
 summary: How the CLI installs its npm releases in a private store, runs them through a launcher, resolves the release of each call, hands over between releases, and updates itself.
 read_when:
   - changing `alignfirst install`, `update` or `uninstall`
-  - changing the store, the launcher or the `PATH` entry
+  - changing the store, the launcher, the `PATH` entry or the shell profile edit
   - changing the release resolution or the handover between releases
   - changing `main`, `MainOptions` or the launch evidence
   - changing the background update or the pruning
@@ -42,7 +42,11 @@ The launcher is a POSIX `sh` script with the store and the runtime as absolute, 
 
 The recorded runtime is the real path of the runtime that ran `install` or `update`, so a project's `.nvmrc` and a version-manager shim leave the CLI unaffected.
 
-`install` runs in one hold of the lock. It first enables `autoUpdate` and `preferInstalled` in the settings, so an invalid settings file fails before any change to the store. Without an install, both settings have no effect. It then adds the running release and makes it the default, unless the store holds a newer complete release. It links the launcher from the first match of `selectPathEntry`: `~/.local/bin` or `~/bin`, in `PATH` order; a directory of `PATH` that holds `brew`; `~/.local/bin`. Each must be writable and hold no foreign `alignfirst`, which is an entry whose target is not the launcher. A repeated `install` reuses the recorded entry while it stays valid. `uninstall` removes `preferInstalled`, the entry and the store under the lock, so its settings change never interleaves with an `install`. It removes the entry only when it links to the launcher.
+`install` runs in one hold of the lock. It first enables `autoUpdate` and `preferInstalled` in the settings, so an invalid settings file fails before any change to the store. Without an install, both settings have no effect. It then adds the running release and makes it the default, unless the store holds a newer complete release. It links the launcher from the first match of `selectPathEntry`: `~/.local/bin` or `~/bin`, in `PATH` order; a directory of `PATH` that holds `brew`; `~/.local/bin`. Each must be writable and hold no foreign `alignfirst`, which is an entry whose target is not the launcher. A repeated `install` reuses the recorded entry while it stays valid.
+
+When the first `alignfirst` on `PATH` does not run the launcher, `install` puts the entry's directory first on `PATH` through the shell profile. `pathSetupOf` (`shell-profile.ts`) picks the profile from `$SHELL` and writes the line, with a directory under the home as `$HOME/…`. A profile that already holds the line is left unchanged. Otherwise, at a terminal, `install` asks, with Enter meaning yes, and appends the line. Without a terminal, it only prints the line. The terminal is `MainOptions.stdin` when its `isTTY` is `true`; it defaults to `process.stdin`, and the tests pass a stream that is no terminal.
+
+`uninstall` removes `preferInstalled`, the entry and the store under the lock, so its settings change never interleaves with an `install`. It removes the entry only when it links to the launcher. It leaves the shell profile unchanged: the line may serve other tools.
 
 ## Release resolution
 
@@ -73,4 +77,4 @@ The workspace kernel respawns the CLI for its internal steps, such as `workspace
 
 A store-mode call starts a background `update` when `shouldStartUpdate` holds: `autoUpdate` is `true`, no machine pin is set, and `last-update-check` is older than 24 hours. The call takes `update-claim` without waiting and checks the schedule again, so concurrent calls start one update. It touches `last-update-check` first; when that fails, it starts nothing. It spawns the launcher with `update`, detached, so the update runs with the recorded runtime, never a project's Node.js. Its output overwrites `update.log`.
 
-A failed `update` ends its output with a line that starts with `Error:`. `doctor` and the setup report read the last line of `update.log` against that rule, beside the install, the two settings, a missing recorded runtime and an `alignfirst` on `PATH` that is not the launcher.
+A failed `update` ends its output with a line that starts with `Error:`. `doctor` and the setup report read the last line of `update.log` against that rule, beside the install, the two settings, a missing recorded runtime, an `alignfirst` missing from `PATH` with the line for the shell profile, and an `alignfirst` on `PATH` that is not the launcher.

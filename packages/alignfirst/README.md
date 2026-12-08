@@ -16,7 +16,7 @@ npx -y alignfirst install
 
 With Bun: `bunx --bun alignfirst install`.
 
-The CLI installs itself under `~/.alignfirst/install/` and links `alignfirst` from a directory of your `PATH`, such as `~/.local/bin`. When that directory is missing from `PATH`, the command prints the line to add to your shell profile. On native Windows, use WSL, or the [`npx` variant](#the-npx-variant) of the skills.
+The CLI installs itself under `~/.alignfirst/install/` and links `alignfirst` from a directory of your `PATH`, such as `~/.local/bin`. When that directory is missing from `PATH`, the command offers to add it to your shell profile. On native Windows, use WSL, or the [`npx` variant](#the-npx-variant) of the skills.
 
 The installed CLI updates itself in the background, once a day. To update now, or to remove the CLI:
 

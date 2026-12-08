@@ -1,10 +1,12 @@
 import { readConfigFile } from "@alignfirst/workspace/config";
 import { existsSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { CliError } from "./cli-error.js";
 import type { CommandContext } from "./context.js";
 import type { InspectionLine } from "./inspection.js";
-import { findBinaryOnPath, resolvesTo } from "./install/launcher.js";
+import { findBinaryOnPath, runsLauncher } from "./install/launcher.js";
+import { pathSetupOf } from "./install/shell-profile.js";
 import { readInstall, storeOf } from "./install/store.js";
 import { isPlainObject } from "./json-shape.js";
 import { configSelectionOf } from "./project-layout.js";
@@ -82,15 +84,27 @@ function inspectInstall(ctx: CommandContext): InspectionLine[] {
       text: `the recorded runtime ${record.runtime.path} is missing; repair: ${ctx.runnerForm} install`,
     });
   const found = ctx.env.PATH === undefined ? undefined : findBinaryOnPath(ctx.env.PATH);
-  if (found === undefined || (found !== store.launcher && !resolvesTo(found, store.launcher)))
+  if (found === undefined)
+    lines.push(describeMissingFromPath(ctx, record.pathEntry ?? store.launcher));
+  else if (!runsLauncher(found, store.launcher))
     lines.push({
       level: "warn",
-      text: `the alignfirst on PATH is ${found ?? "missing"}, not the launcher ${store.launcher}`,
+      text: `the alignfirst on PATH is ${found}, not the launcher ${store.launcher}`,
     });
   const failure = lastUpdateFailure(store.updateLog);
   if (failure !== undefined)
     lines.push({ level: "warn", text: `the last background update failed: ${failure}` });
   return lines;
+}
+
+/** The skills call the bare `alignfirst`: they fail without it. */
+function describeMissingFromPath(ctx: CommandContext, entry: string): InspectionLine {
+  const { profile, line } = pathSetupOf(dirname(entry), ctx.home, ctx.env);
+  const text = `alignfirst is missing from PATH; repair: add \`${line}\` to ${profile}, then open a new shell`;
+  // A macOS app started from the Dock gets a minimal PATH, without the shell profile.
+  const dock =
+    "; a harness started from the Dock may not read the profile: start it from a terminal";
+  return { level: "error", text: process.platform === "darwin" ? text + dock : text };
 }
 
 /** A failed update ends its output with a line that starts with `Error:`. */

@@ -2,10 +2,11 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
 
 import { main } from "../src/cli.js";
 import type { CodeOverrides } from "../src/code/code-cli.js";
-import type { Output } from "../src/context.js";
+import type { Input, Output } from "../src/context.js";
 
 export const packageVersion = readPackageVersion();
 
@@ -27,6 +28,8 @@ export interface RunOptions {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   home?: string;
+  /** No terminal by default: a command never waits for an answer. */
+  stdin?: Input;
   codeOverrides?: CodeOverrides;
 }
 
@@ -54,6 +57,7 @@ export async function runMain(args: string[], options: RunOptions): Promise<RunR
     cwd: options.cwd,
     env: options.env ?? {},
     home: options.home ?? DEFAULT_HOME,
+    stdin: options.stdin ?? Readable.from([]),
     stdout,
     stderr,
     codeOverrides: options.codeOverrides,

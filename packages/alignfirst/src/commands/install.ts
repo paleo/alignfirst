@@ -1,20 +1,28 @@
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
+import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 
 import { CliError, toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { errorMessage } from "../errors.js";
 import { addRelease, addReleaseUnderLock } from "../install/add-release.js";
 import {
+  findBinaryOnPath,
   isReusableEntry,
   linkLauncher,
-  type PathEntry,
-  recordedPathEntry,
   resolvesTo,
+  runsLauncher,
   selectPathEntry,
   writeLauncher,
 } from "../install/launcher.js";
 import { runningRuntime } from "../install/package-manager.js";
+import {
+  appendToProfile,
+  type PathSetup,
+  pathSetupOf,
+  profileHoldsLine,
+} from "../install/shell-profile.js";
 import {
   hasRelease,
   readDefaultVersion,
@@ -114,11 +122,13 @@ async function setUpInstall(ctx: CommandContext, store: Store, noLink: boolean):
     writeInstallRecord(store, {
       schemaVersion: 1,
       runtime: installed,
-      ...(entry === undefined ? {} : { pathEntry: entry.path }),
+      ...(entry === undefined ? {} : { pathEntry: entry }),
     });
     return { defaultVersion, entry };
   });
-  writeSummary(ctx, store, defaultVersion, entry);
+  writeInstalled(ctx, store, defaultVersion, entry);
+  const pathStep = await preparePathStep(ctx, store, entry);
+  writeNextSteps(ctx, pathStep);
 }
 
 /** The installation takes a while: it says so first. */
@@ -137,18 +147,17 @@ function selectDefault(store: Store, current: string | undefined, running: strin
  * Reuses the recorded entry while it is valid. With `--no-link`, creates none and keeps a recorded
  * one that still links to the launcher.
  */
-function linkPathEntry(ctx: CommandContext, store: Store, noLink: boolean): PathEntry | undefined {
+function linkPathEntry(ctx: CommandContext, store: Store, noLink: boolean): string | undefined {
   const recorded = readInstallRecord(store)?.pathEntry;
-  const path = ctx.env.PATH ?? "";
   if (noLink) {
     if (recorded === undefined || !resolvesTo(recorded, store.launcher)) return;
-    return recordedPathEntry(recorded, path);
+    return recorded;
   }
   const entry =
     recorded !== undefined && isReusableEntry(recorded, store.launcher)
-      ? recordedPathEntry(recorded, path)
-      : selectPathEntry(ctx.home, path);
-  linkLauncher(entry.path, store.launcher);
+      ? recorded
+      : selectPathEntry(ctx.home, ctx.env.PATH ?? "");
+  linkLauncher(entry, store.launcher);
   return entry;
 }
 
@@ -161,27 +170,81 @@ function enableInstalledCli(home: string): void {
   });
 }
 
-function writeSummary(
+function writeInstalled(
   ctx: CommandContext,
   store: Store,
   defaultVersion: string,
-  entry: PathEntry | undefined,
+  entry: string | undefined,
 ): void {
   const lines = [`Installed alignfirst ${ctx.version} in ${store.root}.`];
   if (defaultVersion !== ctx.version)
     lines.push(`The default release stays ${defaultVersion}, the newer one.`);
   lines.push(`Launcher: ${store.launcher}`);
-  if (entry !== undefined) lines.push(`Linked as ${entry.path}.`);
-  lines.push("", "Next steps:");
+  if (entry !== undefined) lines.push(`Linked as ${entry}.`);
+  ctx.stdout.write(`${lines.join("\n")}\n`);
+}
+
+/**
+ * The step that makes `alignfirst` run the launcher, none when it already does. At a terminal, it
+ * first offers to add the entry's directory to `PATH` in the shell profile.
+ */
+async function preparePathStep(
+  ctx: CommandContext,
+  store: Store,
+  entry: string | undefined,
+): Promise<string[]> {
   if (entry === undefined)
-    lines.push(`- Put the launcher on PATH, or call it by its path: ${store.launcher}`);
-  else if (!entry.onPath)
-    lines.push(
-      "- Add this line to your shell profile, then open a new shell:",
-      `  export PATH="${dirname(entry.path)}:$PATH"`,
-    );
+    return [`- Put the launcher on PATH, or call it by its path: ${store.launcher}`];
+  const found = findBinaryOnPath(ctx.env.PATH ?? "");
+  if (found !== undefined && runsLauncher(found, store.launcher)) return [];
+  if (found !== undefined) ctx.stdout.write(`The alignfirst found first on PATH is ${found}.\n`);
+  const directory = dirname(entry);
+  const setup = pathSetupOf(directory, ctx.home, ctx.env);
+  if (await ensureInProfile(ctx, directory, setup))
+    return ["- Open a new shell, or run this line in the current one:", `  ${setup.line}`];
+  return [`- Add this line to ${setup.profile}, then open a new shell:`, `  ${setup.line}`];
+}
+
+/** The profile holds the line, or the user had it added at a terminal. */
+async function ensureInProfile(
+  ctx: CommandContext,
+  directory: string,
+  setup: PathSetup,
+): Promise<boolean> {
+  if (profileHoldsLine(setup)) {
+    ctx.stdout.write(`${setup.profile} already adds ${directory} to PATH.\n`);
+    return true;
+  }
+  if (ctx.stdin.isTTY !== true) return false;
+  const question = `Add ${directory} to your PATH in ${setup.profile} now? [Y/n] `;
+  if (!(await confirm(ctx, question))) return false;
+  try {
+    appendToProfile(setup);
+  } catch (error) {
+    ctx.stderr.write(`Could not write ${setup.profile}: ${errorMessage(error)}\n`);
+    return false;
+  }
+  ctx.stdout.write(`Added ${directory} to PATH in ${setup.profile}.\n`);
+  return true;
+}
+
+/** An empty answer means yes; an end of input means no. */
+async function confirm(ctx: CommandContext, question: string): Promise<boolean> {
+  ctx.stderr.write(question);
+  const answers = createInterface({ input: ctx.stdin, crlfDelay: Number.POSITIVE_INFINITY });
+  for await (const answer of answers) return !/^no?$/i.test(answer.trim());
+  return false;
+}
+
+function writeNextSteps(ctx: CommandContext, pathStep: string[]): void {
   const skillsInstall = renderSkillsInstall(skillsCommand(callerInvocation(ctx)));
-  lines.push("- Install the skills:", `  ${skillsInstall.replaceAll("\n", "\n  ")}`);
+  const lines = [
+    "",
+    "Next steps:",
+    ...pathStep,
+    "- Install the skills:",
+    `  ${skillsInstall.replaceAll("\n", "\n  ")}`,
+  ];
   ctx.stdout.write(`${lines.join("\n")}\n`);
 }
 

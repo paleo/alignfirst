@@ -26,36 +26,53 @@ afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 describe("PATH entry selection", () => {
   it("takes the personal directory that comes first on PATH", () => {
-    expect(selectPathEntry(home, `${brewBin}:${homeBin}:${localBin}`)).toEqual({
-      path: join(homeBin, "alignfirst"),
-      onPath: true,
-    });
+    expect(selectPathEntry(home, `${brewBin}:${homeBin}:${localBin}`)).toBe(
+      join(homeBin, "alignfirst"),
+    );
   });
 
   it("skips a personal directory that holds a foreign alignfirst", () => {
     writeExecutable(join(homeBin, "alignfirst"));
-    expect(selectPathEntry(home, `${homeBin}:${localBin}`).path).toBe(join(localBin, "alignfirst"));
+    expect(selectPathEntry(home, `${homeBin}:${localBin}`)).toBe(join(localBin, "alignfirst"));
   });
 
   it("reuses a personal directory whose alignfirst links to the launcher", () => {
     symlinkSync(storeOf(home).launcher, join(homeBin, "alignfirst"));
-    expect(selectPathEntry(home, `${homeBin}:${localBin}`).path).toBe(join(homeBin, "alignfirst"));
-  });
-
-  it("falls back to the directory of brew, before ~/.local/bin outside PATH", () => {
-    expect(selectPathEntry(home, `/usr/bin:${brewBin}`).path).toBe(join(brewBin, "alignfirst"));
-  });
-
-  it("ends with ~/.local/bin, reported off PATH", () => {
-    expect(selectPathEntry(home, "/usr/bin")).toEqual({
-      path: join(localBin, "alignfirst"),
-      onPath: false,
-    });
+    expect(selectPathEntry(home, `${homeBin}:${localBin}`)).toBe(join(homeBin, "alignfirst"));
   });
 
   it("fails when ~/.local/bin holds a foreign alignfirst", () => {
     writeExecutable(join(localBin, "alignfirst"));
     expect(() => selectPathEntry(home, "/usr/bin")).toThrow(CliError);
+  });
+});
+
+// macOS starts shells with a PATH that lacks ~/.local/bin, which does not exist by default.
+describe("PATH entry selection on a macOS-like PATH", () => {
+  let systemBin: string;
+
+  beforeEach(() => {
+    systemBin = join(home, "usr", "bin");
+    mkdirSync(systemBin, { recursive: true });
+    rmSync(localBin, { recursive: true });
+  });
+
+  afterEach(() => chmodSync(brewBin, 0o755));
+
+  it("takes a writable Homebrew bin that holds brew", () => {
+    expect(selectPathEntry(home, `${brewBin}:${systemBin}`)).toBe(join(brewBin, "alignfirst"));
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    "ends with ~/.local/bin when another account owns the Homebrew bin",
+    () => {
+      chmodSync(brewBin, 0o555);
+      expect(selectPathEntry(home, `${brewBin}:${systemBin}`)).toBe(join(localBin, "alignfirst"));
+    },
+  );
+
+  it("ends with ~/.local/bin without Homebrew", () => {
+    expect(selectPathEntry(home, systemBin)).toBe(join(localBin, "alignfirst"));
   });
 });
 

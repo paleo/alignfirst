@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { Input } from "../../src/context.js";
 import { releaseBin, releaseCli, type Store, storeOf } from "../../src/install/store.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
 import { makeTempDir, NPX_ENV, packageVersion, runMain, writeSettings } from "../helpers.js";
@@ -43,6 +45,32 @@ describe("install", () => {
   });
 });
 
+describe("install at a terminal", () => {
+  const env = { PATH: "", SHELL: "/bin/zsh" };
+  const line = 'export PATH="$HOME/.local/bin:$PATH"';
+
+  it("adds the PATH line to the shell profile once, by default", async () => {
+    writeStubRelease(packageVersion);
+    for (let run = 0; run < 2; ++run) {
+      const result = await runMain(["install"], { cwd: home, home, env, stdin: terminal("\n") });
+      expect(result.code, result.stderr).toBe(0);
+    }
+    const profile = readFileSync(join(home, ".zshrc"), "utf8");
+    expect(profile.split("\n").filter((candidate) => candidate === line)).toHaveLength(1);
+  });
+
+  it.each([
+    { case: "declined", stdin: terminal("n\n") },
+    { case: "without a terminal", stdin: Readable.from(["y\n"]) },
+  ])("prints the PATH line and leaves the profile alone, $case", async ({ stdin }) => {
+    writeStubRelease(packageVersion);
+    const result = await runMain(["install"], { cwd: home, home, env, stdin });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain(line);
+    expect(existsSync(join(home, ".zshrc"))).toBe(false);
+  });
+});
+
 describe("uninstall", () => {
   it("changes the settings only under the store lock", async () => {
     writeSettings(home, { preferInstalled: true });
@@ -58,6 +86,10 @@ describe("uninstall", () => {
     expect(readSettings().preferInstalled).toBeUndefined();
   });
 });
+
+function terminal(answer: string): Input {
+  return Object.assign(Readable.from([answer]), { isTTY: true });
+}
 
 /** A complete release tree whose `main` returns STUB_EXIT_CODE, so no installation runs. */
 function writeStubRelease(version: string): void {

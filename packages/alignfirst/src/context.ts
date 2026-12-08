@@ -15,9 +15,15 @@ export interface MainOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   home?: string;
+  stdin?: Input;
   stdout?: Output;
   stderr?: Output;
   codeOverrides?: CodeOverrides;
+}
+
+/** A terminal when `isTTY` is `true`: a command may then ask the user. */
+export interface Input extends NodeJS.ReadableStream {
+  isTTY?: boolean;
 }
 
 export interface Output {
@@ -35,6 +41,7 @@ export interface CommandContext extends Streams {
   cwd: string;
   env: NodeJS.ProcessEnv;
   home: string;
+  stdin: Input;
   /** How the caller launched this CLI, for the commands it runs. */
   form: string;
   /** The caller's package runner with an explicit package, for the commands written to a file. */

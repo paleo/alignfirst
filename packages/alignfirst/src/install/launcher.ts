@@ -19,13 +19,6 @@ import { type RuntimeRecord, type Store, storeOf } from "./store.js";
 
 const BINARY = "alignfirst";
 
-/** Where `install` links the launcher. */
-export interface PathEntry {
-  path: string;
-  /** The directory of the entry is on `PATH`. */
-  onPath: boolean;
-}
-
 export function writeLauncher(store: Store, runtime: RuntimeRecord): void {
   mkdirSync(dirname(store.launcher), { recursive: true });
   writeFileAtomically(store.launcher, renderLauncher(store, runtime), 0o755);
@@ -70,7 +63,7 @@ function shellQuote(value: string): string {
  * The first match: `~/.local/bin` or `~/bin`, in `PATH` order; a directory of `PATH` that holds
  * `brew`; `~/.local/bin`. Each must be writable and hold no foreign `alignfirst`.
  */
-export function selectPathEntry(home: string, path: string): PathEntry {
+export function selectPathEntry(home: string, path: string): string {
   const { launcher } = storeOf(home);
   const directories = pathDirectories(path);
   const personal = [join(home, ".local", "bin"), join(home, "bin")];
@@ -79,14 +72,14 @@ export function selectPathEntry(home: string, path: string): PathEntry {
   const selected =
     directories.find((directory) => personal.includes(directory) && usable(directory)) ??
     directories.find((directory) => isExecutable(join(directory, "brew")) && usable(directory));
-  if (selected !== undefined) return { path: join(selected, BINARY), onPath: true };
+  if (selected !== undefined) return join(selected, BINARY);
   const fallback = personal[0];
   if (holdsForeignEntry(fallback, launcher))
     throw new CliError(
       `Error: ${join(fallback, BINARY)} exists and is not the AlignFirst launcher. Remove it, or ` +
         "install with --no-link and link the launcher yourself.",
     );
-  return { path: join(fallback, BINARY), onPath: directories.includes(fallback) };
+  return join(fallback, BINARY);
 }
 
 function pathDirectories(path: string): string[] {
@@ -94,11 +87,6 @@ function pathDirectories(path: string): string[] {
     .split(delimiter)
     .filter((directory) => directory !== "")
     .map((directory) => resolve(directory));
-}
-
-/** A recorded entry, with whether its directory is on `PATH`. */
-export function recordedPathEntry(entry: string, path: string): PathEntry {
-  return { path: entry, onPath: pathDirectories(path).includes(dirname(entry)) };
 }
 
 /** A recorded entry stays valid while its directory is writable and the entry is free or ours. */
@@ -170,6 +158,11 @@ export function linkLauncher(entry: string, launcher: string): void {
 /** Removes the entry only when it links to the launcher. */
 export function unlinkLauncher(entry: string, launcher: string): void {
   if (resolvesTo(entry, launcher)) rmSync(entry, { force: true });
+}
+
+/** The binary is the launcher, or links to it. */
+export function runsLauncher(binary: string, launcher: string): boolean {
+  return binary === launcher || resolvesTo(binary, launcher);
 }
 
 /** The first `alignfirst` that a shell finds, once a package runner's directories are left out. */

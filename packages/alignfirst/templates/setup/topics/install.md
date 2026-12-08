@@ -12,7 +12,7 @@ With the user's approval, as for any global installation, run:
 {{RUNNER_CMD}} install
 ```
 
-It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. It prints the installed version, the launcher path and the next steps: the skills install command, and the `export PATH` line when the link's directory is missing from `PATH`. It edits no shell profile.
+It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. It prints the installed version, the launcher path and the next steps: the skills install command, and the `PATH` line when another `alignfirst`, or none, comes first on `PATH`.
 
 A repeated `install` repairs the install: it records the runtime again and rewrites the launcher and the link.
 
@@ -27,6 +27,21 @@ A repeated `install` repairs the install: it records the runtime again and rewri
 A candidate must be writable and hold no other `alignfirst`. When `~/.local/bin/alignfirst` is another file, `install` fails: remove that file, or install with `--no-link`.
 
 `--no-link` writes no `PATH` entry. The output then gives the launcher path, `~/.alignfirst/install/bin/alignfirst`, to link or call directly.
+
+### The shell profile
+
+When the first `alignfirst` on `PATH` is another one, or none, `install` puts the link's directory first on `PATH` through the shell profile. At a terminal, it asks `Add <dir> to your PATH in <profile> now? [Y/n]`; Enter means yes. It appends the line once, then prints it to run in the current shell. Without a terminal, such as when an agent runs it, `install` prints the line and the profile, and edits nothing.
+
+The profile follows `$SHELL`:
+
+| Shell | Profile | Line for `~/.local/bin` |
+| --- | --- | --- |
+| zsh | `${ZDOTDIR:-$HOME}/.zshrc` | `export PATH="$HOME/.local/bin:$PATH"` |
+| bash | `~/.bashrc`, else `~/.profile` | `export PATH="$HOME/.local/bin:$PATH"` |
+| fish | `~/.config/fish/config.fish` | `fish_add_path "$HOME/.local/bin"` |
+| Other | `~/.profile` | `export PATH="$HOME/.local/bin:$PATH"` |
+
+On macOS, `~/.local/bin` is missing from the default `PATH`. An app started from the Dock gets a minimal `PATH` and may ignore the shell profile, so a harness started this way may not find `alignfirst`. Start it from a terminal, or check its documentation.
 
 ### The runtime
 
@@ -53,11 +68,11 @@ A pin selects a release of the store, fetched on first use; see `{{CMD}} setup g
 
 ## Uninstall
 
-`{{CMD}} uninstall` removes the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, and the rest of `~/.alignfirst/` stay. The skills of the default variant then fail: reinstall the CLI, or switch to the `npx` variant.
+`{{CMD}} uninstall` removes the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, the rest of `~/.alignfirst/` and the shell profile stay. The skills of the default variant then fail: reinstall the CLI, or switch to the `npx` variant.
 
 ## Diagnose
 
-`{{CMD}} doctor` shows the install with its default release and launcher, and the two settings. It reports a missing recorded runtime, an `alignfirst` on `PATH` that is not the launcher, and the error of a failed background update.
+`{{CMD}} doctor` shows the install with its default release and launcher, and the two settings. It reports a missing recorded runtime, an `alignfirst` missing from `PATH` with the line for the shell profile, an `alignfirst` on `PATH` that is not the launcher, and the error of a failed background update.
 
 | Path under `~/.alignfirst/install/` | Content |
 | --- | --- |
@@ -67,6 +82,6 @@ A pin selects a release of the store, fetched on first use; see `{{CMD}} setup g
 | `install.json` | The recorded runtime and `PATH` entry |
 | `update.log` | The output of the last background update |
 
-- `alignfirst` not found: the link's directory is missing from `PATH`. Add the `export PATH` line that `install` printed to the shell profile.
+- `alignfirst` not found: the link's directory is missing from `PATH`. Add the line that `doctor` prints to the shell profile, then open a new shell. A harness started from the macOS Dock may still miss it: start the harness from a terminal.
 - Another `alignfirst` on `PATH`, such as a global npm install, shadows the launcher. Remove it, or move the link's directory earlier in `PATH`.
 - A missing runtime, default or release: run `{{RUNNER_CMD}} install`.
