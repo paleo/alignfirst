@@ -40,7 +40,8 @@ Run `{{CMD}} setup status` from the root of each project to set up. It is the in
 When the user asks what to adopt, base the answer on the `{{CMD}} setup status` report and the session's available skills. Present global skills separately from project tooling; `{{CMD}} setup guide skills` describes them. Let the user choose any subset before installation.
 
 - Recommend the protocols and Docmap whatever the language.
-- Recommend the command skills and the `alassistant` skill by default, beside the protocols, with the installed CLI they require. The AlignFirst Assistant works without a settings file. A project prepared for an assistant gets no skills.
+- Recommend the installed CLI first when the status report's `CLI` item shows `install absent`. It starts without a package runner and updates itself. With `preferInstalled`, the runner form of the project files runs it too. Fall back to the package runner only on native Windows or when the user declines the installation.
+- Recommend the command skills and the `alassistant` skill by default, beside the protocols. The AlignFirst Assistant works without a settings file. A project prepared for an assistant gets no skills.
 - When the status report's `Assistant` item shows two or more coding agents on `PATH` and at least one has no profile, ask the user whether to configure the AlignFirst Assistant with all the detected agents. On approval, follow `{{CMD}} setup guide coding-agent-assistant`.
 - Workspace isolation is language-neutral. Preserve the project's existing commands by expressing them in the workspace recipe. Without a recipe, setup is protocol-ready.
 - Propose converting existing workspace tooling. Never run an incompatible old wrapper against the new registries.

@@ -253,10 +253,12 @@ A wait on something external, such as a CI run, a deployment or a review, never 
 
 A decision on the work itself — behavior, scope, design — reaches the user as a numbered topic, whether the agent raised it or you did. A value or an approval that a procedure asks for keeps that procedure's wording: a ticket ID, a project path, a work-files approval, a lifecycle confirmation, the consultation's ticket question.
 
-Write one block per question, in the user's language, a lone question included. Bold the identifier and the title in the markup the surface renders.
+Avoid walls of text. Preserve the user's attention for what matters. Assume the user has read neither the ticket, the code, nor the agent's messages. Each question carries the context needed to answer it. Technical language is welcome.
+
+Write one block per question, in the user's language, a lone question included. The simpler the topic, the shorter its block. Bold the identifier and the title in the markup the surface renders.
 
 ```text
-❓ {identifier} - {title}: {the decision in plain words, the options with their consequence}
+❓ {identifier} - {title}: {the problem in plain words, what the code does today in the words needed to decide, the options with their consequence}
 
 ➡️ {your recommendation}
 ```
@@ -269,6 +271,10 @@ Topic identifiers:
 - A question of your own takes the letter `A`: `A1`, `A2`…
 - Identifiers stay stable across rounds. A follow-up within a topic is `T1.1` or `A1.1`. A question the user leaves unanswered stays open under its topic.
 - When several agent sessions have open topics, head each session's blocks with a line naming it, such as "Questions on the review fixes". Ask back when an answer fits more than one open topic.
+{{#codingAgent}}
+
+Do not use your question tool. Ask in plain text: your questions open a real discussion, a multiple-choice widget closes it.
+{{/codingAgent}}
 
 ### Plan files are the agent's material
 
