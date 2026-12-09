@@ -53,7 +53,7 @@ The `npx` variant needs no installation, such as on native Windows. Each of its 
 
 ## Antigravity
 
-Antigravity also reads the shared `~/.agents/skills/`. The installed CLI needs the network only for `sync` and updates. The `npx` variant needs it for every command, which must then leave Antigravity's sandbox. An interactive session asks the developer when Antigravity's own evaluation refuses a command. See "Antigravity permissions" in `{{CMD}} setup guide coding-agent-assistant`.
+Antigravity also reads the shared `~/.agents/skills/`. Most commands of the default variant run in Antigravity's sandbox; every command of the `npx` variant must leave it. An interactive session asks the developer when Antigravity's own evaluation refuses a command. See "Antigravity permissions" in `{{CMD}} setup guide coding-agent-assistant`.
 
 ## Pi
 
