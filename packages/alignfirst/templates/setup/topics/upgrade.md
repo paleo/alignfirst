@@ -17,7 +17,7 @@ For `.alignfirst.json`, workspace wrappers, old port slots or `aligndev worktree
 
 ## Detect the Installed Layout
 
-The `Legacy` item of the `{{CMD}} setup` report lists the detected legacy signals with their upgrade topic. The report does not detect a standalone project skill, and it finds full-content skills only in global skill roots. Tell the layouts apart with these definitions:
+The `Legacy` item of the `{{CMD}} setup status` report lists the detected legacy signals with their upgrade topic. The report does not detect a standalone project skill, and it finds full-content skills only in global skill roots. Tell the layouts apart with these definitions:
 
 - **CLI-backed skills:** the `alignfirst` skill is a stub that runs `alignfirst guide`. This signal wins even when legacy npm script names remain. A script that runs `alignfirst` is not evidence of full-content skills.
 - **Full-content protocol skills:** the protocol skills contain their full instructions, with a `references/` directory under `alignfirst`. Without CLI-backed stubs, `@paleo/plans-share` or an active `plans-share` command also selects this cleanup route.
@@ -39,7 +39,7 @@ When `skills-lock.json` is present, inspect it through the current skills CLI. I
 - Assistant settings with `platform`, `code.profile`, `portRange` or a profile `agent`, or a `.alignfirst-projects.json` marker: apply "Convert AlignDev Harness Settings" below.
 - Assistant settings with a `pi` profile: apply "Declare AlignDev Pi Models" below.
 - Assistant settings with an `agy` profile, or scripts and instructions that pass a native Antigravity model name to `{{CMD}} code`: apply "Declare AlignDev Antigravity Models" below.
-- A skill that "predates v5" in the skills line of the report: apply "Install the CLI for the Skills" below.
+- A skill that "predates v5" in the skills line of the `{{CMD}} setup status` report: apply "Install the CLI for the Skills" below.
 - CLI-backed skills: keep the current skills. Set `plans.autoArchive: true` in the selected `alignfirst.json` or `alignfirst.jsonc`; the user can remove it after the upgrade to opt out. If `plans-share` artifacts remain, apply the cleanup, command sweep and check of `{{CMD}} setup guide upgrade-v3`.
 - `assistantInstructionsFile` or `developerInstructions` in the selected `alignfirst.json` or `.jsonc`: apply "Rename the Assistant Guide" below.
 - No detected installation: follow `{{CMD}} setup guide protocols`.
@@ -61,7 +61,7 @@ On an OpenClaw host, the entire service `~/.alignfirst/` tree must stay service-
 
 ## Replace AlignDev with AlignFirst Assistant
 
-The `aligndev` CLI is now part of `alignfirst`, and AlignDev is now the AlignFirst Assistant. Its commands are `{{CMD}} assistant guide`, `{{CMD}} assistant context`, `{{CMD}} code` and `{{CMD}} project`. The `Legacy` item of the `{{CMD}} setup` report and the `Legacy names` section of `{{CMD}} doctor` list the old names still in use. Migrate once:
+The `aligndev` CLI is now part of `alignfirst`, and AlignDev is now the AlignFirst Assistant. Its commands are `{{CMD}} assistant guide`, `{{CMD}} assistant context`, `{{CMD}} code` and `{{CMD}} project`. The `Legacy` item of the `{{CMD}} setup status` report and the `Legacy names` section of `{{CMD}} doctor` list the old names still in use. Migrate once:
 
 1. Move the content of `~/.alignfirst/aligndev.settings.json` into `~/.alignfirst/settings.json`: `code` as is, and `projectsRoot` as `project.root`. Drop its `cliVersion`, which pinned `aligndev`. Then delete the old file. Once `settings.json` defines `code` or `project`, the CLI ignores the old file without merging the two. `{{CMD}} setup guide settings` describes the new file.
 2. Replace the `aligndev` skill with `alassistant`: `{{CMD}} setup guide skills`.
@@ -407,7 +407,7 @@ When an `AGENTS.md` or `CLAUDE.md` has a `Docmap - Seek Documentation` section w
 
 ## Rename the Assistant Guide
 
-The assistant guide is `ASSISTANTS.md`. The configuration properties `assistantInstructionsFile` and `developerInstructions` are deprecated: they still name a guide under another name, and every command warns about them on stderr. The `Legacy` item of the `{{CMD}} setup` report lists them. Migrate once:
+The assistant guide is `ASSISTANTS.md`. The configuration properties `assistantInstructionsFile` and `developerInstructions` are deprecated: they still name a guide under another name, and every command warns about them on stderr. The `Legacy` item of the `{{CMD}} setup status` report lists them. Migrate once:
 
 1. Create `ASSISTANTS.md` from the file that `locations.assistantInstructionsFile` reports, at the root of the same project or companion directory:
    - When the file serves only as the assistant guide, move it. When its folder changes, fix its relative links.

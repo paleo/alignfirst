@@ -6,7 +6,7 @@ license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.5.0"
+  version: "0.5.1"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -33,7 +33,7 @@ Never use `npx skills check` for this gate; it aliases `update` and can install 
 
 ## Scope
 
-Read the deployment gate below before rendering or upgrading. The generated private admin repository owns the installation and operations runbooks. Ordinary project tooling needs none of these deployment procedures; it starts from `npx -y alignfirst setup`.
+Read the deployment gate below before rendering or upgrading. The generated private admin repository owns the installation and operations runbooks. Ordinary project tooling needs none of these deployment procedures; it starts from `npx -y alignfirst setup guide`.
 
 The three overlays use named profiles and inventoried native stores. The entire service `~/.alignfirst/` tree stays service-owned and writable, without immutable or append-only flags. Pi retains its approved writable `auth.json` exception; other managed resources outside `~/.alignfirst/` remain maintenance-protected. Offline template checks do not certify deployment, OS hardening, authentication or conversation behavior. Do not perform live/admin operations without separate authorization.
 

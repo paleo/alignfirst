@@ -113,7 +113,7 @@ function inspectWorkspace(ctx: CommandContext): DoctorLine[] {
     ...detectLegacyRuntime(layout.storage).map(
       (signal): DoctorLine => ({
         level: "warn",
-        text: `${describeLegacyRuntime(signal)}; upgrade: ${upgradeDataDirCommand(ctx.form)}`,
+        text: `${describeLegacyRuntime(signal)}; upgrade guide: ${upgradeDataDirCommand(ctx.form)}`,
       }),
     ),
   ];
@@ -244,7 +244,7 @@ function inspectLegacyNames(ctx: CommandContext): DoctorLine[] {
   return detectLegacyNames(ctx).map(
     (signal): DoctorLine => ({
       level: "warn",
-      text: `${describeLegacyName(signal)}; upgrade: ${upgradeCommand(ctx.form)}`,
+      text: `${describeLegacyName(signal)}; upgrade guide: ${upgradeCommand(ctx.form)}`,
     }),
   );
 }

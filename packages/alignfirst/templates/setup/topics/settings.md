@@ -27,7 +27,7 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 
 ## Validation
 
-A file that cannot be read, is not valid JSON or holds no object blocks the CLI. Every command fails with an error that names the file, except these read-only commands: `{{CMD}} --help`, `{{CMD}} --version`, the `--help` of each command, `{{CMD}} doctor`, `{{CMD}} config`, `{{CMD}} setup`, `{{CMD}} setup guide` and `{{CMD}} code status`. `{{CMD}} doctor` reports the file. The same rule applies to the deprecated `aligndev.settings.json` while it is in use; see `{{CMD}} setup guide upgrade`.
+A file that cannot be read, is not valid JSON or holds no object blocks the CLI. Every command fails with an error that names the file, except these read-only commands: `{{CMD}} --help`, `{{CMD}} --version`, the `--help` of each command, `{{CMD}} doctor`, `{{CMD}} config`, `{{CMD}} setup guide`, `{{CMD}} setup status` and `{{CMD}} code status`. `{{CMD}} doctor` reports the file. The same rule applies to the deprecated `aligndev.settings.json` while it is in use; see `{{CMD}} setup guide upgrade`.
 
 Every command that reads a parsable file validates the whole document at each load. What is invalid is ignored with a warning on stderr.
 
@@ -44,7 +44,7 @@ A command that needs an ignored value fails with the same message, and never fal
 - `{{CMD}} sync` on an ignored `sync.archiveDays` when it archives, and on an ignored `sync.retryMs` when the work files live in a Git repository;
 - a real `{{CMD}} dev` start on an ignored `devServer.defaultMaxDurationMinutes` when the project manifest omits `devServer.maxDurationMinutes`.
 
-An ignored `cliVersion` only removes the global pin. The `Assistant` item of the `{{CMD}} setup` report lists the ignored parts of `code` and `project`.
+An ignored `cliVersion` only removes the global pin. The `Assistant` item of the `{{CMD}} setup status` report lists the ignored parts of `code` and `project`.
 
 ## The assistant's harness
 

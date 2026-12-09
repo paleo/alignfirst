@@ -94,7 +94,7 @@ Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code 
 
 ## AlignFirst tooling
 
-To install, configure or upgrade AlignFirst tooling in a project, have the agent run `{{CMD}} setup` and follow it, without a protocol.
+To install, configure or upgrade AlignFirst tooling in a project, have the agent run `{{CMD}} setup guide` and follow it, without a protocol.
 
 ## Who "the user" is depends on where the instruction lives
 

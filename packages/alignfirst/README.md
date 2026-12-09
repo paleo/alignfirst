@@ -116,7 +116,7 @@ A session started on a ticket branch works on that ticket in place. Started on `
 Ask your agent:
 
 ```text
-Run `alignfirst setup`. What AlignFirst tooling could we add in this project?
+Run `npx -y alignfirst setup guide`. What AlignFirst tooling could we add in this project?
 ```
 
 The guide installs the selected components and configures the repository.
@@ -128,7 +128,7 @@ A companion directory holds a project's AlignFirst files (`alignfirst.json`/`.js
 Ask your agent:
 
 ```text
-Run `alignfirst setup`. Use a companion directory, no footprint please.
+Run `npx -y alignfirst setup guide`. Use a companion directory, no footprint please.
 ```
 
 ### Loading the AlignFirst context
@@ -155,7 +155,7 @@ alignfirst doctor
 - `docmap` — Browse project documentation.
 - `conventions` — Print the effective project conventions.
 - `context` — Print project conventions, the documentation map and protocol aliases.
-- `setup` — Report the project's AlignFirst state and print the setup guide. `setup guide <topic>` prints a topic, `setup init` adopts the protocols, `setup instructions` checks or writes the bootstrap section.
+- `setup` — Print the setup guide or a topic (`setup guide [<topic>]`), report the project's AlignFirst state (`setup status`), adopt the protocols (`setup init`), or check or write the bootstrap section (`setup instructions`).
 - `companion register` — Register the current project in the companion registry. `--dir` sets its companion directory; `--create-dir` also creates it. `--default-location` sets the registration's default location; `--item <name>=<location>` sets one item and is repeatable.
 - `companion unregister` — Remove the current project from the companion registry. `--remove-dir` also removes its companion directory.
 - `config` — Report the effective project configuration, the companion directory and the location of each AlignFirst file.
@@ -182,7 +182,7 @@ npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
 [Install the CLI](#install), then ask your agent:
 
 ```text
-Run `alignfirst setup`. Upgrade AlignFirst in this project.
+Run `npx -y alignfirst setup guide`. Upgrade AlignFirst in this project.
 ```
 
 ## License

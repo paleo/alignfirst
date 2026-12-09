@@ -140,7 +140,7 @@ export function renderTopic(ctx: CommandContext, name: string): string {
   return renderSetupTemplate(ctx, `topics/${topic.name}.md`);
 }
 
-export function renderTopicList(): string {
+function renderTopicList(): string {
   return SETUP_TOPICS.map(({ name, description }) => `- \`${name}\` — ${description}`).join("\n");
 }
 

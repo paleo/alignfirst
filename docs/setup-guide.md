@@ -1,6 +1,6 @@
 ---
 title: Setup Guide
-summary: How the `alignfirst setup` guide is stored, rendered and maintained — templates, topic registry, placeholders, the bootstrap section, the assistant guide templates and the OpenClaw skill.
+summary: How `alignfirst setup guide` is stored, rendered and maintained — templates, topic registry, placeholders, the bootstrap section, the assistant guide templates and the OpenClaw skill.
 read_when:
   - changing a setup topic or the setup entry guide
   - adding a setup topic
@@ -11,16 +11,18 @@ read_when:
 
 # Setup Guide
 
-The setup guide tells an agent how to install, configure or upgrade AlignFirst tooling in a project. It ships inside the `alignfirst` package and is read through the CLI:
+`alignfirst setup guide` tells an agent how to install, configure or upgrade AlignFirst tooling in a project. It ships inside the `alignfirst` package and is read through the CLI:
 
 | Command | Prints |
 | --- | --- |
-| `alignfirst setup` | `# Project state` (the inspection report), then the entry guide |
-| `alignfirst setup guide [<topic>]` | One topic, or the topic list |
+| `alignfirst setup guide [<topic>]` | The entry guide, or one topic |
+| `alignfirst setup status` | `# Project state` (the inspection report) |
 | `alignfirst setup init` | Performs the protocol adoption steps |
 | `alignfirst setup instructions` | The bootstrap section's status and canonical text |
 
-`alignfirst context` ends with a `# Setup` section (`templates/context/setup.md`) that points agents at `alignfirst setup`.
+Bare `alignfirst setup` fails with a redirect that names `alignfirst setup guide`.
+
+`alignfirst context` ends with a `# Setup` section (`templates/context/setup.md`) that points agents at `alignfirst setup guide`.
 
 ## Templates
 
@@ -35,7 +37,7 @@ The source is in `packages/alignfirst/src/setup/`: `topics.ts` (registry and ren
 
 ## Topic Registry
 
-`SETUP_TOPICS` in `src/setup/topics.ts` declares each topic's `name`, `title` (the template's `#` heading) and one-line `description`. The entry guide's topic list, the `setup guide` list and the unknown-topic error render from it. `TOPIC_ALIASES` keeps a renamed topic reachable under its former name, such as `aligndev-settings` for `settings`, until version 1; the lists show only the new name.
+`SETUP_TOPICS` in `src/setup/topics.ts` declares each topic's `name`, `title` (the template's `#` heading) and one-line `description`. The entry guide's topic list and the unknown-topic error render from it. `TOPIC_ALIASES` keeps a renamed topic reachable under its former name, such as `aligndev-settings` for `settings`, until version 1; the lists show only the new name.
 
 To add a topic:
 
@@ -72,7 +74,7 @@ To add a topic:
 
 `snippets/bootstrap.md` is the canonical `## Start every session with the project context` section. It is written in the runner form, `{{RUNNER_CMD}} context`, as is `snippets/global-bootstrap.md`; a team can edit the line to the bare `alignfirst context`. `setup instructions` diagnoses the project's `AGENTS.md` and `CLAUDE.md` against it, with the status `absent`, `current`, `differs`, `ambiguous` or `global`. The comparison covers the heading and the paragraph holding `alignfirst context`, with whitespace normalized and the launcher ignored. `global` applies when the companion registration's `defaultLocation` is `companion`; the command then prints `snippets/global-bootstrap.md` instead.
 
-The same diagnosis feeds the `Instructions` item of the `setup` report, the `Instructions` step of `setup init`, and the `Instructions` section of `doctor`: `ok` for `current` and `global`, `info` for `absent`, `warn` for `differs` and `ambiguous`.
+The same diagnosis feeds the `Instructions` item of the `setup status` report, the `Instructions` step of `setup init`, and the `Instructions` section of `doctor`: `ok` for `current` and `global`, `info` for `absent`, `warn` for `differs` and `ambiguous`.
 
 Changing the snippet's wording turns every existing section into `differs`. This repository's `AGENTS.md` carries the canonical section: `node packages/alignfirst/bin/alignfirst.mjs setup instructions` must report it as current.
 

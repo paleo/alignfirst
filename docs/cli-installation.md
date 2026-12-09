@@ -40,7 +40,7 @@ The package manager follows the runtime: Bun under Bun, otherwise the `npm` besi
 
 The launcher is a POSIX `sh` script with the store and the runtime as absolute, single-quoted paths. It reads `current-version` and `exec`s the recorded runtime with the release's `bin/alignfirst.mjs`. When the recorded runtime is gone, it falls back to `node` or `bun` on `PATH`, according to the recorded kind. A missing default or release fails with the repair command.
 
-The recorded runtime is the real path of the runtime that ran `install` or `update`, so a project's `.nvmrc` and a version-manager shim leave the CLI unaffected.
+The recorded runtime is the real path of the runtime that ran `install` or `update`, so a project's `.nvmrc` and a version-manager shim leave the CLI unaffected. `install` prints it on a `Runtime:` line. `bunx` without `--bun` follows the bin's Node.js shebang when a Node.js is found, so it records Node.js; the output then gives `bunx --bun alignfirst install`, which records Bun.
 
 `install` runs in one hold of the lock. It first enables `autoUpdate` and `preferInstalled` in the settings, so an invalid settings file fails before any change to the store. Without an install, both settings have no effect. It then adds the running release and makes it the default, unless the store holds a newer complete release. It links the launcher from the first match of `selectPathEntry`: `~/.local/bin` or `~/bin`, in `PATH` order; a directory of `PATH` that holds `brew`; `~/.local/bin`. Each must be writable and hold no foreign `alignfirst`, which is an entry whose target is not the launcher. A repeated `install` reuses the recorded entry while it stays valid.
 
@@ -55,7 +55,7 @@ When the first `alignfirst` on `PATH` does not run the launcher, `install` puts 
 - **Installed**: the real path of the running package lies under `releases/`.
 - **Redirected**: the call is no respawn, `invocation.launcher` is `packageRunner`, `preferInstalled` is `true`, an install exists, and the running version is no prerelease. The gate reads only the install metadata: a default release whose tree is missing goes through the addition below. A package script that the invocation module cannot verify counts as a runner launch. A runner launch of a prerelease requests it explicitly, such as a preview under test.
 - **Target**: for a respawn, the running version. Otherwise the project pin, else the machine pin, else the default for a redirected call, else the running version.
-- **Handover**: in store mode, when the target differs from the running version or the call is redirected.
+- **Handover**: in store mode, when the target differs from the running version or the call is redirected. `setup guide` and `setup status` stay on the running release when the target predates `0.28.0`.
 
 The resolution reads the settings through `peekReleaseSettings` and the project pin through `peekProjectPin`, both quiet: an invalid value counts as absent, and the release that runs the command reports it. Outside store mode, the call continues as before, and `assertPinnedVersion` fails on a mismatch.
 
@@ -77,6 +77,6 @@ The workspace kernel respawns the CLI for its internal steps, such as `workspace
 
 A store-mode call starts a background `update` when `shouldStartUpdate` holds: `autoUpdate` is `true`, no machine pin is set, and `last-update-check` is older than 24 hours. The call takes `update-claim` without waiting and checks the schedule again, so concurrent calls start one update. It touches `last-update-check` first; when that fails, it starts nothing. It spawns the launcher with `update`, detached, so the update runs with the recorded runtime, never a project's Node.js. Its output overwrites `update.log`.
 
-A failed `update` ends its output with a line that starts with `Error:`. `doctor` and the setup report read the last line of `update.log` against that rule, beside the install, the two settings, a missing recorded runtime, an `alignfirst` missing from `PATH`, and an `alignfirst` on `PATH` that is not the launcher.
+A failed `update` ends its output with a line that starts with `Error:`. `doctor` and the `setup status` report read the last line of `update.log` against that rule, beside the install, the two settings, a missing recorded runtime, an `alignfirst` missing from `PATH`, and an `alignfirst` on `PATH` that is not the launcher.
 
 When the first `alignfirst` on `PATH` does not run the launcher, `doctor` checks the recorded entry, else the launcher itself. An entry that no longer leads to an executable launcher gets the package-runner form of `install`, which repairs the link and the launcher. When `install` would find no free entry (`freePathEntry`), `doctor` names the foreign `~/.local/bin/alignfirst` to remove first. Otherwise, `doctor` names the competing `alignfirst`, or gives the line for the shell profile when none is found.

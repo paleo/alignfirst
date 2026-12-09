@@ -12,7 +12,7 @@ With the user's approval, as for any global installation, run:
 {{RUNNER_CMD}} install
 ```
 
-It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. It prints the installed version, the launcher path and the next steps: the skills install command, and the `PATH` line when another `alignfirst`, or none, comes first on `PATH`.
+It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. It prints the installed version, the launcher path, the recorded runtime and the next steps: the skills install command, and the `PATH` line when another `alignfirst`, or none, comes first on `PATH`.
 
 A repeated `install` repairs the install: it records the runtime again and rewrites the launcher and the link.
 
@@ -46,7 +46,7 @@ The macOS Terminal opens login shells. They skip `~/.bashrc` and read only the f
 
 ### The runtime
 
-The launcher runs the CLI with the runtime that ran `install` or `update`, recorded by its real path. A project's `.nvmrc` or a version manager's shim thus leaves the CLI unaffected. When the recorded runtime is gone, such as a removed Node.js version, the launcher falls back to `node` or `bun` on `PATH`, according to the recorded kind; `{{RUNNER_CMD}} install` records the current one.
+The launcher runs the CLI with the runtime that ran `install` or `update`, recorded by its real path, and `install` prints it. A project's `.nvmrc` or a version manager's shim thus leaves the CLI unaffected. Calling `bunx` without `--bun` runs the CLI on Node.js when one is found and records Node.js. Run `bunx --bun alignfirst install` to record Bun. When the recorded runtime is gone, such as a removed Node.js version, the launcher falls back to `node` or `bun` on `PATH`, according to the recorded kind; `{{RUNNER_CMD}} install` records the current one.
 
 The store installs releases with the runtime's package manager: npm under Node.js, which also verifies the registry signatures, or Bun under Bun.
 

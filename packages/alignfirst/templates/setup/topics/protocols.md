@@ -6,7 +6,7 @@ For a protocols-only request, skip the skills. For the skills, run `{{CMD}} setu
 
 ## 1. Settle the conventions
 
-The report lists the configured conventions or, when none are configured, the branch names and commit subjects to read them from. When that evidence is too thin, read more with `git branch --all` and `git log --oneline -20`.
+The `{{CMD}} setup status` report lists the configured conventions or, when none are configured, the branch names and commit subjects to read them from. When that evidence is too thin, read more with `git branch --all` and `git log --oneline -20`.
 
 - **Ticket IDs.** Take the pattern from branch names and ticket references: `^\d+$` for issue numbers, `^[A-Z]+-\d+$` for Jira-like keys. The pattern is one anchored expression. Alternatives go inside a group, as in `^(ABC|XYZ)-\d+$`.
 - **Branch names.** Take the template from existing branches, such as `{TICKET_ID}/{slug-1-3-words}`.

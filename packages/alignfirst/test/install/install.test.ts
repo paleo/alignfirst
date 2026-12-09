@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -50,6 +51,36 @@ describe("install", () => {
     expect(readSettings().preferInstalled).toBe(true);
     const call = await runMain(["conventions"], { cwd: home, home, env: { ...NPX_ENV, PATH: "" } });
     expect(call.code, call.stderr).toBe(0);
+  });
+
+  it.each([
+    {
+      label: "a plain bunx launch without --no-link",
+      args: ["install"],
+      env: { npm_config_user_agent: "bun/1.4.4 npm/? node/v26.3.0 linux x64", PATH: "" },
+      expectedHint: "To run it on Bun: bunx --bun alignfirst install",
+    },
+    {
+      label: "a plain bunx launch with --no-link",
+      args: ["install", "--no-link"],
+      env: { npm_config_user_agent: "bun/1.4.4 npm/? node/v26.3.0 linux x64", PATH: "" },
+      expectedHint: "To run it on Bun: bunx --bun alignfirst install --no-link",
+    },
+    {
+      label: "an npx launch",
+      args: ["install", "--no-link"],
+      env: { ...NPX_ENV, PATH: "" },
+      expectedHint: undefined,
+    },
+  ])("prints the recorded runtime for $label", async ({ args, env, expectedHint }) => {
+    writeStubRelease(packageVersion);
+    const result = await runMain(args, { cwd: home, home, env });
+    expect(result.code, result.stderr).toBe(0);
+    const lines = result.stdout.split("\n");
+    const runtimeLine = lines.find((line) => line.startsWith("Runtime: "));
+    expect(runtimeLine).toContain(realpathSync(process.execPath));
+    const hintLine = lines.find((line) => line.startsWith("To run it on Bun:"));
+    expect(hintLine).toBe(expectedHint);
   });
 });
 

@@ -36,7 +36,7 @@ Paths are relative to `packages/alignfirst`.
 | `src/delegated-agent.ts` | The guard against delegated agents. |
 | `src/memory/` | The model memory: the SQLite adapter and the `store` table. |
 | `src/project/` | `alignfirst project` (`project-cli.ts`): discovery, status, port claims and free-port lookup. |
-| `src/legacy-names.ts` | The detector of the former names, for `doctor` and the setup report. |
+| `src/legacy-names.ts` | The detector of the former names, for `doctor` and the `setup status` report. |
 | `@alignfirst/workspace/git` | Shared Git inventory/path helpers; lifecycle commands belong to `alignfirst workspace`. |
 | `templates/assistant/` | The dispatcher, the playbook (`playbook/`) and the guides (`code.md`, `project.md`), rendered per platform and surface. |
 
@@ -81,7 +81,7 @@ Playbook-topic rendering reads no project report and performs no guide-file disc
 
 ## Settings
 
-`src/settings.ts` loads `~/.alignfirst/settings.json` once per invocation (`settingsOf`), and only for a command that needs it. Before that, every command checks that the file parses (see [Invalid File](#invalid-file)). The readers are the pin check, `sync` and the archive, real dev starts that inherit the machine duration default, the assistant commands, `doctor` and the setup report. The document holds `cliVersion`, `autoUpdate`, `preferInstalled`, `code`, `devServer`, `project.root` and `sync`. Every key is optional, and an absent file is an empty document.
+`src/settings.ts` loads `~/.alignfirst/settings.json` once per invocation (`settingsOf`), and only for a command that needs it. Before that, every command checks that the file parses (see [Invalid File](#invalid-file)). The readers are the pin check, `sync` and the archive, real dev starts that inherit the machine duration default, the assistant commands, `doctor` and the `setup status` report. The document holds `cliVersion`, `autoUpdate`, `preferInstalled`, `code`, `devServer`, `project.root` and `sync`. Every key is optional, and an absent file is an empty document.
 
 The release resolution reads `cliVersion`, `autoUpdate` and `preferInstalled` before the release that runs the command is known (see [CLI Installation](cli-installation.md)). It uses `peekReleaseSettings`, a quiet reader: an invalid value counts as absent, and the release that runs the command prints the warnings, once.
 
@@ -91,7 +91,7 @@ The release resolution reads `cliVersion`, `autoUpdate` and `preferInstalled` be
 
 A file that cannot be read, is not valid JSON or holds no object blocks the CLI. `main` calls `assertSettingsFilesValid` before the pin check, and every command fails with `Error: invalid settings file <path>: <reason>` and exit code 1. The check only parses, so a command that reads no settings still prints no property warning.
 
-Read-only commands skip the check, to diagnose and repair the file: `--help`, `--version`, `doctor`, `config`, `setup` (the report) and `setup guide`. `code status` skips it too, so an assistant can watch its running agents during a repair. So does the help of every command: `--help` or `-h` before any `--` terminator. Without a parsable file, `code --help` prints its usage and the diagnostic instead of the profile-dependent part. `doctor` reports the file in its `Settings` section, and the setup report in its `Assistant` item. A loader that meets the file records the diagnostic in `invalidFile`, without a warning.
+Read-only commands skip the check, to diagnose and repair the file: `--help`, `--version`, `doctor`, `config`, `setup guide` and `setup status`; bare `setup` also skips it to print its redirect. `code status` skips it too, so an assistant can watch its running agents during a repair. So does the help of every command: `--help` or `-h` before any `--` terminator. Without a parsable file, `code --help` prints its usage and the diagnostic instead of the profile-dependent part. `doctor` reports the file in its `Settings` section, and the `setup status` report in its `Assistant` item. A loader that meets the file records the diagnostic in `invalidFile`, without a warning.
 
 The old settings file follows the same rule while it is in use. A `settings.json` that does not parse counts as defining `code` and `project`, so the old file never replaces it.
 
@@ -122,7 +122,7 @@ Unknown keys at the root, in each section, in each profile and in each quota obj
 
 ### The Old Settings File
 
-`~/.alignfirst/aligndev.settings.json` serves `code`, `project`, `assistant guide`, `doctor` and the setup report while `settings.json` defines neither `code` nor `project`. A key counts as defined when it is present, valid or not. A `settings.json` that does not parse defines both. The old file's `code` section is taken as is, and its `projectsRoot` as `project.root`. Its `cliVersion` pinned `aligndev` and is ignored without validation. The old file follows the valid-or-warning rule under its former shape. `assistantSettingsOf` prints one deprecation warning per invocation; `loadAssistantSettings`, the reader of `doctor` and the setup report, prints none. The two files are never merged.
+`~/.alignfirst/aligndev.settings.json` serves `code`, `project`, `assistant guide`, `doctor` and the `setup status` report while `settings.json` defines neither `code` nor `project`. A key counts as defined when it is present, valid or not. A `settings.json` that does not parse defines both. The old file's `code` section is taken as is, and its `projectsRoot` as `project.root`. Its `cliVersion` pinned `aligndev` and is ignored without validation. The old file follows the valid-or-warning rule under its former shape. `assistantSettingsOf` prints one deprecation warning per invocation; `loadAssistantSettings`, the reader of `doctor` and the `setup status` report, prints none. The two files are never merged.
 
 ## Running the Agent
 
@@ -287,7 +287,7 @@ The assistant was the `aligndev` CLI until its merge into `alignfirst`. Until ve
 | `setup guide aligndev-settings` | `setup guide settings` | Alias |
 | `alignfirst assistant-instructions` | `alignfirst assistant context` | Hidden alias |
 
-`detectLegacyNames` (`src/legacy-names.ts`) reports the leftovers to `doctor` and to the setup report, which route to `alignfirst setup guide upgrade`. The `aligndev` package and skill keep a final version that sends the agent to `alignfirst setup`; see [Releasing](releasing.md#retiring-a-package).
+`detectLegacyNames` (`src/legacy-names.ts`) reports the leftovers to `doctor` and to the `setup status` report, which route to `alignfirst setup guide upgrade`. The `aligndev` skill keeps a final version that sends the agent to `alignfirst setup guide`; the retired `aligndev` package shim still names bare `alignfirst setup`, which now fails with a redirect to `alignfirst setup guide` (see [Releasing](releasing.md#retiring-a-package)).
 
 ## Integration Tests
 

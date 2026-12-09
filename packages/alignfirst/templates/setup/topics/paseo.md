@@ -23,6 +23,6 @@ Keep the project's hooks in `paseo.json`. Paseo runs them inside the target work
 }
 ```
 
-The report shows whether `paseo.json` exists and whether its hooks call both commands. The published CLI works before local dependencies or build output exist. The teardown hook leaves the worktree in place for Paseo's deletion step. For a removal the agent initiates, read the `paseo-alignfirst-workspace` skill, archive first, then use `{{CMD}} workspace remove`.
+The `{{CMD}} setup status` report shows whether `paseo.json` exists and whether its hooks call both commands. The published CLI works before local dependencies or build output exist. The teardown hook leaves the worktree in place for Paseo's deletion step. For a removal the agent initiates, read the `paseo-alignfirst-workspace` skill, archive first, then use `{{CMD}} workspace remove`.
 
 Keep Paseo-specific lifecycle instructions out of the project's agent instructions and assistant guides.

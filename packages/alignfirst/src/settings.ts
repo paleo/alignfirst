@@ -160,7 +160,7 @@ export function assertSettingsFilesValid(ctx: SettingsContext): void {
   if (problem === undefined) return;
   throw new CliError(
     `Error: ${problem}. Fix it: until then, only --help, --version, the help of each command, ` +
-      "doctor, config, setup, setup guide and code status run. " +
+      "doctor, config, setup guide, setup status and code status run. " +
       `See \`${ctx.form} setup guide settings\`.`,
   );
 }
