@@ -1,5 +1,29 @@
 # alignfirst
 
+## 0.27.0
+
+### Minor Changes
+
+- f120ea7: Added `alignfirst install`, `update` and `uninstall`: the CLI installs its releases in `~/.alignfirst/install/`, runs pinned releases from there, updates itself, runs instead of a package-runner call when `preferInstalled` is set, and offers to add its directory to `PATH` in the shell profile.
+- 5ff1c55: Added an optional maximum duration for dev servers, configured per project with `devServer.maxDurationMinutes` in `alignfirst.json` or machine-wide with `devServer.defaultMaxDurationMinutes` in `~/.alignfirst/settings.json`, stopping each run automatically at its deadline as `dev down` would.
+- f120ea7: Removed `ALIGNFIRST_ARCHIVE_DAYS` and `ALIGNFIRST_SYNC_RETRY_MS`: set `sync.archiveDays` and `sync.retryMs` in `~/.alignfirst/settings.json` instead.
+
+### Patch Changes
+
+- f120ea7: Fixed the `alignfirst sync` lock: two runs taking over the lock of a dead process could both hold it, and a run killed while creating the lock left it busy. A run of version 0.26 or older on the same work files can still take the lock from a newer run that has just taken it over.
+- ce3ed27: Asked for every ticket ID in the commit message when the work covers several tickets.
+- ce3ed27: Asked for concise discussion questions that carry their own context in the AAD and spec protocols.
+- ce3ed27: Taught the assistant to carry a ticket to the end when the user hands over a spec or a plan without naming an action.
+- 7eb5c58: Fixed cleanup of deleted worktrees when the main manifest declares no `workspace.purge`.
+- Updated dependencies [5ff1c55]
+- Updated dependencies [f120ea7]
+- Updated dependencies [f120ea7]
+- Updated dependencies [7eb5c58]
+- Updated dependencies [f120ea7]
+- Updated dependencies [f120ea7]
+  - @alignfirst/workspace@0.44.0
+  - @alignfirst/docmap@0.14.0
+
 ## 0.26.0
 
 ### Minor Changes

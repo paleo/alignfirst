@@ -1,5 +1,13 @@
 # @alignfirst/openclaw-test
 
+## 0.25.2
+
+### Patch Changes
+
+- Updated dependencies [f120ea7]
+- Updated dependencies [f120ea7]
+  - @alignfirst/docmap@0.14.0
+
 ## 0.25.1
 
 ### Patch Changes

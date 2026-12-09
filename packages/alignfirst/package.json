@@ -1,6 +1,6 @@
 {
   "name": "alignfirst",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "license": "CC0-1.0",
   "author": "Thomas MUR",
   "description": "The AlignFirst CLI: protocols, work files, docs and the AlignFirst Assistant in one command.",
@@ -44,8 +44,8 @@
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
-    "@alignfirst/docmap": "~0.13.1",
-    "@alignfirst/workspace": "~0.43.1"
+    "@alignfirst/docmap": "~0.14.0",
+    "@alignfirst/workspace": "~0.44.0"
   },
   "devDependencies": {
     "@types/node": "~26.6.11",

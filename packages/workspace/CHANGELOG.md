@@ -1,5 +1,20 @@
 # @alignfirst/workspace
 
+## 0.44.0
+
+### Minor Changes
+
+- 5ff1c55: Added an optional maximum duration for dev servers, configured per project with `devServer.maxDurationMinutes` in `alignfirst.json` or machine-wide with `devServer.defaultMaxDurationMinutes` in `~/.alignfirst/settings.json`, stopping each run automatically at its deadline as `dev down` would.
+- f120ea7: `installedCliCommand` starts the arguments of the respawned CLI with `RESPAWN_ARGUMENT`, so the respawn keeps the release of its parent.
+
+### Patch Changes
+
+- 7eb5c58: Fixed cleanup of deleted worktrees when the main manifest declares no `workspace.purge`.
+- f120ea7: The workspace guide names the caller's own command form.
+- Updated dependencies [f120ea7]
+- Updated dependencies [f120ea7]
+  - @alignfirst/docmap@0.14.0
+
 ## 0.43.1
 
 ### Patch Changes
