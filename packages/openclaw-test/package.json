@@ -1,6 +1,6 @@
 {
   "name": "@alignfirst/openclaw-test",
-  "version": "0.25.1",
+  "version": "0.25.2",
   "description": "Dockerised regression-test framework for OpenClaw workspaces: bus, scenario driver, judge, Compose stack.",
   "keywords": [
     "openclaw",
@@ -52,7 +52,7 @@
     "openclaw": "*"
   },
   "dependencies": {
-    "@alignfirst/docmap": "~0.13.1",
+    "@alignfirst/docmap": "~0.14.0",
     "@alignfirst/openclaw-channel-mock-core": "0.12.0",
     "@alignfirst/openclaw-discord-mock": "0.6.8",
     "@alignfirst/openclaw-slack-mock": "0.6.8",

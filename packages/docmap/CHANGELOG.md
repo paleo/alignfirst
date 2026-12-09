@@ -1,5 +1,15 @@
 # @alignfirst/docmap
 
+## 0.14.0
+
+### Minor Changes
+
+- f120ea7: Removed `ALIGNFIRST_NODE_HINT` and the `NODE_HINT_VARIABLE` export of `@alignfirst/docmap/node-version`: the unsupported Node.js hint can no longer be silenced.
+
+### Patch Changes
+
+- f120ea7: A direct launch under Bun now prints the bare command, as under Node.js.
+
 ## 0.13.1
 
 ### Patch Changes
