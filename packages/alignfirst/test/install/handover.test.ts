@@ -59,6 +59,29 @@ describe("handover to a release of the store", () => {
     expect(result.stderr).toContain(TARGET);
     expect(globalThis.recordedHandovers).toBeUndefined();
   });
+
+  it.each([
+    { label: "setup guide", args: ["setup", "guide"], heading: "# Setup Guide" },
+    { label: "setup status", args: ["setup", "status"], heading: "# Project state" },
+  ])(
+    "runs $label on the launched release when the target predates the setup split",
+    async ({ args, heading }) => {
+      const { home, cwd } = makeStore("0.27.0");
+      writeSettings(home, { preferInstalled: true });
+      const result = await runMain(args, { cwd, home, env: { ...NPX_ENV, PATH: "" } });
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toContain(heading);
+      expect(globalThis.recordedHandovers).toBeUndefined();
+    },
+  );
+
+  it("hands setup guide over once the target includes the setup split", async () => {
+    const { home, cwd } = makeStore("0.28.0");
+    writeSettings(home, { preferInstalled: true });
+    const result = await runMain(["setup", "guide"], { cwd, home, env: { ...NPX_ENV, PATH: "" } });
+    expect(result.code).toBe(TARGET_EXIT_CODE);
+    expect(handoverCalls()).toHaveLength(1);
+  });
 });
 
 /** A store whose release `version` holds a stub `main` that records its options. */

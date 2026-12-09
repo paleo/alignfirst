@@ -128,7 +128,7 @@ async function setUpInstall(ctx: CommandContext, store: Store, noLink: boolean):
     });
     return { defaultVersion, entry };
   });
-  writeInstalled(ctx, store, defaultVersion, installed, entry);
+  writeInstalled(ctx, store, defaultVersion, installed, entry, noLink);
   const pathStep = await preparePathStep(ctx, store, entry);
   writeNextSteps(ctx, pathStep);
 }
@@ -178,6 +178,7 @@ function writeInstalled(
   defaultVersion: string,
   runtime: RuntimeRecord,
   entry: string | undefined,
+  noLink: boolean,
 ): void {
   const lines = [`Installed alignfirst ${ctx.version} in ${store.root}.`];
   if (defaultVersion !== ctx.version)
@@ -185,7 +186,7 @@ function writeInstalled(
   lines.push(`Launcher: ${store.launcher}`);
   lines.push(formatRuntimeLine(runtime));
   if (ctx.invocation?.manager === "bun" && runtime.kind === "node")
-    lines.push("To run it on Bun: bunx --bun alignfirst install");
+    lines.push(`To run it on Bun: bunx --bun alignfirst install${noLink ? " --no-link" : ""}`);
   if (entry !== undefined) lines.push(`Linked as ${entry}.`);
   ctx.stdout.write(`${lines.join("\n")}\n`);
 }

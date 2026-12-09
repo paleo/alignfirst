@@ -55,7 +55,7 @@ When the first `alignfirst` on `PATH` does not run the launcher, `install` puts 
 - **Installed**: the real path of the running package lies under `releases/`.
 - **Redirected**: the call is no respawn, `invocation.launcher` is `packageRunner`, `preferInstalled` is `true`, an install exists, and the running version is no prerelease. The gate reads only the install metadata: a default release whose tree is missing goes through the addition below. A package script that the invocation module cannot verify counts as a runner launch. A runner launch of a prerelease requests it explicitly, such as a preview under test.
 - **Target**: for a respawn, the running version. Otherwise the project pin, else the machine pin, else the default for a redirected call, else the running version.
-- **Handover**: in store mode, when the target differs from the running version or the call is redirected.
+- **Handover**: in store mode, when the target differs from the running version or the call is redirected. `setup guide` and `setup status` stay on the running release when the target predates `0.28.0`.
 
 The resolution reads the settings through `peekReleaseSettings` and the project pin through `peekProjectPin`, both quiet: an invalid value counts as absent, and the release that runs the command reports it. Outside store mode, the call continues as before, and `assertPinnedVersion` fails on a mismatch.
 

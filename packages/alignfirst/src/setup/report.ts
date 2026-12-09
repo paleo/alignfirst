@@ -25,8 +25,7 @@ import {
 } from "../legacy-runtime.js";
 import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { resolvePlansMode } from "../plans/mode.js";
-import type { ProjectConfig } from "../project-config-types.js";
-import { layoutOf, projectRoot, registryPath } from "../project-layout.js";
+import { layoutOf, type ProjectLayout, projectRoot, registryPath } from "../project-layout.js";
 import { loadAssistantSettings } from "../settings.js";
 import { findInstalledSkill, resolveSkillRoots } from "../skills.js";
 import {
@@ -92,14 +91,14 @@ function inspectGitState(ctx: CommandContext): string[] {
   const linked = linkedMainWorktree(ctx.cwd);
   const worktree = linked === undefined ? "main worktree" : `linked worktree of ${linked}`;
   const tree = gitOutput(ctx.cwd, "status", "--porcelain") === "" ? "clean" : "dirty";
-  const branch = resolveDefaultBranch(ctx.cwd, readableConfig(ctx));
+  const branch = resolveDefaultBranch(ctx.cwd, readableLayout(ctx)?.projectConfig?.config);
   return [`${worktree}, ${tree} working tree, default branch ${branch?.name ?? "unresolved"}`];
 }
 
-/** The configuration when it resolves; the Configuration item reports an invalid one. */
-function readableConfig(ctx: CommandContext): ProjectConfig | undefined {
+/** The layout when it resolves; the Configuration and Companion items report an invalid one. */
+function readableLayout(ctx: CommandContext): ProjectLayout | undefined {
   try {
-    return layoutOf(ctx).projectConfig?.config;
+    return layoutOf(ctx);
   } catch {
     return;
   }
@@ -235,12 +234,7 @@ function detectLegacySignals(ctx: CommandContext, root: string): LegacySignal[] 
       ? [{ signal: "companion registry with paths", topic: "upgrade" }]
       : []),
     ...guideNameSignals(ctx),
-    ...detectLegacyRuntime(layoutOf(ctx).storage).map(
-      (signal): LegacySignal => ({
-        signal: describeLegacyRuntime(signal),
-        topic: UPGRADE_DATA_DIR_TOPIC,
-      }),
-    ),
+    ...legacyRuntimeSignals(ctx),
     // compat(aligndev): remove in v1
     ...detectLegacyNames(ctx).map(
       (signal): LegacySignal => ({ signal: describeLegacyName(signal), topic: UPGRADE_TOPIC }),
@@ -249,7 +243,13 @@ function detectLegacySignals(ctx: CommandContext, root: string): LegacySignal[] 
 }
 
 function usesPlansShare(root: string): boolean {
-  const manifest = readPackageJson(root);
+  let manifest: Record<string, unknown> | undefined;
+  try {
+    manifest = readPackageJson(root);
+  } catch {
+    // The Package manager item reports an unreadable package.json.
+    return false;
+  }
   if (manifest === undefined) return false;
   const sections = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
   const dependsOn = (name: string) => {
@@ -282,9 +282,23 @@ function registryHasPaths(home: string): boolean {
 
 /** The deprecated property keeps a guide under another name than `ASSISTANTS.md`. */
 function guideNameSignals(ctx: CommandContext): LegacySignal[] {
-  if (readableConfig(ctx)?.assistantInstructionsFile === undefined) return [];
-  const { path } = layoutOf(ctx).locations.alignfirst;
-  return [{ signal: `assistantInstructionsFile in ${path}`, topic: "upgrade" }];
+  const layout = readableLayout(ctx);
+  if (layout?.projectConfig?.config.assistantInstructionsFile === undefined) return [];
+  return [
+    {
+      signal: `assistantInstructionsFile in ${layout.locations.alignfirst.path}`,
+      topic: "upgrade",
+    },
+  ];
+}
+
+function legacyRuntimeSignals(ctx: CommandContext): LegacySignal[] {
+  const layout = readableLayout(ctx);
+  if (layout === undefined) return [];
+  return detectLegacyRuntime(layout.storage).map((signal) => ({
+    signal: describeLegacyRuntime(signal),
+    topic: UPGRADE_DATA_DIR_TOPIC,
+  }));
 }
 
 function inspectSkillsState(ctx: CommandContext): string[] {

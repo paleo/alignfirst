@@ -287,7 +287,7 @@ The assistant was the `aligndev` CLI until its merge into `alignfirst`. Until ve
 | `setup guide aligndev-settings` | `setup guide settings` | Alias |
 | `alignfirst assistant-instructions` | `alignfirst assistant context` | Hidden alias |
 
-`detectLegacyNames` (`src/legacy-names.ts`) reports the leftovers to `doctor` and to the `setup status` report, which route to `alignfirst setup guide upgrade`. The `aligndev` package and skill keep a final version that sends the agent to `alignfirst setup guide`; see [Releasing](releasing.md#retiring-a-package).
+`detectLegacyNames` (`src/legacy-names.ts`) reports the leftovers to `doctor` and to the `setup status` report, which route to `alignfirst setup guide upgrade`. The `aligndev` skill keeps a final version that sends the agent to `alignfirst setup guide`; the retired `aligndev` package shim still names bare `alignfirst setup`, which now fails with a redirect to `alignfirst setup guide` (see [Releasing](releasing.md#retiring-a-package)).
 
 ## Integration Tests
 

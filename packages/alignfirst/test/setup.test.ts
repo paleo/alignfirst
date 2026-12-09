@@ -323,6 +323,8 @@ describe("setup", () => {
     writeFileSync(join(project, "alignfirst.json"), "{ invalid");
     const result = await runMain(["setup", "guide"], { cwd: project });
     expect(result.code).toBe(0);
+    expect(result.stdout).toContain("# Setup Guide");
+    expect(result.stdout).toContain("alignfirst setup status");
     for (const { name } of SETUP_TOPICS) expect(result.stdout).toContain(`\`${name}\``);
   });
 
@@ -458,6 +460,18 @@ describe("setup state report", () => {
     expect(result.stdout).toMatch(/^- Legacy: 1 signal$/m);
     expect(result.stdout).toMatch(
       /^ {2}- .*aligndev\.store\.sqlite.*; upgrade guide: alignfirst setup guide upgrade$/m,
+    );
+  });
+
+  it("reports filesystem legacy signals when alignfirst.json is invalid", async () => {
+    const project = makeProject();
+    writeFileSync(join(project, "alignfirst.json"), "{ invalid");
+    writeFileSync(join(project, "workspace.mjs"), "");
+    const result = await runMain(["setup", "status"], { cwd: project });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toMatch(/^- Legacy: 1 signal$/m);
+    expect(result.stdout).toMatch(
+      /^ {2}- workspace\.mjs; upgrade guide: alignfirst setup guide upgrade-workspaces$/m,
     );
   });
 });

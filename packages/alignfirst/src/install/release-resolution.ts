@@ -23,9 +23,13 @@ import {
   storeOf,
   touch,
 } from "./store.js";
+import { compareVersions } from "./version-order.js";
 
 /** They manage the store, and always run in the launched release. */
 export const STORE_COMMANDS = ["install", "update", "uninstall"];
+// compat(setup-split): remove in v1
+const SETUP_SPLIT_VERSION = "0.28.0-0";
+const SETUP_SPLIT_SUBCOMMANDS = ["guide", "status"];
 
 export interface ResolutionInput {
   runningVersion: string;
@@ -92,7 +96,7 @@ export async function runResolvedRelease(source: HandoverSource): Promise<number
     machinePin: settings.cliVersion,
     command: source.command,
   });
-  if (!resolution.handover) {
+  if (!resolution.handover || isPreSplitSetupRead(source, resolution.target)) {
     if (installed) refreshLastUsed(store, ctx.version);
     return;
   }
@@ -205,6 +209,18 @@ function modificationTime(path: string): number | undefined {
   } catch {
     return;
   }
+}
+
+/**
+ * Keeps `setup guide` and `setup status` on the launched release when the target predates the
+ * split (0.28.0), so a pre-split default or pin neither drops the guide nor rejects `status`.
+ */
+// compat(setup-split): remove in v1
+function isPreSplitSetupRead(source: HandoverSource, target: string): boolean {
+  if (source.command !== "setup") return false;
+  const subcommand = source.argv[source.respawned ? 4 : 3];
+  if (subcommand === undefined || !SETUP_SPLIT_SUBCOMMANDS.includes(subcommand)) return false;
+  return compareVersions(target, SETUP_SPLIT_VERSION) < 0;
 }
 
 /**
