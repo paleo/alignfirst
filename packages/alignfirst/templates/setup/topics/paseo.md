@@ -12,13 +12,13 @@ Add `--agent <host>` to target the user's coding host (`{{CMD}} setup guide skil
 You are running inside Paseo.
 ```
 
-Keep the project's hooks in `paseo.json`. Paseo runs them inside the target worktree. Use the project's invocation form when it differs:
+Keep the project's hooks in `paseo.json`. Paseo runs them inside the target worktree. The hooks use the runner form, which works without the installed CLI; keep the project's own form when it differs:
 
 ```json
 {
   "worktree": {
-    "setup": "{{CMD}} workspace setup",
-    "teardown": "{{CMD}} workspace teardown"
+    "setup": "{{RUNNER_CMD}} workspace setup",
+    "teardown": "{{RUNNER_CMD}} workspace teardown"
   }
 }
 ```

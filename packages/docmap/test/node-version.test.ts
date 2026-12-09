@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NODE_HINT_VARIABLE, runCli, unsupportedNodeHint } from "../src/node-version.js";
+import { runCli, unsupportedNodeHint } from "../src/node-version.js";
 
 const realVersions = process.versions;
 let directory: string;
@@ -16,13 +16,11 @@ beforeEach(() => {
     stderr += String(chunk);
     return true;
   });
-  vi.stubEnv(NODE_HINT_VARIABLE, undefined);
 });
 
 afterEach(() => {
   Object.defineProperty(process, "versions", { value: realVersions, configurable: true });
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   rmSync(directory, { recursive: true, force: true });
 });
 
@@ -45,12 +43,6 @@ describe("unsupportedNodeHint", () => {
 
   it("stays silent under Bun", () => {
     runOn({ node: "18.20.8", bun: "1.4.5" });
-    expect(unsupportedNodeHint(packageWith(">=22.11.0"))).toBeUndefined();
-  });
-
-  it("stays silent when the parent CLI reports the hint", () => {
-    runOn({ node: "18.20.8" });
-    vi.stubEnv(NODE_HINT_VARIABLE, "off");
     expect(unsupportedNodeHint(packageWith(">=22.11.0"))).toBeUndefined();
   });
 });

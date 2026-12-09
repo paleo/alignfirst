@@ -16,7 +16,7 @@ A **workspace** is a git worktree (with its branch) plus its own dev setup: syml
 {{/DEV}}
 ## Setting up a workspace
 
-Use `npx -y alignfirst workspace` on Node or `bunx --bun alignfirst workspace` on Bun. No project wrapper, package manifest or local JavaScript dependencies are required. The selected `alignfirst.json` or `.jsonc` supplies optional `workspace`/`devServer` recipes. Project selection is branch-local; companion selection shares the complete document without merging sections.
+Use `{{WS}}`. No project wrapper, package manifest or local JavaScript dependencies are required. The selected `alignfirst.json` or `.jsonc` supplies optional `workspace`/`devServer` recipes. Project selection is branch-local; companion selection shares the complete document without merging sections.
 
 Setup requires usable effective `.plans` and selected runtime storage before branch creation. Project runtime lives in `.data`, where the kernel owns `.data/logs/` and `.data/{{REGISTRY_SUBDIR}}/`; both must be ignored and untracked, through a single `.data` ignore rule. A clone that still holds `.local-wt/{{REGISTRY_SUBDIR}}` stays on `.local-wt` until upgraded with `alignfirst setup guide upgrade-data-dir`. Companion runtime creates no checkout directory or registry link. Prepare local/shared work files or select a companion separately. Setup never provisions plans, registers a companion or edits tracked ignore rules.
 

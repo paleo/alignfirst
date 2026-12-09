@@ -149,6 +149,6 @@ Ordinary failure and cooperative cancellation stay retryable once the owned exec
 
 Keep generated entry points minimal, and preserve useful existing content.
 
-`README.md` holds the local environment installation procedure. With workspaces, it has a `## Local environment installation` section containing `{{CMD}} workspace setup`, in the project's invocation form. Include prerequisites or manual steps only when that procedure needs them. Leave out, by default, generic tooling explanations, optional global installations, command catalogs and pending-work notices.
+`README.md` holds the local environment installation procedure. With workspaces, it has a `## Local environment installation` section containing `{{RUNNER_CMD}} workspace setup`. The runner form works for a reader without the installed CLI; keep the project's own form when it differs. Include prerequisites or manual steps only when that procedure needs them. Leave out, by default, generic tooling explanations, optional global installations, command catalogs and pending-work notices.
 
 With the protocols, the bootstrap section of `{{CMD}} setup guide protocols` covers workspace guidance in `AGENTS.md`. A workspace-only adoption adds no protocol instructions, and keeps the project's own rules. Keep lifecycle hooks of external tools in those tools' configuration, as `{{CMD}} setup guide paseo` does for Paseo. The assistant guide and the assistant's contract are in `{{CMD}} setup guide assistant-project`.

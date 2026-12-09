@@ -124,7 +124,7 @@ function alignfirstLifecycle() {
   });
   check("isolated-direct-bun", bun, [entries.alignfirst, "context"], {
     runtime: "bun",
-    contains: "bunx --bun alignfirst",
+    contains: "`alignfirst guide",
   });
 }
 

@@ -6,11 +6,12 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
 ## From AlignDev to AlignFirst Assistant - HOW TO UPGRADE
 
-ℹ️ **The _AlignDev_ CLI has been merged into the _AlignFirst_ CLI. So there is now only a single CLI. AlignDev has been renamed _AlignFirst Assistant_. And the `/aligndev` skill has been renamed to `/alassistant`.** ℹ️
+> The _AlignDev_ CLI is merged into the _AlignFirst_ CLI, now the only CLI. AlignDev is renamed _AlignFirst Assistant_, and the `/aligndev` skill is renamed `/alassistant`. First, [install the CLI](#install) with `npx -y alignfirst install`.
 
-To install the new skill manually:
+To install the CLI and the new skill manually:
 
 ```sh
+npx -y alignfirst install
 npx skills remove -g aligndev
 npx skills add https://github.com/paleo/alignfirst --global --skill alassistant
 ```
@@ -21,9 +22,17 @@ Or (if your AlignDev had settings) just ask your agent:
 The `aligndev` skill and setup are outdated. Run `npx -y alignfirst setup`, understand the output. We don't want to rename the `_aligndev` session directories: we keep them for history, except for the most recent sessions that could be not finished. Ask your user for confirmation before upgrading your setup. When you write to your user, avoid any wall of text, be concise and simple, however give all the context your user need.
 ```
 
-## Install the command skills
+## Install
 
-**Important:** Snyk randomly flags some of these skills on skills.sh; see [why you are protected despite the Snyk red flags](packages/alignfirst/README.md#why-you-are-protected-despite-the-snyk-red-flags).
+Install the CLI first. It installs itself under `~/.alignfirst/install/`, puts `alignfirst` on your `PATH`, and updates itself:
+
+```sh
+npx -y alignfirst install
+```
+
+With Bun: `bunx --bun alignfirst install`. See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall and pins.
+
+Then install the command skills. They call the installed CLI:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
@@ -32,17 +41,7 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
-<details>
-<summary>With Bun</summary>
-
-```sh
-bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
-  --skill alspec --skill alplan --skill al --skill almerge \
-  --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill alassistant
-```
-
-</details>
+Without the installed CLI, such as on native Windows, use [the `npx` variant](packages/alignfirst/README.md#the-npx-variant) of the skills.
 
 ## Skills
 
@@ -94,7 +93,7 @@ AlignFirst Assistant for OpenClaw deploys the assistant as an OpenClaw bot. One 
 The AlignFirst CLI guides your agent through the setup of these tools. In your project, ask your agent:
 
 ```text
-Run `npx -y alignfirst setup`. What can I set up in this project?
+Run `alignfirst setup`. What can I set up in this project?
 ```
 
 ---

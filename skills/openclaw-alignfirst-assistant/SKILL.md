@@ -6,7 +6,7 @@ license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.4.0"
+  version: "0.5.0"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -59,17 +59,17 @@ Three roles, named as the runbooks name them:
 
 - **Support** — a coding-agent session on a laptop. Edits the admin repository, never executes on the server.
 - **Operator** — a coding-agent session in the admin account `{{SERVER_ADMIN_USER}}` (sudo) on `{{SERVER_HOST}}`. Edits and executes. Holds the admin repository at `~{{SERVER_ADMIN_USER}}/{{ADMIN_REPOSITORY_NAME}}` and, with a work-files repository, its clone under `~/projects`. Root steps are the operator's, through `sudo`.
-- **Service account** — `{{SERVICE_USER}}`, no sudo, no inbound SSH, reached with `sudo -i -u {{SERVICE_USER}} -- <command>` (or `sudo -H -u {{SERVICE_USER}} bash -lc '…'` when the command defines a variable). Runs OpenClaw on fixed system Node, and runs the coding agent, `alignfirst` (through `npx`), rootless podman and managed projects in fnm developer shells.
+- **Service account** — `{{SERVICE_USER}}`, no sudo, no inbound SSH, reached with `sudo -i -u {{SERVICE_USER}} -- <command>` (or `sudo -H -u {{SERVICE_USER}} bash -lc '…'` when the command defines a variable). Runs OpenClaw on fixed system Node, and runs the coding agent, the installed `alignfirst`, rootless podman and managed projects in fnm developer shells.
 
 The service account never reads the admin repository. It works from a snapshot at `~{{SERVICE_USER}}/seed/`, an `rsync` of `infra/openclaw/` with `.env` included, refreshed by the root-owned maintenance wrapper before every protected change. The wrapper contains the service account, unlocks only named scopes, runs one command as that account, and restores hardening through an exit trap. From there:
 
 - `~/.openclaw/` — `openclaw.json` (written by the seed through `openclaw config set`), `workspace/` (applied from `~/seed/workspace/`), `skills/` (admin-owned and empty, locked so the assistant cannot install skills), `secrets/secrets.json` (every credential, referenced from `openclaw.json` as file SecretRefs), `.env` (the gateway env file, `CONTEXT7_API_KEY` only), and `thread-handoff/state.sqlite` (the plugin's durable handoff state).
 - `~/.agents/skills/` — `sharp-writing`, shared with the delegated coding agent.
-- `/opt/{{SERVICE_USER}}/` — root-owned OpenClaw and project-shell launchers, fnm initialization, maintenance npm and runtime checks.
+- `/opt/{{SERVICE_USER}}/` — root-owned OpenClaw and project-shell launchers, the `alignfirst` symlink, fnm initialization, maintenance npm and runtime checks.
 - `~/.local/share/fnm/` — service-owned project Node versions and the default LTS selection.
-- `~/.npm-system-global/` — protected OpenClaw, coding-agent and `ctx7` packages. `alignfirst` runs through `npx` from the service-writable npm cache, so it and the playbook follow each release outside maintenance windows.
+- `~/.npm-system-global/` — protected OpenClaw, coding-agent and `ctx7` packages.
 - `~/.config/environment.d/` — the non-secret variables `systemd --user` injects into the gateway and `~/.bash_profile` sources for login shells.
-- `~/.alignfirst/` — entirely service-owned and writable, including the directory itself, `settings.json`, `companions/` and future descendants. No immutable or append-only flags apply. The seed installs the assistant settings (project root, profiles); the assistant registers projects with `alignfirst companion register`. An optional `ASSISTANTS.md` there holds the global assistant instructions, which `alignfirst assistant guide` prints on every activation. For older hosts, follow [Writable AlignFirst home](assets/openclaw-assistant-template/base/docs/installations/06-security-hardening.md#writable-alignfirst-home) in the generated `06-security-hardening.md`.
+- `~/.alignfirst/` — entirely service-owned and writable, including the directory itself, `settings.json`, `companions/` and future descendants. No immutable or append-only flags apply. `install/` is the CLI store: its releases and the launcher behind the `/opt/{{SERVICE_USER}}/bin/alignfirst` symlink. Under the default update policy, the CLI and the playbook follow each release outside maintenance windows. The seed installs the assistant settings (project root, profiles); the assistant registers projects with `alignfirst companion register`. An optional `ASSISTANTS.md` there holds the global assistant instructions, which `alignfirst assistant guide` prints on every activation. For older hosts, follow [Writable AlignFirst home](assets/openclaw-assistant-template/base/docs/installations/06-security-hardening.md#writable-alignfirst-home) in the generated `06-security-hardening.md`.
 - The gateway unit, written by `openclaw gateway install`, enabled under lingering.
 - `~/projects` — the managed projects and, with a work-files repository, the service account's own clone of it (a repository, never a project).
 
@@ -93,7 +93,7 @@ Three roles share the server: the support session, the operator in the sudo admi
 
 ### Toolchain and runtimes
 
-OpenClaw runs on fixed system Node through root-owned launchers; projects and the coding agent run on the Node that fnm selects per project. A project's runtime therefore cannot break the gateway. `alignfirst` runs through `npx`, outside the protected npm prefix.
+OpenClaw runs on fixed system Node through root-owned launchers; projects and the coding agent run on the Node that fnm selects per project. A project's runtime therefore cannot break the gateway. `alignfirst` runs from its own store under system Node, outside the protected npm prefix.
 
 - `base/docs/installations/03-toolchain.md`, `base/docs/installations/05-openclaw-dependencies.md`, `base/docs/gotchas.md`
 - `base/infra/openclaw/bin/openclaw`, `base/infra/openclaw/apparmor/playwright-chromium`
@@ -109,7 +109,7 @@ OpenClaw runs on fixed system Node through root-owned launchers; projects and th
 
 ### Workspace instructions
 
-The workspace files are the assistant's bootstrap prompt: they make `npx -y alignfirst assistant guide` its first action and carry the deployment's own policies. They are applied from the snapshot and locked, so the assistant proposes changes instead of making them.
+The workspace files are the assistant's bootstrap prompt: they make `alignfirst assistant guide` its first action and carry the deployment's own policies. They are applied from the snapshot and locked, so the assistant proposes changes instead of making them.
 
 - `variants/surfaces/<surface>/infra/openclaw/workspace/AGENTS.md`
 - `base/infra/openclaw/workspace/IDENTITY.md`, `base/infra/openclaw/workspace/SOUL.md`, `base/infra/openclaw/workspace/USER.md`
@@ -162,7 +162,7 @@ The kill switch terminates every process of the service account. Backups map eac
 
 ### Updates
 
-OpenClaw, its plugins, the coding agent and `ctx7` change only in maintenance windows, each step idempotent and followed by a re-seed and a smoke test. The AlignFirst CLIs, and so the playbook, follow each release through `npx`; a playbook that needs a newer `@alignfirst/service-openclaw-plugin` fails until the next window.
+OpenClaw, its plugins, the coding agent and `ctx7` change only in maintenance windows, each step idempotent and followed by a re-seed and a smoke test. The AlignFirst CLI, and so the playbook, follows the update policy chosen at render time. Under the default, it follows each release, and a playbook that needs a newer `@alignfirst/service-openclaw-plugin` fails until the next window.
 
 - `base/docs/operations/update-assistant.md`
 
@@ -174,6 +174,7 @@ OpenClaw, its plugins, the coding agent and `ctx7` change only in maintenance wi
 - **Coding agent**: `claude-code`, `codex` or `pi`.
 - **Pi child choices**, when selected: provider, native model ID, default/custom native directory, authentication method and optional quota source, independently of OpenClaw's runtime model. Offer installation of the independent `pi-subagent` package only with approval and a duplicate-tool audit. Quota `codex`/`claude` needs its own installed CLI and separately authenticated store; see the section "Optional quota setup for Pi" of `npx -y alignfirst setup guide coding-agent-assistant`.
 - **Work-files repository**: yes or no. Yes when the team has one (see `npx -y alignfirst setup guide work-files`).
+- **AlignFirst update policy**: follow each release (default), update in maintenance only, or pin an exact version. A locked AlignFirst home rules out the default.
 - **Dev-server gateway**: yes or no, default yes. Skipping is not recommended: without the gateway there are no remote dev URLs, and the managed projects' public URLs fall back to localhost.
 
 Choose the model provider and model separately; the template favors no provider.
@@ -200,6 +201,7 @@ The **assistant** is fixed: every deployment uses OpenClaw and its embedded runt
 | `{{PI_CONFIG_DIR_DISPLAY}}` | Derived, Pi only | Human-facing directory/mode description for Markdown, separate from the typed settings value |
 | `{{PI_AUTH_METHOD}}` | Operator, Pi only | Non-secret description of the selected native OAuth/API-key/environment flow |
 | `{{PI_QUOTA_JSON}}` | Operator, Pi only | Raw JSON object: `{"source":"none"}`, or a native source with its own null/string `configDir` |
+| `{{ALIGNFIRST_UPDATE_JSON}}` | Operator | `alignfirst.settings.json`: the AlignFirst update policy, as one raw JSON member of the settings root |
 | `{{TEAM_NAME}}` | Operator | README, `IDENTITY.md`, `SOUL.md`, `USER.md` |
 | `{{TEAM_MEMBERS}}` | Operator | `USER.md` |
 | `{{PORT_RANGE_FIRST}}`, `{{PORT_RANGE_LAST}}` | Operator (suggested 28000–28599) | `add-project.md`, overview, workspace `AGENTS.md`, `09` |
@@ -218,6 +220,8 @@ The **assistant** is fixed: every deployment uses OpenClaw and its embedded runt
 ```
 
 Pi values must be safely encoded for their destination; parse the rendered settings and syntax-check scripts after substitution. `PI_CONFIG_DIR_JSON` and `PI_QUOTA_JSON` are raw JSON values, substituted without surrounding quotes. For example, use `null` for Pi's default directory and `{"source":"claude","configDir":null}` for default Claude quota, or JSON-encode intentional custom paths. Disabled quota is only `{"source":"none"}`. `PI_CONFIG_DIR_DISPLAY` is Markdown text, never the settings value; the old `PI_CONFIG_DIR` placeholder is obsolete. Every enabled explicit quota source requires its own null/string selection. Authenticate under the same effective service environment and cwd, including HOME, PATH and API-key routing. Never render credentials. The child provider/model and quota account are independent of the OpenClaw runtime provider/model.
+
+`ALIGNFIRST_UPDATE_JSON` renders one raw JSON member of the settings root: `"autoUpdate": true` to follow each release, `"autoUpdate": false` to update in maintenance only, or `"cliVersion"` with the exact pinned version as a JSON string.
 
 The channel IDs are known before the bot exists (the channel, the server and the accounts pre-date the app). `04` lets the human correct them in `.env`.
 
@@ -271,7 +275,7 @@ node -e 'for (const f of process.argv.slice(1)) JSON.parse(require("fs").readFil
 npm run validate
 ```
 
-Both `rg` searches must be empty. On the service host, validate the inventory with `node infra/openclaw/deployment-profiles.mjs infra/openclaw/alignfirst.settings.json /home/{{SERVICE_USER}} /home/{{SERVICE_USER}}/.alignfirst/settings.json`. The seed then validates every enabled coding profile through `ALIGNFIRST_ASSISTANT_HARNESS=openclaw npx -y alignfirst assistant guide code --profile <name>`, independent of the seed cwd's project selection. All provisioned profiles are available to the service account: the editable project registry selects routes, not account authorization. Add a search for every collected value that is not a token (the VPS IP, the work-files repository URL, every secret): none may appear in the rendered tree.
+Both `rg` searches must be empty. On the service host, validate the inventory with `node infra/openclaw/deployment-profiles.mjs infra/openclaw/alignfirst.settings.json /home/{{SERVICE_USER}} /home/{{SERVICE_USER}}/.alignfirst/settings.json`. The seed then validates every enabled coding profile through `ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst assistant guide code --profile <name>`, independent of the seed cwd's project selection. All provisioned profiles are available to the service account: the editable project registry selects routes, not account authorization. Add a search for every collected value that is not a token (the VPS IP, the work-files repository URL, every secret): none may appear in the rendered tree.
 
 ## Deployment Lifecycle
 
@@ -279,7 +283,7 @@ Every runbook states its role and its position at the top. Human steps are marke
 
 1. `01-server-setup.md` — **human administrator**, on the fresh server: admin account, SSH key-only, firewall, Node, podman. Ends with the coding agent installed and logged in for the admin account, then a session of that agent in the clone takes over as the **operator**.
 2. `02-admin-repository.md` — operator: deploy key (human registers it), clone, work-files clone and `npx -y alignfirst plans setup` when enabled, `workspace setup`.
-3. `03-toolchain.md` — service account created, npm prefix, OpenClaw and `ctx7`, the coding agent, git access (human: key registration or device code).
+3. `03-toolchain.md` — service account created, npm prefix, OpenClaw and `ctx7`, the AlignFirst CLI, the coding agent, git access (human: key registration or device code).
 4. `05-openclaw-dependencies.md` — OS packages for the tools, git-host CLIs and their authentication (human), Chromium and its AppArmor user-namespace profile.
 5. `07-channel.md`, platform part — **channel administrator** creates the app and collects the tokens and IDs for `.env`.
 6. `04-openclaw.md` — human fills `.env`; snapshot, seed, the projects root, workspace files, lingering, `gateway install`, `podman.socket`; human: provider login when no API key, dashboard pairing through the SSH tunnel, reboot check from the laptop.

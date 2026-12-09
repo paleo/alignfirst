@@ -24,10 +24,6 @@ const alignfirst = join(root, "packages/alignfirst/bin/alignfirst.mjs");
 const temporary: string[] = [];
 // Build tooling stays Node-based; only the CLI parents and fixture children use this runtime.
 const childRuntime = process.env.CLI_RUNTIME ?? process.execPath;
-const childUsesBun =
-  execFileSync(childRuntime, ["-p", "String(process.versions.bun !== undefined)"], {
-    encoding: "utf8",
-  }).trim() === "true";
 
 interface Fixture {
   home: string;
@@ -130,7 +126,7 @@ describe("built worktree CLI lifecycle", () => {
     const args = readFileSync(join(fixture.home, "agent-args.txt"), "utf8").split("\n");
     expect(args).toEqual(expect.arrayContaining(["--add-dir", dirname(sessions)]));
     const prompt = readFileSync(join(fixture.home, "agent-prompt.txt"), "utf8");
-    expect(prompt).toContain(`${childUsesBun ? "bunx --bun alignfirst" : "alignfirst"} guide spec`);
+    expect(prompt).toContain("`alignfirst guide spec");
     expect(prompt).toContain("Worktree test.");
 
     const status = cli(
@@ -177,7 +173,6 @@ function makeFixture(mode: Mode): Fixture {
     PATH: `${bin}${delimiter}${process.env.PATH}`,
     GIT_CONFIG_GLOBAL: globalConfig,
     GIT_CONFIG_NOSYSTEM: "1",
-    ALIGNFIRST_ARCHIVE_THRESHOLD_DAYS: "99999",
   };
   git(base, env, "init", "--quiet", "--initial-branch=main", repo);
   writeFileSync(join(repo, ".gitignore"), "/.plans\n/.local\n/.data/\n");

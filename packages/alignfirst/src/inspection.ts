@@ -1,6 +1,7 @@
 import { renderCommand } from "@alignfirst/docmap/invocation";
 
 import type { CommandContext } from "./context.js";
+import { readInstall, storeOf } from "./install/store.js";
 import {
   ASSISTANT_SKILL,
   COMMAND_SKILLS,
@@ -25,17 +26,44 @@ export function inspectGlobalSkills(ctx: CommandContext): InspectionLine[] {
     alignfirst === undefined
       ? { level: "ok", text: "alignfirst none" }
       : describeInstalledSkill("alignfirst", alignfirst, update);
-  const assistantLine = describeAssistantSkill(findInstalledSkill(roots, ASSISTANT_SKILL));
+  const assistant = findInstalledSkill(roots, ASSISTANT_SKILL);
+  const assistantLine = describeAssistantSkill(assistant);
   const commands = COMMAND_SKILLS.map((name) => ({
     name,
     installed: findInstalledSkill(roots, name),
   }));
+  const install = inspectSkillsInstall(ctx, [
+    alignfirst,
+    assistant,
+    ...commands.map(({ installed }) => installed),
+  ]);
   if (commands.every(({ installed }) => installed === undefined))
-    return [alignfirstLine, assistantLine, { level: "ok", text: "no command skill installed" }];
+    return [
+      alignfirstLine,
+      assistantLine,
+      { level: "ok", text: "no command skill installed" },
+      ...install,
+    ];
   return [
     alignfirstLine,
     assistantLine,
     ...commands.map((command) => describeCommandSkill(command, update)),
+    ...install,
+  ];
+}
+
+/** A runner-free skill calls the installed CLI: it needs the install. */
+function inspectSkillsInstall(
+  ctx: CommandContext,
+  skills: (InstalledSkill | undefined)[],
+): InspectionLine[] {
+  if (!skills.some((skill) => skill?.runnerFree === true)) return [];
+  if (readInstall(storeOf(ctx.home)) !== undefined) return [];
+  return [
+    {
+      level: "warn",
+      text: `the skills call the installed CLI, which is absent; install it: ${ctx.runnerForm} install`,
+    },
   ];
 }
 
@@ -64,10 +92,10 @@ function describeInstalledSkill(
 ): InspectionLine {
   const version = installed.version ?? "unknown";
   const major = majorOf(installed.version);
-  if (major === undefined || major < 4)
+  if (major === undefined || major < 5)
     return {
       level: "warn",
-      text: `${name} ${version} predates v4; update: ${update}`,
+      text: `${name} ${version} predates v5; update: ${update}`,
     };
   return { level: "ok", text: `${name} ${version} (${installed.root})` };
 }

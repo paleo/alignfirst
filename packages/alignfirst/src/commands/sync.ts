@@ -62,18 +62,11 @@ export async function runSync(ctx: CommandContext, args: string[]): Promise<numb
   }
 }
 
-/** The variable, then `sync.retryMs` of the settings, then the default. */
+/** `sync.retryMs` of the settings, then the default. */
 function syncRetryBudgetMs(ctx: CommandContext): number {
-  const value = ctx.env.ALIGNFIRST_SYNC_RETRY_MS;
-  if (value === undefined) {
-    const settings = settingsOf(ctx);
-    assertSettingValid(settings, "sync.retryMs");
-    return settings.sync?.retryMs ?? DEFAULT_SYNC_RETRY_BUDGET_MS;
-  }
-  const budget = Number(value);
-  if (!Number.isFinite(budget) || budget < 0)
-    throw new CliError("ALIGNFIRST_SYNC_RETRY_MS must be a non-negative number of milliseconds.");
-  return budget;
+  const settings = settingsOf(ctx);
+  assertSettingValid(settings, "sync.retryMs");
+  return settings.sync?.retryMs ?? DEFAULT_SYNC_RETRY_BUDGET_MS;
 }
 
 function exhaustedError(result: Exclude<AttemptResult, { kind: "done" }>): CliError {

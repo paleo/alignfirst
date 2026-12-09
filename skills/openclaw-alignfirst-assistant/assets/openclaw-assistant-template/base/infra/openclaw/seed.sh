@@ -207,7 +207,7 @@ validate_coding_profiles() {
   local profile
   while IFS= read -r profile; do
     ALIGNFIRST_ASSISTANT_HARNESS=openclaw \
-      npx -y alignfirst assistant guide code --profile "$profile" >/dev/null || return 1
+      alignfirst assistant guide code --profile "$profile" >/dev/null || return 1
   done < <(jq -r '.profiles[]' <<<"$DEPLOYMENT_PROFILES")
 }
 

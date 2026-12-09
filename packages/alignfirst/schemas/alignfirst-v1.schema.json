@@ -14,7 +14,7 @@
       "const": 1
     },
     "cliVersion": {
-      "description": "Exact alignfirst version required to run in this project, such as 1.2.3. Any other version fails.",
+      "description": "The exact alignfirst version that runs in this project, such as 1.2.3. The installed CLI runs it from its store; a runner call without the install fails on another version.",
       "type": "string",
       "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-(0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$"
     },

@@ -120,7 +120,6 @@ function cleanEnvironment() {
     CI: "1",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: join(output, "gitconfig"),
-    ALIGNFIRST_ARCHIVE_THRESHOLD_DAYS: "99999",
     CLI_RUNTIME_OUTPUT: output,
     CLI_RUNTIME_BUN: join(tools, "bun"),
   };

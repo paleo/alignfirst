@@ -44,6 +44,7 @@ const tokens = {
   PI_MODEL: "fixture-model",
   PI_AUTH_METHOD: "OAuth",
   PI_QUOTA_JSON: '{"source":"none"}',
+  ALIGNFIRST_UPDATE_JSON: '"autoUpdate": true',
   PORT_RANGE_FIRST: "28000",
   PORT_RANGE_LAST: "28599",
 };

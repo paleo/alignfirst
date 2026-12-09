@@ -1,6 +1,6 @@
 # Adopt the Protocols
 
-The protocols run through the CLI. They need neither the skills nor Docmap nor a workspace. Project files invoke the CLI as `{{CMD}}`, which requires no installation, so the project works on a machine that has never installed AlignFirst.
+The protocols run through the CLI. They need neither the skills nor Docmap nor a workspace. Project files invoke the CLI in the runner form, `{{RUNNER_CMD}}`, so the project works on a machine that has never installed AlignFirst. Where the CLI is installed, `preferInstalled` sends that call to it.
 
 For a protocols-only request, skip the skills. For the skills, run `{{CMD}} setup guide skills`.
 
@@ -56,7 +56,9 @@ When the team has a work-files repository, continue with `{{CMD}} setup guide wo
 
 ## 3. Project instructions
 
-The bootstrap section in `AGENTS.md` or `CLAUDE.md` makes every session start with `{{CMD}} context`, which prints the conventions, the documentation map and the protocols. It works with or without a configuration file. `{{CMD}} setup instructions` reports its status and prints the canonical text.
+The bootstrap section in `AGENTS.md` or `CLAUDE.md` makes every session start with `{{RUNNER_CMD}} context`, which prints the conventions, the documentation map and the protocols. It works with or without a configuration file. `{{CMD}} setup instructions` reports its status and prints the canonical text.
+
+The section uses the runner form, which works for a teammate without the installed CLI. The bare `alignfirst context` is valid too: the diagnosis ignores the launcher. A team whose members all install the CLI edits the line by hand; `setup instructions --write` only inserts an absent section.
 
 | Status | Action |
 | --- | --- |
@@ -74,7 +76,7 @@ The bootstrap section is enough for the default AlignFirst guidance. Remove what
 
 By default, a project declares no `alignfirst` dependency. Add one only when the user requests a local CLI, or when the repository's publication-age or provenance gates require a local dependency.
 
-Install the current stable `alignfirst` as a dev dependency with the project's package manager, honoring its dependency policy. The CLI includes the Docmap and workspace kernel dependencies: apply the installation gates to its complete dependency tree. Install dependencies before invoking it. The bootstrap section keeps its command, which resolves the local binary. No package script is required.
+Install the current stable `alignfirst` as a dev dependency with the project's package manager, honoring its dependency policy. The CLI includes the Docmap and workspace kernel dependencies: apply the installation gates to its complete dependency tree. Install dependencies before invoking it. The bootstrap section keeps its command, which resolves the local binary. No package script is required. Where the CLI is installed, a runner call runs the installed CLI instead: only a pin selects its version there (`{{CMD}} setup guide pin`).
 
 ## Check
 

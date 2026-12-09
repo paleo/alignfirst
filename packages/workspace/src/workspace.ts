@@ -50,7 +50,13 @@ import { renderGuide } from "./guide.js";
 import { formatDuration, setupLogPath, setupProgressPath } from "./helpers.js";
 import { followLogFile, LOG_TAIL_LINES, replayTail } from "./log-polling.js";
 import { findOrphanNames } from "./orphans.js";
-import { defaultCommands, devCmd, installedCliCommand, wsCmd } from "./invocation.js";
+import {
+  assertInstalledCliInvocation,
+  defaultCommands,
+  devCmd,
+  installedCliCommand,
+  wsCmd,
+} from "./invocation.js";
 import type { WorkspaceOperation, WorkspaceOutput } from "./operation.js";
 import type { WorkspaceManifest } from "./workspace-config-types.js";
 import { executeCommand } from "./command-executor.js";
@@ -260,7 +266,7 @@ export async function runWorkspace(
     );
     return;
   }
-  installedCliCommand(operation.invocation, []);
+  assertInstalledCliInvocation(operation.invocation);
   const ctx = detectWorktree(operation.cwd);
   const kernel: Kernel = {
     ...operation,

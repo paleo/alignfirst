@@ -6,9 +6,38 @@ See the [product page](https://alignfirst.paroi.tech/skills) for a demonstration
 
 Supported systems: Linux and macOS, and Windows through WSL.
 
+## Install
+
+Install the CLI:
+
+```sh
+npx -y alignfirst install
+```
+
+With Bun: `bunx --bun alignfirst install`.
+
+The CLI installs itself under `~/.alignfirst/install/` and links `alignfirst` from a directory of your `PATH`, such as `~/.local/bin`. When that directory is missing from `PATH`, the command offers to add it to your shell profile. On native Windows, use WSL, or the [`npx` variant](#the-npx-variant) of the skills.
+
+The installed CLI updates itself in the background, once a day. To update now, or to remove the CLI:
+
+```sh
+alignfirst update
+alignfirst uninstall
+```
+
+`uninstall` keeps your settings and data under `~/.alignfirst/`.
+
+### Pin the version
+
+By default, the installed CLI follows each release. A pin selects an exact release for a project or for the machine, so you choose when to update. Ask your agent:
+
+> Run `alignfirst setup guide pin`. Pin AlignFirst in this project.
+
+A pin covers the AlignFirst Assistant too: it runs through the same CLI.
+
 ## Agent skill commands
 
-Ten agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity, GitHub Copilot, and Cursor. They run with Node.js or Bun. Install them globally:
+Ten agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI. Install them globally:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
@@ -17,31 +46,16 @@ npx skills add https://github.com/paleo/alignfirst --global \
   --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
-<details>
-<summary>With Bun</summary>
+### The `npx` variant
+
+Without the installed CLI, install the `npx` variant of the skills. They run `npx -y alignfirst`, with Node.js or Bun:
 
 ```sh
-bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global \
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
   --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
-
-</details>
-
-### Why you are protected despite the Snyk red flags
-
-On skills.sh, Snyk randomly flags some of these skills because they run an unpinned package through `npx -y`. Our skills are stubs, and the instructions come from the npm package. The red flags from Snyk are new. I'm going to wait before bringing out the heavy artillery because right now Snyk's audits aren't consistent, maybe it'll pass.
-
-GitHub Actions builds and signs every stable release, and npm certifies the source commit it was built from. Anyone can audit the exact code of a release: the **Provenance** box of its [npm page](https://www.npmjs.com/package/alignfirst) shows it. Opt-in preview versions carry no provenance.
-
-### Pin the version
-
-By default, the runner follows each release. A pin installs an exact version where the runner finds it, so you choose when to update. Ask your agent:
-
-> Run `npx -y alignfirst setup guide pin`. Pin AlignFirst in this project.
-
-A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 
 ## Protocols
 
@@ -73,7 +87,7 @@ The `assistant`, `code` and `project` commands of the CLI serve the assistant: i
 
 A Claude Code, Codex, Pi or Antigravity session becomes the assistant through the `alassistant` skill, installed with the command skills above. Restart the agent after installation, then open a session in your project and ask:
 
-> Run `npx -y alignfirst setup guide coding-agent-assistant` and prepare this project for the AlignFirst Assistant.
+> Run `alignfirst setup guide coding-agent-assistant` and prepare this project for the AlignFirst Assistant.
 
 Invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi.
 
@@ -102,7 +116,7 @@ A session started on a ticket branch works on that ticket in place. Started on `
 Ask your agent:
 
 ```text
-Run `npx -y alignfirst setup`. What AlignFirst tooling could we add in this project?
+Run `alignfirst setup`. What AlignFirst tooling could we add in this project?
 ```
 
 The guide installs the selected components and configures the repository.
@@ -114,23 +128,26 @@ A companion directory holds a project's AlignFirst files (`alignfirst.json`/`.js
 Ask your agent:
 
 ```text
-Run `npx -y alignfirst setup`. Use a companion directory, no footprint please.
+Run `alignfirst setup`. Use a companion directory, no footprint please.
 ```
 
 ### Loading the AlignFirst context
 
-If you can't edit the project's `AGENTS.md` file, add an AlignFirst section to your global agent instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, or the equivalent). When the project's companion registration has `defaultLocation: "companion"`, `npx -y alignfirst setup instructions` prints that section with the project's path.
+If you can't edit the project's `AGENTS.md` file, add an AlignFirst section to your global agent instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, or the equivalent). When the project's companion registration has `defaultLocation: "companion"`, `alignfirst setup instructions` prints that section with the project's path.
 
 ### Diagnostics
 
 Run:
 
 ```sh
-npx alignfirst doctor
+alignfirst doctor
 ```
 
 ## CLI commands
 
+- `install` — Install the CLI, or add a release with `install <version>`.
+- `update` — Install the latest release now.
+- `uninstall` — Remove the installed CLI.
 - `guide` — Print an AlignFirst protocol.
 - `ticket` — Resolve a ticket directory, load its history (`--catchup`, plans excluded), or get its next file.
 - `sync` — Synchronize the work files with the work-files repository.
@@ -154,27 +171,18 @@ Run `alignfirst --help` for command usage or `alignfirst guide` to choose a prot
 
 ## The `alignfirst` skill (optional)
 
-Install the `alignfirst` skill when a project's `AGENTS.md` does not run `npx alignfirst context`; it lets the agent recognize a protocol named in prose:
+Install the `alignfirst` skill when a project's `AGENTS.md` does not run `alignfirst context`; it lets the agent recognize a protocol named in prose:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
 ```
 
-<details>
-<summary>With Bun</summary>
+## Upgrade from v1, v2, v3, or v4
 
-```sh
-bunx --bun skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/bun --global --skill alignfirst
-```
-
-</details>
-
-## Upgrade from v1, v2, or v3
-
-Ask your agent:
+[Install the CLI](#install), then ask your agent:
 
 ```text
-Run `npx -y alignfirst setup`. Upgrade AlignFirst in this project.
+Run `alignfirst setup`. Upgrade AlignFirst in this project.
 ```
 
 ## License

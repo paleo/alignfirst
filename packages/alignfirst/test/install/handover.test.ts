@@ -1,0 +1,103 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { MainOptions } from "../../src/context.js";
+import { makeTempDir, NPX_ENV, runMain, writeSettings } from "../helpers.js";
+
+const TARGET = "9.9.9";
+const TARGET_EXIT_CODE = 42;
+const dirs: string[] = [];
+
+declare global {
+  var recordedHandovers: MainOptions[] | undefined;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  globalThis.recordedHandovers = undefined;
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("handover to a release of the store", () => {
+  it("runs the default release for a redirected runner call, without the runner variables", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { home, cwd, bin } = makeStore(TARGET);
+    writeSettings(home, { preferInstalled: true, sync: { retryMs: -1 } });
+    const result = await runMain(["conventions"], { cwd, home, env: { ...NPX_ENV, PATH: "" } });
+    expect(result.code).toBe(TARGET_EXIT_CODE);
+    const [options] = handoverCalls();
+    expect(options.evidence?.entryPoint).toBe(bin);
+    expect(options.argv?.slice(2)).toEqual(["conventions"]);
+    expect(runnerVariables(options.env)).toEqual([]);
+    expect(runnerVariables(options.evidence?.env)).toEqual([]);
+    // The target release prints the warnings of the settings; the launching one prints none.
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("runs the project pin from the store over the default release", async () => {
+    const { home, cwd } = makeStore(TARGET, "8.8.8");
+    writeSettings(home, { preferInstalled: true });
+    writeFileSync(
+      join(cwd, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, cliVersion: TARGET }),
+    );
+    const result = await runMain(["conventions"], { cwd, home, env: { ...NPX_ENV, PATH: "" } });
+    expect(result.code).toBe(TARGET_EXIT_CODE);
+    expect(handoverCalls()).toHaveLength(1);
+  });
+
+  it("keeps the mismatch failure for a runner call without preferInstalled", async () => {
+    const { home, cwd } = makeStore(TARGET);
+    writeFileSync(
+      join(cwd, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, cliVersion: TARGET }),
+    );
+    const result = await runMain(["conventions"], { cwd, home, env: { ...NPX_ENV, PATH: "" } });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(TARGET);
+    expect(globalThis.recordedHandovers).toBeUndefined();
+  });
+});
+
+/** A store whose release `version` holds a stub `main` that records its options. */
+function makeStore(version: string, defaultVersion = version) {
+  const home = makeTempDir("alignfirst-handover-");
+  dirs.push(home);
+  const cwd = join(home, "project");
+  mkdirSync(cwd);
+  const store = join(home, ".alignfirst", "install");
+  const tree = join(store, "releases", version, "node_modules", "alignfirst");
+  mkdirSync(join(tree, "dist"), { recursive: true });
+  mkdirSync(join(tree, "bin"));
+  writeFileSync(join(tree, "bin", "alignfirst.mjs"), "");
+  writeFileSync(
+    join(tree, "package.json"),
+    JSON.stringify({ name: "alignfirst", version, type: "module" }),
+  );
+  writeFileSync(
+    join(tree, "dist", "cli.js"),
+    `export async function main(options) {
+  globalThis.recordedHandovers = [...(globalThis.recordedHandovers ?? []), options];
+  return ${TARGET_EXIT_CODE};
+}
+`,
+  );
+  writeFileSync(join(store, "current-version"), `${defaultVersion}\n`);
+  writeFileSync(
+    join(store, "install.json"),
+    JSON.stringify({ schemaVersion: 1, runtime: { kind: "node", path: process.execPath } }),
+  );
+  return { home, cwd, bin: join(tree, "bin", "alignfirst.mjs") };
+}
+
+function handoverCalls(): MainOptions[] {
+  const calls = globalThis.recordedHandovers;
+  if (calls === undefined) throw new Error("the target release did not run");
+  return calls;
+}
+
+function runnerVariables(env: Readonly<Record<string, string | undefined>> | undefined): string[] {
+  return Object.keys(env ?? {}).filter((name) => name.startsWith("npm_"));
+}

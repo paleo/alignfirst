@@ -29,6 +29,7 @@ import {
 const dirs: string[] = [];
 const CONTRACT_PLACEHOLDERS = [
   "{{CMD}}",
+  "{{RUNNER_CMD}}",
   "{{TOPICS}}",
   "{{SKILLS}}",
   "{{SKILLS_INSTALL}}",
@@ -36,15 +37,15 @@ const CONTRACT_PLACEHOLDERS = [
   "{{PROJECT_PATH}}",
 ];
 // Fixed facts the guide states whatever the caller's launcher: the explicit Bun form of
-// `upgrade-workspaces`.
-const FIXED_LAUNCHERS = ["bunx --bun alignfirst"];
+// `upgrade-workspaces`, and the launcher of the `npx` skill variant.
+const FIXED_LAUNCHERS = ["bunx --bun alignfirst", "npx -y alignfirst"];
 // A link to a README, or the words "package README".
 const README_POINTER = /README\.md[#)]|package READMEs?/i;
 const SETUP_TEMPLATES = fileURLToPath(new URL("../templates/setup/", import.meta.url));
 const CANONICAL_SECTION = readFileSync(
   join(SETUP_TEMPLATES, "snippets", "bootstrap.md"),
   "utf-8",
-).replaceAll("{{CMD}}", "alignfirst");
+).replaceAll("{{RUNNER_CMD}}", "npx -y alignfirst");
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -255,29 +256,27 @@ describe("setup guide", () => {
   });
 
   it.each([
-    [{}, "alignfirst", "npx -y skills"],
+    [{}, "alignfirst", "npx -y alignfirst", "npx -y skills"],
     [
       { npm_config_user_agent: "pnpm/10.0.0", npm_command: "dlx" },
       "pnpm dlx alignfirst",
+      "pnpm dlx alignfirst",
       "pnpm dlx skills",
     ],
-  ])("renders every launcher through the caller's form %j", async (env, cmd, skills) => {
+  ])("renders every launcher through the caller's form %j", async (env, cmd, runner, skills) => {
     const cwd = temp();
     const render = async (...args: string[]) => (await runMain(args, { cwd, env })).stdout;
     const guides = [
       await render("setup"),
       ...(await Promise.all(SETUP_TOPICS.map(({ name }) => render("setup", "guide", name)))),
     ].join("\n");
-    const allowed = new Set([cmd, skills, ...FIXED_LAUNCHERS]);
+    const allowed = new Set([cmd, runner, skills, ...FIXED_LAUNCHERS]);
     const launchers = guides.match(/(?:npx -y|pnpm dlx|bunx(?: --bun)?) [\w@/-]+/g) ?? [];
     expect(launchers).toContain(skills);
     expect(launchers.filter((launcher) => !allowed.has(launcher))).toEqual([]);
   });
 
-  it.each([
-    ["node", "https://github.com/paleo/alignfirst"],
-    ["bun", "https://github.com/paleo/alignfirst/tree/main/skills-variants/bun"],
-  ] as const)("installs the skills variant of the %s runtime", async (runtime, source) => {
+  it.each(["node", "bun"] as const)("installs the default skills under %s", async (runtime) => {
     const cwd = temp();
     const env = { PATH: "" };
     const stdout = makeSink();
@@ -291,7 +290,7 @@ describe("setup guide", () => {
       stderr: makeSink(),
     });
     expect(code).toBe(0);
-    expect(stdout.text()).toContain(`skills add ${source} --global`);
+    expect(stdout.text()).toContain("skills add https://github.com/paleo/alignfirst --global");
   });
 
   it("prints the settings topic for the former name aligndev-settings", async () => {

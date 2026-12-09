@@ -106,7 +106,15 @@ The protected CLIs live in `~/.npm-system-global/`, but no `.npmrc` selects that
 sudo -i -u {{SERVICE_USER}} -- /opt/{{SERVICE_USER}}/libexec/admin-npm install -g openclaw ctx7
 ```
 
-`alignfirst` stays outside the prefix: every command runs it through `npx -y` ([configuration.md](../configuration.md#alignfirst-clis-through-npx)).
+`alignfirst` installs into its own store, `~/.alignfirst/install/`, outside the prefix ([configuration.md](../configuration.md#installed-alignfirst-cli)). The service account runs the install with system Node, which the launcher records; a login shell would select fnm's Node instead. A root-owned symlink then puts the launcher on the audited PATH:
+
+```sh
+sudo -H -u {{SERVICE_USER}} bash --noprofile --norc -c \
+  'cd && PATH=/usr/bin:/bin /usr/bin/npx -y alignfirst install --no-link'
+sudo ln -sfn /home/{{SERVICE_USER}}/.alignfirst/install/bin/alignfirst /opt/{{SERVICE_USER}}/bin/alignfirst
+```
+
+`install` also writes `autoUpdate` and `preferInstalled` into `~/.alignfirst/settings.json`. The seed in `04` replaces that file with the rendered settings, which carry the update policy.
 
 Install the selected coding agent under the same prefix: [08-coding-agent.md § Install](08-coding-agent.md#install). Complete every protected-prefix install, including any optional quota CLI, before locking the prefix. For Pi, restore root ownership and `go-w`, lock the prefix anchor, then run `/opt/{{SERVICE_USER}}/libexec/install-pi-launcher.sh` as shown in `08`. Regeneration must follow hardening, not run inside the writable package window. The seed in `04` requires the protected launcher.
 
@@ -115,8 +123,8 @@ The root-owned deployment helpers support maintenance and backup; the seed snaps
 Verify:
 
 ```sh
-sudo -i -u {{SERVICE_USER}} -- bash -lc 'which node npm npx openclaw ctx7'
-# Expected: node, npm and npx under $FNM_MULTISHELL_PATH/bin; openclaw under /opt/{{SERVICE_USER}}/bin; ctx7 under /home/{{SERVICE_USER}}/.npm-system-global/bin
+sudo -i -u {{SERVICE_USER}} -- bash -lc 'which node npm npx openclaw alignfirst ctx7 && alignfirst --version'
+# Expected: node, npm and npx under $FNM_MULTISHELL_PATH/bin; openclaw and alignfirst under /opt/{{SERVICE_USER}}/bin; ctx7 under /home/{{SERVICE_USER}}/.npm-system-global/bin; then the AlignFirst version
 sudo -H -u {{SERVICE_USER}} bash -lc '
 PROJECT_SHELL=/opt/{{SERVICE_USER}}/libexec/project-shell \
 DEFAULT_NODE="$(fnm default)" \

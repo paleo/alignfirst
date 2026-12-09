@@ -72,7 +72,12 @@ export type {
   ParsedWorkspaceArgs,
   DevCommand,
 } from "./cli.js";
-export { renderWorkspaceCommands, installedCliCommand, defaultCommands } from "./invocation.js";
+export {
+  renderWorkspaceCommands,
+  installedCliCommand,
+  defaultCommands,
+  RESPAWN_ARGUMENT,
+} from "./invocation.js";
 export type { InstalledCliInvocation, WorkspaceCommands } from "./invocation.js";
 export { consoleWorkspaceOutput } from "./operation.js";
 export type {

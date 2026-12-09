@@ -10,7 +10,7 @@ Use this form when the project already uses the AlignFirst CLI. It adds no proje
 2. Add the agent instructions below, with `{{CMD}} docmap` as the command.
 3. Read the authoring guide with `{{CMD}} docmap --guide`.
 
-Validate the documentation in CI with `{{CMD}} docmap --check`.
+Validate the documentation in CI with `{{RUNNER_CMD}} docmap --check`.
 
 ## Through `@alignfirst/docmap`
 
@@ -44,7 +44,7 @@ Replace `npm run docmap` with the installed command:
 | yarn script | `yarn docmap` |
 | bun script | `bun run docmap` |
 | Global standalone package | `docmap` |
-| AlignFirst CLI | `{{CMD}} docmap` |
+| AlignFirst CLI | `{{RUNNER_CMD}} docmap` |
 
 ## Documentation work
 

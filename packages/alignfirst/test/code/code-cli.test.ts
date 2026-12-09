@@ -22,7 +22,7 @@ import {
   vi,
 } from "vitest";
 
-import { main as runMain, type MainOptions } from "../../src/cli.js";
+import { main as runMain } from "../../src/cli.js";
 import {
   buildRunConfig,
   type CodeOverrides,
@@ -35,6 +35,7 @@ import {
 } from "../../src/code/code-cli.js";
 import type { CodingAgent } from "../../src/code/coding-agent.js";
 import { resolveEfforts } from "../../src/code/efforts.js";
+import type { MainOptions } from "../../src/context.js";
 import { readMachineId } from "../../src/code/machine-id.js";
 import { readModelList, writeModelList } from "../../src/code/model-lists.js";
 import {

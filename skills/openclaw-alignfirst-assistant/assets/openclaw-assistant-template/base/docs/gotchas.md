@@ -60,7 +60,7 @@ For every skill it updates, `npx skills update` drops a symlink at `~/.openclaw/
 
 ## Moving a project
 
-`npx -y alignfirst config --json` reports the selected absolute registry/runtime paths. Local physical ownership supports main relocation; a genuine main basename change re-keys on the next mutation and warns about old-named resources. Linked paths remain unchanged. Companion runtime uses canonical path-derived identities; unexplained main/storage relocation requires explicit recovery. Clean resources under the old selection before moving paths or changing source/placement. Preserve absolute paths and resource evidence: there is no placement-history registry or automatic discovery of arbitrary manually hidden storage. Moved linked worktrees also need Git's `git worktree repair`.
+`alignfirst config --json` reports the selected absolute registry/runtime paths. Local physical ownership supports main relocation; a genuine main basename change re-keys on the next mutation and warns about old-named resources. Linked paths remain unchanged. Companion runtime uses canonical path-derived identities; unexplained main/storage relocation requires explicit recovery. Clean resources under the old selection before moving paths or changing source/placement. Preserve absolute paths and resource evidence: there is no placement-history registry or automatic discovery of arbitrary manually hidden storage. Moved linked worktrees also need Git's `git worktree repair`.
 
 ## Heartbeat cost is a main-session problem
 

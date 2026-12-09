@@ -189,7 +189,7 @@ Install current stable packages and inspect their declared Pi peer and Node runt
 
 ## 5. Start the assistant
 
-Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi. The skill runs `{{CMD}} assistant guide`; no global CLI installation is required. Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
+Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi. The skill runs `alignfirst assistant guide` through the installed CLI (`{{CMD}} setup guide install`). Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
 
 A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or `~/.alignfirst/ASSISTANTS.md` give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
 
@@ -207,9 +207,9 @@ The sandbox hides other directories, the main checkout of a linked git worktree 
 
 Antigravity starts its shell in the writable directory whose path sorts first, the companion or the git directory included. The launch prompt names the working directory, and the agent runs its commands there.
 
-Antigravity may let a command leave the sandbox, by its own evaluation. In a headless run, it refuses `npx` commands, and nothing can approve them. A delegated protocol then stops at its first `alignfirst` command.
+Antigravity may let a command leave the sandbox, by its own evaluation. In a headless run, it refuses `npx` commands, and nothing can approve them. The installed `alignfirst` runs in the sandbox, except `sync` and the first use of a pinned release, which need the network. Through `npx`, a delegated protocol stops at its first `alignfirst` command.
 
-Two settings let it run. On a trusted machine, the recommended one is `"skipPermissions": true` on the `agy` profile, which removes the sandbox:
+Two settings let these commands run. On a trusted machine, the recommended one is `"skipPermissions": true` on the `agy` profile, which removes the sandbox:
 
 ```json
 {
@@ -224,11 +224,11 @@ Two settings let it run. On a trusted machine, the recommended one is `"skipPerm
 The narrower one is an allow rule in `~/.gemini/antigravity-cli/settings.json`. After a failed sandboxed attempt, the command runs outside the sandbox:
 
 ```json
-{ "permissions": { "allow": ["command(npx)"] } }
+{ "permissions": { "allow": ["command(alignfirst)"] } }
 ```
 
-The rule names the project's runner: `npx`, `bunx` or the installed binary.
+The rule names the launcher: `alignfirst` for the installed CLI, `npx` or `bunx` without it.
 
-The sandbox hides `/run/user/<uid>`. A version manager that links `node` there, such as fnm's multishell, leaves sandboxed commands without `node`.
+The sandbox hides `/run/user/<uid>`. A version manager that links `node` there, such as fnm's multishell, leaves sandboxed runner commands without `node`. The installed CLI records the real path of its runtime, outside that directory.
 
 The CLI never edits Antigravity's settings.

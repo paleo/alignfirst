@@ -1,4 +1,4 @@
-import { type InvocationCommand, type Runtime, renderCommand } from "@alignfirst/docmap/invocation";
+import { type InvocationCommand, renderCommand } from "@alignfirst/docmap/invocation";
 
 import { CliError } from "../cli-error.js";
 import { renderCommandForm } from "../command-form.js";
@@ -16,6 +16,11 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
     name: "configuration",
     title: "Configuration File",
     description: "The `alignfirst.json` format and its sections.",
+  },
+  {
+    name: "install",
+    title: "Install the CLI",
+    description: "Install, update or remove the AlignFirst CLI on the machine.",
   },
   {
     name: "skills",
@@ -77,7 +82,7 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
     name: "settings",
     title: "Machine Settings",
     description:
-      "The `~/.alignfirst/settings.json` reference: the pin, the assistant profiles, the projects root and the sync preferences.",
+      "The `~/.alignfirst/settings.json` reference: the pin and updates, the assistant profiles, the projects root and the sync preferences.",
   },
   {
     name: "upgrade",
@@ -111,14 +116,12 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
   },
 ];
 export const PROJECT_PATH_PLACEHOLDER = "{{PROJECT_PATH}}";
+const RUNNER_CMD_PLACEHOLDER = "{{RUNNER_CMD}}";
 const TOPICS_PLACEHOLDER = "{{TOPICS}}";
 const SKILLS_PLACEHOLDER = "{{SKILLS}}";
 const SKILLS_INSTALL_PLACEHOLDER = "{{SKILLS_INSTALL}}";
 const SAMPLE_MANIFEST_PLACEHOLDER = "{{SAMPLE_MANIFEST}}";
-const SKILLS_SOURCES = {
-  node: "https://github.com/paleo/alignfirst",
-  bun: "https://github.com/paleo/alignfirst/tree/main/skills-variants/bun",
-} as const;
+const SKILLS_SOURCE = "https://github.com/paleo/alignfirst";
 const SKILLS_PER_LINE = 4;
 // compat(aligndev): remove in v1
 const TOPIC_ALIASES: Readonly<Record<string, string>> = { "aligndev-settings": "settings" };
@@ -147,9 +150,10 @@ export function renderSetupTemplate(ctx: CommandContext, path: string): string {
   const invocation = callerInvocation(ctx);
   const skills = skillsCommand(invocation);
   return template
+    .replaceAll(RUNNER_CMD_PLACEHOLDER, () => ctx.runnerForm)
     .replaceAll(TOPICS_PLACEHOLDER, () => renderTopicList())
     .replaceAll(SKILLS_PLACEHOLDER, () => skills.base)
-    .replaceAll(SKILLS_INSTALL_PLACEHOLDER, () => renderSkillsInstall(skills, invocation.runtime))
+    .replaceAll(SKILLS_INSTALL_PLACEHOLDER, () => renderSkillsInstall(skills))
     .replaceAll(SAMPLE_MANIFEST_PLACEHOLDER, () => readSetupTemplate("examples/alignfirst.json"));
 }
 
@@ -157,10 +161,9 @@ function readSetupTemplate(path: string): string {
   return readTemplate(`setup/${path}`).trimEnd();
 }
 
-/** Installs the variant of the caller's runtime. */
-function renderSkillsInstall(launcher: InvocationCommand, runtime: Runtime): string {
-  const source = SKILLS_SOURCES[runtime];
-  const install = renderCommand(launcher, ["add", source, "--global", "--yes"]);
+/** Installs the default variant of the skills. */
+export function renderSkillsInstall(launcher: InvocationCommand): string {
+  const install = renderCommand(launcher, ["add", SKILLS_SOURCE, "--global", "--yes"]);
   const skills = [...COMMAND_SKILLS, ASSISTANT_SKILL].map((name) => `--skill ${name}`);
   const lines = [install, "--agent <host>"];
   for (let i = 0; i < skills.length; i += SKILLS_PER_LINE)

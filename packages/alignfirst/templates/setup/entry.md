@@ -4,9 +4,10 @@ The project state above is the inspection: rely on it instead of probing the rep
 
 ## Routes
 
-- Protocols, project conventions or the CLI: `{{CMD}} setup guide protocols`.
+- Protocols or project conventions: `{{CMD}} setup guide protocols`.
+- The installed CLI, its updates or its removal: `{{CMD}} setup guide install`.
 - Global command skills: `{{CMD}} setup guide skills`.
-- A fixed CLI version, or no automatic updates: `{{CMD}} setup guide pin`.
+- A fixed CLI version: `{{CMD}} setup guide pin`.
 - A work-files repository shared by the team: `{{CMD}} setup guide work-files`.
 - A repository that must stay untouched, or AlignFirst files kept outside it: `{{CMD}} setup guide companion`.
 - Documentation: `{{CMD}} setup guide docmap`.
@@ -28,7 +29,7 @@ The project state above is the inspection: rely on it instead of probing the rep
 - Protocols, skills, Docmap and workspaces are adopted independently. Global skills, Docmap or a workspace alone do not opt the repository into the protocols.
 - Require a clean working tree immediately before project mutations. Read-only discovery needs none.
 - Obtain the user's approval before any global installation. A recommendation implies no global installation, no live registry mutation and no edit in an external repository.
-- Never suggest a global installation of the AlignFirst CLI. Use `{{CMD}}`. A pin requested by the user is the exception; see `{{CMD}} setup guide pin`.
+- The skills require the installed CLI. `{{RUNNER_CMD}} install` is a global installation, approved as such; see `{{CMD}} setup guide install`.
 - Install current stable packages and the current Node LTS. Inspect an installed package's declared runtime and peer compatibility before use.
 - Honor the project's runtime and package manager. Translate application commands to the confirmed toolchain. Preserve the project's runtime requirements and the isolation between the system and the project.
 - Review source and security changes before operator-controlled maintenance. An unversioned installation does not authorize unattended updates.
@@ -39,7 +40,7 @@ The project state above is the inspection: rely on it instead of probing the rep
 When the user asks what to adopt, base the answer on the project state and the session's available skills. Present global skills separately from project tooling; `{{CMD}} setup guide skills` describes them. Let the user choose any subset before installation.
 
 - Recommend the protocols and Docmap whatever the language.
-- Recommend the command skills and the `alassistant` skill by default, beside the protocols. The AlignFirst Assistant works without a settings file. A project prepared for an assistant gets no skills.
+- Recommend the command skills and the `alassistant` skill by default, beside the protocols, with the installed CLI they require. The AlignFirst Assistant works without a settings file. A project prepared for an assistant gets no skills.
 - When the report's `Assistant` item shows two or more coding agents on `PATH` and at least one has no profile, ask the user whether to configure the AlignFirst Assistant with all the detected agents. On approval, follow `{{CMD}} setup guide coding-agent-assistant`.
 - Workspace isolation is language-neutral. Preserve the project's existing commands by expressing them in the workspace recipe. Without a recipe, setup is protocol-ready.
 - Propose converting existing workspace tooling. Never run an incompatible old wrapper against the new registries.

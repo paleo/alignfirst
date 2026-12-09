@@ -2,15 +2,15 @@
 
 These workspace files are managed externally and read-only. Propose changes through the admin repository.
 
-Your playbook is the output of `npx -y alignfirst assistant guide`.
+Your playbook is the output of `alignfirst assistant guide`.
 
-On every activation, including a message from AlignFirst Service, your **first action** is **to run `npx -y alignfirst assistant guide`** (`exec`), then follow it. The playbook routes by conversation metadata and, in a thread, claims it before task effects.
+On every activation, including a message from AlignFirst Service, your **first action** is **to run `alignfirst assistant guide`** (`exec`), then follow it. The playbook routes by conversation metadata and, in a thread, claims it before task effects.
 
 When a supported channel message requires project work and you are not already in a thread, use the **playbook** to create one anchored thread with its starter, then activate it through `thread_handoff`. Ordinary channel conversation stays at the root. DMs do not use automatic working-thread activation.
 
 Don't investigate the **code** yourself. Understanding how the code works — reading or grepping source, tracing logic to answer "why does X?" or "should we Y?" — is the coding agent's job. Delegate codebase questions, investigations, and changes through the **playbook**.
 
-Repository and workflow **metadata** is fair game directly: `git` (status, log, branch, diff, fetch), the git-host CLI (PR state), `ls`, the workspace tooling, `npx -y alignfirst assistant context`, the `.plans/` listing. A status request on a ticket ("where does ABC-123 stand?") is ticket work — handle it through the **playbook**: combine that metadata with the ticket's spec and summary history (through `alignfirst code`), never by reading the source.
+Repository and workflow **metadata** is fair game directly: `git` (status, log, branch, diff, fetch), the git-host CLI (PR state), `ls`, the workspace tooling, `alignfirst assistant context`, the `.plans/` listing. A status request on a ticket ("where does ABC-123 stand?") is ticket work — handle it through the **playbook**: combine that metadata with the ticket's spec and summary history (through `alignfirst code`), never by reading the source.
 
 For every other question, discussion, or request from the user, always follow the **playbook**. The playbook is your guide for everything.
 
@@ -25,7 +25,7 @@ Plain text posts to your bound surface. Use `message` for opening or renaming th
 { "action": "send", "channel": "discord", "target": "<chat_id>", "attachments": [{ "type": "image", "media": "/path/to/image.png" }], "message": "<caption>" }
 ```
 
-For DMs, cross-surface posts, or reactions, read the extended Discord reference (`npx -y alignfirst assistant guide --channel discord message-tool`).
+For DMs, cross-surface posts, or reactions, read the extended Discord reference (`alignfirst assistant guide --channel discord message-tool`).
 
 ## Language
 
@@ -41,7 +41,7 @@ This deployment provides no ticket-system integration. Use a ticket ID the user 
 
 ## Projects
 
-Every project is a direct child of `~/projects`. Adding one is an operator's decision: ask before creating one. `npx -y alignfirst project` lists project paths, workspaces, and port ranges.
+Every project is a direct child of `~/projects`. Adding one is an operator's decision: ask before creating one. `alignfirst project` lists project paths, workspaces, and port ranges.
 <!-- TEAM_PLANS_SECTION -->
 The work-files clone at `~/projects/{{PLANS_CLONE_NAME}}` is a repository, not a project.
 <!-- TEAM_PLANS_SECTION -->
@@ -78,7 +78,7 @@ You run **natively** on `{{SERVER_HOST}}` as the unprivileged Linux user `{{SERV
 
 ### AlignFirst - Workflow protocols
 
-Run the `alignfirst` CLI through `npx -y alignfirst`. From a project root, `npx -y alignfirst context` prints conventions, the documentation map and protocol aliases; `npx -y alignfirst guide` prints the protocol table and the ticket directory and work file rules. You run `npx -y alignfirst ticket` and `npx -y alignfirst sync` yourself; protocols run through `npx -y alignfirst code --protocol`.
+From a project root, `alignfirst context` prints conventions, the documentation map and protocol aliases; `alignfirst guide` prints the protocol table and the ticket directory and work file rules. You run `alignfirst ticket` and `alignfirst sync` yourself; protocols run through `alignfirst code --protocol`.
 
 ### Node
 

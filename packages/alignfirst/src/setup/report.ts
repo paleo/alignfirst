@@ -4,7 +4,6 @@ import { delimiter, join } from "node:path";
 import { CliError } from "../cli-error.js";
 import { inspectCliPins } from "../cli-pin.js";
 import type { Profile } from "../code/code-settings.js";
-import { withoutLeadingLauncherBins } from "../code/run-agent.js";
 import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
@@ -17,6 +16,7 @@ import {
 import { ignoreState } from "../ignore-state.js";
 import { inspectGlobalSkills } from "../inspection.js";
 import { isPlainObject } from "../json-shape.js";
+import { withoutLeadingLauncherBins } from "../launcher-env.js";
 import { describeLegacyName, detectLegacyNames, UPGRADE_TOPIC } from "../legacy-names.js";
 import {
   describeLegacyRuntime,

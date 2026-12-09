@@ -28,7 +28,7 @@ Without `repositoryFolder`, pass `--folder <name>` to `plans setup` once. `plans
 
 Shared sync serializes through a lock on the clone, consolidates pending sync commits, and retries up to three times when the remote is busy or advancing. A conflict aborts the rebase and keeps the local commits: resolve it in the clone with `git pull --rebase`, then run sync again.
 
-With the `alignfirst context` bootstrap section, the CLI supplies the sync instruction; do not repeat it in the project's guides. Without that section, document the rule: after every `.plans` change, run `{{CMD}} sync`. Mention work-files provisioning in the README's local installation procedure only when it requires a manual step.
+With the `alignfirst context` bootstrap section, the CLI supplies the sync instruction; do not repeat it in the project's guides. Without that section, document the rule: after every `.plans` change, run `{{RUNNER_CMD}} sync`. Mention work-files provisioning in the README's local installation procedure only when it requires a manual step.
 
 ## Before workspace setup
 

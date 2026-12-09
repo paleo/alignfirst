@@ -61,7 +61,7 @@ Use these replacements throughout the repository:
 | `plans-share auto-archive` | `{{CMD}} plans auto-archive` |
 | `PLANS_SHARE_ARCHIVE_DAYS` | `sync.archiveDays` in `~/.alignfirst/settings.json` |
 
-Replace every caller of the deleted npm scripts with the direct `{{CMD}}` command. Repeat the repository-wide search after editing. No active legacy command, package reference, script name or environment variable may remain; report any historical reference retained on purpose.
+Replace every caller of the deleted npm scripts with the direct `{{RUNNER_CMD}}` command. Repeat the repository-wide search after editing. No active legacy command, package reference, script name or environment variable may remain; report any historical reference retained on purpose.
 
 ## Replace Project Instructions
 

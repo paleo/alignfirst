@@ -17,6 +17,7 @@ import {
 import type { CommandContext } from "./context.js";
 import { errorMessage } from "./errors.js";
 import {
+  boolean,
   type Check,
   integerBetween,
   isPlainObject,
@@ -37,7 +38,15 @@ export const LEGACY_SETTINGS_FILE = "aligndev.settings.json";
 
 const SETTINGS_FILE = "settings.json";
 const SETTINGS_LABEL = "alignfirst global";
-const ROOT_KEYS = ["cliVersion", "code", "devServer", "project", "sync"];
+const ROOT_KEYS = [
+  "cliVersion",
+  "autoUpdate",
+  "preferInstalled",
+  "code",
+  "devServer",
+  "project",
+  "sync",
+];
 const DEV_SERVER_KEYS = ["defaultMaxDurationMinutes"];
 const PROJECT_KEYS = ["root"];
 const SYNC_KEYS = ["archiveDays", "retryMs"];
@@ -59,6 +68,10 @@ export interface LoadedSettings {
 /** The document of `~/.alignfirst/settings.json`, loaded once per invocation. */
 export interface Settings extends LoadedSettings {
   cliVersion?: string;
+  /** The installed CLI updates itself. */
+  autoUpdate?: boolean;
+  /** A package-runner call runs the installed CLI. */
+  preferInstalled?: boolean;
   /** Present when the file holds the section as an object. */
   code?: CodeSettings;
   devServer?: DevServerSettings;
@@ -167,6 +180,31 @@ export function invalidSettingsFile(ctx: SettingsContext): string | undefined {
   return "problem" in legacy ? invalidFileDiagnostic(legacyPath, legacy.problem) : undefined;
 }
 
+export interface ReleaseSettings {
+  cliVersion?: string;
+  autoUpdate: boolean;
+  preferInstalled: boolean;
+}
+
+/** Read without validation warnings: the release that runs the command prints them. */
+export function peekReleaseSettings(home: string): ReleaseSettings {
+  const path = settingsFilePath(home);
+  const document = existsSync(path) ? parseDocument(path) : { value: {} };
+  if ("problem" in document) return { autoUpdate: false, preferInstalled: false };
+  const { cliVersion, autoUpdate, preferInstalled } = document.value;
+  return {
+    ...(typeof cliVersion === "string" && CLI_VERSION_PATTERN.test(cliVersion)
+      ? { cliVersion }
+      : {}),
+    autoUpdate: autoUpdate === true,
+    preferInstalled: preferInstalled === true,
+  };
+}
+
+export function settingsFilePath(home: string): string {
+  return join(home, ".alignfirst", SETTINGS_FILE);
+}
+
 /** Throws the diagnostic of `property` when the load ignored it or a section that holds it. */
 export function assertSettingValid(settings: LoadedSettings, property: string): void {
   const part = settings.ignored.find((ignored) => isWithin(property, ignored.property));
@@ -261,6 +299,8 @@ function loadSettings(ctx: SettingsContext): Settings {
   if (raw === undefined) return loadedFile(load);
   warnUnknownKeys(load, raw, "", ROOT_KEYS);
   const cliVersion = readValue(load, "cliVersion", matching(CLI_VERSION_PATTERN), raw.cliVersion);
+  const autoUpdate = readValue(load, "autoUpdate", boolean, raw.autoUpdate);
+  const preferInstalled = readValue(load, "preferInstalled", boolean, raw.preferInstalled);
   const code = readCode(load, raw.code);
   const devServer = readSection(load, "devServer", DEV_SERVER_KEYS, raw.devServer);
   const project = readSection(load, "project", PROJECT_KEYS, raw.project);
@@ -269,6 +309,8 @@ function loadSettings(ctx: SettingsContext): Settings {
   return {
     path: load.path,
     ...(cliVersion === undefined ? {} : { cliVersion }),
+    ...(autoUpdate === undefined ? {} : { autoUpdate }),
+    ...(preferInstalled === undefined ? {} : { preferInstalled }),
     ...(code === undefined ? {} : { code }),
     ...(devServer === undefined ? {} : { devServer: readDevServer(load, devServer) }),
     ...(project === undefined ? {} : { project: root === undefined ? {} : { root } }),

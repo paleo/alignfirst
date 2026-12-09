@@ -265,12 +265,18 @@ export function scriptCommand(
   return createCommand(selected, [...runtime, ...location, "run", name], selected === "npm");
 }
 
-/** A version override forces a package runner; it never fabricates a project script. */
+/**
+ * A direct launch gives the bare binary under any runtime. A package spec forces a package runner;
+ * it never fabricates a project script.
+ */
 export function packageCommand(
   invocation: Invocation,
   target: InvocationTarget,
   packageSpec?: string,
 ): InvocationCommand {
+  if (invocation.manager === undefined && packageSpec === undefined) {
+    return createCommand(target.binaryName);
+  }
   const spec = packageSpec ?? target.packageName;
   if (invocation.runtime === "bun") return createCommand("bunx", ["--bun", spec]);
   switch (invocation.manager) {
@@ -286,9 +292,7 @@ export function packageCommand(
         ? createCommand("yarn", ["dlx", spec])
         : createCommand("npx", ["-y", spec]);
     default:
-      return packageSpec === undefined
-        ? createCommand(target.binaryName)
-        : createCommand("npx", ["-y", spec]);
+      return createCommand("npx", ["-y", spec]);
   }
 }
 

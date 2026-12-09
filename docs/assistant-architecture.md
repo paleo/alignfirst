@@ -40,7 +40,7 @@ Paths are relative to `packages/alignfirst`.
 | `@alignfirst/workspace/git` | Shared Git inventory/path helpers; lifecycle commands belong to `alignfirst workspace`. |
 | `templates/assistant/` | The dispatcher, the playbook (`playbook/`) and the guides (`code.md`, `project.md`), rendered per platform and surface. |
 
-The package has one command form, `ctx.form`, resolved once per invocation through `@alignfirst/docmap/invocation`: `npx -y alignfirst` under npm, `bunx --bun alignfirst` under Bun. Templates render it through `{{CMD}}`, and delegated prompts use it too. The native coding agent keeps its own executable policy and prerequisites.
+The package has two command forms, resolved once per invocation through `@alignfirst/docmap/invocation`. `ctx.form` is the caller's own form: `npx -y alignfirst` under npm, the bare `alignfirst` from a direct launch under Node.js or Bun. Templates render it through `{{CMD}}`, and delegated prompts use it too. `ctx.runnerForm` is the caller's package runner with an explicit package, `npx -y alignfirst` or `bunx --bun alignfirst` from a direct launch: it names a command that must run without the installed CLI, such as `install`. The native coding agent keeps its own executable policy and prerequisites.
 
 The assistant commands call the rest of the package in-process. `readConfigReport` and `reportDirectory` (`src/commands/config.ts`) give the configuration reports, `checkEffectivePlans` (`src/commands/plans.ts`) the work-files gate, `openTicket` and `renderTicketCatchup` (`src/commands/ticket.ts`) and `reserveSideTicket` (`src/plans/ticket.ts`) the tickets, and `runContext`, with its output captured, the companion context. The entry of each group converts the errors into `CliError` through `toCliError` (`src/cli-error.ts`), which keeps the exit codes.
 
@@ -81,7 +81,11 @@ Playbook-topic rendering reads no project report and performs no guide-file disc
 
 ## Settings
 
-`src/settings.ts` loads `~/.alignfirst/settings.json` once per invocation (`settingsOf`), and only for a command that needs it. Before that, every command checks that the file parses (see [Invalid File](#invalid-file)). The readers are the pin check, `sync` and the archive, real dev starts that inherit the machine duration default, the assistant commands, `doctor` and the setup report. The document holds `cliVersion`, `code`, `devServer`, `project.root` and `sync`. Every key is optional, and an absent file is an empty document.
+`src/settings.ts` loads `~/.alignfirst/settings.json` once per invocation (`settingsOf`), and only for a command that needs it. Before that, every command checks that the file parses (see [Invalid File](#invalid-file)). The readers are the pin check, `sync` and the archive, real dev starts that inherit the machine duration default, the assistant commands, `doctor` and the setup report. The document holds `cliVersion`, `autoUpdate`, `preferInstalled`, `code`, `devServer`, `project.root` and `sync`. Every key is optional, and an absent file is an empty document.
+
+The release resolution reads `cliVersion`, `autoUpdate` and `preferInstalled` before the release that runs the command is known (see [CLI Installation](cli-installation.md)). It uses `peekReleaseSettings`, a quiet reader: an invalid value counts as absent, and the release that runs the command prints the warnings, once.
+
+`install` and `uninstall` are the only writers, through `updateSettingsFile` (`src/settings-write.ts`). `install` sets `autoUpdate` and `preferInstalled` to `true` when they are absent; `uninstall` removes `preferInstalled`. The write keeps the other keys and their order, goes through a temporary file and a rename, and fails on a file that is not a JSON object.
 
 ### Invalid File
 
@@ -96,19 +100,19 @@ The old settings file follows the same rule while it is in use. A `settings.json
 A load validates the whole document, whatever the command. An invalid property of a parsable file never fails the load:
 
 - It is ignored with one warning, `Warning: ignoring invalid setting <field> in <path>: <reason>`, and recorded in `ignored`. The other properties apply.
-- Only the smallest invalid part is ignored: a key (`cliVersion`, `devServer.defaultMaxDurationMinutes`, `project.root`, `sync.archiveDays`, `sync.retryMs`, `code.fallbackProfile`); a profile, whole, when one of its properties is invalid or a load-time check fails; a section or map that is not an object (`code`, `code.profiles`, `devServer`, `project`, `sync`).
+- Only the smallest invalid part is ignored: a key (`cliVersion`, `autoUpdate`, `preferInstalled`, `devServer.defaultMaxDurationMinutes`, `project.root`, `sync.archiveDays`, `sync.retryMs`, `code.fallbackProfile`); a profile, whole, when one of its properties is invalid or a load-time check fails; a section or map that is not an object (`code`, `code.profiles`, `devServer`, `project`, `sync`).
 
 A command that needs an ignored value fails with `Error: invalid setting <field> in <path>: <reason>` and exit code 1. It never falls back to a default or to another value (`assertSettingValid`, `assertSectionValid`):
 
 - A selection that names an ignored profile fails, whatever its origin: `--profile`, the project registry selection, a recorded profile, a `defaultAgentProfile` or `code.fallbackProfile`.
 - An automatic selection fails while `code`, `code.profiles` or any profile is ignored: the ignored profile could be the one to select, and the launch must not reach another account.
 - `assistant guide`, where it needs `project.root`, and `project` without `--root` fail on an ignored `project.root`.
-- `sync` and `plans auto-archive` fail on an ignored `sync.archiveDays` or `sync.retryMs` when its environment variable is unset.
+- `plans auto-archive` fails on an ignored `sync.archiveDays`. `sync` fails on it when it archives, and on an ignored `sync.retryMs` in Git-backed mode.
 - A real dev start fails on an ignored `devServer.defaultMaxDurationMinutes` when the project manifest omits `devServer.maxDurationMinutes`.
 
 An invalid `cliVersion` fails nothing: the pin check runs as without a machine pin.
 
-Unknown keys at the root, in each section, in each profile and in each quota object warn on stderr. Retired keys warn with a migration hint and supply no legacy semantics: `platform`, `portRange`, a root `projectsRoot` (`Rename it to project.root.`), `code.profile`, a profile's `agent` beside `harness`, direct launch fields and `code.defaultProfiles`. One exception: `mapLegacyAgent` reads a profile's `agent` without `harness` as `harness`, in memory, with a deprecation warning. Warnings include escaped property paths with dynamic map names redacted, never values. The file is never rewritten.
+Unknown keys at the root, in each section, in each profile and in each quota object warn on stderr. Retired keys warn with a migration hint and supply no legacy semantics: `platform`, `portRange`, a root `projectsRoot` (`Rename it to project.root.`), `code.profile`, a profile's `agent` beside `harness`, direct launch fields and `code.defaultProfiles`. One exception: `mapLegacyAgent` reads a profile's `agent` without `harness` as `harness`, in memory, with a deprecation warning. Warnings include escaped property paths with dynamic map names redacted, never values. A load never rewrites the file.
 
 ### Checks
 

@@ -30,7 +30,7 @@ describe("runner selection from launcher and runtime", () => {
   it.each([
     [undefined, "node", "docmap"],
     ["unknown/1", "node", "docmap"],
-    [undefined, "bun", "bunx --bun @alignfirst/docmap"],
+    [undefined, "bun", "docmap"],
     ["npm/12.2.0 node/v26.8.1 linux x64", "bun", "bunx --bun @alignfirst/docmap"],
     ["npm/12.2.0 node/v26.8.1 linux x64", "node", "npx -y @alignfirst/docmap"],
     ["bun/1.4.4 npm/? node/v26.3.0 linux x64", "node", "bunx @alignfirst/docmap"],

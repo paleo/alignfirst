@@ -120,7 +120,7 @@ Do not run `changeset version`, `changeset pre`, or `changeset publish` for this
 
 ## Test the published package
 
-Use an exact version for reproducible testing. Run outside this monorepo so its workspace binary cannot mask the installed preview:
+Use an exact version for reproducible testing. Run outside this monorepo so its workspace binary cannot mask the installed preview. An installed CLI with `preferInstalled` leaves a preview launched through `npx` on the preview:
 
 ```bash
 npx -y alignfirst@0.11.0-preview.topics.0 --version

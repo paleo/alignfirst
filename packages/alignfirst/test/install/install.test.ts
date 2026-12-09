@@ -1,0 +1,145 @@
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import type { Input } from "../../src/context.js";
+import { releaseBin, releaseCli, type Store, storeOf } from "../../src/install/store.js";
+import { acquirePidLock } from "../../src/pid-lock.js";
+import { makeTempDir, NPX_ENV, packageVersion, runMain, writeSettings } from "../helpers.js";
+
+// The exit code of the stub release: a redirected call returns it.
+const STUB_EXIT_CODE = 42;
+
+let home: string;
+let store: Store;
+
+beforeEach(() => {
+  home = makeTempDir("alignfirst-install-");
+  store = storeOf(home);
+});
+
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+describe("install", () => {
+  it("fails on a dangling settings symlink before any change to the store", async () => {
+    mkdirSync(join(home, ".alignfirst"));
+    symlinkSync(join(home, "missing.json"), join(home, ".alignfirst", "settings.json"));
+    const result = await runMain(["install", "--no-link"], { cwd: home, home, env: { PATH: "" } });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("settings.json");
+    expect(existsSync(store.root)).toBe(false);
+  });
+
+  it("enables no runner redirection when the first install fails", async () => {
+    writeStubRelease(packageVersion);
+    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    writeFileSync(join(home, ".local", "bin", "alignfirst"), "");
+    const install = await runMain(["install"], { cwd: home, home, env: { PATH: "" } });
+    expect(install.code).toBe(1);
+    expect(readSettings().preferInstalled).toBe(true);
+    const call = await runMain(["conventions"], { cwd: home, home, env: { ...NPX_ENV, PATH: "" } });
+    expect(call.code, call.stderr).toBe(0);
+  });
+});
+
+describe("install at a terminal", () => {
+  const env = { PATH: "", SHELL: "/bin/zsh" };
+  const line = 'export PATH="$HOME/.local/bin:$PATH"';
+
+  it("adds the PATH line to the shell profile once, by default", async () => {
+    writeStubRelease(packageVersion);
+    for (let run = 0; run < 2; ++run) {
+      const result = await runMain(["install"], { cwd: home, home, env, stdin: terminal("\n") });
+      expect(result.code, result.stderr).toBe(0);
+    }
+    const profile = readFileSync(join(home, ".zshrc"), "utf8");
+    expect(profile.split("\n").filter((candidate) => candidate === line)).toHaveLength(1);
+  });
+
+  it("asks again after an unrecognized answer", async () => {
+    writeStubRelease(packageVersion);
+    const result = await runMain(["install"], {
+      cwd: home,
+      home,
+      env,
+      stdin: terminal("cancel\ny\n"),
+    });
+    expect(result.code, result.stderr).toBe(0);
+    expect(readFileSync(join(home, ".zshrc"), "utf8")).toContain(line);
+  });
+
+  it("adds no second line when another install adds it during the question", async () => {
+    writeStubRelease(packageVersion);
+    const profile = join(home, ".zshrc");
+    const answeredAfterConcurrentAdd = new Readable({
+      read() {
+        appendFileSync(profile, `${line}\n`);
+        this.push("\n");
+        this.push(null);
+      },
+    });
+    const stdin = Object.assign(answeredAfterConcurrentAdd, { isTTY: true });
+    const result = await runMain(["install"], { cwd: home, home, env, stdin });
+    expect(result.code, result.stderr).toBe(0);
+    const lines = readFileSync(profile, "utf8").split("\n");
+    expect(lines.filter((candidate) => candidate === line)).toHaveLength(1);
+  });
+
+  it.each([
+    { case: "declined", stdin: terminal("n\n") },
+    { case: "after an unrecognized answer and no other", stdin: terminal("cancel\n") },
+    { case: "without a terminal", stdin: Readable.from(["y\n"]) },
+  ])("prints the PATH line and leaves the profile alone, $case", async ({ stdin }) => {
+    writeStubRelease(packageVersion);
+    const result = await runMain(["install"], { cwd: home, home, env, stdin });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain(line);
+    expect(existsSync(join(home, ".zshrc"))).toBe(false);
+  });
+});
+
+describe("uninstall", () => {
+  it("changes the settings only under the store lock", async () => {
+    writeSettings(home, { preferInstalled: true });
+    mkdirSync(store.root, { recursive: true });
+    const lock = acquirePidLock(store.lock);
+    if (lock.kind !== "acquired") throw new Error("the store lock is busy");
+    const uninstall = runMain(["uninstall"], { cwd: home, home, env: {} });
+    // Longer than one poll of the lock.
+    await sleep(300);
+    expect(readSettings().preferInstalled).toBe(true);
+    lock.release();
+    expect((await uninstall).code).toBe(0);
+    expect(readSettings().preferInstalled).toBeUndefined();
+  });
+});
+
+function terminal(answer: string): Input {
+  return Object.assign(Readable.from([answer]), { isTTY: true });
+}
+
+/** A complete release tree whose `main` returns STUB_EXIT_CODE, so no installation runs. */
+function writeStubRelease(version: string): void {
+  mkdirSync(join(releaseBin(store, version), ".."), { recursive: true });
+  mkdirSync(join(releaseCli(store, version), ".."), { recursive: true });
+  writeFileSync(releaseBin(store, version), "");
+  writeFileSync(
+    releaseCli(store, version),
+    `export async function main() {\n  return ${STUB_EXIT_CODE};\n}\n`,
+  );
+}
+
+function readSettings(): Record<string, unknown> {
+  return JSON.parse(readFileSync(join(home, ".alignfirst", "settings.json"), "utf8"));
+}

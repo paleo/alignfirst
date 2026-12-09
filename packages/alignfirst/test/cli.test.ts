@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { RESPAWN_ARGUMENT } from "@alignfirst/workspace";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { writeInitialSessionFile } from "../src/code/session-file.js";
@@ -205,6 +206,23 @@ describe("alignfirst CLI version pin", () => {
     const quota = await runMain(["code", "quota"], { cwd, home: temp() });
     expect(quota.code).toBe(1);
     expect(quota.stderr).toContain(OTHER_VERSION);
+  });
+
+  // A self-removal respawns `workspace remove` in the main worktree, whose pin may differ.
+  it("runs a respawn under another version than the pin", async () => {
+    const cwd = temp();
+    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
+    // The temporary directory is no Git repository, so the command fails after the check.
+    const result = await runMain([RESPAWN_ARGUMENT, "workspace", "remove", cwd], { cwd });
+    expect(result.stderr).not.toContain(OTHER_VERSION);
+  });
+
+  it("checks the pin of a command that the kernel never respawns", async () => {
+    const cwd = temp();
+    writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
+    const result = await runMain([RESPAWN_ARGUMENT, "conventions"], { cwd });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(OTHER_VERSION);
   });
 
   // Workspace setup and cross-worktree stops launch them with the caller's CLI.

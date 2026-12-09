@@ -185,8 +185,8 @@ These host-side acceptance procedures are separate from offline template tests. 
 After the seed and the gateway start (`04-openclaw.md`):
 
 ```sh
-sudo -i -u {{SERVICE_USER}} -- bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw npx -y alignfirst code --help | grep selected'   # names claude as the agent
-sudo -i -u {{SERVICE_USER}} -- bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw npx -y alignfirst assistant guide project >/dev/null && echo projects-ok'
+sudo -i -u {{SERVICE_USER}} -- bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst code --help | grep selected'   # names claude as the agent
+sudo -i -u {{SERVICE_USER}} -- bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst assistant guide project >/dev/null && echo projects-ok'
 sudo -i -u {{SERVICE_USER}} -- bash -lc 'npx -y skills list -g --json'        # 2 skills
 ```
 

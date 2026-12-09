@@ -48,6 +48,7 @@ const tokens = {
   PI_CONFIG_DIR_DISPLAY: "~/.pi/agent (native default)",
   PI_AUTH_METHOD: "OAuth",
   PI_QUOTA_JSON: '{"source":"none"}',
+  ALIGNFIRST_UPDATE_JSON: '"autoUpdate": true',
   TEAM_NAME: "Fixture team",
   TEAM_MEMBERS: "- Example: developer",
   PORT_RANGE_FIRST: "28000",
@@ -845,6 +846,7 @@ function withFixture(overlay, surface, choices, callback) {
       "claude",
       "codex",
       "npm",
+      "npx",
       "curl",
       "wget",
     ]) {
@@ -902,12 +904,7 @@ function withFixture(overlay, surface, choices, callback) {
         profile.configDir = profile.configDir.replace("/home/fixture/", `${home}/`);
     }
     saveSettings(fixture);
-    writeFileSync(join(bin, "npx"), npxDouble(), { mode: 0o755 });
-    writeFileSync(
-      join(bin, "alignfirst"),
-      `#!/usr/bin/env bash\nexec ${quote(process.execPath)} ${quote(join(repository, "packages/alignfirst/bin/alignfirst.mjs"))} "$@"\n`,
-      { mode: 0o755 },
-    );
+    writeFileSync(join(bin, "alignfirst"), alignfirstDouble(), { mode: 0o755 });
     callback(fixture);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -985,27 +982,19 @@ function codingProfiles(settings) {
     .map(([name]) => name);
 }
 
-// Runs the checkout's CLI for `npx -y alignfirst` and records each seed validation.
-function npxDouble() {
+// Runs the checkout's CLI for the installed `alignfirst` and records each seed validation.
+function alignfirstDouble() {
   const alignfirst = join(repository, "packages/alignfirst/bin/alignfirst.mjs");
   return `#!/usr/bin/env bash
 set -eu
-forbid() { printf 'Forbidden deployment fixture command: npx %s\\n' "$*" >&2; exit 97; }
-[ "\${1:-}" = -y ] || forbid "$@"
-case "\${2:-}" in
-  alignfirst)
-    shift 2
-    if [ "\${1:-} \${2:-} \${3:-}" = "assistant guide code" ]; then
-      if [ "\${ALIGNFIRST_ASSISTANT_HARNESS:-}" != openclaw ]; then
-        echo "npx double: the seed must set ALIGNFIRST_ASSISTANT_HARNESS=openclaw" >&2
-        exit 98
-      fi
-      printf '%s\\n' "\${5:-}" >> "$HOME/guide-calls"
-    fi
-    exec ${quote(process.execPath)} ${quote(alignfirst)} "$@"
-    ;;
-  *) forbid "$@" ;;
-esac
+if [ "\${1:-} \${2:-} \${3:-}" = "assistant guide code" ]; then
+  if [ "\${ALIGNFIRST_ASSISTANT_HARNESS:-}" != openclaw ]; then
+    echo "alignfirst double: the seed must set ALIGNFIRST_ASSISTANT_HARNESS=openclaw" >&2
+    exit 98
+  fi
+  printf '%s\\n' "\${5:-}" >> "$HOME/guide-calls"
+fi
+exec ${quote(process.execPath)} ${quote(alignfirst)} "$@"
 `;
 }
 

@@ -65,7 +65,7 @@ The user talks to the `codingAgent` assistant in the session's conversation. Eac
 
 ### Placeholders
 
-Write every command as `{{CMD}} …`. It renders the caller's command form, such as `npx -y alignfirst` or `bunx --bun alignfirst`. Write a guide call as `{{GUIDE}} <topic>`: it renders as `<form> assistant guide --channel <surface>` under `openclaw` and `<form> assistant guide` under `codingAgent`, so the model carries the surface into every later call. The dispatcher writes its routes literally, and `{{CMD}} assistant guide project` takes no channel. `{{PROJECTS_ROOT}}` exists under `openclaw`, and in `project-lifecycle` under `codingAgent`, where the render fails without `project.root`. Placeholders are replaced after block rendering, and the tests fail on any placeholder left in a rendered guide.
+Write every command as `{{CMD}} …`. It renders the caller's command form, such as `alignfirst` or `npx -y alignfirst`. Write a guide call as `{{GUIDE}} <topic>`: it renders as `<form> assistant guide --channel <surface>` under `openclaw` and `<form> assistant guide` under `codingAgent`, so the model carries the surface into every later call. The dispatcher writes its routes literally, and `{{CMD}} assistant guide project` takes no channel. `{{PROJECTS_ROOT}}` exists under `openclaw`, and in `project-lifecycle` under `codingAgent`, where the render fails without `project.root`. Placeholders are replaced after block rendering, and the tests fail on any placeholder left in a rendered guide.
 
 ### Core and runbooks
 

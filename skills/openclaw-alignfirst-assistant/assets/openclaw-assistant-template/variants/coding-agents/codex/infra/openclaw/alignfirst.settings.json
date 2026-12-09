@@ -1,4 +1,6 @@
 {
+  {{ALIGNFIRST_UPDATE_JSON}},
+  "preferInstalled": true,
   "project": { "root": "~/projects" },
   "code": {
     "profiles": {

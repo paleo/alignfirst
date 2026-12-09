@@ -2,10 +2,10 @@
 name: alignfirst
 description: "Collaborative problem-solving protocols. Read when the user names AlignFirst or a protocol alias: alspec, alplan, AAD, alcatchup, alcatchupaad, alcatchupspec, almerge, alreview, or aldescription."
 license: CC0 1.0
-compatibility: Requires Node.js or Bun. The merge and review protocols also require Git.
+compatibility: Requires {{RUNTIME}}. The merge and review protocols also require Git.
 metadata:
   author: Paleo
-  version: "4.0.3"
+  version: "5.0.0"
   repository: https://github.com/paleo/alignfirst
 ---
 

@@ -3,9 +3,6 @@
 import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 
-// Set to `off` by a CLI that runs another first-party CLI and reports the hint itself.
-export const NODE_HINT_VARIABLE = "ALIGNFIRST_NODE_HINT";
-
 const MINIMUM_PATTERN = /^>=\s*(\d+)\.(\d+)\.(\d+)$/;
 const RUNNING_PATTERN = /^(\d+)\.(\d+)\.(\d+)/;
 
@@ -35,7 +32,7 @@ function reportCrash(packageJson: URL, error: unknown): number {
 
 // One actionable line when the running Node.js is below the `engines.node` minimum of the package.
 export function unsupportedNodeHint(packageJson: URL): string | undefined {
-  if (process.versions.bun !== undefined || process.env[NODE_HINT_VARIABLE] === "off") return;
+  if (process.versions.bun !== undefined) return;
   const minimum = readMinimumNode(packageJson);
   if (minimum === undefined) return;
   const running = parseVersion(RUNNING_PATTERN, process.versions.node);

@@ -94,7 +94,9 @@ function firstLine(text: string): string {
 }
 
 function inspectCli(ctx: CommandContext): DoctorLine[] {
-  const invokedPath = process.argv[1] ?? fileURLToPath(import.meta.url);
+  // After a handover, `process.argv[1]` is the entry of the launching release.
+  const invokedPath =
+    ctx.workspaceInvocation?.entryPoint ?? process.argv[1] ?? fileURLToPath(import.meta.url);
   return [
     {
       level: "ok",

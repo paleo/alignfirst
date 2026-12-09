@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, relative } from "node:path";
 
-import { CliError } from "../cli-error.js";
 import type { CommandContext, Output } from "../context.js";
 import { type ProjectLayout, separateSessionTree } from "../project-layout.js";
 import { assertSettingValid, settingsOf } from "../settings.js";
@@ -12,18 +11,11 @@ const DEFAULT_ARCHIVE_DAYS = 7;
 const DAY_MS = 86_400_000;
 const SESSION_TREE_LABEL = " (session tree)";
 
-/** The variable, then `sync.archiveDays` of the settings, then the default. */
+/** `sync.archiveDays` of the settings, then the default. */
 export function archiveThresholdDays(ctx: CommandContext): number {
-  const value = ctx.env.ALIGNFIRST_ARCHIVE_DAYS;
-  if (value === undefined) {
-    const settings = settingsOf(ctx);
-    assertSettingValid(settings, "sync.archiveDays");
-    return settings.sync?.archiveDays ?? DEFAULT_ARCHIVE_DAYS;
-  }
-  const days = Number(value);
-  if (!Number.isFinite(days) || days <= 0)
-    throw new CliError("ALIGNFIRST_ARCHIVE_DAYS must be a positive number of days.");
-  return days;
+  const settings = settingsOf(ctx);
+  assertSettingValid(settings, "sync.archiveDays");
+  return settings.sync?.archiveDays ?? DEFAULT_ARCHIVE_DAYS;
 }
 
 /**

@@ -39,11 +39,21 @@ When `skills-lock.json` is present, inspect it through the current skills CLI. I
 - Assistant settings with `platform`, `code.profile`, `portRange` or a profile `agent`, or a `.alignfirst-projects.json` marker: apply "Convert AlignDev Harness Settings" below.
 - Assistant settings with a `pi` profile: apply "Declare AlignDev Pi Models" below.
 - Assistant settings with an `agy` profile, or scripts and instructions that pass a native Antigravity model name to `{{CMD}} code`: apply "Declare AlignDev Antigravity Models" below.
+- A skill that "predates v5" in the skills line of the report: apply "Install the CLI for the Skills" below.
 - CLI-backed skills: keep the current skills. Set `plans.autoArchive: true` in the selected `alignfirst.json` or `alignfirst.jsonc`; the user can remove it after the upgrade to opt out. If `plans-share` artifacts remain, apply the cleanup, command sweep and check of `{{CMD}} setup guide upgrade-v3`.
 - `assistantInstructionsFile` or `developerInstructions` in the selected `alignfirst.json` or `.jsonc`: apply "Rename the Assistant Guide" below.
 - No detected installation: follow `{{CMD}} setup guide protocols`.
 
 The documentation and standalone-skill migrations preserve project knowledge before removing legacy layouts. Both then continue with `{{CMD}} setup guide upgrade-v3`.
+
+## Install the CLI for the Skills
+
+Skills before v5 run the CLI through a package runner. The current skills call the installed CLI.
+
+1. Install the CLI with the user's approval: `{{CMD}} setup guide install`.
+2. Update the skills: `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Skills from the former Bun variant, `skills-variants/bun`, lost their source: reinstall them with the command of `{{CMD}} setup guide skills`.
+
+A user who keeps the runner, such as on native Windows, installs the `npx` variant instead; see "Variants" in `{{CMD}} setup guide skills`.
 
 ## Keep the Service AlignFirst Home Writable
 

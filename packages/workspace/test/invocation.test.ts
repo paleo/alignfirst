@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeDevServers } from "../src/dev-servers-registry.js";
 import { parseWorkspaceArgs } from "../src/cli.js";
 import { ConfigError, WorkspaceError } from "../src/errors.js";
-import { installedCliCommand } from "../src/invocation.js";
+import { installedCliCommand, RESPAWN_ARGUMENT } from "../src/invocation.js";
 import type { WorkspaceOperation } from "../src/operation.js";
 import { runWorkspace, type WorkspaceConfig } from "../src/workspace.js";
 import {
@@ -88,7 +88,12 @@ describe("installed CLI boundary", () => {
   it("keeps exact runtime/bin argv, including spaces, independently from public runner hints", () => {
     expect(installedCliCommand(operation.invocation, ["workspace", "__finalize"])).toEqual({
       executable: join(root, "runtime with spaces"),
-      args: [join(root, "installed cli with spaces.mjs"), "workspace", "__finalize"],
+      args: [
+        join(root, "installed cli with spaces.mjs"),
+        RESPAWN_ARGUMENT,
+        "workspace",
+        "__finalize",
+      ],
     });
     expect(() =>
       installedCliCommand({ executable: "npx", entryPoint: "alignfirst" }, ["dev", "down"]),
@@ -105,7 +110,14 @@ describe("installed CLI boundary", () => {
       }),
     ).rejects.toThrow(WorkspaceError);
     expect(captured()).toEqual({
-      argv: [operation.invocation.entryPoint, "dev", "setup", "--force", "--verbose"],
+      argv: [
+        operation.invocation.entryPoint,
+        RESPAWN_ARGUMENT,
+        "dev",
+        "setup",
+        "--force",
+        "--verbose",
+      ],
       cwd: root,
       marker: "explicit environment",
     });
@@ -140,6 +152,7 @@ describe("installed CLI boundary", () => {
       expect(captured()).toMatchObject({
         argv: [
           operation.invocation.entryPoint,
+          RESPAWN_ARGUMENT,
           "workspace",
           "__finalize",
           "--preparation-token",
@@ -184,6 +197,7 @@ describe("installed CLI boundary", () => {
     expect(verbose).toBe(true);
     expect(captured().argv).toEqual([
       operation.invocation.entryPoint,
+      RESPAWN_ARGUMENT,
       "dev",
       "setup",
       "--from-finalize",
@@ -216,7 +230,7 @@ describe("installed CLI boundary", () => {
     await markWorkspaceReady(root, registryDirFor(config.runtimeDir), target);
     await runWorkspace(config, { ...operation, ...parseWorkspaceArgs(["teardown", target]) });
     expect(captured()).toMatchObject({
-      argv: [operation.invocation.entryPoint, "dev", "down", "--retain-cleanup"],
+      argv: [operation.invocation.entryPoint, RESPAWN_ARGUMENT, "dev", "down", "--retain-cleanup"],
       cwd: target,
     });
   });
@@ -283,6 +297,7 @@ describe("installed CLI boundary", () => {
     expect(captured()).toMatchObject({
       argv: [
         operation.invocation.entryPoint,
+        RESPAWN_ARGUMENT,
         "workspace",
         "remove",
         target,
