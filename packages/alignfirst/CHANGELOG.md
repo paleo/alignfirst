@@ -1,5 +1,12 @@
 # alignfirst
 
+## 0.28.1
+
+### Patch Changes
+
+- 9b6086f: Made the setup guide recommend the installed CLI first when the status report shows `install absent`, and keep the package runner for native Windows or a declined installation.
+- 9b6086f: Asked the assistant for concise questions to the user that carry their own context, and for plain-text questions when it runs in a coding agent.
+
 ## 0.28.0
 
 ### Minor Changes
