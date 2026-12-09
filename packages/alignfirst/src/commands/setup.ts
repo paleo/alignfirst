@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
-import { parseCommandArgs } from "../parse-args.js";
+import { parseBareCommandArgs, parseCommandArgs } from "../parse-args.js";
 import { runSetupInit } from "../setup/init.js";
 import {
   fenced,
@@ -16,7 +16,7 @@ import {
 } from "../setup/instruction-status.js";
 import type { BootstrapLocation } from "../setup/instructions.js";
 import { writeStateReport } from "../setup/report.js";
-import { renderSetupTemplate, renderTopic, renderTopicList } from "../setup/topics.js";
+import { renderSetupTemplate, renderTopic } from "../setup/topics.js";
 import { parseItemOptions } from "./companion.js";
 
 const HELP_OPTION = { help: { type: "boolean", short: "h", default: false } } as const;
@@ -25,9 +25,13 @@ export function runSetup(ctx: CommandContext, args: string[]): number | Promise<
   const [command, ...rest] = args;
   switch (command) {
     case undefined:
-      return runReport(ctx);
+      throw new CliError(
+        `\`${ctx.form} setup\` is now \`${ctx.form} setup guide\`.\n\n${setupUsage(ctx)}`,
+      );
     case "guide":
       return runGuide(ctx, rest);
+    case "status":
+      return runStatus(ctx, rest);
     case "init":
       return runInit(ctx, rest);
     case "instructions":
@@ -43,17 +47,11 @@ export function runSetup(ctx: CommandContext, args: string[]): number | Promise<
 
 function setupUsage(ctx: CommandContext): string {
   return `Usage:
-  ${ctx.form} setup
   ${ctx.form} setup guide [<topic>]
+  ${ctx.form} setup status
   ${ctx.form} setup init [options]
   ${ctx.form} setup instructions [--write] [--file <path>]
 `;
-}
-
-function runReport(ctx: CommandContext): number {
-  writeStateReport(ctx);
-  ctx.stdout.write(`\n${renderSetupTemplate(ctx, "entry.md")}\n`);
-  return 0;
 }
 
 function runGuide(ctx: CommandContext, args: string[]): number {
@@ -67,7 +65,17 @@ function runGuide(ctx: CommandContext, args: string[]): number {
   }
   if (positionals.length > 1) throw new CliError(`Expected at most one topic.\n\n${usage}`);
   const [topic] = positionals;
-  ctx.stdout.write(`${topic === undefined ? renderTopicList() : renderTopic(ctx, topic)}\n`);
+  ctx.stdout.write(
+    `${topic === undefined ? renderSetupTemplate(ctx, "entry.md") : renderTopic(ctx, topic)}\n`,
+  );
+  return 0;
+}
+
+function runStatus(ctx: CommandContext, args: string[]): number {
+  const usage = `Usage: ${ctx.form} setup status\n`;
+  if (parseBareCommandArgs(ctx, args, usage)) return 0;
+  writeStateReport(ctx);
+  ctx.stdout.write(`\nRoutes, topics and rules: \`${ctx.form} setup guide\`.\n`);
   return 0;
 }
 

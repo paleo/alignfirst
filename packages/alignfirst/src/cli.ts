@@ -45,7 +45,7 @@ const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", ...STORE_COMMANDS];
 // any other command refuses to run on it. The help of every command is exempt too.
 const SETTINGS_EXEMPT_COMMANDS = ["config", "doctor"];
 const SETTINGS_EXEMPT_SUBCOMMANDS = new Map<string, (string | undefined)[]>([
-  ["setup", [undefined, "guide"]],
+  ["setup", [undefined, "guide", "status"]],
   ["code", ["status"]],
 ]);
 
@@ -200,8 +200,8 @@ Assistant:
   ${ctx.form} project <command> [<options>]
 
 Setup:
-  ${ctx.form} setup
   ${ctx.form} setup guide [<topic>]
+  ${ctx.form} setup status
   ${ctx.form} setup init [options]
   ${ctx.form} setup instructions [--write] [--file <path>]
   ${ctx.form} companion register | unregister

@@ -20,7 +20,7 @@ On skills.sh, Snyk flags the skills of the `npx` variant because each one runs a
 
 ## Availability
 
-The report's global skills line shows what is installed on disk. The session's skill list shows what is available in this session: a name missing from the list is unavailable here, even when it is on disk. When the host exposes no list, availability is unknown. This check needs no filesystem scan and no installer.
+The `{{CMD}} setup status` report's global skills line shows what is installed on disk. The session's skill list shows what is available in this session: a name missing from the list is unavailable here, even when it is on disk. When the host exposes no list, availability is unknown. This check needs no filesystem scan and no installer.
 
 ## Install
 

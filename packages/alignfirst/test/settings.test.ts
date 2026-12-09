@@ -66,16 +66,20 @@ describe("a settings.json that is not a JSON object", () => {
       ["--version"],
       ["--help"],
       ["config"],
-      ["setup"],
+      ["setup", "guide"],
       ["setup", "guide", "settings"],
+      ["setup", "status"],
     ])
       expect((await runMain(args, { cwd: project, home })).code, args.join(" ")).toBe(0);
+    const bareSetup = await runMain(["setup"], { cwd: project, home });
+    expect(bareSetup.code).toBe(1);
+    expect(bareSetup.stderr).not.toContain("invalid settings file");
     const status = await runMain(["code", "status", "--no-ticket"], { cwd: project, home });
     expect(status.stderr).toContain("no session file");
     expect(status.stderr).not.toContain("invalid settings file");
     const doctor = await runMain(["doctor"], { cwd: project, home });
     expect(doctor.stdout).toContain(`[error] Settings: invalid settings file ${path}`);
-    const report = await runMain(["setup"], { cwd: project, home });
+    const report = await runMain(["setup", "status"], { cwd: project, home });
     expect(report.stdout).toContain(`invalid settings file ${path}`);
     expect(warnings()).toEqual([]);
   });
@@ -141,7 +145,7 @@ describe("the old file aligndev.settings.json", () => {
     expect(result.stderr).toContain(`invalid settings file ${legacy}: must contain valid JSON`);
     const doctor = await runMain(["doctor"], { cwd: project, home });
     expect(doctor.stdout).toContain(`[error] Settings: invalid settings file ${legacy}`);
-    const report = await runMain(["setup"], { cwd: project, home });
+    const report = await runMain(["setup", "status"], { cwd: project, home });
     expect(report.stdout).toContain(`invalid settings file ${legacy}`);
   });
 

@@ -2,7 +2,7 @@
 
 The workspace runtime directory moved from `.local-wt` to `.data`. In a checkout, the kernel owns `.data/logs/` and `.data/workspace-registry/`; the rest of `.data` belongs to the project. `{{CMD}} setup guide workspace` describes the layout.
 
-A clone stays on `.local-wt` while its main worktree, or its companion directory, holds `.local-wt/workspace-registry` and no `.data/workspace-registry`. The `workspace` and `dev` commands then print a warning, and the `Legacy` item of the `{{CMD}} setup` report names this topic. A leftover `.local-wt` in a clone already on `.data` is reported the same way: move what it still holds, as in steps 3 and 4, then remove it.
+A clone stays on `.local-wt` while its main worktree, or its companion directory, holds `.local-wt/workspace-registry` and no `.data/workspace-registry`. The `workspace` and `dev` commands then print a warning, and the `Legacy` item of the `{{CMD}} setup status` report names this topic. A leftover `.local-wt` in a clone already on `.data` is reported the same way: move what it still holds, as in steps 3 and 4, then remove it.
 
 The migration is manual. It covers one clone with all its worktrees. A teammate who pulls the ignore-rule commit before upgrading their own clone meets the "not ignored" failure of `{{CMD}} workspace setup`, which names this topic. A fresh clone of a project that still ignores only `.local-wt/` meets the same failure; only step 2 applies to it.
 

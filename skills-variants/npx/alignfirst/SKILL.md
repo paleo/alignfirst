@@ -5,7 +5,7 @@ license: CC0 1.0
 compatibility: Requires Node.js or Bun. The merge and review protocols also require Git.
 metadata:
   author: Paleo
-  version: "5.0.0"
+  version: "5.0.1"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -15,6 +15,6 @@ Protocol aliases: `alspec` → `spec`, `alplan` → `plan`, `al` or `AAD` → `a
 
 When no protocol is specified, run `npx -y alignfirst guide` to choose one. For workflow explanations, run `npx -y alignfirst guide overview`.
 
-To install, configure or upgrade AlignFirst tooling in a project, run `npx -y alignfirst setup` and follow it.
+To install, configure or upgrade AlignFirst tooling in a project, run `npx -y alignfirst setup guide` and follow it.
 
 With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.

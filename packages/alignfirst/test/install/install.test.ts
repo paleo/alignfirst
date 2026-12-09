@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -50,6 +51,28 @@ describe("install", () => {
     expect(readSettings().preferInstalled).toBe(true);
     const call = await runMain(["conventions"], { cwd: home, home, env: { ...NPX_ENV, PATH: "" } });
     expect(call.code, call.stderr).toBe(0);
+  });
+
+  it.each([
+    {
+      label: "a plain bunx launch on Node.js",
+      env: { npm_config_user_agent: "bun/1.4.4 npm/? node/v26.3.0 linux x64", PATH: "" },
+      showsBunHint: true,
+    },
+    {
+      label: "an npx launch",
+      env: { ...NPX_ENV, PATH: "" },
+      showsBunHint: false,
+    },
+  ])("prints the recorded runtime for $label", async ({ env, showsBunHint }) => {
+    writeStubRelease(packageVersion);
+    const result = await runMain(["install", "--no-link"], { cwd: home, home, env });
+    expect(result.code, result.stderr).toBe(0);
+    const runtimeLine = result.stdout.split("\n").find((line) => line.startsWith("Runtime: "));
+    expect(runtimeLine).toContain(realpathSync(process.execPath));
+    const bunHint = "bunx --bun alignfirst install";
+    if (showsBunHint) expect(result.stdout).toContain(bunHint);
+    else expect(result.stdout).not.toContain(bunHint);
   });
 });
 

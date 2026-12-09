@@ -34,7 +34,7 @@ export function describeLegacyRuntime({ kind, path }: LegacyRuntimeSignal): stri
 }
 
 export function legacyRuntimeWarning(form: string): string {
-  return `Warning: this clone uses the legacy ${LEGACY_RUNTIME_DIR} runtime directory. Upgrade: ${upgradeDataDirCommand(form)}`;
+  return `Warning: this clone uses the legacy ${LEGACY_RUNTIME_DIR} runtime directory. Upgrade guide: ${upgradeDataDirCommand(form)}`;
 }
 
 export function upgradeDataDirCommand(form: string): string {

@@ -51,7 +51,7 @@ export function peekProjectPin(ctx: CommandContext): string | undefined {
   }
 }
 
-/** The running version and the pins, as shown by `doctor` and the setup report. */
+/** The running version and the pins, as shown by `doctor` and the `setup status` report. */
 export function inspectCliPins(ctx: CommandContext): InspectionLine[] {
   const pins = readCliPins(ctx);
   const lines: InspectionLine[] = [{ level: "ok", text: `running ${ctx.version}` }];

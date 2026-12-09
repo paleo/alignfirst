@@ -22,6 +22,7 @@ import {
   makeCompanionProject,
   makeSink,
   makeTempDir,
+  NPX_ENV,
   runMain,
   writeSettings,
 } from "./helpers.js";
@@ -118,7 +119,7 @@ describe("setup init", () => {
     git(project, "add", "-f", ".data/seed.json");
     expect((await runMain(["setup", "init"], { cwd: project })).code).toBe(0);
     expect(readFileSync(join(project, ".gitignore"), "utf-8")).toBe(rules);
-    const report = await runMain(["setup"], { cwd: project });
+    const report = await runMain(["setup", "status"], { cwd: project });
     expect(lineOf(report.stdout, "- Workspace:")).toContain(".data ignored");
   });
 
@@ -216,7 +217,7 @@ describe("setup init", () => {
         .split("\n")
         .filter((line) => line.startsWith("/")),
     ).toEqual(["/.plans", "/.data"]);
-    const report = await runMain(["setup"], { cwd: project });
+    const report = await runMain(["setup", "status"], { cwd: project });
     expect(lineOf(report.stdout, "- Workspace:")).toContain(".data ignored");
   });
 });
@@ -267,7 +268,7 @@ describe("setup guide", () => {
     const cwd = temp();
     const render = async (...args: string[]) => (await runMain(args, { cwd, env })).stdout;
     const guides = [
-      await render("setup"),
+      await render("setup", "guide"),
       ...(await Promise.all(SETUP_TOPICS.map(({ name }) => render("setup", "guide", name)))),
     ].join("\n");
     const allowed = new Set([cmd, runner, skills, ...FIXED_LAUNCHERS]);
@@ -317,12 +318,32 @@ describe("setup guide", () => {
 });
 
 describe("setup", () => {
-  it("prints the entry guide after the report with an invalid configuration", async () => {
+  it("prints the entry guide from setup guide with an invalid configuration", async () => {
     const project = makeProject();
     writeFileSync(join(project, "alignfirst.json"), "{ invalid");
-    const result = await runMain(["setup"], { cwd: project });
+    const result = await runMain(["setup", "guide"], { cwd: project });
     expect(result.code).toBe(0);
     for (const { name } of SETUP_TOPICS) expect(result.stdout).toContain(`\`${name}\``);
+  });
+
+  it("prints the whole report and the guide pointer from setup status with an invalid configuration", async () => {
+    const project = makeProject();
+    writeFileSync(join(project, "alignfirst.json"), "{ invalid");
+    const result = await runMain(["setup", "status"], { cwd: project });
+    expect(result.code).toBe(0);
+    expect(lineOf(result.stdout, "- Paseo:")).toBeDefined();
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toContain("alignfirst setup guide");
+  });
+
+  it.each([
+    { label: "a direct launch", env: {}, command: "alignfirst setup guide" },
+    { label: "an npx launch", env: NPX_ENV, command: "npx -y alignfirst setup guide" },
+  ])("redirects bare setup to setup guide for $label", async ({ env, command }) => {
+    const project = makeProject();
+    const result = await runMain(["setup"], { cwd: project, env });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain(command);
   });
 });
 
@@ -337,11 +358,11 @@ describe("setup state report", () => {
     writeFileSync(join(project, ".gitignore"), rules);
     mkdirSync(join(project, ".plans"));
     mkdirSync(join(project, ".local"));
-    const absent = await runMain(["setup"], { cwd: project });
+    const absent = await runMain(["setup", "status"], { cwd: project });
     expect(lineOf(absent.stdout, "- Workspace:")).toContain(`.data ${state}; .local ${state}`);
     expect(lineOf(absent.stdout, "- Work files:")).toMatch(new RegExp(`\\), ${state}$`));
     mkdirSync(join(project, ".data"));
-    const present = await runMain(["setup"], { cwd: project });
+    const present = await runMain(["setup", "status"], { cwd: project });
     expect(lineOf(present.stdout, "- Workspace:")).toContain(`.data ${state};`);
   });
 
@@ -351,16 +372,18 @@ describe("setup state report", () => {
   ])("routes $clone to the upgrade-data-dir topic", async ({ entry, runtime }) => {
     const project = makeProject();
     mkdirSync(join(project, entry), { recursive: true });
-    const result = await runMain(["setup"], { cwd: project });
+    const result = await runMain(["setup", "status"], { cwd: project });
     expect(result.stdout).toMatch(/^- Legacy: 1 signal$/m);
-    expect(result.stdout).toMatch(/^ {2}- .*: alignfirst setup guide upgrade-data-dir$/m);
+    expect(result.stdout).toMatch(
+      /^ {2}- .*; upgrade guide: alignfirst setup guide upgrade-data-dir$/m,
+    );
     expect(lineOf(result.stdout, "- Workspace:")).toMatch(runtime);
   });
 
   it("reports no runtime legacy signal in a clone on .data", async () => {
     const project = makeProject();
     mkdirSync(join(project, ".data/workspace-registry"), { recursive: true });
-    const result = await runMain(["setup"], { cwd: project });
+    const result = await runMain(["setup", "status"], { cwd: project });
     expect(result.stdout).toMatch(/^- Legacy: none$/m);
   });
 
@@ -373,7 +396,7 @@ describe("setup state report", () => {
     const linked = join(dirname(project), "linked");
     git(project, "worktree", "add", "--quiet", "-b", "linked", linked);
     symlinkSync(join(project, ".local"), join(linked, ".local"));
-    const result = await runMain(["setup"], { cwd: linked });
+    const result = await runMain(["setup", "status"], { cwd: linked });
     expect(result.stdout).toMatch(/^- Workspace: .*\.local ignored$/m);
   });
 
@@ -389,7 +412,7 @@ describe("setup state report", () => {
     mkdirSync(runnerBin, { recursive: true });
     writeFileSync(join(runnerBin, "codex"), "", { mode: 0o755 });
     const PATH = [runnerBin, bin].join(delimiter);
-    const result = await runMain(["setup"], { cwd: project, home, env: { PATH } });
+    const result = await runMain(["setup", "status"], { cwd: project, home, env: { PATH } });
     const item = itemLines(result.stdout, "Assistant");
     expect(item.find((line) => line.includes("work"))).toContain("codex");
     const agents = item.find((line) => line.includes("claude"));
@@ -405,7 +428,7 @@ describe("setup state report", () => {
     writeSettings(home, {
       code: { profiles: { work: { harness: "codex" }, broken: { harness: "emacs" } } },
     });
-    const result = await runMain(["setup"], { cwd: project, home, env: { PATH: "" } });
+    const result = await runMain(["setup", "status"], { cwd: project, home, env: { PATH: "" } });
     const item = itemLines(result.stdout, "Assistant");
     expect(item.find((line) => line.includes("work"))).toContain("codex");
     expect(item.filter((line) => line.includes("code.profiles.broken"))).toHaveLength(1);
@@ -418,7 +441,7 @@ describe("setup state report", () => {
     const path = join(home, ".alignfirst", "aligndev.settings.json");
     mkdirSync(dirname(path));
     writeFileSync(path, JSON.stringify({ code: { profiles: { work: { harness: "codex" } } } }));
-    const result = await runMain(["setup"], { cwd: project, home, env: { PATH: "" } });
+    const result = await runMain(["setup", "status"], { cwd: project, home, env: { PATH: "" } });
     const item = itemLines(result.stdout, "Assistant");
     expect(item[0]).toContain(path);
     expect(item.find((line) => line.includes("work"))).toContain("codex");
@@ -431,10 +454,10 @@ describe("setup state report", () => {
     const home = temp();
     mkdirSync(join(home, ".alignfirst"));
     writeFileSync(join(home, ".alignfirst", "aligndev.store.sqlite"), "");
-    const result = await runMain(["setup"], { cwd: project, home, env: { PATH: "" } });
+    const result = await runMain(["setup", "status"], { cwd: project, home, env: { PATH: "" } });
     expect(result.stdout).toMatch(/^- Legacy: 1 signal$/m);
     expect(result.stdout).toMatch(
-      /^ {2}- .*aligndev\.store\.sqlite.*: alignfirst setup guide upgrade$/m,
+      /^ {2}- .*aligndev\.store\.sqlite.*; upgrade guide: alignfirst setup guide upgrade$/m,
     );
   });
 });

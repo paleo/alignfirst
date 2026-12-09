@@ -293,7 +293,7 @@ describe("doctor legacy names", () => {
     const lines = result.stdout.trimEnd().split("\n");
     const legacy = lines.filter((line) => line.includes("] Legacy names: "));
     expect(legacy).toHaveLength(1);
-    expect(legacy[0]).toMatch(/^\[warn\] .*; upgrade: alignfirst setup guide upgrade$/);
+    expect(legacy[0]).toMatch(/^\[warn\] .*; upgrade guide: alignfirst setup guide upgrade$/);
     expect(lines.at(-1)).toBe(legacy[0]);
     expect(warn).not.toHaveBeenCalled();
   });

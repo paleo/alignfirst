@@ -128,7 +128,7 @@ async function setUpInstall(ctx: CommandContext, store: Store, noLink: boolean):
     });
     return { defaultVersion, entry };
   });
-  writeInstalled(ctx, store, defaultVersion, entry);
+  writeInstalled(ctx, store, defaultVersion, installed, entry);
   const pathStep = await preparePathStep(ctx, store, entry);
   writeNextSteps(ctx, pathStep);
 }
@@ -176,14 +176,24 @@ function writeInstalled(
   ctx: CommandContext,
   store: Store,
   defaultVersion: string,
+  runtime: RuntimeRecord,
   entry: string | undefined,
 ): void {
   const lines = [`Installed alignfirst ${ctx.version} in ${store.root}.`];
   if (defaultVersion !== ctx.version)
     lines.push(`The default release stays ${defaultVersion}, the newer one.`);
   lines.push(`Launcher: ${store.launcher}`);
+  lines.push(formatRuntimeLine(runtime));
+  if (ctx.invocation?.manager === "bun" && runtime.kind === "node")
+    lines.push("To run it on Bun: bunx --bun alignfirst install");
   if (entry !== undefined) lines.push(`Linked as ${entry}.`);
   ctx.stdout.write(`${lines.join("\n")}\n`);
+}
+
+function formatRuntimeLine(runtime: RuntimeRecord): string {
+  const name = runtime.kind === "bun" ? "Bun" : "Node.js";
+  const version = process.versions.bun ?? process.versions.node;
+  return `Runtime: ${name} ${version}, ${runtime.path}`;
 }
 
 /**

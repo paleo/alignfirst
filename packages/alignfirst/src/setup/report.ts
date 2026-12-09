@@ -203,7 +203,9 @@ function inspectLegacy(ctx: CommandContext, root: string): string[] {
   if (signals.length === 0) return ["none"];
   return [
     `${signals.length} signal${signals.length === 1 ? "" : "s"}`,
-    ...signals.map(({ signal, topic }) => `${signal}: ${ctx.form} setup guide ${topic}`),
+    ...signals.map(
+      ({ signal, topic }) => `${signal}; upgrade guide: ${ctx.form} setup guide ${topic}`,
+    ),
   ];
 }
 
