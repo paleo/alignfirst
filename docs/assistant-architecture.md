@@ -160,7 +160,7 @@ The CLI creates a missing companion before launch, independently of permission m
 
 ### Termination and Status
 
-On handled termination, the CLI seals the session file (`status: failed`, `exitReason: terminated`), sends `SIGTERM` to its child, and escalates to `SIGKILL` after its two-second grace. The assistant's harness owns attached process-tree supervision; this does not promise crash-proof descendant cleanup.
+On handled termination, the CLI seals the session file (`status: failed`, `exitReason: terminated`), sends `SIGTERM` to its child, and escalates to `SIGKILL` after a ten-second grace. The grace exceeds the shutdown of a Pi child, whose extensions stop their jobs within five seconds and then reap them. The assistant's harness owns attached process-tree supervision; this does not promise crash-proof descendant cleanup.
 
 Abrupt host loss, a crash or `SIGKILL` can leave a stale `running` status. Status queries and launch scans seal a record as `terminated` only when its `machineId` matches this installation and its process is conclusively gone: probing the pid returns `ESRCH`, or the pid exists and its readable Linux start time differs from the recorded one. Status prints `machineId` after `pid`.
 

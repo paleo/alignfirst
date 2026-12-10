@@ -68,7 +68,7 @@ describe("built worktree CLI lifecycle", () => {
         },
       );
       let agentPid: number | undefined;
-      const deadline = setTimeout(() => child.kill("SIGKILL"), 10_000);
+      const deadline = setTimeout(() => child.kill("SIGKILL"), 20_000);
       try {
         await waitUntil(() => existsSync(join(home, "agent-ready")));
         agentPid = Number(readFileSync(join(home, "agent-ready"), "utf8"));
@@ -76,7 +76,7 @@ describe("built worktree CLI lifecycle", () => {
         child.kill(signal);
         const outcome = await closed;
         expect(outcome, stderr).toEqual({ code: exitCode, signal: null });
-        expect(Date.now() - started).toBeGreaterThanOrEqual(1800);
+        expect(Date.now() - started).toBeGreaterThanOrEqual(9_800);
         await waitUntil(() => !isExecuting(agentPid));
         const records = readdirSync(join(sessions, "_sessions"));
         expect(records).toHaveLength(1);
@@ -91,7 +91,7 @@ describe("built worktree CLI lifecycle", () => {
         await closed;
       }
     },
-    15_000,
+    25_000,
   );
   it("keeps coding sessions of a plain linked worktree in the companion sessions tree", () => {
     const fixture = makeFixture("separateSessions");

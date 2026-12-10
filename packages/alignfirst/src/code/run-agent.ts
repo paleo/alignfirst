@@ -14,7 +14,8 @@ import {
   formatResults,
 } from "./session-file.js";
 
-const TERMINATION_GRACE_MS = 2000;
+// Exceeds a Pi child's shutdown: its extensions give their jobs five seconds, then reap them.
+const TERMINATION_GRACE_MS = 10_000;
 
 // Every harness's session identity, and the assistant's harness request: the agent starts its own
 // session, so it inherits none of them.
@@ -316,7 +317,7 @@ function guardChildLifecycle(
   sessionFilePath: string,
   state: AgentProtocolState,
 ): () => void {
-  // Seal the session, ask the child to stop, then force-kill it after a short grace period so
+  // Seal the session, ask the child to stop, then force-kill it after the grace period so
   // interrupted runs leave neither a stale session record nor an orphaned child process.
   const forceKill = () => signalChild(child, "SIGKILL");
   const onSignal = async (signal: NodeJS.Signals) => {
