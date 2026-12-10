@@ -22,8 +22,8 @@ import {
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
 import { makeSink } from "../helpers.js";
+import { piRpcScript } from "./stand-ins.js";
 
-const EPOCH = new Date(0).toISOString();
 const dirs: string[] = [];
 
 afterEach(() => {
@@ -120,13 +120,6 @@ printf '%s' '{"type":"turn.completed"}'`;
     const { config, sessionFilePath } = makeRun();
     const events = [
       {
-        type: "session",
-        version: 3,
-        id: "pi-1",
-        cwd: config.cwd,
-        timestamp: EPOCH,
-      },
-      {
         type: "message_end",
         message: {
           role: "assistant",
@@ -160,7 +153,7 @@ printf '%s' '{"type":"turn.completed"}'`;
       config,
       createPiAdapter(),
       makeSink(),
-      shellFixture(printLines(events)),
+      piFixture("pi-1", [events]),
     );
     expect(result).toMatchObject({ status: "succeeded", result: "Acknowledged." });
     expect(readCompletion(sessionFilePath).result).toBe(
@@ -343,11 +336,10 @@ describe.each([createClaudeAdapter(), createPiAdapter()])(
           claude
             ? { type: "system", subtype: "init", session_id: "session-1" }
             : {
-                type: "session",
-                version: 3,
-                id: "session-1",
-                cwd: config.cwd,
-                timestamp: EPOCH,
+                type: "response",
+                command: "get_state",
+                success: true,
+                data: { sessionId: "session-1" },
               },
         );
         const reports = ["First report.", "Second report."].slice(0, count);
@@ -499,7 +491,9 @@ async function expectRequestedIdentity(adapter: AgentAdapter, outcome: ResumeOut
     makeSink(),
     outcome === "startupFailure"
       ? undefined
-      : shellFixture(`${printLines(events)}\n${failing ? "exit 1" : ""}`),
+      : adapter.executable === "pi"
+        ? piFixture(id, [events])
+        : shellFixture(`${printLines(events)}\n${failing ? "exit 1" : ""}`),
   );
   const status = outcome === "success" ? "succeeded" : "failed";
   const exitReason =
@@ -531,9 +525,6 @@ function completionEvents(adapter: AgentAdapter, id: string | undefined): object
     ];
   }
   return [
-    ...(id === undefined
-      ? []
-      : [{ type: "session", version: 3, id, cwd: "/fixture", timestamp: EPOCH }]),
     {
       type: "message_end",
       message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "done" }] },
@@ -543,30 +534,40 @@ function completionEvents(adapter: AgentAdapter, id: string | undefined): object
 }
 
 describe("pi through the shared runner", () => {
-  it("transports literal stdin, split UTF-8, Unicode separators and trailing JSON quietly", async () => {
+  it("transports a literal prompt, split UTF-8 and Unicode separators quietly", async () => {
     const { config, sessionFilePath } = makeRun();
     config.quiet = true;
     config.prompt = "Résumé 🧪\u2028inside\u2029JSON $(literal) `code`\n";
     const stdout = makeSink();
     const script = `
-      let prompt = "";
-      process.stdin.setEncoding("utf8");
-      process.stdin.on("data", chunk => prompt += chunk);
-      process.stdin.on("end", () => {
-        const events = [
-          { type: "session", version: 3, id: "pi-session", timestamp: new Date().toISOString(), cwd: process.cwd() },
-          { type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: prompt }] } },
-          { type: "agent_settled", aborted: false },
-        ];
-        const bytes = Buffer.from(events.map(JSON.stringify).join("\\r\\n"));
+      const respond = (records) => {
+        const bytes = Buffer.from(records.map((record) => JSON.stringify(record) + "\\r\\n").join(""));
         const split = bytes.indexOf(Buffer.from("🧪")) + 2;
         process.stdout.write(bytes.subarray(0, split));
         setTimeout(() => process.stdout.write(bytes.subarray(split)), 10);
+      };
+      let buffer = "";
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk) => {
+        const lines = (buffer + chunk).split("\\n");
+        buffer = lines.pop();
+        for (const line of lines) {
+          const command = JSON.parse(line);
+          if (command.type === "get_state") {
+            process.stdout.write(JSON.stringify({ type: "response", command: "get_state", success: true, data: { sessionId: "pi-session" } }) + "\\n");
+          } else if (command.type === "prompt") {
+            respond([
+              { type: "response", command: "prompt", success: true, data: { disposition: "started" } },
+              { type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: command.message }] } },
+              { type: "agent_settled", aborted: false },
+            ]);
+          }
+        }
       });
     `;
     const result = await runAgent(config, createPiAdapter(), stdout, (command, args, options) => {
       expect(command).toBe("pi");
-      expect(args).toEqual(["--mode", "json"]);
+      expect(args).toEqual(["--mode", "rpc"]);
       expect(args).not.toContain(config.prompt);
       return spawn(process.execPath, ["-e", script], options);
     });
@@ -582,35 +583,30 @@ describe("pi through the shared runner", () => {
 
   it("rejects an aborted run", async () => {
     const { config, sessionFilePath } = makeRun();
-    const events = [
-      { type: "session", version: 3, id: "pi-session", timestamp: EPOCH, cwd: config.cwd },
-      {
-        type: "message_end",
-        message: {
-          role: "assistant",
-          stopReason: "stop",
-          content: [{ type: "text", text: "answer" }],
-        },
-      },
-      { type: "agent_settled", aborted: true },
-    ];
+    const events = [piMessage("answer"), { type: "agent_settled", aborted: true }];
     const result = await runAgent(
       config,
       createPiAdapter(),
       makeSink(),
-      shellFixture(printLines(events)),
+      piFixture("pi-session", [events]),
     );
     expect(result.status).toBe("failed");
     expect(readCompletion(sessionFilePath).frontmatter.status).toBe("failed");
   });
 
-  it("keeps startup authentication failures durable and non-generic", async () => {
+  it("records a prompt refused for a missing credential as auth_required", async () => {
     const { config, sessionFilePath } = makeRun();
+    const refusal = {
+      type: "response",
+      command: "prompt",
+      success: false,
+      error: "No API key found for example.",
+    };
     const result = await runAgent(
       config,
       createPiAdapter(),
       makeSink(),
-      shellFixture("printf 'No API key found for example.' >&2\nexit 1"),
+      piFixture("pi-session", [[refusal]]),
     );
     expect(result).toMatchObject({ status: "failed", authRequired: true });
     const completion = readCompletion(sessionFilePath);
@@ -619,7 +615,88 @@ describe("pi through the shared runner", () => {
       "login instructions\n\nAgent error:\n\nNo API key found for example.",
     );
   });
+
+  it("reports the stderr of a startup failure", async () => {
+    const { config, sessionFilePath } = makeRun();
+    const result = await runAgent(
+      config,
+      createPiAdapter(),
+      makeSink(),
+      (_command, _args, options) =>
+        spawn("/bin/sh", ["-c", "printf 'Unknown model: nope' >&2\nexit 1"], options),
+    );
+    expect(result).toMatchObject({ status: "failed", authRequired: false });
+    expect(result.result).toContain("Unknown model: nope");
+    expect(readCompletion(sessionFilePath).frontmatter.exitReason).toBe("error");
+  });
+
+  it("wakes the agent once its background jobs ended and keeps both responses", async () => {
+    const { config, sessionFilePath } = makeRun();
+    const runs = [
+      [
+        { type: "agent_start" },
+        jobStatus(1, 0),
+        piMessage("First report."),
+        { type: "agent_settled", aborted: false },
+        jobStatus(0, 1),
+      ],
+      [
+        jobStatus(0, 0),
+        { type: "agent_start" },
+        piMessage("Second report."),
+        { type: "agent_settled", aborted: false },
+      ],
+    ];
+    const result = await runAgent(
+      config,
+      createPiAdapter(),
+      makeSink(),
+      piFixture("pi-session", runs),
+    );
+    expect(result).toMatchObject({ status: "succeeded", result: "Second report." });
+    const completion = readCompletion(sessionFilePath);
+    expect(completion.frontmatter).toMatchObject({ status: "succeeded", exitReason: "completed" });
+    expect(completion.result).toBe("First report.\n\n---- Later result ----\n\nSecond report.");
+  });
+
+  it("succeeds with wake_cap when the jobs hold work through every wake turn", async () => {
+    const { config, sessionFilePath } = makeRun();
+    const run = [
+      { type: "agent_start" },
+      jobStatus(0, 1),
+      piMessage("Still waiting."),
+      { type: "agent_settled", aborted: false },
+    ];
+    const result = await runAgent(
+      config,
+      createPiAdapter(),
+      makeSink(),
+      piFixture("pi-session", [run]),
+    );
+    expect(result.status).toBe("succeeded");
+    expect(readCompletion(sessionFilePath).frontmatter).toMatchObject({
+      status: "succeeded",
+      exitReason: "wake_cap",
+    });
+  });
 });
+
+function piMessage(text: string): object {
+  return {
+    type: "message_end",
+    message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text }] },
+  };
+}
+
+function jobStatus(running: number, ended: number): object {
+  return {
+    type: "extension_ui_request",
+    id: "status",
+    method: "setStatus",
+    statusKey: "jobs",
+    statusText: JSON.stringify({ running, ended }),
+  };
+}
 
 function makeRun(resume?: string): { config: RunConfig; sessionFilePath: string } {
   const dir = mkdtempSync(join(tmpdir(), "alignfirst-runner-"));
@@ -666,6 +743,10 @@ function makeRun(resume?: string): { config: RunConfig; sessionFilePath: string 
 
 function nodeFixture(script: string): SpawnAgentProcess {
   return (_command, _args, options) => spawn(process.execPath, ["-e", script], options);
+}
+
+function piFixture(sessionId: string | undefined, runs: object[][]): SpawnAgentProcess {
+  return nodeFixture(piRpcScript(sessionId, runs));
 }
 
 // Reads the prompt to its end, as an agent does, then runs `script`.

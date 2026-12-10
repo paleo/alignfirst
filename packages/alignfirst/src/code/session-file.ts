@@ -125,7 +125,7 @@ export function writeInitialSessionFile(
 export interface CompletionUpdate {
   status: "succeeded" | "failed";
   endedAt: string;
-  exitReason: "completed" | "error" | "terminated" | "auth_required";
+  exitReason: "completed" | "error" | "terminated" | "auth_required" | "wake_cap";
   sessionId: string | null;
   result: string;
   contextTokens?: number | null;

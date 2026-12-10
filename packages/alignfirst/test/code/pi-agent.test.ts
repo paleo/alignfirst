@@ -14,18 +14,34 @@ const BASE: RunConfig = {
   additionalDirectories: [],
   env: {},
 };
-const HEADER = {
-  type: "session",
-  version: 3,
-  id: "session-1",
-  cwd: "/project",
-  timestamp: "2026-10-17T00:00:00Z",
-};
+const STATE = identity("session-1");
 const USAGE = { input: 100, output: 20, cacheRead: 300, cacheWrite: 40 };
+
+function identity(sessionId: string) {
+  return {
+    id: "state",
+    type: "response",
+    command: "get_state",
+    success: true,
+    data: { sessionId },
+  };
+}
+
+function status(running: number, ended: number) {
+  return {
+    type: "extension_ui_request",
+    id: "status",
+    method: "setStatus",
+    statusKey: "jobs",
+    statusText: JSON.stringify({ running, ended }),
+  };
+}
 
 function fixture(config: RunConfig = BASE) {
   const adapter = createPiAdapter();
   const state = adapter.createState(config);
+  const drive = adapter.drive?.(config, state);
+  if (drive === undefined) throw new Error("The Pi adapter drives stdin.");
   const emit = (event: unknown) => adapter.interpretLine(JSON.stringify(event), state);
   const message = (stopReason = "stop", text = "final answer", extra: object = {}) =>
     emit({
@@ -40,13 +56,19 @@ function fixture(config: RunConfig = BASE) {
     });
   const settle = (aborted = false) => emit({ type: "agent_settled", aborted });
   const assess = () => adapter.assess(state);
-  return { adapter, state, emit, message, settle, assess };
+  // The commands written to Pi since the last call, and whether stdin ends.
+  const input = () => {
+    const next = drive.next();
+    const lines = next?.write?.split("\n").slice(0, -1) ?? [];
+    return { commands: lines.map((line) => JSON.parse(line)), end: next?.end === true };
+  };
+  return { adapter, state, drive, emit, message, settle, assess, input };
 }
 
 describe("pi adapter", () => {
   it("builds new and exact resume argv without permission, trust or directory flags", () => {
     const { adapter } = fixture();
-    expect(adapter.buildArgs(BASE)).toEqual(["--mode", "json"]);
+    expect(adapter.buildArgs(BASE)).toEqual(["--mode", "rpc"]);
     expect(
       adapter.buildArgs({
         ...BASE,
@@ -58,7 +80,7 @@ describe("pi adapter", () => {
       }),
     ).toEqual([
       "--mode",
-      "json",
+      "rpc",
       "--model",
       "provider/model:low",
       "--thinking",
@@ -70,7 +92,7 @@ describe("pi adapter", () => {
 
   it("renders authoritative text once, concise tools and the final meaningful message", () => {
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     expect(
       f.emit({
         type: "message_update",
@@ -106,24 +128,123 @@ describe("pi adapter", () => {
     });
   });
 
-  it("accepts an exact resumed header and rejects a different identity without claiming resume", () => {
-    for (const id of ["session-1", "forked-id"]) {
-      const f = fixture({ ...BASE, resume: "session-1" });
-      f.emit({ ...HEADER, id });
+  it.each([
+    ["a new session", undefined, STATE],
+    ["the exact resumed session", "session-1", STATE],
+  ])("sends the prompt once Pi reports %s", (_name, resume, response) => {
+    const f = fixture({ ...BASE, resume });
+    expect(JSON.parse(f.drive.opening)).toMatchObject({ type: "get_state" });
+    expect(f.input().commands).toEqual([]);
+    f.emit(response);
+    expect(f.input()).toEqual({
+      commands: [expect.objectContaining({ type: "prompt", message: "literal prompt" })],
+      end: false,
+    });
+    f.message();
+    f.settle();
+    expect(f.assess()).toMatchObject({ succeeded: true, sessionId: "session-1" });
+  });
+
+  it.each([
+    ["a different resumed session", "session-1", identity("forked-id")],
+    ["an invalid session ID", undefined, identity("not a session id")],
+    ["a refused get_state", undefined, { type: "response", command: "get_state", success: false }],
+  ])("fails without sending the prompt on %s", (_name, resume, response) => {
+    const f = fixture({ ...BASE, resume });
+    f.emit(response);
+    expect(f.input()).toEqual({ commands: [], end: true });
+    expect(f.assess()).toMatchObject({ succeeded: false, sessionId: undefined });
+    expect(f.assess().error).toBeDefined();
+  });
+
+  it.each([
+    [
+      "a missing credential",
+      { success: false, error: "No API key found for example.\n\nUse /login." },
+      true,
+    ],
+    ["another refusal", { success: false, error: "Agent is already processing." }, false],
+    ["a command that handled it", { success: true, data: { disposition: "handled" } }, false],
+  ])("fails a prompt refused for %s and ends stdin", (_name, response, authEvidence) => {
+    const f = fixture();
+    f.emit(STATE);
+    f.input();
+    f.emit({ id: "prompt", type: "response", command: "prompt", ...response });
+    expect(f.input()).toEqual({ commands: [], end: true });
+    expect(f.assess()).toMatchObject({ succeeded: false, authEvidence });
+    if ("error" in response) expect(f.assess().error).toBe(response.error);
+  });
+
+  it("cancels a dialog request", () => {
+    const f = fixture();
+    f.emit(STATE);
+    f.input();
+    f.emit({ type: "extension_ui_request", id: "dialog-1", method: "confirm", title: "Sure?" });
+    expect(f.input()).toEqual({
+      commands: [{ type: "extension_ui_response", id: "dialog-1", cancelled: true }],
+      end: false,
+    });
+  });
+
+  it("ends stdin at the first settlement without any status record", () => {
+    const f = fixture();
+    f.emit(STATE);
+    f.input();
+    f.message();
+    f.settle();
+    expect(f.input()).toEqual({ commands: [], end: true });
+    expect(f.assess()).toMatchObject({ succeeded: true, wakeCapped: false });
+  });
+
+  it("waits for running jobs, then sends one wake prompt once they ended", () => {
+    const f = fixture();
+    f.emit(STATE);
+    f.input();
+    f.emit({ type: "agent_start" });
+    f.emit(status(1, 0));
+    f.message();
+    f.settle();
+    expect(f.input()).toEqual({ commands: [], end: false });
+    expect(f.emit(status(0, 1))).toBeDefined();
+    expect(f.input()).toEqual({
+      commands: [expect.objectContaining({ type: "prompt" })],
+      end: false,
+    });
+  });
+
+  it.each([
+    [1, true],
+    [0, false],
+  ])("ends stdin after the last wake turn with %i ended job", (ended, wakeCapped) => {
+    const f = fixture();
+    f.emit(STATE);
+    let wakes = 0;
+    for (let run = 0; run <= 10; ++run) {
+      f.emit({ type: "agent_start" });
+      f.emit(status(0, run < 10 ? 1 : ended));
       f.message();
       f.settle();
-      expect(f.assess().succeeded).toBe(id === "session-1");
-      if (id !== "session-1") {
-        expect(f.assess().sessionId).toBeUndefined();
-      }
+      const { commands, end } = f.input();
+      wakes += commands.filter((command) => command.id !== "prompt").length;
+      expect(end).toBe(run === 10);
     }
+    expect(wakes).toBe(10);
+    expect(f.assess()).toMatchObject({ succeeded: true, wakeCapped });
+  });
+
+  it("ends stdin on an invalid JSON record", () => {
+    const f = fixture();
+    f.emit(STATE);
+    f.input();
+    f.adapter.interpretLine("{", f.state);
+    expect(f.input().end).toBe(true);
   });
 
   it.each(["error", "toolUse"])(
     "fails a settled final %s even after an earlier good answer",
     (reason) => {
       const f = fixture();
-      f.emit(HEADER);
+      f.emit(STATE);
       f.message();
       f.message(reason, "partial result");
       f.settle();
@@ -134,7 +255,7 @@ describe("pi adapter", () => {
 
   it("requires a nonblank final result rather than reusing earlier commentary", () => {
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     f.message();
     f.message("stop", " \n ");
     f.settle();
@@ -143,7 +264,7 @@ describe("pi adapter", () => {
 
   it("rejects settled abort and later activity without a new settlement", () => {
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     f.message();
     f.settle(true);
     expect(f.assess().succeeded).toBe(false);
@@ -156,7 +277,7 @@ describe("pi adapter", () => {
   it("requires a fresh authoritative assistant after new work starts", () => {
     const event = { type: "turn_start" };
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     f.message();
     f.settle();
     f.emit(event);
@@ -168,7 +289,7 @@ describe("pi adapter", () => {
 
   it("keeps completed responses across follow-up tool work without duplicating reset boundaries", () => {
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     f.message();
     f.emit({ type: "turn_start" });
     f.emit({ type: "message_start", message: { role: "assistant" } });
@@ -183,7 +304,7 @@ describe("pi adapter", () => {
 
   it("recovers intermediate provider errors and failed retry evidence with a later settled answer", () => {
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     f.message("error", "", { errorMessage: "No API key found for example." });
     f.emit({ type: "agent_end", willRetry: true });
     f.emit({ type: "auto_retry_start", attempt: 1 });
@@ -194,31 +315,26 @@ describe("pi adapter", () => {
     expect(f.state.earlierResults).toEqual([]);
   });
 
-  it.each([
-    "missing header",
-    "missing settlement",
-    "invalid JSON",
-    "invalid header",
-    "invalid content",
-    "unknown stop reason",
-  ])("fails incomplete or invalid required records: %s", (problem) => {
-    const f = fixture();
-    if (problem !== "missing header" && problem !== "invalid header") f.emit(HEADER);
-    f.message();
-    if (problem === "invalid JSON") f.adapter.interpretLine("{", f.state);
-    if (problem === "invalid header") f.emit({ ...HEADER, version: 2 });
-    if (problem === "invalid content")
-      f.message("stop", "", { content: [{ type: "text", text: 3 }] });
-    if (problem === "unknown stop reason") f.message("futureReason");
-    if (problem !== "missing settlement") f.settle();
-    expect(f.assess().succeeded).toBe(false);
-    expect(f.assess().error).toBeDefined();
-  });
+  it.each(["missing settlement", "invalid JSON", "invalid content", "unknown stop reason"])(
+    "fails incomplete or invalid required records: %s",
+    (problem) => {
+      const f = fixture();
+      f.emit(STATE);
+      f.message();
+      if (problem === "invalid JSON") f.adapter.interpretLine("{", f.state);
+      if (problem === "invalid content")
+        f.message("stop", "", { content: [{ type: "text", text: 3 }] });
+      if (problem === "unknown stop reason") f.message("futureReason");
+      if (problem !== "missing settlement") f.settle();
+      expect(f.assess().succeeded).toBe(false);
+      expect(f.assess().error).toBeDefined();
+    },
+  );
 
   it("classifies a recognized credential failure in the failed assistant channel", () => {
     const errorMessage = "No API key found for example.";
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     f.message("error", "", { errorMessage });
     f.settle();
     expect(f.assess()).toMatchObject({ succeeded: false, authEvidence: true });
@@ -234,7 +350,7 @@ describe("pi adapter", () => {
 
   it("ignores authentication words in successful text, tool errors and custom messages", () => {
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     const errorMessage = "No API key found for example.";
     f.emit({
       type: "tool_execution_end",
@@ -250,7 +366,7 @@ describe("pi adapter", () => {
 
   it("counts only the latest main assistant usage, including cached input once", () => {
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     f.message("toolUse", "working", {
       usage: { input: 9000, output: 5, cacheRead: 0, cacheWrite: 0 },
     });
@@ -271,7 +387,7 @@ describe("pi adapter", () => {
     "does not retain stale occupancy when latest usage is unavailable: %j",
     (usage) => {
       const f = fixture();
-      f.emit(HEADER);
+      f.emit(STATE);
       f.message();
       f.message("stop", "answer", { usage });
       f.settle();
@@ -282,7 +398,7 @@ describe("pi adapter", () => {
 
   it("records only successful explicit compaction without using summary usage", () => {
     const f = fixture();
-    f.emit(HEADER);
+    f.emit(STATE);
     f.message();
     for (const event of [
       { type: "compaction_end", aborted: true },

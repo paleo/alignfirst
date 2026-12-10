@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createHarnessLoop, type HarnessLoop } from "../src/harness-loop.js";
 
@@ -102,4 +103,9 @@ describe("harness loop", () => {
       ]);
     },
   );
+
+  it("is byte-identical to its copy in alignfirst", () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+    expect(read("../../alignfirst/src/code/harness-loop.ts")).toBe(read("../src/harness-loop.ts"));
+  });
 });

@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { constants } from "node:os";
+import type { Writable } from "node:stream";
 
 import {
   ASSISTANT_HARNESS_VARIABLE,
@@ -103,6 +104,8 @@ export interface AgentAssessment {
   contextTokens?: number;
   contextCompacted?: boolean;
   contextTokensError?: string;
+  // The run used all its wake turns while its background jobs still held work.
+  wakeCapped?: boolean;
 }
 
 export interface AgentAdapter {
@@ -117,6 +120,22 @@ export interface AgentAdapter {
   failureMessage?(state: AgentProtocolState): string;
   // Builds the child's stdin from the prompt. Absent: the prompt is sent as is.
   formatInput?(config: RunConfig): string;
+  // Absent: the runner writes the prompt to stdin and closes it. Present: stdin stays open and
+  // the adapter drives it.
+  drive?(config: RunConfig, state: AgentProtocolState): AgentDrive;
+}
+
+export interface AgentDrive {
+  // Written to stdin when the agent starts.
+  opening: string;
+  // Called after each interpreted stdout line.
+  next(): AgentInput | undefined;
+}
+
+export interface AgentInput {
+  write?: string;
+  // Closes stdin after the write.
+  end?: boolean;
 }
 
 export type SpawnAgentProcess = (
@@ -154,7 +173,13 @@ export async function runAgent(
   applyCompletion(config.sessionFilePath, {
     status: failed ? "failed" : "succeeded",
     endedAt: new Date().toISOString(),
-    exitReason: authRequired ? "auth_required" : failed ? "error" : "completed",
+    exitReason: authRequired
+      ? "auth_required"
+      : failed
+        ? "error"
+        : assessment.wakeCapped === true
+          ? "wake_cap"
+          : "completed",
     sessionId,
     result: formatResults(state.earlierResults, result),
     contextTokens: assessment.contextTokens ?? null,
@@ -222,6 +247,7 @@ function spawnAgent(
   });
   const agent = controlAgent(child);
   const guard = guardChildLifecycle(child, agent, config.sessionFilePath, state);
+  const drive = adapter.drive?.(config, state);
   let buffer = "";
   let stderr = "";
   let inputError: Error | undefined;
@@ -230,6 +256,7 @@ function spawnAgent(
   // conversation.
   const interpretLine = (line: string) => {
     emitLine(config, adapter, line, state, out);
+    if (drive !== undefined) sendInput(child.stdin, drive.next());
     if (state.identityFailure !== undefined && identityStopTimer === undefined) {
       identityStopTimer = stopAgent(agent);
     }
@@ -268,8 +295,17 @@ function spawnAgent(
       inputError = error;
       agent.stop();
     });
-    child.stdin?.end(adapter.formatInput?.(config) ?? config.prompt, "utf8");
+    if (drive === undefined)
+      child.stdin?.end(adapter.formatInput?.(config) ?? config.prompt, "utf8");
+    else child.stdin?.write(drive.opening, "utf8");
   });
+}
+
+// An input that comes once stdin has ended is ignored.
+function sendInput(stdin: Writable | null, input: AgentInput | undefined): void {
+  if (input === undefined || !stdin?.writable) return;
+  if (input.write !== undefined) stdin.write(input.write, "utf8");
+  if (input.end === true) stdin.end();
 }
 
 function emitLine(
