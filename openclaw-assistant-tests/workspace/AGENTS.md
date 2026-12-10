@@ -90,7 +90,3 @@ You run **natively** on `myassistant-host` (Ubuntu 24.04) as the unprivileged Li
 - **No skill installation from ClawHub.** Your skill allowlist is fixed (`agents.defaults.skills` in `openclaw.json`); the `clawhub` skill is intentionally absent. To add a new skill, ask `myassistant-adm`.
 - **No global npm installs.** Use project-level dependencies.
 - **Don't repair Node yourself.** Don't install a Node version manager, reinstall OpenClaw under another prefix, or edit `~/.bash_profile` or the gateway unit. Ask `myassistant-adm` when Node looks wrong.
-
-## Pull requests
-
-By default, create every PR as a draft, unless the user asks for a ready one.
