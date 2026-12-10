@@ -38,12 +38,15 @@ export interface PiProcessOptions {
   started?: (control: ChildControl) => void;
   // Called when the child used its wake turns while its jobs left work for it.
   paused?: (answer: ParsedOutput) => void;
+  // Called when a paused child receives more wake turns or Pi accepts a steer, before any later
+  // record of Pi is read.
+  resumed?: () => void;
 }
 
 export interface ChildControl {
   grant: (turns: number) => void;
-  // Resolves once Pi has accepted the message; rejects with Pi's refusal.
-  steer: (message: string) => Promise<void>;
+  // Resolves once Pi has accepted the message; rejects with Pi's refusal or the caller's abort.
+  steer: (message: string, signal?: AbortSignal) => Promise<void>;
   // The answer of the latest run.
   answer: () => ParsedOutput;
 }
@@ -75,6 +78,7 @@ export async function runPi(
   // The pending steer messages by command id.
   const steers = new Map<string, (refusal?: string) => void>();
   let steerCount = 0;
+  let paused = false;
   let failure: string | undefined;
   let cleanupError: string | undefined;
   let managed: ManagedProcess | undefined;
@@ -111,18 +115,34 @@ export async function runPi(
     else if (action?.type === "wake")
       send({ id: "wake", type: "prompt", message: WAKE_PROMPT, streamingBehavior: "steer" });
     else if (action?.type === "finish") managed?.child.stdin.end();
-    else if (action?.type === "pause") options.paused?.(output.assess());
+    else if (action?.type === "pause") {
+      paused = true;
+      options.paused?.(output.assess());
+    }
+  };
+  const resume = () => {
+    if (!paused) return;
+    paused = false;
+    options.resumed?.();
   };
   const control: ChildControl = {
-    grant: (turns) => act(loop.grant(turns)),
-    steer(message) {
+    grant(turns) {
+      resume();
+      act(loop.grant(turns));
+    },
+    steer(message, signal) {
       const id = `steer-${++steerCount}`;
       const prompt = `Message from the parent agent:\n${message}\nEnd of message.`;
       if (!send({ id, type: "prompt", message: prompt, streamingBehavior: "steer" }))
         return Promise.reject(new Error("The subagent is ending; it no longer accepts messages."));
+      // An interrupted caller stops waiting; Pi's reply is still handled when it comes.
       return new Promise((resolve, reject) => {
+        const abort = () =>
+          reject(new Error("Steer interrupted; Pi may still deliver the message."));
+        signal?.addEventListener("abort", abort, { once: true });
         steers.set(id, (refusal) => {
           steers.delete(id);
+          signal?.removeEventListener("abort", abort);
           if (refusal === undefined) resolve();
           else reject(new Error(refusal));
         });
@@ -142,8 +162,12 @@ export async function runPi(
     if (record.command !== "prompt") return;
     const refused = record.success !== true || handled(record) ? refusal(record) : undefined;
     const settle = steers.get(String(record.id));
-    if (settle !== undefined) settle(refused);
-    else if (refused !== undefined) fail(refused);
+    if (settle === undefined) {
+      if (refused !== undefined) fail(refused);
+      return;
+    }
+    if (refused === undefined) resume();
+    settle(refused);
   };
   // The envelope keeps a leading slash from being read as a command, and the footer keeps
   // trailing whitespace inside the task.

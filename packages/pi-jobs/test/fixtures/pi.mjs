@@ -10,7 +10,8 @@
 // - "keep": its first run holds a job that never ends;
 // - anything else: answers with the task.
 // Each later prompt starts a run answered with "<task> #<run>", unless its message contains
-// "refuse", which Pi refuses. The capture file records the prompts and the dialog replies.
+// "refuse", which Pi refuses, or "withhold", which Pi never answers. Its reply and its run reach
+// stdout in one write. The capture file records the prompts and the dialog replies.
 import { existsSync, renameSync, writeFileSync } from "node:fs";
 
 if (process.argv.includes("--epipe")) {
@@ -47,6 +48,8 @@ let task;
 let runs = 0;
 let holds = 0;
 let pending = "";
+// The events written together, while defined.
+let batch;
 
 function read(chunk) {
   pending += chunk;
@@ -72,12 +75,16 @@ function receive(command) {
   capture.prompts.push(command);
   if (task !== undefined) {
     save();
+    if (command.message.includes("withhold")) return;
     if (command.message.includes("refuse")) {
       respond(command, { success: false, error: "Cannot submit a prompt during compaction." });
       return;
     }
+    batch = [];
     respond(command, { success: true });
     run(`${task} #${runs}`);
+    process.stdout.write(batch.join(""));
+    batch = undefined;
     return;
   }
   capture.input = command.message;
@@ -186,5 +193,7 @@ function save() {
 }
 
 function emit(event) {
-  process.stdout.write(`${JSON.stringify(event)}\n`);
+  const line = `${JSON.stringify(event)}\n`;
+  if (batch === undefined) process.stdout.write(line);
+  else batch.push(line);
 }

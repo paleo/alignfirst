@@ -63,7 +63,7 @@ The `background` tool drives a paused child:
 { "action": "steer", "id": "c710e799-2adf-4e40-a514-51a26bdd3631", "message": "Skip the slow suite." }
 ```
 
-`steer` sends a message to a running or paused child and returns once Pi has accepted it. During a run, Pi delivers it after the current tool calls; an idle child starts a turn at once. That turn takes no wake turn. A paused child resumes with status `running` and no wake turn left: once its turn settles, it ends, or pauses again while its jobs leave work. A message that Pi refuses, for example during a compaction, fails the `steer` call and leaves the child unchanged.
+`steer` sends a message to a running or paused child and returns once Pi has accepted it. During a run, Pi delivers it after the current tool calls; an idle child starts a turn at once. That turn takes no wake turn. A paused child resumes with status `running` and no wake turn left: once its turn settles, it ends, or pauses again while its jobs leave work. A message that Pi refuses, for example during a compaction, fails the `steer` call and leaves the child unchanged. An interrupted `steer` call stops waiting; Pi may still deliver the message.
 
 ### Profiles and trust
 
@@ -140,7 +140,7 @@ Stdin is closed. There is no interactive input interface or default execution ti
 | `clear` | `id` of a terminal or paused job | `{ action, id, cleared: true }`. Stops a paused child first, then releases that record and its output. |
 | `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job except `unref` shell jobs, including one being stopped and launches not yet acknowledged, and also returns the jobs that ended during the current run before their notice was sent. A paused job counts as ended. |
 | `continue` | `id` of a paused subagent job; optional integer `turns` (1–100) | `{ action, job }` with status `running`. |
-| `steer` | `id` of a running or paused subagent job; nonblank `message` (at most 64 KiB) | `{ action, job }` once Pi has accepted the message. A paused job resumes with status `running`. |
+| `steer` | `id` of a running or paused subagent job; nonblank `message` (at most 64 KiB) | `{ action, job }` once Pi has accepted the message. A paused job resumes with status `running`, unless its turn has already paused it again. |
 
 Unknown fields and fields belonging to another action are refused. Handles are UUIDs, never arbitrary PIDs. Unknown, cleared, retired, and foreign handles are errors.
 

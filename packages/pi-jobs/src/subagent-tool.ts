@@ -88,8 +88,8 @@ export function registerSubagentTool(pi: ExtensionAPI, host: SubagentHost): void
       if (outcome.type === "ended") return toolResult(outcome.run);
       return toolResult(
         outcome.type === "started"
-          ? startedRun(assignment, launch.job.id)
-          : pausedRun(assignment, launch.job.id, outcome.answer),
+          ? startedRun(assignment, launch.id)
+          : pausedRun(assignment, launch.id, outcome.answer),
       );
     },
     renderCall: renderSubagentCall,

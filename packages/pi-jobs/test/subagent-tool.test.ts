@@ -565,6 +565,44 @@ describe("registered public subagent tool", () => {
     expect(await host.call({ action: "output", id })).toMatchObject({ output: "hold 11 #11" });
   });
 
+  it("keeps a steered child paused when its second pause arrives with Pi's reply", async () => {
+    const host = harness();
+    const id = await pausedBackgroundChild(host, "hold 12");
+    const steered = jobFrom(await host.call({ action: "steer", id, message: "Look again." }));
+    expect(steered.status).toBe("paused");
+    expect(await host.call({ action: "wait", ids: [id], timeoutSeconds: 2 })).toMatchObject({
+      jobs: [{ id, status: "paused" }],
+      timedOut: false,
+    });
+  });
+
+  it("ends the call of a steer that the caller interrupts before Pi replies", async () => {
+    const host = harness();
+    const id = await pausedBackgroundChild(host);
+    const abort = new AbortController();
+    const steering = host.call({ action: "steer", id, message: "withhold" }, abort.signal);
+    await waitFor(() => host.captures()[0].prompts.length === 12);
+    abort.abort();
+    await expect(steering).rejects.toThrow("Steer interrupted");
+    expect(jobFrom(await host.call({ action: "status", id })).status).toBe("paused");
+  });
+
+  it("reports a failed cleanup to one wait only", async () => {
+    const host = harness();
+    host.context.isIdle = () => false;
+    const job = jobFrom(await host.call({ action: "start", command: "sleep 30" }));
+    inspection.denied = true;
+    await expect(host.call({ action: "stop", id: job.id })).rejects.toThrow();
+    expect(await host.call({ action: "wait" })).toMatchObject({
+      jobs: [{ id: job.id, error: expect.stringContaining("controlled inspection denied") }],
+    });
+    expect(await host.call({ action: "wait", timeoutSeconds: 1 })).toMatchObject({
+      jobs: [],
+      timedOut: false,
+    });
+    inspection.denied = false;
+  });
+
   it("refuses a steer that Pi refused, leaving the child paused", async () => {
     const host = harness();
     const id = await pausedBackgroundChild(host);
@@ -685,11 +723,14 @@ interface Capture {
 }
 
 // Starts a background child that pauses, and collects its pause.
-async function pausedBackgroundChild(host: ReturnType<typeof harness>): Promise<string> {
+async function pausedBackgroundChild(
+  host: ReturnType<typeof harness>,
+  task = "hold 11",
+): Promise<string> {
   host.context.isIdle = () => false;
   const started = await host.tool.execute(
     "pause",
-    { task: "hold 11", background: true },
+    { task, background: true },
     undefined,
     undefined,
     host.context,
@@ -768,8 +809,8 @@ function harness(
     failUsage: () => {
       usageFailure = true;
     },
-    call: async (input: BackgroundInput) =>
-      (await background.execute("background", input, undefined, undefined, context)).details,
+    call: async (input: BackgroundInput, signal?: AbortSignal) =>
+      (await background.execute("background", input, signal, undefined, context)).details,
     captures: (): Capture[] =>
       readdirSync(cwd)
         .filter((file) => file.startsWith("capture-"))

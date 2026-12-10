@@ -204,7 +204,7 @@ export async function executeAction(
     return { action: "continue", job: registry.continue(input.id, turns ?? 10) };
   }
   if (input.action === "steer" && "message" in input)
-    return { action: "steer", job: await registry.steer(input.id, input.message) };
+    return { action: "steer", job: await registry.steer(input.id, input.message, signal) };
   const job = registry.get(input.id);
   if (input.action === "status") return { action: "status", job: jobMetadata(job) };
   if (input.action !== "output") throw new Error("Unknown background action.");

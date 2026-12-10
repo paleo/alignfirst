@@ -25,7 +25,7 @@ export interface JobRegistry {
   stop: (id: string) => Promise<JobMetadata>;
   clear: (id: string) => Promise<void>;
   continue: (id: string, turns: number) => JobMetadata;
-  steer: (id: string, message: string) => Promise<JobMetadata>;
+  steer: (id: string, message: string, signal?: AbortSignal) => Promise<JobMetadata>;
   wait: (input: WaitInput, signal?: AbortSignal) => Promise<WaitResult>;
   // The numbers of the harness status record.
   counts: () => JobCounts;
@@ -123,7 +123,7 @@ export interface ChildInput {
 }
 
 export interface ChildLaunch {
-  job: SubagentJob;
+  id: string;
   // The first of: the start of a background child, the pause of a foreground child, the end.
   outcome: Promise<ChildOutcome>;
 }
@@ -204,11 +204,6 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     job.cancelled = true;
     return finish(job);
   };
-  const resume = (job: SubagentJob) => {
-    job.status = "running";
-    job.notice = "none";
-    changed();
-  };
   const child = (id: string, statuses: JobMetadata["status"][]) => {
     const job = get(id);
     if (job.kind !== "subagent" || job.control === undefined || !statuses.includes(job.status))
@@ -286,18 +281,17 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
       jobs.delete(id);
       changed();
     },
+    // The child reports its resume, so the status follows the order of Pi's records.
     continue(id, turns) {
       const { job, control } = child(id, ["paused"]);
-      resume(job);
       control.grant(turns);
       return jobMetadata(job);
     },
     // A steered paused child runs again with no wake turn left: it ends or pauses again.
-    async steer(id, message) {
+    async steer(id, message, signal) {
       const { job, control } = child(id, ["running", "paused"]);
-      await control.steer(message);
+      await control.steer(message, signal);
       check();
-      if (job.status === "paused") resume(job);
       return jobMetadata(job);
     },
     async wait(input, signal) {
@@ -417,7 +411,7 @@ function untilWoken<T>(
 
 function waitResult(awaited: Job[], all: Job[], timedOut: boolean): WaitResult {
   const reported = awaited.filter(resolved);
-  for (const job of reported) if (job.status !== "running") job.notice = "handled";
+  for (const job of reported) job.notice = "handled";
   const running = all.filter(
     (job) => job.accepted && job.status === "running" && !reported.includes(job),
   );
@@ -581,17 +575,23 @@ function launchChild(
       pauseChild(children, job, !adopted);
       report({ type: "paused", answer });
     },
+    resumed() {
+      job.status = "running";
+      job.notice = "none";
+      children.changed();
+    },
   };
   job.ended = runChild(children, job, input, hooks).finally(() =>
     signal?.removeEventListener("abort", abort),
   );
   void job.ended.then((run) => report({ type: "ended", run }));
-  return { job, outcome };
+  return { id: job.id, outcome };
 }
 
 interface ChildHooks {
   started: (control: ChildControl) => void;
   paused: (answer: ParsedOutput) => void;
+  resumed: () => void;
 }
 
 // Beyond four live children or 32 records, a launch is refused. A foreground child counts as a
