@@ -12,7 +12,7 @@
     "directory": "packages/pi-subagent"
   },
   "engines": { "node": ">=22.19.0" },
-  "files": ["index.js", "dist", "README.md", "LICENSE", "NOTICE.md"],
+  "files": ["index.js", "dist", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE.md"],
   "publishConfig": { "access": "public" },
   "pi": { "extensions": ["./index.js"] },
   "scripts": {
@@ -29,9 +29,9 @@
     "typebox": "*"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.7.0",
-    "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/pi-tui": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.9.0",
+    "@earendil-works/pi-ai": "1.9.0",
+    "@earendil-works/pi-tui": "1.9.0",
     "typebox": "~1.4.7",
     "@types/node": "~26.6.11",
     "rimraf": "~6.1.4",

@@ -83,7 +83,7 @@ function run() {
       "--omit=peer",
       "--no-audit",
       "--no-fund",
-      "@earendil-works/pi-coding-agent@1.7.0",
+      "@earendil-works/pi-coding-agent@1.9.0",
       ...tarballs,
     ],
     { cwd: root, stdio: "pipe" },
