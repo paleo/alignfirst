@@ -93,14 +93,10 @@ export function registerBackground(pi: ExtensionAPI, options: BackgroundOptions 
   pi.on("before_agent_start", (event, ctx) => {
     const current = initialize(ctx);
     const message = event.messageType === "user" ? current.completion.recover() : undefined;
-    current.completion.running();
     if (message) return { message };
   });
-  pi.on("agent_start", () => {
-    work?.completion.running();
-  });
-  pi.on("agent_settled", () => {
-    work?.completion.settled();
+  pi.on("agent_settled", (event) => {
+    if (!event.aborted) work?.completion.flush();
   });
   pi.registerMessageRenderer("background-completion", renderNotice);
   pi.registerTool({
@@ -112,11 +108,12 @@ export function registerBackground(pi: ExtensionAPI, options: BackgroundOptions 
       "Never use nohup, daemonization or detachment to outlive this owner. " +
       "Eight live jobs and 32 retained records; clear terminal records to free capacity. " +
       "Output is ephemeral: 1 MiB retained, reads default 16 KiB/max 50 KiB. " +
-      "Ordinary idle/busy completion requests a native follow-up; protected compaction/tree " +
-      "may wait for a later user turn. Validate notice handles with status before acting. " +
+      "Completion requests a turn once Pi is idle; protected compaction/tree may wait for a " +
+      "later user turn. Validate notice handles with status before acting. " +
       "In a persistent session, end the turn after a launch and rely on the notice. " +
       "wait blocks until the jobs end, or the first with any, up to optional timeoutSeconds; " +
       "use it when results are needed within the turn, as in one-shot Pi. " +
+      "Without ids, wait also returns jobs that ended during this run and were not yet notified. " +
       "Pass ids for specific outcomes. A job reported by wait sends no notice.",
     parameters: Parameters,
     outputSchema: OutputSchema,

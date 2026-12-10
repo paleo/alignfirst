@@ -258,7 +258,7 @@ describe("actual Pi 1.3.0 native completion", () => {
     }
   });
 
-  it("permits a submitted native follow-up to survive abort and reload, but rejects its stale handle", async () => {
+  it("discards on reload a notice held by an aborted run", async () => {
     const busy = gate();
     const h = await host({
       respond: async (request) => {
@@ -273,22 +273,14 @@ describe("actual Pi 1.3.0 native completion", () => {
       await waitFor(() => h.requests.length === 2);
       writeFileSync(join(h.cwd, "release"), "go");
       await waitJob(h, job.id);
-      expect(h.requests).toHaveLength(2);
       await h.runtime.session.abort();
       await pending;
-      const rewrite = vi.spyOn(h.runtime.session, "clearQueue");
       await h.runtime.session.reload();
       await expect(h.call({ action: "status", id: job.id })).rejects.toThrow();
       busy.release();
       await h.runtime.session.prompt("later ordinary user turn");
-      const stale = h.requests
-        .slice(2)
-        .flatMap(notices)
-        .filter((notice) => String(notice.content).includes(job.id));
-      expect(stale.length).toBeGreaterThan(0);
-      expect(stale[0].content).toContain('"runtimeId"');
-      expect(stale[0].content).toContain('"generation":0');
-      expect(rewrite).not.toHaveBeenCalled();
+      expect(h.requests).toHaveLength(3);
+      expect(h.requests.flatMap(notices)).toHaveLength(0);
     } finally {
       busy.release();
       await h.close();
@@ -336,7 +328,7 @@ describe("actual Pi 1.3.0 native completion", () => {
     }
   });
 
-  it("does not recreate a native notice after explicit host queue clearing", async () => {
+  it("hands a notice held by an aborted run to the next user prompt without another turn", async () => {
     const busy = gate();
     const h = await host({
       respond: async (request) => {
@@ -350,15 +342,40 @@ describe("actual Pi 1.3.0 native completion", () => {
       await waitFor(() => h.requests.length === 1);
       writeFileSync(join(h.cwd, "release"), "go");
       await waitJob(h, job.id);
-      h.runtime.session.clearQueue();
       await h.runtime.session.abort();
       await pending;
-      busy.release();
+      expect(h.requests).toHaveLength(1);
       await h.runtime.session.prompt("later");
       expect(h.requests).toHaveLength(2);
-      expect(notices(h.requests[1])).toHaveLength(0);
+      expect(notices(h.requests[1])).toHaveLength(1);
+      expect(notices(h.requests[1])[0].content).toContain(job.id);
     } finally {
       busy.release();
+      await h.close();
+    }
+  });
+
+  it("lets wait collect a job that ended earlier in the run, with no turn afterwards", async () => {
+    let id = "";
+    const h = await host({
+      respond: async (request) => {
+        if (request > 1) return { text: "done" };
+        writeFileSync(join(h.cwd, "release"), "go");
+        await waitJob(h, id);
+        return { tool: { action: "wait" } };
+      },
+    });
+    try {
+      id = jobFrom(await h.call({ action: "start", command: waitCommand })).id;
+      await h.runtime.session.prompt("Collect the job.");
+      await h.runtime.session.waitForIdle();
+      expect(h.requests).toHaveLength(2);
+      const waited = toolResults(h.requests[1]).at(-1);
+      expect(
+        waited?.jobs.map((job: { id: string; status: string }) => [job.id, job.status]),
+      ).toEqual([[id, "succeeded"]]);
+      expect(h.requests.flatMap(notices)).toHaveLength(0);
+    } finally {
       await h.close();
     }
   });
@@ -545,6 +562,16 @@ function notices(context?: TranscriptContext) {
               .map((block) => block.text)
               .join("\n");
       return content.startsWith("Background completion.") ? [{ content }] : [];
+    }) ?? []
+  );
+}
+
+function toolResults(context?: TranscriptContext) {
+  return (
+    context?.messages.flatMap((message) => {
+      if (message.role !== "toolResult") return [];
+      const block = message.content.find((content) => content.type === "text");
+      return block?.type === "text" ? [JSON.parse(block.text)] : [];
     }) ?? []
   );
 }

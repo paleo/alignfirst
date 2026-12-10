@@ -117,9 +117,11 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     return job;
   };
   const finish = (job: Job) => finishJob(job, () => active, options.completed, changed);
-  const runningAfterStarts = async () => {
+  const unreportedAfterStarts = async () => {
     await Promise.allSettled([...starts]);
-    return [...jobs.values()].filter((job) => job.accepted && job.status === "running");
+    return [...jobs.values()].filter(
+      (job) => job.accepted && (job.status === "running" || job.noticePending),
+    );
   };
   return {
     origin: options.origin,
@@ -184,7 +186,7 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     async wait(input, signal) {
       const awaited =
         input.ids === undefined
-          ? await runningAfterStarts()
+          ? await unreportedAfterStarts()
           : [...new Set(input.ids)].map((id) => get(id));
       for (const job of awaited) ++job.waiters;
       try {

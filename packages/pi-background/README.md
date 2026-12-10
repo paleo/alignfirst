@@ -1,6 +1,6 @@
 # Pi Background
 
-Run non-interactive shell jobs through one `background` tool. Start returns an opaque handle after OS spawn acknowledgement. Pi can continue the conversation while the command runs, or wait for it. Natural completion requests a native follow-up turn in an ordinary idle or busy session.
+Run non-interactive shell jobs through one `background` tool. Start returns an opaque handle after OS spawn acknowledgement. Pi can continue the conversation while the command runs, or wait for it. Natural completion requests a turn once Pi is idle.
 
 This package works independently of any project tooling and of the subagent extension.
 
@@ -42,7 +42,7 @@ Stdin is closed. There is no interactive input interface or default execution ti
 | `output` | `id`; optional integer `maxBytes` | `{ action, job, output, returnedBytes, outputBytes, retainedBytes, truncated }`. |
 | `stop` | `id` | `{ action, job }` after owned process cleanup. Repeated calls share cleanup; terminal calls return existing state. |
 | `clear` | `id` of a terminal job | `{ action, id, cleared: true }`. Releases that record and its output. |
-| `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job. |
+| `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job and also returns the jobs that ended during the current run before their notice was sent. |
 
 Unknown fields and fields belonging to another action are refused. Handles are UUIDs, never arbitrary PIDs. Unknown, cleared, retired, and foreign handles are errors.
 
@@ -85,20 +85,20 @@ Combined output follows observed decoded arrival order. Stdout and stderr do not
 
 ## Completion and ownership
 
-In a persistent session, end the parent turn after acknowledging a launch, instead of polling, and rely on the completion notice. Use `wait` when the result is needed within the turn. On natural success or failure, the extension makes one native `sendMessage` attempt with `triggerTurn: true` and `deliverAs: "followUp"`. This requests an idle turn or follows active work. It is not a receipt that a model consumed the notice.
+In a persistent session, end the parent turn after acknowledging a launch, instead of polling, and rely on the completion notice. Use `wait` when the result is needed within the turn. On natural success or failure while Pi is idle, the extension makes one native `sendMessage` attempt with `triggerTurn: true`. It is not a receipt that a model consumed the notice. A job that ends during a run keeps its notice locally. When the run settles, the held notices go out as one message that requests one turn. An interrupted run leaves them for the next user prompt.
 
-A job reported by `wait` sends no notice. While a `wait` awaits a job, its notice is held; when the last such wait ends without reporting the job, the notice follows the ordinary path. A notice submitted before the wait is not retracted.
+A job reported by `wait` sends no notice, so a `wait` without `ids` collects a short job that ended before the call at no extra turn. While a `wait` awaits a job, its notice is held; when the last such wait ends without reporting the job, the notice follows the ordinary path. A notice submitted before the wait is not retracted.
 
 A completion notice contains bounded untrusted metadata: handle, originating session/runtime/generation, label, cwd, and terminal outcome. It omits the full command and logs. **Validate the handle with `status` before acting. Ignore unknown/retired handles and notices from an inactive origin.** Use `output` only when logs are needed.
 
 | Event | Jobs and notices |
 | --- | --- |
-| Ordinary parent turn ends | Accepted jobs continue. Ordinary idle completion requests another turn; busy completion follows current work. |
-| Parent interruption after launch acknowledgement | Accepted jobs continue. Native queued delivery can be interrupted. |
+| Ordinary parent turn ends | Accepted jobs continue. Idle completion requests another turn; a completion during a run is sent when the run settles. |
+| Parent interruption after launch acknowledgement | Accepted jobs continue. Notices held by the interrupted run wait for the next user prompt. |
 | Launch interrupted before acknowledgement | Created work is stopped; an unsuccessful launch produces no completion turn. |
 | Explicit `stop` | Cancellation intent precedes signals; successful cleanup reports `cancelled` without a new completion turn. |
 | Manual standalone compaction | Jobs continue. Completions are held locally and may wait for a later ordinary user turn, even after compaction ends. |
-| Automatic compaction inside an observed active run | Uses the ordinary native follow-up route. A busy context without an observed run is guarded conservatively. |
+| Automatic compaction inside a run | Completions are held until the run settles, like any completion during a run. |
 | Tree picker opened/cancelled without navigation | No job cancellation. |
 | Navigation begins | New notice submissions are suspended; jobs continue during summary generation. |
 | Navigation succeeds at another point | Old branch jobs are stopped; old handles and unsent notices are retired. |
@@ -108,7 +108,7 @@ A completion notice contains bounded untrusted metadata: handle, originating ses
 
 A later ordinary user turn can receive retained local notices as context without requesting another turn. The batch is bounded to 24 KiB. There is no polling, retry timer, acknowledgement protocol, persistence, or autonomous replay guarantee. A second completion after that recovery turn regains ordinary native handoff.
 
-**Pi owns an already-submitted notice.** A native follow-up can survive interruption, `/tree`, or `/reload` and appear later in another active branch. The extension cannot selectively withdraw it or prevent its turn. `stop`, `clear`, and teardown do not retract it. The extension never rewrites Pi's queues. Explicit native queue clearing can instead remove a notice permanently; the extension does not recreate it.
+**Pi owns an already-submitted notice.** The extension submits notices only while Pi is idle, and Pi starts their turn at once. The extension cannot withdraw a submitted notice: `stop`, `clear`, and teardown do not retract it. The extension never rewrites Pi's queues.
 
 Lifecycle handlers run sequentially across extensions. A completion while an earlier asynchronous shutdown handler is held can still be submitted by this extension's active owner. Once this extension's shutdown handler invalidates that owner, late callbacks submit nothing. Submitted notices retain the origin described above.
 
