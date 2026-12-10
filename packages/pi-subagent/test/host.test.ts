@@ -12,7 +12,7 @@ const cli = fileURLToPath(
 const provider = fileURLToPath(new URL("./fixtures/provider.ts", import.meta.url));
 const extension = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 
-describe("actual Pi 1.3.0 headless parent", () => {
+describe("actual Pi headless parent", () => {
   it("runs headless parallel delegation with a trusted project profile", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "pi-subagent-headless-"));
     const config = join(cwd, "config");
@@ -100,30 +100,40 @@ describe("actual Pi 1.3.0 headless parent", () => {
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line));
-      const toolEvent = events.find(
+      const toolEvents = events.filter(
         (event) =>
           isRecord(event) && event.type === "tool_execution_end" && event.toolName === "subagent",
       );
-      expect(toolEvent).toMatchObject({
-        isError: false,
-        result: {
-          usage: { totalTokens: 10 },
-          structuredContent: {
-            mode: "parallel",
-            results: [
-              {
-                agent: "worker",
-                agentSource: "project",
-                status: "succeeded",
-                model: "subagent-fixture/local",
-                thinking: "low",
-                output: "fixture complete",
-              },
-              { agent: "worker", status: "succeeded", output: "fixture complete" },
-            ],
+      expect(toolEvents).toHaveLength(2);
+      for (const event of toolEvents) {
+        expect(event).toMatchObject({
+          isError: false,
+          result: {
+            structuredContent: {
+              agent: "worker",
+              agentSource: "project",
+              status: "succeeded",
+              model: "subagent-fixture/local",
+              thinking: "low",
+              output: "fixture complete",
+            },
           },
-        },
-      });
+        });
+        expect(event).not.toHaveProperty("result.usage");
+      }
+      const usageEntries = events.filter(
+        (event) =>
+          isRecord(event) &&
+          event.type === "entry_appended" &&
+          isRecord(event.entry) &&
+          event.entry.type === "usage",
+      );
+      expect(usageEntries).toHaveLength(2);
+      for (const event of usageEntries) {
+        expect(event).toMatchObject({
+          entry: { kind: "subagent", provider: "subagent-fixture", model: "local" },
+        });
+      }
       const children = readdirSync(captures).filter(
         (file) => !file.startsWith(`${managed.child.pid}-`),
       );

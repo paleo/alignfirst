@@ -15,6 +15,7 @@ import type {
   ExtensionAPI,
   ExtensionToolContext,
   ToolDefinition,
+  UsageRecord,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerSubagent } from "../src/index.js";
@@ -50,7 +51,7 @@ describe("registered public subagent tool", () => {
       "/skill:nonexistent\n/command $(touch SHOULD-NOT-EXIST); @file\n'\"\n日本語 😀  \n\t";
     const result = await host.tool.execute("literal", { task }, undefined, undefined, host.context);
     expect(result.isError).toBe(false);
-    expect(result.details?.results[0].output).toBe(task);
+    expect(result.details?.output).toBe(task);
     const captures = host.captures();
     expect(captures).toHaveLength(1);
     expect(captures[0].env).toEqual({
@@ -77,8 +78,8 @@ describe("registered public subagent tool", () => {
     const host = harness({ invocation });
     const result = await host.tool.execute("failure", { task }, undefined, undefined, host.context);
     expect(result.isError).toBe(true);
-    expect(result.details?.results[0].status).toBe("failed");
-    expect(result.details?.results[0].error).toBeDefined();
+    expect(result.details?.status).toBe("failed");
+    expect(result.details?.error).toBeDefined();
   });
 
   it("launches the installed Pi CLI under the parent runtime, not the first node on PATH", async () => {
@@ -116,29 +117,58 @@ describe("registered public subagent tool", () => {
       host.context,
     );
     expect(result.isError).toBe(true);
-    expect(result.details?.results[0]).toMatchObject({
+    expect(result.details).toMatchObject({
       status: "failed",
       cwd: join(host.cwd, "missing-directory"),
     });
     expect(host.captures()).toEqual([]);
   });
 
-  it("awaits all parallel children on per-call abort and never spawns queued work", async () => {
+  it("records child usage per model through Pi, not in the tool result", async () => {
     const host = harness();
-    const abort = new AbortController();
-    const pending = host.tool.execute(
-      "abort",
-      { tasks: Array.from({ length: 8 }, () => ({ task: "wait" })) },
-      abort.signal,
+    const result = await host.tool.execute(
+      "usage",
+      { task: "work" },
+      undefined,
       undefined,
       host.context,
     );
+    expect(host.usages).toEqual([
+      {
+        kind: "subagent",
+        provider: "fixture",
+        model: "local",
+        usage: expect.objectContaining({ totalTokens: 5 }),
+        note: "worker",
+      },
+    ]);
+    expect(result.usage).toBeUndefined();
+  });
+
+  it("runs at most four children per owner and queues further calls in arrival order", async () => {
+    const host = harness();
+    const aborts = Array.from({ length: 6 }, () => new AbortController());
+    const pending = aborts.map((abort, index) =>
+      host.tool.execute(
+        `limit-${index}`,
+        { task: `wait ${index}` },
+        abort.signal,
+        undefined,
+        host.context,
+      ),
+    );
     await waitFor(() => host.captures().length === 4);
-    abort.abort();
-    const result = await pending;
-    expect(result.details?.results).toHaveLength(8);
-    expect(result.details?.results.every((task) => task.status === "cancelled")).toBe(true);
+    aborts[5].abort();
+    expect((await pending[5]).details?.status).toBe("cancelled");
     expect(host.captures()).toHaveLength(4);
+    aborts[0].abort();
+    await waitFor(() => host.captures().length === 5);
+    expect(host.captures().map((capture) => capture.input)).toContain(
+      "Task:\nwait 4\nEnd of task.",
+    );
+    for (const abort of aborts) abort.abort();
+    await Promise.all(pending);
+    expect(host.captures()).toHaveLength(5);
   });
 
   it.each(["session_shutdown", "session_start", "session_tree"])(
@@ -155,7 +185,7 @@ describe("registered public subagent tool", () => {
       await waitFor(() => host.captures().length === 1);
       await host.emit(event, { oldLeafId: "old", newLeafId: "new" });
       const result = await pending;
-      expect(result.details?.results[0].status).toBe("cancelled");
+      expect(result.details?.status).toBe("cancelled");
       const next = await host.tool.execute(
         "next",
         { task: "new owner" },
@@ -189,7 +219,7 @@ describe("registered public subagent tool", () => {
     );
     expect(next.isError).toBe(false);
     abort.abort();
-    expect((await pending).details?.results[0].status).toBe("cancelled");
+    expect((await pending).details?.status).toBe("cancelled");
   });
 
   it("does not let newly created host resources manufacture project-profile trust", async () => {
@@ -219,7 +249,13 @@ describe("registered public subagent tool", () => {
     const deferred = new Promise<PiInvocation>((done) => {
       resolve = done;
     });
-    const host = harness({ invocation: () => deferred });
+    let preparing = false;
+    const host = harness({
+      invocation: () => {
+        preparing = true;
+        return deferred;
+      },
+    });
     const pending = host.tool.execute(
       "late",
       { task: "must not launch" },
@@ -227,6 +263,7 @@ describe("registered public subagent tool", () => {
       undefined,
       host.context,
     );
+    await waitFor(() => preparing);
     let retired = false;
     const shutdown = host.emit("session_shutdown", {}).then(() => {
       retired = true;
@@ -236,13 +273,14 @@ describe("registered public subagent tool", () => {
     resolve({ command: process.execPath, args: [fixture] });
     await shutdown;
     const result = await pending;
-    expect(result.details?.results[0].status).toBe("cancelled");
+    expect(result.details?.status).toBe("cancelled");
     expect(host.captures()).toEqual([]);
   });
 });
 
 interface Capture {
   runtime: string;
+  input: string;
   env: Record<string, string>;
 }
 
@@ -256,12 +294,16 @@ function harness(
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   let registered: unknown;
   const handlers = new Map<string, unknown>();
+  const usages: UsageRecord[] = [];
   const api = {
     registerTool(tool: unknown) {
       registered = tool;
     },
     on(name: string, handler: unknown) {
       handlers.set(name, handler);
+    },
+    appendUsage(record: UsageRecord) {
+      usages.push(record);
     },
   };
   // Deliberately partial host double: these are the only registration APIs the extension may use.
@@ -288,6 +330,7 @@ function harness(
     context,
     cwd,
     emit,
+    usages,
     captures: (): Capture[] =>
       readdirSync(cwd)
         .filter((file) => file.startsWith("capture-"))

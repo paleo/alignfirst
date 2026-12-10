@@ -4,7 +4,7 @@ Run synchronous Pi subagents with separate contexts. The package registers one t
 
 ## Install
 
-Requires the Node.js runtime declared in `engines.node`. See the [supported and tested baseline](https://github.com/paleo/alignfirst/blob/main/docs/pi-extensions.md#supported-and-tested-baseline) for Pi compatibility and checks not rerun after the dependency upgrade. macOS support uses the Unix process-table implementation but has not been exercised here. WSL uses the Linux path; native Windows is rejected before launch.
+Requires Pi 1.8.0 or later and the Node.js runtime declared in `engines.node`. See the [supported and tested baseline](https://github.com/paleo/alignfirst/blob/main/docs/pi-extensions.md#supported-and-tested-baseline) for Pi compatibility and checks not rerun after the dependency upgrade. macOS support uses the Unix process-table implementation but has not been exercised here. WSL uses the Linux path; native Windows is rejected before launch.
 
 If an existing local extension already registers `subagent`, disable it explicitly with `pi config` before installing this replacement. This includes a local `~/.pi/agent/extensions/subagent` example or symlink. Keep your profiles; this package does not overwrite them. Do not load both implementations.
 
@@ -16,39 +16,19 @@ Reload Pi after changing extensions. Pi refuses `/reload` while a response, and 
 
 The sole Pi extension entry, root `index.js`, forwards the default factory from compiled `dist/index.js`. Pi displays the npm package label without `:dist`. Loading starts no process or timer.
 
-## Three modes
+## One task per call
 
-Use exactly one mode. An omitted `agent` selects the bundled `worker`.
-
-```json
-{ "task": "Inspect the parser and report its edge cases." }
-```
+Each call runs one assignment. An omitted `agent` selects the bundled `worker`.
 
 ```json
-{
-  "tasks": [
-    { "task": "Review validation." },
-    { "task": "Review error handling.", "model": "provider/model-id", "thinking": "low" }
-  ]
-}
+{ "task": "Inspect the parser and report its edge cases.", "agent": "worker", "thinking": "low" }
 ```
 
-```json
-{
-  "chain": [
-    { "task": "Identify the smallest fix." },
-    { "task": "Implement this proposal: {previous}" }
-  ]
-}
-```
+A call accepts `task` and the optional `agent`, `cwd`, `model`, `thinking`, and `agentScope`. Blank tasks, names and models, and unknown fields are errors. A relative cwd resolves from the parent's cwd; it changes execution, not profile discovery.
 
-- Single accepts `task`, optional `agent` and `cwd`.
-- Parallel accepts a nonempty `tasks` list, with at most eight assignments. Four children run concurrently. Results remain in input order; failures preserve successful siblings.
-- Chain accepts a nonempty `chain` list. Each step can substitute the preceding final answer with `{previous}`. It stops on failure or cancellation. A predecessor exceeding the 48 KiB handoff limit stops the chain; display-only truncation is reported separately.
+For parallel work, the model issues several `subagent` calls in one message: Pi runs sibling tool calls concurrently. At most four children run at once per session. Further calls wait in arrival order and report the wait through a progress update. For a chain, the model makes sequential calls and passes the previous answer into the next task.
 
-Collection entries accept `task`, optional `agent`, `cwd`, `model`, and `thinking`. Top-level `model`, `thinking`, and `agentScope` apply in all modes. Blank tasks, names and models, mixed modes, and unknown fields are errors. A relative cwd resolves from the parent's cwd; it changes execution, not profile discovery.
-
-Model precedence is task override → top-level override → profile model → parent provider/model. Thinking precedence is task override → top-level override → parent thinking, independently of model. Thinking accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; Pi may clamp it to the model's capabilities. Settings are snapshotted at dispatch. Model selectors pass directly to Pi.
+Model precedence is call override → profile model → parent provider/model. Thinking precedence is call override → parent thinking, independently of model. Thinking accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; Pi may clamp it to the model's capabilities. Settings are snapshotted at dispatch. Model selectors pass directly to Pi.
 
 ## Profiles and trust
 
@@ -85,17 +65,19 @@ Children retain normal Pi discovery in their execution directory. A different ta
 
 Each child is an installed Pi CLI process in JSON/print mode with `--no-session`. The extension resolves the host package's declared Pi executable entry; it never relaunches an arbitrary SDK application's entry script. No child session is persisted, parent transcript copied, or transient parent system prompt inherited. The profile prompt is appended to Pi's normal prompt. The assignment is stdin data inside a fixed `Task:` envelope and footer, preserving its bytes, including trailing whitespace, without interpreting a leading slash command or shell syntax.
 
-A result contains `mode` and ordered `results`. Each task reports `agent`, `agentSource`, resolved `cwd`, available `model` and `thinking`, `status` (`succeeded`, `failed`, or `cancelled`), available `exitCode`/`signal`, `output`, `truncated`, bounded `error`, and `usage`. The same data is available as `structuredContent` and tool details. Any task failure/cancellation marks the aggregate tool result as an error. Nested model usage is also reported through Pi's native tool-result `usage` field.
+A result reports `agent`, `agentSource`, resolved `cwd`, available `model` and `thinking`, `status` (`succeeded`, `failed`, or `cancelled`), available `exitCode`/`signal`, `output`, `truncated`, bounded `error`, and the total `usage`. The same data is available as `structuredContent` and tool details. A failure or cancellation marks the tool result as an error.
+
+When a child ends, whatever its status, the extension records its usage with `pi.appendUsage()`: one `subagent` record per provider and model, with the profile name as note. Pi's footer, session stats and `/session` breakdown count these records, including the usage of nested subagents. The tool result carries no `usage` field.
 
 Success requires a valid session header, an authoritative successful final assistant response, non-aborted `agent_settled`, and exit zero. `agent_end`, partial text, or a zero exit alone is insufficient. A later successful response can recover a provider error; malformed protocol stays fatal. A model length-limit stop is a failure, independently of display truncation.
 
-Model-facing content totals at most 50 KiB, including headings and diagnostics. Retained answer text totals at most 40 KiB per invocation, with at most 8 KiB of diagnostics. Per-child parsing retains at most 48 KiB of final answer text and rejects protocol records above 1 MiB. Result metadata above 128 KiB is rejected before launch; finalized usage identities are bounded. Chain handoffs use the complete bounded predecessor answer before display allocation. Truncation is marked; omitted text has no hidden full-output artifact. For larger deliverables, ask the child to write an explicit project file and return its path.
+Model-facing content stays under 50 KiB: at most 40 KiB of answer text and 8 KiB of diagnostics. Per-child parsing retains at most 48 KiB of final answer text and rejects protocol records above 1 MiB. Finalized usage identities are bounded. Truncation is marked; omitted text has no hidden full-output artifact. For larger deliverables, ask the child to write an explicit project file and return its path.
 
 ## Filesystem and process ownership
 
 Children share the filesystem and account permissions. They are not a sandbox. Do not use `nohup`, daemonization, or detachment to outlive an assignment. There is no background mode, persistent session, resume, inter-agent messaging, or automatic worktree.
 
-Per-call abort stops synchronous children and awaits every running parallel sibling. Session shutdown/replacement, reload, and successful tree navigation retire the old owner before cleanup. Opening or cancelling a tree picker does not itself cancel work. Late launch preparation and callbacks cannot become work for a replacement owner. Teardown also awaits live calls, including pending launch preparation and prompt-file cleanup.
+Per-call abort stops the call's child, or ends its wait for a free slot without a launch. Session shutdown/replacement, reload, and successful tree navigation retire the old owner before cleanup. Opening or cancelling a tree picker does not itself cancel work. Late launch preparation and callbacks cannot become work for a replacement owner. Teardown also awaits live calls, including pending launch preparation and prompt-file cleanup.
 
 Managed launches use an owned Unix process group without `unref()`. Cleanup takes process-table snapshots (from `/proc` on Linux, `ps` on macOS), retains discovered descendant identities/groups across leader exit, sends TERM, refreshes descendants at escalation, and force-kills survivors after a shared five-second graceful deadline. Direct-child exit and drained pipes are awaited separately with bounded failure reporting. Linux checks `/proc` start times before later signals; macOS snapshots compare `ps` start times. Zombies are terminal, and the direct child is reaped. Pi's own print-mode signal handling can force-kill its tracked bash groups during grace, so descendants are not each promised five seconds.
 
@@ -112,6 +94,6 @@ npm run build --workspace @alignfirst/pi-subagent
 npm run lint --workspace @alignfirst/pi-subagent
 ```
 
-Tests include a deterministic headless Pi parent invoking parallel subagents, saved-trust/refusal cases, actual SDK reload, and an actual Pi parent shutdown with nested Pi/bash work. They make no external model calls. `pi-background`'s process-tree suite also runs against this package's `src/process-tree.ts`: real descendant trees, TERM-ignoring and separately grouped children, natural leader exit with inherited/closed pipes, descendants created during grace and an actual Pi child running bash. Repository `npm run release:smoke` verifies a standalone packed install. Opt-in live checks, including a headless parent delegating single/parallel assignments, are documented in [Pi Extensions](../../docs/pi-extensions.md#checks).
+Tests include a deterministic headless Pi parent issuing two sibling subagent calls, the shared limit of four children, saved-trust/refusal cases, actual SDK reload, and an actual Pi parent shutdown with nested Pi/bash work. They make no external model calls. `pi-background`'s process-tree suite also runs against this package's `src/process-tree.ts`: real descendant trees, TERM-ignoring and separately grouped children, natural leader exit with inherited/closed pipes, descendants created during grace and an actual Pi child running bash. Repository `npm run release:smoke` verifies a standalone packed install. Opt-in live checks, including a headless parent delegating single and sibling assignments, are documented in [Pi Extensions](../../docs/pi-extensions.md#checks).
 
 MIT. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for the Pi example attribution.
