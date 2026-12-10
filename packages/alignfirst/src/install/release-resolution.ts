@@ -106,14 +106,14 @@ export async function runResolvedRelease(source: HandoverSource): Promise<number
 }
 
 export function resolveRelease(input: ResolutionInput): ReleaseResolution {
-  // A runner launch of a prerelease requests it explicitly, such as a preview under test.
+  // A runner launch of a prerelease requests it explicitly, such as a preview under test. A runner
+  // that runs the launcher found on `PATH` reaches the installed release, and is redirected too.
   const redirected =
-    !input.installed &&
     !input.respawned &&
     input.runnerLaunch &&
     input.preferInstalled &&
     input.defaultVersion !== undefined &&
-    !isPrerelease(input.runningVersion);
+    (input.installed || !isPrerelease(input.runningVersion));
   const storeMode = input.installed || redirected;
   const target = input.respawned
     ? input.runningVersion
