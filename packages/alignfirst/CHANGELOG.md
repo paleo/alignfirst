@@ -1,5 +1,11 @@
 # alignfirst
 
+## 0.29.1
+
+### Patch Changes
+
+- c344e54: New Claude, Pi and Antigravity coding sessions no longer open with the instruction to wait for background jobs before ending the turn; Codex sessions keep it.
+
 ## 0.29.0
 
 ### Minor Changes
