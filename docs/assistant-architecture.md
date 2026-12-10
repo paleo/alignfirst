@@ -162,7 +162,7 @@ The CLI creates a missing companion before launch, independently of permission m
 
 On POSIX, the agent runs in its own process group, so terminal signals reach only the CLI. Pi's headless mode handles `SIGTERM` but not `SIGINT`: a Ctrl+C delivered to Pi would kill it before its extensions stop their background jobs.
 
-On `SIGINT`, `SIGTERM` or `SIGHUP`, the CLI seals the session file (`status: failed`, `exitReason: terminated`) and sends `SIGTERM` to the agent. Once the agent exits, or after its two-second grace, the CLI sends `SIGKILL` to the agent's process group. Claude and Pi shut down on `SIGTERM`; `codex exec` handles it as Ctrl-C, and on Linux its commands receive a parent-death signal.
+On `SIGINT`, `SIGTERM` or `SIGHUP`, the CLI seals the session file (`status: failed`, `exitReason: terminated`) and sends `SIGTERM` to the agent. Once the agent exits, or after a ten-second grace, the CLI sends `SIGKILL` to the agent's process group. The grace exceeds the shutdown of a Pi agent, whose extensions stop their jobs within five seconds and then reap them. Claude and Pi shut down on `SIGTERM`; `codex exec` handles it as Ctrl-C, and on Linux its commands receive a parent-death signal.
 
 Ctrl+Z suspends only the CLI. The agent keeps working until its output pipe fills.
 

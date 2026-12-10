@@ -15,7 +15,8 @@ import {
   formatResults,
 } from "./session-file.js";
 
-const TERMINATION_GRACE_MS = 2000;
+// Exceeds a Pi child's shutdown: its extensions give their jobs five seconds, then reap them.
+const TERMINATION_GRACE_MS = 10_000;
 const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 // In its own process group, the agent receives no terminal signal: Ctrl+C reaches only this
 // process, which stops the agent with `SIGTERM`. Pi's headless mode does not handle `SIGINT`.
@@ -321,7 +322,7 @@ function guardChildLifecycle(
   sessionFilePath: string,
   state: AgentProtocolState,
 ): () => void {
-  // Seal the session, ask the agent to stop, then force-kill its process group after a grace
+  // Seal the session, ask the agent to stop, then force-kill its process group after the grace
   // period, so interrupted runs leave neither a stale session record nor orphaned processes.
   const forceKill = () => killAgentGroup(child);
   const onSignal = async (signal: NodeJS.Signals) => {
