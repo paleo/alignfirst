@@ -1,6 +1,6 @@
 {
   "name": "alignfirst",
-  "version": "0.28.1",
+  "version": "0.29.0",
   "license": "CC0-1.0",
   "author": "Thomas MUR",
   "description": "The AlignFirst CLI: protocols, work files, docs and the AlignFirst Assistant in one command.",
