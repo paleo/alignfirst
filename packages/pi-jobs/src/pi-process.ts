@@ -38,8 +38,7 @@ export interface PiProcessOptions {
   started?: (control: ChildControl) => void;
   // Called when the child used its wake turns while its jobs left work for it.
   paused?: (answer: ParsedOutput) => void;
-  // Called when a paused child receives more wake turns or Pi accepts a steer, before any later
-  // record of Pi is read.
+  // Called when more wake turns are granted or Pi accepts a steer, before any later record is read.
   resumed?: () => void;
 }
 
@@ -78,7 +77,6 @@ export async function runPi(
   // The pending steer messages by command id.
   const steers = new Map<string, (refusal?: string) => void>();
   let steerCount = 0;
-  let paused = false;
   let failure: string | undefined;
   let cleanupError: string | undefined;
   let managed: ManagedProcess | undefined;
@@ -115,22 +113,16 @@ export async function runPi(
     else if (action?.type === "wake")
       send({ id: "wake", type: "prompt", message: WAKE_PROMPT, streamingBehavior: "steer" });
     else if (action?.type === "finish") managed?.child.stdin.end();
-    else if (action?.type === "pause") {
-      paused = true;
-      options.paused?.(output.assess());
-    }
-  };
-  const resume = () => {
-    if (!paused) return;
-    paused = false;
-    options.resumed?.();
+    else if (action?.type === "pause") options.paused?.(output.assess());
   };
   const control: ChildControl = {
     grant(turns) {
-      resume();
+      options.resumed?.();
       act(loop.grant(turns));
     },
     steer(message, signal) {
+      if (signal?.aborted)
+        return Promise.reject(new Error("Steer interrupted before sending the message."));
       const id = `steer-${++steerCount}`;
       const prompt = `Message from the parent agent:\n${message}\nEnd of message.`;
       if (!send({ id, type: "prompt", message: prompt, streamingBehavior: "steer" }))
@@ -166,7 +158,7 @@ export async function runPi(
       if (refused !== undefined) fail(refused);
       return;
     }
-    if (refused === undefined) resume();
+    if (refused === undefined) options.resumed?.();
     settle(refused);
   };
   // The envelope keeps a leading slash from being read as a command, and the footer keeps

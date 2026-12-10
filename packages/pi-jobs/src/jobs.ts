@@ -576,6 +576,7 @@ function launchChild(
       report({ type: "paused", answer });
     },
     resumed() {
+      if (job.status !== "paused") return;
       job.status = "running";
       job.notice = "none";
       children.changed();

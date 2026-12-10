@@ -587,6 +587,20 @@ describe("registered public subagent tool", () => {
     expect(jobFrom(await host.call({ action: "status", id })).status).toBe("paused");
   });
 
+  it("does not send a steer when the signal is already aborted", async () => {
+    const host = harness();
+    const id = await pausedBackgroundChild(host, "hold 12");
+    const promptCount = host.captures()[0].prompts.length;
+    await expect(
+      host.call({ action: "steer", id, message: "Cancelled steer." }, AbortSignal.abort()),
+    ).rejects.toThrow();
+    // Wait for a subsequent reply so the capture includes every command sent before it.
+    await host.call({ action: "steer", id, message: "Accepted steer." });
+    expect(host.captures()[0].prompts.slice(promptCount)).toEqual([
+      expect.objectContaining({ message: expect.stringContaining("Accepted steer.") }),
+    ]);
+  });
+
   it("reports a failed cleanup to one wait only", async () => {
     const host = harness();
     host.context.isIdle = () => false;
