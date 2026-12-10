@@ -457,7 +457,7 @@ describe.skipIf(process.platform !== "linux")("actual runtime process retirement
     async (operation) => {
       const processes: ManagedProcess[] = [];
       const h = await host({
-        background: {
+        jobs: {
           launch(options) {
             const child = launchManaged(options);
             processes.push(child);

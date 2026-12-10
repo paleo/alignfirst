@@ -2,17 +2,22 @@ import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createOutputBuffer, type OutputBuffer, preview } from "./output-buffer.js";
+import type { PiProcessOptions } from "./pi-process.js";
 import {
   type LaunchOptions,
   launchManaged,
   type ManagedProcess,
   type ProcessExit,
 } from "./process-tree.js";
+import type { SubagentRun } from "./run.js";
+
+const MAX_LIVE_CHILDREN = 4;
 
 export interface JobRegistry {
   origin: Origin;
   active: () => boolean;
   start: (input: StartInput, launch: LaunchContext, signal?: AbortSignal) => Promise<JobMetadata>;
+  child: (input: ChildInput, signal: AbortSignal | undefined, onWait: () => void) => ChildLaunch;
   list: () => JobMetadata[];
   held: () => Job[];
   get: (id: string) => Job;
@@ -30,45 +35,84 @@ export interface Origin {
 
 export interface JobMetadata {
   id: string;
-  command: string;
+  kind: "shell" | "subagent";
+  status: "running" | "paused" | "succeeded" | "failed" | "cancelled";
   cwd: string;
   label?: string;
-  status: "running" | "succeeded" | "failed" | "cancelled";
   startedAt: string;
   finishedAt?: string;
   exitCode?: number;
   signal?: string;
   error?: string;
-  outputBytes: number;
-  retainedBytes: number;
-  truncated: boolean;
+  command?: string;
+  unref?: true;
+  outputBytes?: number;
+  retainedBytes?: number;
+  truncated?: boolean;
+  agent?: string;
+  model?: string;
 }
 
-export interface Job {
+export type Job = ShellJob | SubagentJob;
+
+export interface JobBase {
   id: string;
-  command: string;
   cwd: string;
   label?: string;
   startedAt: string;
   finishedAt?: string;
   status: JobMetadata["status"];
   error?: string;
-  ioError?: string;
   process?: ManagedProcess;
-  output: OutputBuffer;
   accepted: boolean;
   cancelled: boolean;
   notice: "none" | "pending" | "handled";
   waiters: number;
   cleanupFailed: boolean;
-  exit?: ProcessExit;
   cleanup?: Promise<void>;
+}
+
+export interface ShellJob extends JobBase {
+  kind: "shell";
+  command: string;
+  unref: boolean;
+  output: OutputBuffer;
+  ioError?: string;
+  exit?: ProcessExit;
+}
+
+export interface SubagentJob extends JobBase {
+  kind: "subagent";
+  agent: string;
+  model?: string;
+  // The last finished run: its text is the answer that the output action returns.
+  result?: SubagentRun;
+  controller: AbortController;
+  deadline?: number;
+  ended?: Promise<SubagentRun>;
 }
 
 export interface StartInput {
   command: string;
   cwd?: string;
   label?: string;
+  unref?: boolean;
+}
+
+export interface ChildInput {
+  cwd: string;
+  task: string;
+  agent: string;
+  model?: string;
+  background: boolean;
+  run: (options: PiProcessOptions) => Promise<SubagentRun>;
+}
+
+export interface ChildLaunch {
+  job: SubagentJob;
+  // Resolves once the child process has started; never resolves when its launch fails.
+  started: Promise<void>;
+  ended: Promise<SubagentRun>;
 }
 
 export interface WaitInput {
@@ -98,6 +142,22 @@ export interface RegistryOptions {
   beforeAcknowledge?: () => Promise<void>;
 }
 
+// What the child functions share with the registry.
+interface Children {
+  jobs: Map<string, Job>;
+  // Children owned for cleanup only, without a handle: foreground ones and failed launches.
+  unlisted: Set<SubagentJob>;
+  slots: Slots;
+  active: () => boolean;
+  completed: (job: Job) => void;
+  changed: () => void;
+}
+
+interface Slots {
+  held: number;
+  waiting: (() => void)[];
+}
+
 export function createRegistry(options: RegistryOptions): JobRegistry {
   const jobs = new Map<string, Job>();
   const starts = new Set<Promise<JobMetadata>>();
@@ -106,6 +166,14 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
   const changed = () => {
     for (const wake of wakes) wake();
     if (active) options.changed();
+  };
+  const children: Children = {
+    jobs,
+    unlisted: new Set(),
+    slots: { held: 0, waiting: [] },
+    active: () => active,
+    completed: options.completed,
+    changed,
   };
   const check = () => {
     if (!active) throw new Error("Background owner retired; this handle is no longer valid.");
@@ -116,23 +184,31 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     if (!job?.accepted) throw new Error("Unknown, cleared, foreign, or retired background handle.");
     return job;
   };
-  const finish = (job: Job) => finishJob(job, () => active, options.completed, changed);
+  const finish = (job: ShellJob) => finishJob(job, () => active, options.completed, changed);
+  const stopJob = (job: Job) => {
+    if (job.kind === "subagent") return finishChild(children, job);
+    job.cancelled = true;
+    return finish(job);
+  };
   return {
     origin: options.origin,
     active: () => active,
     start(input, launch, signal) {
       check();
-      if ([...jobs.values()].filter((job) => job.status === "running").length >= 8) {
-        throw new Error("Eight background jobs are live. Stop a job before starting another.");
+      const live = [...jobs.values()].filter(
+        (job) => job.kind === "shell" && job.status === "running",
+      );
+      if (live.length >= 8) {
+        throw new Error("Eight shell jobs are live. Stop a job before starting another.");
       }
       if (jobs.size >= 32) {
-        throw new Error(
-          "32 background records retained. Clear a terminal job before starting another.",
-        );
+        throw new Error("32 job records retained. Clear a terminal job before starting another.");
       }
-      const job: Job = {
+      const job: ShellJob = {
+        kind: "shell",
         id: randomUUID(),
         command: input.command,
+        unref: input.unref === true,
         cwd: resolve(launch.cwd, input.cwd ?? "."),
         label: input.label,
         startedAt: new Date().toISOString(),
@@ -155,6 +231,10 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
         .catch(() => {});
       return pending;
     },
+    child(input, signal, onWait) {
+      check();
+      return launchChild(children, input, signal, onWait);
+    },
     list() {
       check();
       return [...jobs.values()].filter((job) => job.accepted).map(jobMetadata);
@@ -169,25 +249,27 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     async stop(id) {
       const job = get(id);
       if (job.status !== "running") return jobMetadata(job);
-      job.cancelled = true;
-      await finish(job);
+      await stopJob(job);
       check();
       return jobMetadata(job);
     },
     clear(id) {
       const job = get(id);
-      if (job.status === "running")
-        throw new Error("Only terminal background jobs can be cleared.");
+      if (job.status === "running") throw new Error("Only terminal jobs can be cleared.");
       jobs.delete(id);
     },
     async wait(input, signal) {
       check();
       // Jobs whose outcome the caller has not received: running ones, including those being stopped,
-      // unacknowledged launches, reserved so they send no notice meanwhile, and held notices.
+      // unacknowledged launches, reserved so they send no notice meanwhile, and held notices. Unref
+      // jobs are awaited only by handle.
       const awaited =
         input.ids === undefined
           ? [...jobs.values()].filter(
-              (job) => job.status !== "cancelled" && job.notice !== "handled",
+              (job) =>
+                job.status !== "cancelled" &&
+                job.notice !== "handled" &&
+                !(job.kind === "shell" && job.unref),
             )
           : [...new Set(input.ids)].map((id) => get(id));
       for (const job of awaited) ++job.waiters;
@@ -216,22 +298,18 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     async retire() {
       active = false;
       changed();
-      for (const job of jobs.values()) job.cancelled = true;
-      const results = await Promise.allSettled([
-        ...[...jobs.values()].filter((job) => job.process !== undefined).map(finish),
-        ...starts,
-      ]);
+      const owned = () => [...jobs.values(), ...children.unlisted];
+      const results = await Promise.allSettled([...owned().map(stopJob), ...starts]);
       const failures = results.filter((result) => result.status === "rejected");
-      const unresolved = [...jobs.values()].filter(
-        (job) => job.status === "running" && job.process,
-      );
+      const unresolved = owned().filter((job) => job.status === "running" && job.process);
       if (unresolved.length > 0) {
         throw new AggregateError(
           failures,
-          "Background cleanup failed; unresolved process ownership retained.",
+          "Job cleanup failed; unresolved process ownership retained.",
         );
       }
       jobs.clear();
+      children.unlisted.clear();
     },
   };
 }
@@ -285,12 +363,12 @@ function waitResult(awaited: Job[], all: Job[], timedOut: boolean): WaitResult {
 }
 
 async function startJob(
-  job: Job,
+  job: ShellJob,
   launch: LaunchContext,
   signal: AbortSignal | undefined,
   options: RegistryOptions,
   check: () => void,
-  finish: (job: Job) => Promise<void>,
+  finish: (job: ShellJob) => Promise<void>,
   jobs: Map<string, Job>,
 ): Promise<JobMetadata> {
   const abort = () => {
@@ -353,7 +431,7 @@ async function startJob(
 }
 
 async function finishJob(
-  job: Job,
+  job: ShellJob,
   active: () => boolean,
   completed: (job: Job) => void,
   changed: () => void,
@@ -386,18 +464,205 @@ async function finishJob(
   return job.cleanup;
 }
 
+function launchChild(
+  children: Children,
+  input: ChildInput,
+  signal: AbortSignal | undefined,
+  onWait: () => void,
+): ChildLaunch {
+  if (input.background) reserveBackground(children);
+  const job: SubagentJob = {
+    kind: "subagent",
+    id: randomUUID(),
+    cwd: input.cwd,
+    label: input.task.trim().split("\n")[0],
+    agent: input.agent,
+    model: input.model,
+    startedAt: new Date().toISOString(),
+    status: "running",
+    controller: new AbortController(),
+    accepted: false,
+    cancelled: false,
+    notice: "none",
+    waiters: 0,
+    cleanupFailed: false,
+  };
+  if (input.background) children.jobs.set(job.id, job);
+  else children.unlisted.add(job);
+  // The caller's signal cancels a foreground child for the whole call, a background one until it
+  // has started.
+  const abort = () => cancelChild(job);
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
+  let started!: () => void;
+  const launch: ChildLaunch = {
+    job,
+    started: new Promise((resolve) => {
+      started = resolve;
+    }),
+    ended: runChild(children, job, input, onWait, () => {
+      if (input.background) {
+        job.accepted = true;
+        signal?.removeEventListener("abort", abort);
+        children.changed();
+      }
+      started();
+    }).finally(() => signal?.removeEventListener("abort", abort)),
+  };
+  job.ended = launch.ended;
+  return launch;
+}
+
+function reserveBackground(children: Children): void {
+  if (children.slots.held >= MAX_LIVE_CHILDREN)
+    throw new Error("Four subagent children are live. Stop or await one before starting another.");
+  if (children.jobs.size >= 32)
+    throw new Error("32 job records retained. Clear a terminal job before starting another.");
+  ++children.slots.held;
+}
+
+function cancelChild(job: SubagentJob): void {
+  job.cancelled = true;
+  job.deadline ??= Date.now() + 5_000;
+  job.controller.abort();
+}
+
+async function runChild(
+  children: Children,
+  job: SubagentJob,
+  input: ChildInput,
+  onWait: () => void,
+  started: () => void,
+): Promise<SubagentRun> {
+  const slotted =
+    input.background || (await acquireSlot(children.slots, job.controller.signal, onWait));
+  const run = await input.run({
+    signal: job.controller.signal,
+    active: children.active,
+    deadline: () => job.deadline,
+    started,
+    own(process) {
+      job.process = process;
+    },
+    release() {
+      job.process = undefined;
+    },
+  });
+  endChild(children, job, run, slotted);
+  return run;
+}
+
+async function acquireSlot(
+  slots: Slots,
+  signal: AbortSignal,
+  onWait: () => void,
+): Promise<boolean> {
+  if (signal.aborted) return false;
+  if (slots.held < MAX_LIVE_CHILDREN) {
+    ++slots.held;
+    return true;
+  }
+  return new Promise((resolve) => {
+    const grant = () => {
+      signal.removeEventListener("abort", cancel);
+      resolve(true);
+    };
+    const cancel = () => {
+      slots.waiting.splice(slots.waiting.indexOf(grant), 1);
+      resolve(false);
+    };
+    // Queued before the progress update, so a call submitted from it queues behind this one.
+    slots.waiting.push(grant);
+    signal.addEventListener("abort", cancel, { once: true });
+    // Progress updates are best effort.
+    try {
+      onWait();
+    } catch {}
+  });
+}
+
+// A child whose process is still owned failed its cleanup: it stays running and keeps its slot. A
+// launch that failed has no handle, so it stays owned for cleanup only.
+function endChild(children: Children, job: SubagentJob, run: SubagentRun, slotted: boolean): void {
+  job.result = run;
+  job.error = run.data.error === undefined ? undefined : preview(run.data.error, 512);
+  if (job.process) {
+    job.cleanupFailed = true;
+    if (!job.accepted && children.jobs.delete(job.id)) children.unlisted.add(job);
+  } else {
+    const status = run.data.status === "succeeded" ? "succeeded" : "failed";
+    closeChild(children, job, job.cancelled ? "cancelled" : status, slotted);
+    if (job.accepted && !job.cancelled) children.completed(job);
+  }
+  children.changed();
+}
+
+function closeChild(
+  children: Children,
+  job: SubagentJob,
+  status: JobMetadata["status"],
+  slotted: boolean,
+): void {
+  job.status = status;
+  job.finishedAt = new Date().toISOString();
+  if (slotted) releaseSlot(children.slots);
+  children.unlisted.delete(job);
+  if (!job.accepted) children.jobs.delete(job.id);
+}
+
+// A released slot passes directly to the first waiting call, so a later arrival cannot take it.
+function releaseSlot(slots: Slots): void {
+  const next = slots.waiting.shift();
+  if (next === undefined) --slots.held;
+  else next();
+}
+
+// Cancels the run, then retries the stop of a process whose cleanup failed. A failure rejects and
+// leaves the child owned for a later retry.
+async function finishChild(children: Children, job: SubagentJob): Promise<void> {
+  cancelChild(job);
+  await job.ended;
+  const managed = job.process;
+  if (!managed) return;
+  await managed.stop(job.deadline);
+  if (job.process !== managed) return;
+  job.process = undefined;
+  closeChild(children, job, "cancelled", true);
+  children.changed();
+}
+
 export function jobMetadata(job: Job): JobMetadata {
-  return {
+  const common: JobMetadata = {
     id: job.id,
-    command: preview(job.command, 256),
+    kind: job.kind,
+    status: job.status,
     cwd: preview(job.cwd, 512),
     ...(job.label === undefined ? {} : { label: preview(job.label, 128) }),
-    status: job.status,
     startedAt: job.startedAt,
     ...(job.finishedAt === undefined ? {} : { finishedAt: job.finishedAt }),
-    ...(job.exit?.code == null ? {} : { exitCode: job.exit.code }),
-    ...(job.exit?.signal == null ? {} : { signal: job.exit.signal }),
+    ...exitMetadata(job),
     ...(job.error === undefined ? {} : { error: job.error }),
+  };
+  if (job.kind === "subagent") {
+    return {
+      ...common,
+      agent: preview(job.agent, 256),
+      ...(job.model === undefined ? {} : { model: preview(job.model, 256) }),
+    };
+  }
+  return {
+    ...common,
+    command: preview(job.command, 256),
+    ...(job.unref ? { unref: true as const } : {}),
     ...job.output.metadata(),
+  };
+}
+
+function exitMetadata(job: Job): Pick<JobMetadata, "exitCode" | "signal"> {
+  const code = job.kind === "shell" ? job.exit?.code : job.result?.data.exitCode;
+  const signal = job.kind === "shell" ? job.exit?.signal : job.result?.data.signal;
+  return {
+    ...(code == null ? {} : { exitCode: code }),
+    ...(signal == null ? {} : { signal }),
   };
 }

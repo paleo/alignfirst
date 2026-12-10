@@ -1,4 +1,4 @@
-import { renameSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 
 if (process.argv.includes("--epipe")) {
   process.stdin.destroy();
@@ -11,6 +11,7 @@ process.stdin.on("data", (chunk) => {
 });
 process.stdin.on("end", () => {
   const capture = {
+    pid: process.pid,
     runtime: process.execPath,
     input,
     env: Object.fromEntries(
@@ -37,7 +38,6 @@ process.stdin.on("end", () => {
     process.kill(process.pid, "SIGTERM");
     return;
   }
-  const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
   emit({
     type: "session",
     version: 3,
@@ -49,6 +49,18 @@ process.stdin.on("end", () => {
     setInterval(() => {}, 1000);
     return;
   }
+  if (task.startsWith("gate")) {
+    const timer = setInterval(() => {
+      if (!existsSync("release")) return;
+      clearInterval(timer);
+      answer(task);
+    }, 20);
+    return;
+  }
+  answer(task);
+});
+
+function answer(task) {
   const message = {
     role: "assistant",
     timestamp: 1,
@@ -67,4 +79,8 @@ process.stdin.on("end", () => {
   };
   emit({ type: "message_end", message });
   emit({ type: "agent_settled", aborted: false });
-});
+}
+
+function emit(event) {
+  process.stdout.write(`${JSON.stringify(event)}\n`);
+}

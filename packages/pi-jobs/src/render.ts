@@ -4,8 +4,12 @@ import type { BackgroundInput, BackgroundResult } from "./background-tool.js";
 import type { NoticeDetails } from "./completion.js";
 import type { JobMetadata } from "./jobs.js";
 import { sanitize } from "./output-buffer.js";
+import type { SubagentInput } from "./run.js";
 
-type LineJob = Pick<JobMetadata, "id" | "label" | "status" | "exitCode" | "signal" | "error">;
+type LineJob = Pick<
+  JobMetadata,
+  "id" | "kind" | "label" | "status" | "exitCode" | "signal" | "error" | "command" | "agent"
+>;
 
 // Every displayed text passes through `sanitize`, including details this extension built: Pi hooks
 // can replace them.
@@ -26,17 +30,19 @@ export function renderResult(
   expanded: boolean,
   isError: boolean,
 ): Text {
-  const text = isError ? errorText(result) : resultText(result.details, expanded);
+  const text = isError
+    ? (firstText(result) ?? "Background action failed.")
+    : resultText(result.details, expanded);
   return new Text(sanitize(text), 0, 0);
 }
 
-function errorText(result: AgentToolResult<BackgroundResult>): string {
+function firstText(result: AgentToolResult<unknown>): string | undefined {
   const block = result.content.find((content) => content.type === "text");
-  return block?.type === "text" ? block.text : "Background action failed.";
+  if (block?.type === "text") return block.text;
 }
 
 function resultText(data: BackgroundResult, expanded: boolean): string {
-  const line = (job: JobMetadata) => jobLine(job, job.command.split("\n")[0], expanded);
+  const line = (job: LineJob) => jobLine(job, expanded);
   if (data.action === "list")
     return data.jobs.length === 0 ? "No background jobs." : data.jobs.map(line).join("\n");
   if (data.action === "clear") return `Cleared ${data.id.slice(0, 8)}.`;
@@ -52,9 +58,12 @@ function resultText(data: BackgroundResult, expanded: boolean): string {
   return line(data.job);
 }
 
-function jobLine(job: LineJob, fallbackName: string | undefined, expanded: boolean): string {
+function jobLine(job: LineJob, expanded: boolean): string {
   const handle = expanded ? job.id : job.id.slice(0, 8);
-  const name = job.label ?? fallbackName;
+  const name =
+    job.kind === "subagent"
+      ? [job.agent, job.label].filter((part) => part !== undefined).join(" ")
+      : (job.label ?? job.command?.split("\n")[0]);
   const outcome =
     job.signal !== undefined
       ? ` (signal ${job.signal})`
@@ -74,7 +83,19 @@ export function renderNotice(
   if (!message.details) return;
   const box = new Box(outputPad, 1, (text) => theme.bg("customMessageBg", text));
   box.addChild(new Text(theme.fg("customMessageLabel", theme.bold("[background]")), 0, 0));
-  const lines = message.details.jobs.map((job) => jobLine(job, undefined, expanded));
+  const lines = message.details.jobs.map((job) => jobLine(job, expanded));
   box.addChild(new Text(theme.fg("customMessageText", sanitize(lines.join("\n"))), 0, 0));
   return box;
+}
+
+export function renderSubagentCall(args: SubagentInput): Text {
+  // Arguments stream in, so the task can still be absent.
+  const parts = ["subagent", args.agent, args.task?.split("\n")[0]];
+  const text = parts.filter((part) => part !== undefined).join(" ");
+  return new Text(truncateToWidth(sanitize(text), 100), 0, 0);
+}
+
+export function renderSubagentResult(result: AgentToolResult<unknown>, expanded: boolean): Text {
+  const text = firstText(result) ?? "Subagent finished.";
+  return new Text(sanitize(expanded ? text : text.split("\n").slice(0, 8).join("\n")), 0, 0);
 }

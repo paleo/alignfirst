@@ -88,7 +88,7 @@ async function subagents() {
       "low",
       "--tools",
       "subagent",
-      `First call subagent once with input {"task":"Do not use tools. Reply exactly HEADLESS-SINGLE.","model":"${model}","thinking":"low"}. After it succeeds, call subagent twice in one message, one call per task: {"task":"Do not use tools. Reply exactly HEADLESS-ONE.","model":"${model}","thinking":"low"} and {"task":"Do not use tools. Reply exactly HEADLESS-TWO.","model":"${model}","thinking":"low"}. Omit agent to use bundled worker; terra is a model, not an agent profile. After all three calls succeed reply exactly HEADLESS-OK. Do not ask interactive questions.`,
+      `First call subagent once with input {"task":"Do not use tools. Reply exactly HEADLESS-SINGLE.","model":"${model}","thinking":"low"}. After it succeeds, call subagent twice in one message, one call per task: {"task":"Do not use tools. Reply exactly HEADLESS-ONE.","model":"${model}","thinking":"low"} and {"task":"Do not use tools. Reply exactly HEADLESS-TWO.","model":"${model}","thinking":"low"}. Omit agent to use the bundled default profile; terra is a model, not an agent profile. After all three calls succeed reply exactly HEADLESS-OK. Do not ask interactive questions.`,
     ],
     { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"] },
   );

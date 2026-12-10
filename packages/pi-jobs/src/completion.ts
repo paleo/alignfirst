@@ -24,7 +24,7 @@ export interface NoticeDetails {
 
 export type NoticeJob = Pick<
   JobMetadata,
-  "id" | "cwd" | "label" | "status" | "exitCode" | "signal" | "error"
+  "id" | "kind" | "cwd" | "label" | "status" | "exitCode" | "signal" | "error"
 >;
 
 export function createCompletionGuard(
@@ -84,8 +84,8 @@ export function createCompletionGuard(
 }
 
 function noticeJob(job: Job): NoticeJob {
-  const { id, cwd, label, status, exitCode, signal, error } = jobMetadata(job);
-  return { id, cwd, label, status, exitCode, signal, error };
+  const { id, kind, cwd, label, status, exitCode, signal, error } = jobMetadata(job);
+  return { id, kind, cwd, label, status, exitCode, signal, error };
 }
 
 function notice(jobs: NoticeJob[], origin: Origin): CompletionMessage {

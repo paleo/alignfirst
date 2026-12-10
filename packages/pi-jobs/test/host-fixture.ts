@@ -19,7 +19,7 @@ import {
 import { Value } from "typebox/value";
 import { vi } from "vitest";
 import { type BackgroundResult, OutputSchema } from "../src/background-tool.js";
-import { type BackgroundOptions, registerBackground } from "../src/index.js";
+import { type JobsOptions, registerJobs } from "../src/index.js";
 
 export interface Response {
   text?: string;
@@ -31,7 +31,7 @@ export interface Response {
 export interface HostOptions {
   before?: ExtensionFactory[];
   after?: ExtensionFactory[];
-  background?: BackgroundOptions;
+  jobs?: JobsOptions;
   respond?: (
     request: number,
     context: TranscriptContext,
@@ -173,7 +173,7 @@ export async function host(options: HostOptions = {}) {
               factory,
             })),
             ...(options.fileExtensions === undefined
-              ? [(pi: ExtensionAPI) => registerBackground(pi, options.background)]
+              ? [(pi: ExtensionAPI) => registerJobs(pi, options.jobs)]
               : []),
             ...(options.after ?? []),
           ],
@@ -215,15 +215,19 @@ export async function host(options: HostOptions = {}) {
   };
   runtime.setRebindSession(bind);
   await bind();
+  const execute = (name: string, input: unknown, signal?: AbortSignal) => {
+    const tool = runtime.session.agent.state.tools.find((tool) => tool.name === name);
+    if (!tool) throw new Error(`Public ${name} tool missing.`);
+    return tool.execute("test", input, signal);
+  };
   return {
     cwd,
     runtime,
     requests,
     extensionErrors,
+    execute,
     async call(input: unknown, signal?: AbortSignal): Promise<BackgroundResult> {
-      const tool = runtime.session.agent.state.tools.find((tool) => tool.name === "background");
-      if (!tool) throw new Error("Public background tool missing.");
-      const result = await tool.execute("test", input, signal);
+      const result = await execute("background", input, signal);
       if (!Value.Check(OutputSchema, result.structuredContent))
         throw new Error(`Output schema mismatch: ${JSON.stringify(result)}`);
       expectAligned(result.content, result.structuredContent);

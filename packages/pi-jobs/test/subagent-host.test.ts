@@ -21,8 +21,8 @@ describe("actual Pi headless parent", () => {
     mkdirSync(captures);
     mkdirSync(join(cwd, ".pi", "agents"), { recursive: true });
     writeFileSync(
-      join(cwd, ".pi", "agents", "worker.md"),
-      "---\nname: worker\ndescription: trusted fixture\ntools: [read, bash, edit, write]\n---\nGENERIC-PROJECT-PROFILE",
+      join(cwd, ".pi", "agents", "default.md"),
+      "---\nname: default\ndescription: trusted fixture\ntools: [read, bash, edit, write]\n---\nGENERIC-PROJECT-PROFILE",
     );
     new ProjectTrustStore(config).set(cwd, true);
     writeFileSync(
@@ -121,7 +121,7 @@ describe("actual Pi headless parent", () => {
           isError: false,
           result: {
             structuredContent: {
-              agent: "worker",
+              agent: "default",
               agentSource: "project",
               status: "succeeded",
               model: "subagent-fixture/local",

@@ -19,6 +19,7 @@ export const Parameters = Type.Object(
     agentScope: Type.Optional(
       Type.Union([Type.Literal("user"), Type.Literal("project"), Type.Literal("both")]),
     ),
+    background: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -39,12 +40,15 @@ const UsageSchema = Type.Object({
   }),
 });
 export const OutputSchema = Type.Object({
+  id: Type.Optional(Type.String()),
   agent: Type.String(),
   agentSource: Type.Union([Type.Literal("bundled"), Type.Literal("user"), Type.Literal("project")]),
   cwd: Type.String(),
   model: Type.Optional(Type.String()),
   thinking: Type.Optional(Type.String()),
   status: Type.Union([
+    Type.Literal("running"),
+    Type.Literal("paused"),
     Type.Literal("succeeded"),
     Type.Literal("failed"),
     Type.Literal("cancelled"),
@@ -57,25 +61,29 @@ export const OutputSchema = Type.Object({
   usage: UsageSchema,
 });
 
+export type SubagentInput = Static<typeof Parameters>;
 export type SubagentResult = Static<typeof OutputSchema>;
 
-export interface DispatchContext extends PiProcessOptions {
+export interface PrepareContext {
   cwd: string;
   model?: string;
   thinking?: string;
   trusted: boolean;
   agentDir?: string;
+}
+
+export interface RunContext extends PiProcessOptions {
   runner?: (assignment: PiAssignment, options: PiProcessOptions) => Promise<PiOutcome>;
 }
 
-export interface DispatchResult {
+export interface SubagentRun {
   data: SubagentResult;
   text: string;
   isError: boolean;
   modelUsage: ModelUsage[];
 }
 
-export async function dispatch(input: unknown, context: DispatchContext): Promise<DispatchResult> {
+export function prepareAssignment(input: unknown, context: PrepareContext): PiAssignment {
   if (!Value.Check(Parameters, input))
     throw new Error(
       "Invalid subagent parameters. Provide one nonblank task; optional fields must be nonblank and known.",
@@ -85,7 +93,7 @@ export async function dispatch(input: unknown, context: DispatchContext): Promis
     trusted: context.trusted,
     scope: input.agentScope ?? "user",
     agentDir: context.agentDir,
-  })(input.agent ?? "worker");
+  })(input.agent ?? "default");
   const assignment: PiAssignment = {
     profile,
     task: input.task,
@@ -94,16 +102,25 @@ export async function dispatch(input: unknown, context: DispatchContext): Promis
     thinking: input.thinking ?? context.thinking,
   };
   checkMetadataSize(profile.name, assignment);
+  return assignment;
+}
+
+// The result echoes this metadata, so it stays bounded even when the launch fails.
+function checkMetadataSize(agent: string, { cwd, model, thinking }: PiAssignment): void {
+  if (Buffer.byteLength(JSON.stringify({ agent, cwd, model, thinking })) > 8 * 1024)
+    throw new Error("Subagent metadata exceeds 8 KiB. Shorten the cwd, model or agent name.");
+}
+
+export async function runAssignment(
+  assignment: PiAssignment,
+  context: RunContext,
+): Promise<SubagentRun> {
   const outcome = await run(assignment, context);
   const output = bounded(outcome.output, 40 * 1024);
   const error = outcome.error === undefined ? undefined : bounded(outcome.error, 8 * 1024);
   return {
     data: {
-      agent: profile.name,
-      agentSource: profile.source,
-      cwd: assignment.cwd,
-      model: assignment.model,
-      thinking: assignment.thinking,
+      ...identity(assignment),
       status: outcome.status,
       exitCode: outcome.exitCode,
       signal: outcome.signal,
@@ -118,13 +135,7 @@ export async function dispatch(input: unknown, context: DispatchContext): Promis
   };
 }
 
-// The result echoes this metadata, so it stays bounded even when the launch fails.
-function checkMetadataSize(agent: string, { cwd, model, thinking }: PiAssignment): void {
-  if (Buffer.byteLength(JSON.stringify({ agent, cwd, model, thinking })) > 8 * 1024)
-    throw new Error("Subagent metadata exceeds 8 KiB. Shorten the cwd, model or agent name.");
-}
-
-async function run(assignment: PiAssignment, context: DispatchContext): Promise<PiOutcome> {
+async function run(assignment: PiAssignment, context: RunContext): Promise<PiOutcome> {
   if (context.signal.aborted || !context.active())
     return notLaunched("cancelled", "Cancelled before dispatch.");
   try {
@@ -136,4 +147,32 @@ async function run(assignment: PiAssignment, context: DispatchContext): Promise<
 
 function notLaunched(status: PiOutcome["status"], error: string): PiOutcome {
   return { status, output: "", truncated: false, usage: emptyUsage(), modelUsage: [], error };
+}
+
+function identity(assignment: PiAssignment) {
+  return {
+    agent: assignment.profile.name,
+    agentSource: assignment.profile.source,
+    cwd: assignment.cwd,
+    model: assignment.model,
+    thinking: assignment.thinking,
+  };
+}
+
+export function startedRun(assignment: PiAssignment, id: string): SubagentRun {
+  return {
+    data: {
+      ...identity(assignment),
+      id,
+      status: "running",
+      output: "",
+      truncated: false,
+      usage: emptyUsage(),
+    },
+    text:
+      `Subagent started in the background as job ${id}. ` +
+      "Its completion arrives as a notice; read its answer with background action=output.",
+    isError: false,
+    modelUsage: [],
+  };
 }

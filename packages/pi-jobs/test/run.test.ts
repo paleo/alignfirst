@@ -4,7 +4,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { emptyUsage } from "../src/json-output.js";
 import type { PiAssignment, PiOutcome, PiProcessOptions } from "../src/pi-process.js";
-import { type DispatchContext, dispatch } from "../src/run.js";
+import {
+  type PrepareContext,
+  prepareAssignment,
+  type RunContext,
+  runAssignment,
+} from "../src/run.js";
+
+type Context = PrepareContext & RunContext;
 
 const directories: string[] = [];
 
@@ -12,7 +19,7 @@ afterEach(() => {
   for (const dir of directories.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-describe("dispatch", () => {
+describe("subagent assignment", () => {
   it.each([
     {},
     { task: " " },
@@ -43,7 +50,11 @@ describe("dispatch", () => {
       thinking: "low",
     });
     expect(captured[1]).toMatchObject({ model: "task/model", thinking: "high" });
-    expect(captured[2]).toMatchObject({ model: "parent/model", thinking: "high" });
+    expect(captured[2]).toMatchObject({
+      profile: { name: "default", source: "bundled" },
+      model: "parent/model",
+      thinking: "high",
+    });
     expect(overridden.data).toMatchObject({ model: "task/model", thinking: "high" });
   });
 
@@ -52,8 +63,8 @@ describe("dispatch", () => {
     for (const dir of [ctx.cwd, join(ctx.cwd, "child")]) {
       mkdirSync(join(dir, ".pi", "agents"), { recursive: true });
       writeFileSync(
-        join(dir, ".pi", "agents", "worker.md"),
-        `---\nname: worker\ndescription: fixture\nmodel: ${dir === ctx.cwd ? "parent/profile" : "wrong/profile"}\n---\nPrompt`,
+        join(dir, ".pi", "agents", "default.md"),
+        `---\nname: default\ndescription: fixture\nmodel: ${dir === ctx.cwd ? "parent/profile" : "wrong/profile"}\n---\nPrompt`,
       );
     }
     const result = await dispatch(
@@ -92,7 +103,11 @@ describe("dispatch", () => {
   });
 });
 
-function context(): DispatchContext {
+async function dispatch(input: unknown, ctx: Context) {
+  return runAssignment(prepareAssignment(input, ctx), ctx);
+}
+
+function context(): Context {
   const cwd = mkdtempSync(join(tmpdir(), "pi-jobs-subagent-run-"));
   directories.push(cwd);
   return {

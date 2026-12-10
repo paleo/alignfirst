@@ -9,7 +9,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import { registerSubagent } from "../src/subagent-tool.js";
+import { registerJobs } from "../src/index.js";
 import { launchManaged } from "../src/process-tree.js";
 import provider from "./fixtures/subagent-provider.js";
 
@@ -38,7 +38,10 @@ describe.skipIf(process.platform !== "linux")("actual SDK extension lifecycle", 
       noThemes: true,
       extensionFactories: [
         provider,
-        (pi) => registerSubagent(pi, async () => ({ command: process.execPath, args: [fixture] })),
+        (pi) =>
+          registerJobs(pi, {
+            invocation: async () => ({ command: process.execPath, args: [fixture] }),
+          }),
       ],
     });
     await loader.reload();

@@ -121,7 +121,7 @@ describe("public background actions", () => {
     let launches = 0;
     let missingExecutable = false;
     const h = await host({
-      background: {
+      jobs: {
         launch(options) {
           ++launches;
           return importLaunch(
@@ -202,7 +202,7 @@ describe("public background actions", () => {
       const acknowledgement = gate();
       const entered = gate();
       const h = await host({
-        background: {
+        jobs: {
           beforeAcknowledge: async () => {
             entered.release();
             await acknowledgement.promise;
@@ -233,7 +233,7 @@ describe("public background actions", () => {
     const cleanupEntered = gate();
     let attempts = 0;
     const h = await host({
-      background: {
+      jobs: {
         launch(options) {
           const managed = importLaunch(options);
           const original = managed.stop;
@@ -302,7 +302,7 @@ describe("public background actions", () => {
     const acknowledgement = gate();
     let managed: ManagedProcess | undefined;
     const h = await host({
-      background: {
+      jobs: {
         launch(options) {
           managed = importLaunch(options);
           return managed;
@@ -407,6 +407,23 @@ describe("public background actions", () => {
     }
   });
 
+  it("skips an unref job in a wait without ids and waits for it by handle", async () => {
+    const h = await host();
+    try {
+      const job = jobFrom(await h.call({ action: "start", command: waitCommand, unref: true }));
+      expect(job.unref).toBe(true);
+      expect(await h.call({ action: "wait", timeoutSeconds: 1 })).toMatchObject({
+        jobs: [],
+        timedOut: false,
+      });
+      const waiting = h.call({ action: "wait", ids: [job.id] });
+      writeFileSync(join(h.cwd, "release"), "go");
+      expect(await waiting).toMatchObject({ jobs: [{ id: job.id, status: "succeeded" }] });
+    } finally {
+      await h.close();
+    }
+  });
+
   it("returns on the first resolved job with any and lists the others as running", async () => {
     const h = await host();
     try {
@@ -465,7 +482,7 @@ describe("public background actions", () => {
   it("reports a job whose cleanup failed instead of blocking", async () => {
     let attempts = 0;
     const h = await host({
-      background: {
+      jobs: {
         launch(options) {
           const managed = importLaunch(options);
           const original = managed.stop;
@@ -494,7 +511,7 @@ describe("public background actions", () => {
     const cleanupEntered = gate();
     const cleanupGate = gate();
     const h = await host({
-      background: {
+      jobs: {
         launch(options) {
           const managed = importLaunch(options);
           const original = managed.stop;
@@ -530,7 +547,7 @@ describe("public background actions", () => {
     const acknowledgement = gate();
     let managed: ManagedProcess | undefined;
     const h = await host({
-      background: {
+      jobs: {
         launch(options) {
           managed = importLaunch(options);
           return managed;
@@ -565,7 +582,7 @@ describe("public background actions", () => {
     const entered = gate();
     const acknowledgement = gate();
     const h = await host({
-      background: {
+      jobs: {
         beforeAcknowledge: async () => {
           entered.release();
           await acknowledgement.promise;

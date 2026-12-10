@@ -2,14 +2,15 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getAgentDir, parseFrontmatter } from "@earendil-works/pi-coding-agent";
 
-const WORKER: AgentProfile = {
-  name: "worker",
+const DEFAULT: AgentProfile = {
+  name: "default",
   source: "bundled",
-  tools: ["read", "bash", "edit", "write"],
+  tools: ["read", "bash", "edit", "write", "background"],
   prompt:
     "Follow the delegated assignment and project instructions. Report results, checks, and " +
     "blockers concisely. Ask the parent for missing requirements rather than inventing them. " +
-    "Do not launch detached work, daemons, or commands intended to outlive this assignment.",
+    "Do not launch detached work or daemons. Run a long command as a background job; jobs " +
+    "still running when the assignment ends are stopped.",
 };
 
 export interface AgentProfile {
@@ -38,7 +39,7 @@ export function discoverAgents(options: DiscoveryOptions): (name: string) => Age
       "Project agent scope requires a trusted parent project. Review it and use Pi /trust first.",
     );
   }
-  const profiles = new Map<string, ProfileEntry>([["worker", { profile: WORKER }]]);
+  const profiles = new Map<string, ProfileEntry>([["default", { profile: DEFAULT }]]);
   if (options.scope !== "project") {
     loadDirectory(join(options.agentDir ?? getAgentDir(), "agents"), "user", profiles);
   }

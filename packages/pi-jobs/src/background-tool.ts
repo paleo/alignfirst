@@ -1,7 +1,14 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { type JobMetadata, type JobRegistry, jobMetadata } from "./jobs.js";
+import {
+  type JobMetadata,
+  type JobRegistry,
+  jobMetadata,
+  type StartInput,
+  type SubagentJob,
+} from "./jobs.js";
+import type { OutputSnapshot } from "./output-buffer.js";
 
 const Handle = Type.String({
   pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
@@ -14,6 +21,7 @@ export const Parameters = Type.Union([
       command: Type.String({ minLength: 1, maxLength: 65536 }),
       cwd: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
       label: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+      unref: Type.Optional(Type.Boolean()),
     },
     { additionalProperties: false },
   ),
@@ -43,23 +51,30 @@ export const Parameters = Type.Union([
 const JobSchema = Type.Object(
   {
     id: Type.String(),
-    command: Type.String(),
-    cwd: Type.String(),
-    label: Type.Optional(Type.String()),
+    kind: Type.Union([Type.Literal("shell"), Type.Literal("subagent")]),
     status: Type.Union([
       Type.Literal("running"),
+      Type.Literal("paused"),
       Type.Literal("succeeded"),
       Type.Literal("failed"),
       Type.Literal("cancelled"),
     ]),
+    cwd: Type.String(),
+    label: Type.Optional(Type.String()),
     startedAt: Type.String(),
     finishedAt: Type.Optional(Type.String()),
     exitCode: Type.Optional(Type.Integer()),
     signal: Type.Optional(Type.String()),
     error: Type.Optional(Type.String()),
-    outputBytes: Type.Number(),
-    retainedBytes: Type.Number(),
-    truncated: Type.Boolean(),
+    // Shell jobs.
+    command: Type.Optional(Type.String()),
+    unref: Type.Optional(Type.Literal(true)),
+    outputBytes: Type.Optional(Type.Number()),
+    retainedBytes: Type.Optional(Type.Number()),
+    truncated: Type.Optional(Type.Boolean()),
+    // Subagent jobs.
+    agent: Type.Optional(Type.String()),
+    model: Type.Optional(Type.String()),
   },
   { additionalProperties: false },
 );
@@ -143,7 +158,7 @@ export async function executeAction(
   registry: JobRegistry,
   ctx: ExtensionContext,
   signal: AbortSignal | undefined,
-  start: (input: { command: string; cwd?: string; label?: string }) => Promise<JobMetadata>,
+  start: (input: StartInput) => Promise<JobMetadata>,
 ): Promise<BackgroundResult> {
   validateInput(input);
   if (input.action === "start" && "command" in input)
@@ -159,11 +174,27 @@ export async function executeAction(
   const job = registry.get(input.id);
   if (input.action === "status") return { action: "status", job: jobMetadata(job) };
   if (input.action !== "output") throw new Error("Unknown background action.");
-  const snapshot = job.output.read(
-    "maxBytes" in input && typeof input.maxBytes === "number" ? input.maxBytes : 16384,
-  );
+  const snapshot =
+    job.kind === "subagent"
+      ? childOutput(job)
+      : job.output.read(
+          "maxBytes" in input && typeof input.maxBytes === "number" ? input.maxBytes : 16384,
+        );
   if (!registry.active() || ctx.sessionManager.getSessionId() !== registry.origin.sessionId) {
     throw new Error("Background owner retired during output retrieval.");
   }
   return { action: "output", job: jobMetadata(job), ...snapshot };
+}
+
+// The answer is already bounded, so it is returned whole.
+function childOutput(job: SubagentJob): OutputSnapshot {
+  const output = job.result?.text ?? "";
+  const bytes = Buffer.byteLength(output);
+  return {
+    output,
+    returnedBytes: bytes,
+    outputBytes: bytes,
+    retainedBytes: bytes,
+    truncated: job.result?.data.truncated ?? false,
+  };
 }

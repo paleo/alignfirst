@@ -11,39 +11,39 @@ afterEach(() => {
 });
 
 describe("agent discovery", () => {
-  it("provides a generic bundled worker without creating a user directory", () => {
+  it("provides a generic bundled default profile without creating a user directory", () => {
     const dir = temporary();
     const agentDir = join(dir, "absent");
     expect(existsSync(agentDir)).toBe(false);
-    const worker = discoverAgents({
+    const profile = discoverAgents({
       cwd: dir,
       agentDir,
       scope: "user",
       trusted: false,
-    })("worker");
-    expect(worker).toMatchObject({
-      name: "worker",
+    })("default");
+    expect(profile).toMatchObject({
+      name: "default",
       source: "bundled",
-      tools: ["read", "bash", "edit", "write"],
+      tools: ["read", "bash", "edit", "write", "background"],
     });
     expect(existsSync(agentDir)).toBe(false);
   });
 
   it("resolves user then explicitly trusted project overrides deterministically", () => {
     const dir = temporary();
-    profile(join(dir, "user", "agents"), "worker", "tools: read, bash\nmodel: provider/profile");
-    profile(join(dir, "project", ".pi", "agents"), "worker", "tools: [read]");
+    profile(join(dir, "user", "agents"), "default", "tools: read, bash\nmodel: provider/profile");
+    profile(join(dir, "project", ".pi", "agents"), "default", "tools: [read]");
     const options = { cwd: join(dir, "project"), agentDir: join(dir, "user"), trusted: true };
-    expect(discoverAgents({ ...options, scope: "user" })("worker")).toMatchObject({
+    expect(discoverAgents({ ...options, scope: "user" })("default")).toMatchObject({
       source: "user",
       model: "provider/profile",
       tools: ["read", "bash"],
     });
-    expect(discoverAgents({ ...options, scope: "both" })("worker")).toMatchObject({
+    expect(discoverAgents({ ...options, scope: "both" })("default")).toMatchObject({
       source: "project",
       tools: ["read"],
     });
-    expect(discoverAgents({ ...options, scope: "project" })("worker")).toMatchObject({
+    expect(discoverAgents({ ...options, scope: "project" })("default")).toMatchObject({
       source: "project",
     });
   });
@@ -58,7 +58,7 @@ describe("agent discovery", () => {
       const dir = temporary();
       profile(join(dir, "agents"), "bad", frontmatter);
       const discover = discoverAgents({ cwd: dir, agentDir: dir, scope: "user", trusted: false });
-      expect(discover("worker").source).toBe("bundled");
+      expect(discover("default").source).toBe("bundled");
       expect(() => discover("bad")).toThrow();
     },
   );

@@ -17,11 +17,18 @@ import type {
   ToolDefinition,
   UsageRecord,
 } from "@earendil-works/pi-coding-agent";
+import { Value } from "typebox/value";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { registerSubagent } from "../src/subagent-tool.js";
+import type {
+  BackgroundInput,
+  BackgroundResult,
+  Parameters as BackgroundParameters,
+} from "../src/background-tool.js";
+import { registerJobs } from "../src/index.js";
 import type { PiInvocation } from "../src/pi-process.js";
 import type * as ProcessTree from "../src/process-tree.js";
-import type { Parameters, SubagentResult } from "../src/run.js";
+import { OutputSchema, type Parameters, type SubagentResult } from "../src/run.js";
+import { host as runtimeHost, jobFrom, waitFor as waitForRuntime } from "./host-fixture.js";
 
 const fixture = fileURLToPath(new URL("./fixtures/pi.mjs", import.meta.url));
 const fixtureInvocation = async (): Promise<PiInvocation> => ({
@@ -159,7 +166,7 @@ describe("registered public subagent tool", () => {
         provider: "fixture",
         model: "local",
         usage: expect.objectContaining({ totalTokens: 5 }),
-        note: "worker",
+        note: "default",
       },
     ]);
     expect(result.usage).toBeUndefined();
@@ -313,7 +320,7 @@ describe("registered public subagent tool", () => {
   });
 
   it.each(["session_shutdown", "session_start", "session_tree"])(
-    "retires active children on %s",
+    "stops foreground and background children on %s",
     async (event) => {
       const host = harness();
       const pending = host.tool.execute(
@@ -323,18 +330,27 @@ describe("registered public subagent tool", () => {
         undefined,
         host.context,
       );
-      await waitFor(() => host.captures().length === 1);
+      await host.tool.execute(
+        "background",
+        { task: "wait background", background: true },
+        undefined,
+        undefined,
+        host.context,
+      );
+      await waitFor(() => host.captures().length === 2);
       await host.emit(event, { oldLeafId: "old", newLeafId: "new" });
-      const result = await pending;
-      expect(result.details?.status).toBe("cancelled");
-      const next = await host.tool.execute(
+      expect((await pending).details?.status).toBe("cancelled");
+      expect(host.captures().filter(({ pid }) => isAlive(pid))).toEqual([]);
+      const next = host.tool.execute(
         "next",
         { task: "new owner" },
         undefined,
         undefined,
         host.context,
       );
-      expect(next.isError).toBe(false);
+      // Shutdown ends the runtime; a replacement accepts launches again.
+      if (event === "session_shutdown") await expect(next).rejects.toThrow();
+      else expect((await next).isError).toBe(false);
     },
   );
 
@@ -370,8 +386,8 @@ describe("registered public subagent tool", () => {
     mkdirSync(join(host.cwd, ".pi", "agents"), { recursive: true });
     writeFileSync(join(host.cwd, ".pi", "settings.json"), "{}");
     writeFileSync(
-      join(host.cwd, ".pi", "agents", "worker.md"),
-      "---\nname: worker\ndescription: fixture\n---\nUnapproved prompt",
+      join(host.cwd, ".pi", "agents", "default.md"),
+      "---\nname: default\ndescription: fixture\n---\nUnapproved prompt",
     );
     await expect(
       host.tool.execute(
@@ -417,9 +433,142 @@ describe("registered public subagent tool", () => {
     expect(result.details?.status).toBe("cancelled");
     expect(host.captures()).toEqual([]);
   });
+
+  it("refuses a background start and queues a foreground call while four children are live", async () => {
+    const host = harness();
+    const pending = Array.from({ length: 4 }, (_, index) =>
+      host.tool.execute(
+        `busy-${index}`,
+        { task: "wait", background: index < 2 },
+        undefined,
+        undefined,
+        host.context,
+      ),
+    );
+    await waitFor(() => host.captures().length === 4);
+    await expect(
+      host.tool.execute(
+        "refused",
+        { task: "wait", background: true },
+        undefined,
+        undefined,
+        host.context,
+      ),
+    ).rejects.toThrow();
+    const waiting = vi.fn();
+    const queued = host.tool.execute(
+      "queued",
+      { task: "queued" },
+      undefined,
+      waiting,
+      host.context,
+    );
+    expect(waiting).toHaveBeenCalled();
+    await host.emit("session_shutdown", {});
+    await Promise.all([...pending, queued]);
+    expect(host.captures()).toHaveLength(4);
+  });
+
+  it("returns a background launch that fails before the child starts without a handle", async () => {
+    const host = harness({ invocation: async () => ({ command: "/absent/pi", args: [] }) });
+    const result = await host.tool.execute(
+      "absent",
+      { task: "work", background: true },
+      undefined,
+      undefined,
+      host.context,
+    );
+    expect(result.details?.status).toBe("failed");
+    expect(result.details?.id).toBeUndefined();
+    expect(await host.call({ action: "list" })).toMatchObject({ jobs: [] });
+  });
+
+  it("leaves a started background child to its handle, whose stop cancels it without a notice", async () => {
+    const host = harness();
+    const abort = new AbortController();
+    const started = await host.tool.execute(
+      "background",
+      { task: "wait", background: true },
+      abort.signal,
+      undefined,
+      host.context,
+    );
+    expect(started.details?.status).toBe("running");
+    const id = started.details?.id ?? "";
+    abort.abort();
+    expect(await host.call({ action: "wait", ids: [id], timeoutSeconds: 1 })).toMatchObject({
+      timedOut: true,
+      running: [{ id, kind: "subagent", status: "running" }],
+    });
+    expect(jobFrom(await host.call({ action: "stop", id })).status).toBe("cancelled");
+    expect(host.messages).toEqual([]);
+  });
+
+  it("keeps a foreground child out of the job list and of a wait without ids", async () => {
+    const host = harness();
+    const abort = new AbortController();
+    const pending = host.tool.execute(
+      "foreground",
+      { task: "wait" },
+      abort.signal,
+      undefined,
+      host.context,
+    );
+    await waitFor(() => host.captures().length === 1);
+    expect(await host.call({ action: "list" })).toMatchObject({ jobs: [] });
+    expect(await host.call({ action: "wait", timeoutSeconds: 1 })).toMatchObject({
+      jobs: [],
+      timedOut: false,
+    });
+    abort.abort();
+    await pending;
+  });
+
+  it("appends the usage of a background child once, when it ends", async () => {
+    const host = harness();
+    const started = await host.tool.execute(
+      "usage",
+      { task: "gate", background: true },
+      undefined,
+      undefined,
+      host.context,
+    );
+    expect(host.usages).toEqual([]);
+    writeFileSync(join(host.cwd, "release"), "go");
+    await host.call({ action: "wait", ids: [started.details?.id ?? ""] });
+    expect(host.usages).toMatchObject([{ kind: "subagent", note: "default" }]);
+  });
+});
+
+describe("background subagent in the Pi runtime", () => {
+  it("returns a running handle, then one completion turn, then its answer through output", async () => {
+    const h = await runtimeHost({
+      jobs: { invocation: fixtureInvocation },
+      tools: ["background", "subagent"],
+    });
+    try {
+      const started = await h.execute("subagent", { task: "gate answer", background: true });
+      if (!Value.Check(OutputSchema, started.structuredContent))
+        throw new Error("Output schema mismatch.");
+      const id = started.structuredContent.id ?? "";
+      expect(started.structuredContent.status).toBe("running");
+      expect(jobFrom(await h.call({ action: "status", id })).status).toBe("running");
+      writeFileSync(join(h.cwd, "release"), "go");
+      await waitForRuntime(() => h.requests.length === 1);
+      await h.runtime.session.waitForIdle();
+      expect(h.requests).toHaveLength(1);
+      expect(await h.call({ action: "output", id })).toMatchObject({
+        job: { status: "succeeded" },
+        output: "gate answer",
+      });
+    } finally {
+      await h.close();
+    }
+  });
 });
 
 interface Capture {
+  pid: number;
   runtime: string;
   input: string;
   env: Record<string, string>;
@@ -433,31 +582,46 @@ function harness(
   const agentDir = join(cwd, "user");
   mkdirSync(agentDir);
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
-  let registered: unknown;
+  const tools = new Map<string, unknown>();
   const handlers = new Map<string, unknown>();
   const usages: UsageRecord[] = [];
+  const messages: unknown[] = [];
   const api = {
-    registerTool(tool: unknown) {
-      registered = tool;
+    registerTool(tool: { name: string }) {
+      tools.set(tool.name, tool);
     },
+    registerMessageRenderer() {},
     on(name: string, handler: unknown) {
       handlers.set(name, handler);
     },
     appendUsage(record: UsageRecord) {
       usages.push(record);
     },
+    sendMessage(message: unknown) {
+      messages.push(message);
+    },
   };
   // Deliberately partial host double: these are the only registration APIs the extension may use.
-  registerSubagent(api as unknown as ExtensionAPI, invocation);
-  // Registration erases the tool's generic arguments at the unknown boundary above.
-  const tool = registered as ToolDefinition<typeof Parameters, SubagentResult | undefined>;
-  // The execution fixture supplies only the context fields consumed by this tool.
+  registerJobs(api as unknown as ExtensionAPI, { invocation });
+  // Registration erases the tools' generic arguments at the unknown boundary above.
+  const tool = tools.get("subagent") as ToolDefinition<
+    typeof Parameters,
+    SubagentResult | undefined
+  >;
+  const background = tools.get("background") as ToolDefinition<
+    typeof BackgroundParameters,
+    BackgroundResult
+  >;
+  // The execution fixture supplies only the context fields consumed by these tools.
   const context = {
     cwd,
     model: undefined,
     thinkingLevel: "high",
     isProjectTrusted: () => false,
-  } as ExtensionToolContext;
+    isIdle: () => true,
+    sessionManager: { getSessionId: () => "fixture-session" },
+    ui: { setStatus: () => {} },
+  } as unknown as ExtensionToolContext;
   const emit = async (event: string, data: unknown) => {
     const handler = handlers.get(event);
     if (typeof handler === "function") await handler(data, context);
@@ -472,11 +636,23 @@ function harness(
     cwd,
     emit,
     usages,
+    messages,
+    call: async (input: BackgroundInput) =>
+      (await background.execute("background", input, undefined, undefined, context)).details,
     captures: (): Capture[] =>
       readdirSync(cwd)
         .filter((file) => file.startsWith("capture-"))
         .map((file) => JSON.parse(readFileSync(join(cwd, file), "utf8"))),
   };
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function waitFor(check: () => boolean): Promise<void> {

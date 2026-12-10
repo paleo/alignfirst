@@ -31,6 +31,7 @@ export interface PiProcessOptions {
   release: (process: ManagedProcess) => void;
   invocation?: () => Promise<PiInvocation>;
   deadline?: () => number | undefined;
+  started?: () => void;
 }
 
 export interface PiInvocation {
@@ -117,8 +118,10 @@ export async function runPi(
     if (spawnError !== undefined) throw spawnError;
     if (options.signal.aborted || !options.active()) stop();
     // Pi trims piped stdin. The fixed footer keeps assignment trailing whitespace inside the envelope.
-    if (stopping === undefined)
+    if (stopping === undefined) {
       managed.child.stdin.end(`Task:\n${assignment.task}\nEnd of task.`, "utf8");
+      options.started?.();
+    }
     await Promise.race([managed.exited, stopFinished]);
     if (stopping === undefined) stop();
     await stopping;
