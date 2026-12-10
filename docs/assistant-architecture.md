@@ -160,7 +160,19 @@ The CLI creates a missing companion before launch, independently of permission m
 
 ### Termination and Status
 
-On handled termination, the CLI seals the session file (`status: failed`, `exitReason: terminated`), sends `SIGTERM` to its child, and escalates to `SIGKILL` after a ten-second grace. The grace exceeds the shutdown of a Pi child, whose extensions stop their jobs within five seconds and then reap them. The assistant's harness owns attached process-tree supervision; this does not promise crash-proof descendant cleanup.
+On POSIX, the agent runs in its own process group, so terminal signals reach only the CLI. Pi's headless mode handles `SIGTERM` but not `SIGINT`: a Ctrl+C delivered to Pi would kill it before its extensions stop their background jobs.
+
+On `SIGINT`, `SIGTERM` or `SIGHUP`, the CLI sends `SIGTERM` to the agent. The grace of ten seconds exceeds the shutdown of a Pi agent, whose extensions stop their jobs within five seconds and then reap them. Claude and Pi shut down on `SIGTERM`; `codex exec` handles it as Ctrl-C, and on Linux its commands receive a parent-death signal.
+
+Once a termination signal has arrived, the termination handler alone seals the session file (`status: failed`, `exitReason: terminated`), even when the agent then reports success. It waits until the agent's output closes, or until the grace ends. Then it sends `SIGKILL` to the agent's process group, seals the session and exits with `128` plus the first signal's number. The wait keeps the agent's shutdown output in the transcript. Output errors during termination are ignored, so a closed reader or a hung-up terminal cannot interrupt the sealing.
+
+The agent receives a single `SIGTERM` per run, whether a signal or an identity failure requests the stop: Pi exits at once on a second one, before its extensions have stopped their jobs. The CLI ignores a repeated `SIGTERM` or `SIGHUP`, so a supervisor's retry cannot cut Pi's cleanup short. A second Ctrl+C (`SIGINT`) force-quits: the CLI sends `SIGKILL` to the agent's group at once, then seals the session and exits. Pi's background jobs run in their own process groups and survive a force quit. On Ctrl+C, the CLI prints the grace and how to force quit.
+
+A process group ID can be reused once its last member exits. The CLI kills the agent's group when the agent exits during a stop, and never signals the group of an agent that exited before. A process the agent left in its group therefore survives a Ctrl+C that arrives after the agent's exit.
+
+Ctrl+Z suspends only the CLI. The agent keeps working until its output pipe fills.
+
+The assistant's harness owns attached process-tree supervision. A `SIGKILL` of the CLI leaves the detached agent running until a write to its closed output pipe fails. This does not promise crash-proof descendant cleanup.
 
 Abrupt host loss, a crash or `SIGKILL` can leave a stale `running` status. Status queries and launch scans seal a record as `terminated` only when its `machineId` matches this installation and its process is conclusively gone: probing the pid returns `ESRCH`, or the pid exists and its readable Linux start time differs from the recorded one. Status prints `machineId` after `pid`.
 
