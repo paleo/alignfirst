@@ -93,7 +93,7 @@ describe("dispatch", () => {
 });
 
 function context(): DispatchContext {
-  const cwd = mkdtempSync(join(tmpdir(), "pi-subagent-run-"));
+  const cwd = mkdtempSync(join(tmpdir(), "pi-jobs-subagent-run-"));
   directories.push(cwd);
   return {
     cwd,

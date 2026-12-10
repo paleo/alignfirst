@@ -77,7 +77,7 @@ describe("agent discovery", () => {
 });
 
 function temporary(): string {
-  const directory = mkdtempSync(join(tmpdir(), "pi-subagent-agents-"));
+  const directory = mkdtempSync(join(tmpdir(), "pi-jobs-subagent-agents-"));
   directories.push(directory);
   return directory;
 }

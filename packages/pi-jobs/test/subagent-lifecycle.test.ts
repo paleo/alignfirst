@@ -9,15 +9,15 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import { registerSubagent } from "../src/index.js";
+import { registerSubagent } from "../src/subagent-tool.js";
 import { launchManaged } from "../src/process-tree.js";
-import provider from "./fixtures/provider.js";
+import provider from "./fixtures/subagent-provider.js";
 
 const fixture = fileURLToPath(new URL("./fixtures/pi.mjs", import.meta.url));
 
 describe.skipIf(process.platform !== "linux")("actual SDK extension lifecycle", () => {
   it("keeps the synchronous child through a refused reload, then reloads once aborted", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "pi-subagent-reload-"));
+    const cwd = mkdtempSync(join(tmpdir(), "pi-jobs-subagent-reload-"));
     vi.stubEnv("PI_CODING_AGENT_DIR", join(cwd, "config"));
     vi.stubEnv("PI_OFFLINE", "1");
     vi.stubEnv("SUBAGENT_PARENT_TASK", "wait");
@@ -96,13 +96,13 @@ describe.skipIf(process.platform !== "linux")("actual SDK extension lifecycle", 
     }
   }, 15_000);
   it("actual Pi parent shutdown awaits nested Pi/bash cleanup", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "pi-subagent-parent-shutdown-"));
+    const dir = mkdtempSync(join(tmpdir(), "pi-jobs-subagent-parent-shutdown-"));
     const config = join(dir, "config");
     const pids = join(dir, "pids");
     const cli = fileURLToPath(
       new URL("./cli.js", import.meta.resolve("@earendil-works/pi-coding-agent")),
     );
-    const providerFile = fileURLToPath(new URL("./fixtures/provider.ts", import.meta.url));
+    const providerFile = fileURLToPath(new URL("./fixtures/subagent-provider.ts", import.meta.url));
     const extension = fileURLToPath(new URL("../src/index.ts", import.meta.url));
     mkdirSync(config);
     mkdirSync(pids);

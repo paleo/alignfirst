@@ -1,0 +1,207 @@
+# @alignfirst/pi-jobs
+
+Two Pi tools in one extension. `subagent` runs synchronous Pi subagents with separate contexts and includes a generic `worker`. `background` runs non-interactive shell jobs: start returns an opaque handle after OS spawn acknowledgement, Pi can continue the conversation while the command runs or wait for it, and natural completion requests a turn once Pi is idle. The package works without the AlignFirst CLI.
+
+## Install
+
+```sh
+pi install npm:@alignfirst/pi-jobs
+```
+
+Requires Pi 1.8.0 or later and Node.js 22.19.0 or later. See the [supported and tested baseline](https://github.com/paleo/alignfirst/blob/main/docs/pi-extensions.md#supported-and-tested-baseline) for Pi compatibility and checks not rerun after the dependency upgrade. macOS and Windows through WSL are supported targets but have not been exercised here. WSL uses the Linux path; native Windows is refused before process launch. Host peer ranges are `*` under Pi's package rules; they do not certify future Pi versions.
+
+If an existing local extension already registers `subagent`, disable it explicitly with `pi config` before installing this replacement. This includes a local `~/.pi/agent/extensions/subagent` example or symlink. Keep your profiles; this package does not overwrite them. Do not load both implementations.
+
+Reload Pi after changing extensions. Pi refuses `/reload` while a response, and so a subagent, runs.
+
+The package declares root `index.js` as its sole Pi extension entry. It forwards the default factory from compiled `dist/index.js`, so Pi displays the npm package label without `:dist`. Loading starts no process or timer. Installation and loading do not install profiles or skills.
+
+## `subagent`
+
+### One task per call
+
+Each call runs one assignment. An omitted `agent` selects the bundled `worker`.
+
+```json
+{ "task": "Inspect the parser and report its edge cases.", "agent": "worker", "thinking": "low" }
+```
+
+A call accepts `task` and the optional `agent`, `cwd`, `model`, `thinking`, and `agentScope`. Blank tasks, names and models, and unknown fields are errors. A relative cwd resolves from the parent's cwd; it changes execution, not profile discovery.
+
+For parallel work, the model issues several `subagent` calls in one message: Pi runs sibling tool calls concurrently. At most four children run at once per session. Further calls wait in arrival order and report the wait through a progress update. A child whose cleanup failed keeps its slot until lifecycle cleanup succeeds. For a chain, the model makes sequential calls and passes the previous answer into the next task.
+
+Model precedence is call override → profile model → parent provider/model. Thinking precedence is call override → parent thinking, independently of model. Thinking accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; Pi may clamp it to the model's capabilities. Settings are snapshotted at dispatch. Model selectors pass directly to Pi.
+
+### Profiles and trust
+
+The worker uses `read`, `bash`, `edit`, and `write`. Its generic prompt asks the child to follow the assignment and project instructions and report checks and blockers. No home-directory setup is needed.
+
+Optional profiles are Markdown files with frontmatter:
+
+```markdown
+---
+name: reviewer
+description: Review a proposed change
+tools: [read, grep, find, ls]
+model: provider/model-id
+---
+
+Review the assignment. Report concrete findings and remaining uncertainty.
+```
+
+`tools` also accepts a comma-separated string. If supplied, it must be a nonempty list of valid tool names or patterns; malformed restrictions fail when that profile is requested. Omitting it leaves Pi's configured tool defaults in effect. Explicit lists exclude unlisted MCP tools too. To allow MCP tools, name their `mcp__…` entries explicitly. These restrictions control Pi's tool loadout, not operating-system access.
+
+Profiles are discovered once per call:
+
+| `agentScope` | Sources, in override order |
+| --- | --- |
+| `user` (default) | Bundled worker, then `<agent-dir>/agents/*.md` |
+| `project` | Bundled worker, then the nearest parent-project `.pi/agents/*.md` |
+| `both` | Bundled worker, then user, then project profiles |
+
+`<agent-dir>` follows Pi's configured agent directory (`PI_CODING_AGENT_DIR`, normally `~/.pi/agent`). Project scope requires the parent context's established project trust, including in headless mode. Review the project and establish trust with `/trust` first. Pi auto-trusts a folder containing only `.pi/agents` because it does not recognize that directory as a protected resource. In that case this extension additionally requires a saved positive trust decision; implicit startup trust is insufficient. Host-gated resources are checked at session startup, so creating a settings file during a turn cannot manufacture approval. There is no model-controlled confirmation bypass or interactive child prompt. Duplicate names within one source and malformed requested profiles fail with their file path.
+
+Children retain normal Pi discovery in their execution directory. A different task cwd has its own project-trust decision; this package never adds `--approve`. Credentials and storage/configuration variables survive, while inherited parent session/model metadata is cleared.
+
+### Subagent results and limits
+
+Each child is an installed Pi CLI process in JSON/print mode with `--no-session`. The extension resolves the host package's declared Pi executable entry; it never relaunches an arbitrary SDK application's entry script. No child session is persisted, parent transcript copied, or transient parent system prompt inherited. The profile prompt is appended to Pi's normal prompt. The assignment is stdin data inside a fixed `Task:` envelope and footer, preserving its bytes, including trailing whitespace, without interpreting a leading slash command or shell syntax.
+
+A result reports `agent`, `agentSource`, resolved `cwd`, available `model` and `thinking`, `status` (`succeeded`, `failed`, or `cancelled`), available `exitCode`/`signal`, `output`, `truncated`, bounded `error`, and the total `usage`. The same data is available as `structuredContent` and tool details. A failure or cancellation marks the tool result as an error. A call whose resolved `agent`, `cwd`, `model` and `thinking` exceed 8 KiB is refused before launch.
+
+When a child ends, whatever its status, the extension records its usage with `pi.appendUsage()`: one `subagent` record per provider and model, with the profile name as note. Pi's footer, session stats and `/session` breakdown count these records, including the usage of nested subagents. The tool result carries no `usage` field.
+
+Success requires a valid session header, an authoritative successful final assistant response, non-aborted `agent_settled`, and exit zero. `agent_end`, partial text, or a zero exit alone is insufficient. A later successful response can recover a provider error; malformed protocol stays fatal. A model length-limit stop is a failure, independently of display truncation.
+
+Model-facing content stays under 50 KiB: at most 40 KiB of answer text and 8 KiB of diagnostics. Per-child parsing retains at most 48 KiB of final answer text and rejects protocol records above 1 MiB. Finalized usage identities are bounded. Truncation is marked; omitted text has no hidden full-output artifact. For larger deliverables, ask the child to write an explicit project file and return its path. The TUI removes terminal controls from task previews and results.
+
+## `background`
+
+### Actions
+
+Examples below are arguments to the `background` tool.
+
+Start a build:
+
+```json
+{ "action": "start", "command": "npm run build", "cwd": "./app", "label": "build" }
+```
+
+Start a test run:
+
+```json
+{ "action": "start", "command": "npm test", "label": "tests" }
+```
+
+The default cwd is the active Pi cwd. Relative paths resolve against it. The tool uses Pi's public `getShellConfig()` and honors `shellPath`; it passes the command literally as the final shell argument. It does not apply `shellCommandPrefix`. Shell quoting and expansion remain the caller's responsibility. Ordinary environment variables and credentials are inherited. The five `PI_SESSION_ID`, `PI_SESSION_FILE`, `PI_PROVIDER`, `PI_MODEL`, and `PI_REASONING_LEVEL` values are derived from the current launch context; absent values remove inherited metadata. The process markers identify Pi as the parent, including in SDK hosts.
+
+Stdin is closed. There is no interactive input interface or default execution timeout. An unknown command reported by a successfully started shell is a failed job; failure to spawn the shell is a tool error.
+
+| Action | Fields | Result |
+| --- | --- | --- |
+| `start` | Required nonblank `command`; optional `cwd`, `label` | `{ action, job }` after spawn acknowledgement. An instant exit may already be terminal. |
+| `list` | None | `{ action, jobs }` with metadata only. |
+| `status` | `id` | `{ action, job }`; a failed job is a successful status query. |
+| `output` | `id`; optional integer `maxBytes` | `{ action, job, output, returnedBytes, outputBytes, retainedBytes, truncated }`. |
+| `stop` | `id` | `{ action, job }` after owned process cleanup. Repeated calls share cleanup; terminal calls return existing state. |
+| `clear` | `id` of a terminal job | `{ action, id, cleared: true }`. Releases that record and its output. |
+| `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job, including one being stopped and launches not yet acknowledged, and also returns the jobs that ended during the current run before their notice was sent. |
+
+Unknown fields and fields belonging to another action are refused. Handles are UUIDs, never arbitrary PIDs. Unknown, cleared, retired, and foreign handles are errors.
+
+For example, read output and stop a still-running job:
+
+```json
+{ "action": "output", "id": "c710e799-2adf-4e40-a514-51a26bdd3631", "maxBytes": 16384 }
+```
+
+```json
+{ "action": "stop", "id": "c710e799-2adf-4e40-a514-51a26bdd3631" }
+```
+
+Wait up to ten minutes for one job:
+
+```json
+{ "action": "wait", "ids": ["c710e799-2adf-4e40-a514-51a26bdd3631"], "timeoutSeconds": 600 }
+```
+
+A `wait` result lists in `jobs` the awaited jobs that ended, and in `running` every other running job. A job whose cleanup failed counts as ended: it appears in `jobs` with status `running` and its error. `timedOut` is `true` only when the timeout ended the wait. Interrupting the call rejects it and leaves the jobs running.
+
+### Background results and bounds
+
+Every successful result has matching textual JSON, `structuredContent`, and bounded `details`, with a declared `outputSchema`. The TUI displays results and completion notices as one readable line per job, with the first eight characters of its handle; the expanded view shows the full handle. Terminal controls are removed from the display. The footer shows the number of running jobs.
+
+A `job` has `id`, `command`, absolute `cwd`, optional `label`, `status`, ISO `startedAt`, optional ISO `finishedAt`, available `exitCode`/`signal`, optional bounded `error`, and `outputBytes`, `retainedBytes`, `truncated`. Status is `running`, `succeeded`, `failed`, or `cancelled`. Commands above 256 bytes, labels above 128 bytes, and cwd above 512 bytes use explicitly marked `…[preview]` metadata. Complete strings are not hidden in details. Error diagnostics are bounded to 512 bytes plus their marker/prefix.
+
+- Maximum **eight live jobs**, including startup reservations and incomplete cleanup.
+- Maximum **32 retained records**. Capacity is reserved before asynchronous startup. Clear terminal records explicitly; no record is automatically evicted.
+- Input limits: command **64 KiB**, cwd **4,096 bytes**, label **256 bytes**. Supplied strings must be nonblank and NUL-free.
+- Output storage: **1 MiB per job**, shared between stdout and stderr, including oversized chunks.
+- Output reads: newest **16 KiB** by default; `maxBytes` accepts **1–51,200**. Terminal controls are removed before display. `returnedBytes` counts the sanitized text.
+- `outputBytes` counts observed raw bytes. `retainedBytes` counts stored decoded UTF-8 bytes. `truncated` reports discarded output, including a shortened read. Incomplete UTF-8 sequences are held independently per stream until decodable. Display tails begin on a UTF-8 boundary.
+
+Combined output follows observed decoded arrival order. Stdout and stderr do not supply a shared chronological order. Status/list omit logs. Output is ephemeral, with no persistent log directory or full-output-path promise. Redirect output explicitly when a durable artifact is needed:
+
+```json
+{ "action": "start", "command": "npm test > test-results.log 2>&1", "label": "durable test output" }
+```
+
+### Completion and ownership
+
+In a persistent session, end the parent turn after acknowledging a launch, instead of polling, and rely on the completion notice. Use `wait` when the result is needed within the turn. On natural success or failure while Pi is idle, the extension makes one native `sendMessage` attempt with `triggerTurn: true`. It is not a receipt that a model consumed the notice. A job that ends during a run keeps its notice locally. When the run settles, the held notices go out as one message that requests one turn. A run lasts until this extension's settlement handler, even though Pi reports idle earlier. An interrupted run holds them until the next turn, which a user prompt or a later completion starts.
+
+A job reported by `wait` sends no notice, so a `wait` without `ids` collects a short job that ended before the call at no extra turn. While a `wait` awaits a job, its notice is held; when the last such wait ends without reporting the job, the notice follows the ordinary path. A notice submitted before the wait is not retracted.
+
+A completion notice contains bounded untrusted metadata: handle, originating session/runtime/generation, label, cwd, and terminal outcome. It omits the full command and logs. **Validate the handle with `status` before acting. Ignore unknown/retired handles and notices from an inactive origin.** Use `output` only when logs are needed.
+
+| Event | Jobs and notices |
+| --- | --- |
+| Ordinary parent turn ends | Accepted jobs continue. Idle completion requests another turn; a completion during a run is sent when the run settles. |
+| Parent interruption after launch acknowledgement | Accepted jobs continue. Notices held by the interrupted run wait for the next turn, started by a user prompt or a later completion. |
+| Launch interrupted before acknowledgement | Created work is stopped; an unsuccessful launch produces no completion turn. |
+| Explicit `stop` | Cancellation intent precedes signals; successful cleanup reports `cancelled` without a new completion turn. |
+| Manual standalone compaction | Jobs continue. Completions are held locally and may wait for a later ordinary user turn, even after compaction ends. |
+| Automatic compaction inside a run | Completions are held until the run settles, like any completion during a run. |
+| Tree picker opened/cancelled without navigation | No job cancellation. |
+| Navigation begins | New notice submissions are suspended; jobs continue during summary generation. |
+| Navigation succeeds at another point | Old branch jobs are stopped; old handles and unsent notices are retired. |
+| Navigation fails or is cancelled after its pre-event | Jobs remain owned. Held notices can wait for a later ordinary user turn. Pi has no public navigation-end event for these outcomes. |
+| Quit, new, resume, fork, or reload | Owner is invalidated, unsent notices discarded, and jobs stopped concurrently. No reconstruction or adoption occurs. |
+| Explicit `clear` | Removes only a terminal record and its unsent local notice. |
+
+A later ordinary user turn can receive retained local notices as context without requesting another turn. The batch is bounded to 24 KiB. There is no polling, retry timer, acknowledgement protocol, persistence, or autonomous replay guarantee. A second completion after that recovery turn regains ordinary native handoff.
+
+**Pi owns an already-submitted notice.** The extension submits notices only while Pi is idle, and Pi starts their turn at once. The extension cannot withdraw a submitted notice: `stop`, `clear`, and teardown do not retract it. The extension never rewrites Pi's queues.
+
+Lifecycle handlers run sequentially across extensions. A completion while an earlier asynchronous shutdown handler is held can still be submitted by this extension's active owner. Once this extension's shutdown handler invalidates that owner, late callbacks submit nothing. Submitted notices retain the origin described above.
+
+A one-shot Pi process is not a persistent assistant. It collects its jobs with `wait` before exiting; jobs still running at exit are cleaned up.
+
+## Process ownership and cleanup
+
+Subagent children and background jobs share Pi's operating-system permissions, filesystem, credentials, and network. This is not a sandbox. Keep work attached: do not use `nohup`, daemonization, or detachment to outlive the owner. There is no external-PID adoption. Subagents have no background mode, persistent session, resume, inter-agent messaging, or automatic worktree.
+
+A subagent call's abort stops its child, or ends its wait for a free slot without a launch. Session shutdown/replacement, reload, and successful tree navigation retire the old owner before cleanup. Opening or cancelling a tree picker does not itself cancel work. Late launch preparation and callbacks cannot become work for a replacement owner. Subagent teardown also awaits live calls, including pending launch preparation and prompt-file cleanup.
+
+Managed launches use an owned Unix process group without `unref()`. Cancellation starts immediately with TERM. Cleanup takes process-table snapshots (from `/proc` on Linux, `ps` on macOS), retains discovered descendant identities/groups across leader exit, refreshes descendants at escalation, and force-kills survivors after a shared five-second graceful deadline, allowing cooperative nested tools to clean up first. Direct-child exit and drained pipes are awaited separately with bounded failure reporting. Linux checks `/proc` start times before later signals; macOS snapshots compare `ps` start times and remain untested here. Zombies are terminal, and the direct child is reaped. Pi's own print-mode signal handling can force-kill its tracked bash groups during grace, so a subagent's descendants are not each promised five seconds. Independent jobs stop concurrently; another extension's handler can be awaited separately by Pi.
+
+Process-query failures and unconfirmed survivors are cleanup errors. A background job whose cleanup failed stays `running` with an explicit error, occupying live capacity and refusing `clear`; a later explicit `stop` can retry. A launch whose cancellation cleanup fails reports its retained handle as an error. Unresolved ownership remains in the active extension runtime for a fresh cleanup attempt. While a lifecycle cleanup is in progress or incomplete, new launches are refused. Natural shell exit also cleans remaining owned work before finalization, preserving the shell's actual exit outcome.
+
+These guarantees cover ordinary attached work observable at cleanup boundaries and retained process groups; they do not provide crash recovery or supervision of deliberately escaped daemons. Strict cleanup after `kill -9`, host crashes, machine failure, or runtime crashes is outside the guarantee.
+
+## Maintainer checks
+
+From the repository root, using the repository's Node version, complete `npm run build` before integration, including filtered files. Preflight checks provisioning only; rebuild after source changes.
+
+```sh
+npm run build
+npm test --workspace @alignfirst/pi-jobs
+npm run test:integration --workspace @alignfirst/pi-jobs
+npm run typecheck --workspace @alignfirst/pi-jobs
+npm run lint --workspace @alignfirst/pi-jobs
+npm pack --workspace @alignfirst/pi-jobs --dry-run --json
+```
+
+`test/process-tree.test.ts` runs the conformance suite of `src/process-tree.ts`: real descendants, TERM resistance, separate groups, retained pipes, actual Pi/bash cleanup, query failure/retry, and reaping. `test/background-lifecycle.test.ts` uses Pi's public session runtime and a local scripted provider to exercise scheduling and replacement. `test/background-tool.test.ts` covers public actions, waits and their notices, startup/cancellation races, capacity, cleanup failures, and output limits. The subagent tests include a deterministic headless Pi parent issuing two sibling subagent calls, the shared limit of four children, saved-trust/refusal cases, actual SDK reload, and an actual Pi parent shutdown with nested Pi/bash work. Deterministic tests require no external model or network request. `test/integration/assistant-integration.test.ts` runs through `test:integration` and adds real CLI subprocess tests through the packed extension; this is a test dependency only. Repository `npm run release:smoke` verifies a standalone packed install without either CLI. Opt-in live and real terminal lifecycle checks, including a headless parent delegating single and sibling assignments, are documented in [Pi Extensions](../../docs/pi-extensions.md#checks).
+
+MIT. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).

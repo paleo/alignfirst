@@ -493,15 +493,14 @@ describe.skipIf(process.platform !== "linux")("actual runtime process retirement
     },
   );
 
-  it("loads both packages and distinguishes callbacks before/after local shutdown invalidation", async () => {
-    const background = fileURLToPath(new URL("../src/index.ts", import.meta.url));
-    const subagent = fileURLToPath(new URL("../../pi-subagent/src/index.ts", import.meta.url));
+  it("loads the package and distinguishes callbacks before/after local shutdown invalidation", async () => {
+    const extension = fileURLToPath(new URL("../src/index.ts", import.meta.url));
     const earlierEntered = gate();
     const earlierRelease = gate();
     const laterEntered = gate();
     const laterRelease = gate();
     const h = await host({
-      fileExtensions: [background, subagent],
+      fileExtensions: [extension],
       tools: ["background", "subagent"],
       before: [
         (pi) => {
@@ -528,7 +527,7 @@ describe.skipIf(process.platform !== "linux")("actual runtime process retirement
       const directory = join(h.cwd, "subagent-tree");
       mkdirSync(directory);
       const fixture = fileURLToPath(new URL("./fixtures/tree.mjs", import.meta.url));
-      const provider = fileURLToPath(new URL("./fixtures/provider.ts", import.meta.url));
+      const provider = fileURLToPath(new URL("./fixtures/background-provider.ts", import.meta.url));
       writeFileSync(
         join(h.cwd, "config", "settings.json"),
         JSON.stringify({ extensions: [provider] }),

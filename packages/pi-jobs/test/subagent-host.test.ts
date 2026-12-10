@@ -9,12 +9,12 @@ import { launchManaged } from "../src/process-tree.js";
 const cli = fileURLToPath(
   new URL("./cli.js", import.meta.resolve("@earendil-works/pi-coding-agent")),
 );
-const provider = fileURLToPath(new URL("./fixtures/provider.ts", import.meta.url));
+const provider = fileURLToPath(new URL("./fixtures/subagent-provider.ts", import.meta.url));
 const extension = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 
 describe("actual Pi headless parent", () => {
   it("runs headless parallel delegation with a trusted project profile", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "pi-subagent-headless-"));
+    const cwd = mkdtempSync(join(tmpdir(), "pi-jobs-subagent-headless-"));
     const config = join(cwd, "config");
     const captures = join(cwd, "captures");
     mkdirSync(config);

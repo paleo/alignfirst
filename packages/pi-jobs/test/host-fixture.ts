@@ -43,7 +43,7 @@ export interface HostOptions {
 }
 
 export async function host(options: HostOptions = {}) {
-  const cwd = mkdtempSync(join(tmpdir(), "pi-background-host-"));
+  const cwd = mkdtempSync(join(tmpdir(), "pi-jobs-host-"));
   const agentDir = join(cwd, "config");
   const home = join(cwd, "home");
   mkdirSync(home);

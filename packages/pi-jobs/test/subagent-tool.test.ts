@@ -18,7 +18,7 @@ import type {
   UsageRecord,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { registerSubagent } from "../src/index.js";
+import { registerSubagent } from "../src/subagent-tool.js";
 import type { PiInvocation } from "../src/pi-process.js";
 import type * as ProcessTree from "../src/process-tree.js";
 import type { Parameters, SubagentResult } from "../src/run.js";
@@ -429,7 +429,7 @@ interface Capture {
 function harness(
   { invocation }: { invocation?: () => Promise<PiInvocation> } = { invocation: fixtureInvocation },
 ) {
-  const cwd = mkdtempSync(join(tmpdir(), "pi-subagent-tool-"));
+  const cwd = mkdtempSync(join(tmpdir(), "pi-jobs-subagent-tool-"));
   const agentDir = join(cwd, "user");
   mkdirSync(agentDir);
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);

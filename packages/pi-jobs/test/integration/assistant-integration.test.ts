@@ -8,13 +8,13 @@ import { readPackedFilename } from "../../../../scripts/npm-pack.mjs";
 import { host, jobFrom, readPidFile, waitJob } from "../host-fixture.js";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
-const packedRoot = mkdtempSync(join(tmpdir(), "pi-background-integration-pack-"));
+const packedRoot = mkdtempSync(join(tmpdir(), "pi-jobs-integration-pack-"));
 const background = join(packedRoot, "package");
 const codingAgent = fileURLToPath(new URL("../fixtures/coding-agent.mjs", import.meta.url));
 
 beforeAll(() => {
   const packed = execFileSync("npm", ["pack", "--json", "--pack-destination", packedRoot], {
-    cwd: join(root, "packages/pi-background"),
+    cwd: join(root, "packages/pi-jobs"),
     encoding: "utf8",
   });
   const filename = readPackedFilename(JSON.parse(packed));

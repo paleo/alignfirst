@@ -13,7 +13,7 @@
     "lint": "biome check && npm run lint:md && node scripts/generate-skills.mjs --check",
     "lint:fix": "biome check --write && npm run lint:md -- --fix",
     "lint:md": "npx -y markdownlint-cli2@0.24.2",
-    "build": "npm run build --workspace @alignfirst/docmap --workspace @alignfirst/workspace --workspace alignfirst --workspace @alignfirst/openclaw-channel-mock-core --workspace @alignfirst/openclaw-discord-mock --workspace @alignfirst/openclaw-slack-mock --workspace @alignfirst/openclaw-test --workspace @alignfirst/pi-subagent --workspace @alignfirst/pi-background --workspace @alignfirst/service-openclaw-plugin",
+    "build": "npm run build --workspace @alignfirst/docmap --workspace @alignfirst/workspace --workspace alignfirst --workspace @alignfirst/openclaw-channel-mock-core --workspace @alignfirst/openclaw-discord-mock --workspace @alignfirst/openclaw-slack-mock --workspace @alignfirst/openclaw-test --workspace @alignfirst/pi-jobs --workspace @alignfirst/service-openclaw-plugin",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "clear": "npm run clear --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

@@ -17,6 +17,7 @@ import {
 import { type CompletionGuard, createCompletionGuard } from "./completion.js";
 import { createRegistry, type JobRegistry, type RegistryOptions } from "./jobs.js";
 import { renderCall, renderNotice, renderResult } from "./render.js";
+import { registerSubagent } from "./subagent-tool.js";
 
 export interface BackgroundOptions {
   launch?: RegistryOptions["launch"];
@@ -28,8 +29,9 @@ interface SessionWork {
   completion: CompletionGuard;
 }
 
-export default function background(pi: ExtensionAPI): void {
+export default function jobs(pi: ExtensionAPI): void {
   registerBackground(pi);
+  registerSubagent(pi);
 }
 
 export function registerBackground(pi: ExtensionAPI, options: BackgroundOptions = {}): void {

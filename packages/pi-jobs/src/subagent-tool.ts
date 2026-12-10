@@ -29,10 +29,6 @@ interface LiveCall {
   done: Promise<void>;
 }
 
-export default function subagent(pi: ExtensionAPI): void {
-  registerSubagent(pi);
-}
-
 export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<PiInvocation>): void {
   let owner = newOwner();
   const unresolved = new Set<Owner>();

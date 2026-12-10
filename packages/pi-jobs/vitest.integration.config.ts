@@ -3,9 +3,9 @@ import { requireBuiltArtifacts, sharedCliArtifacts } from "../../scripts/test/bu
 
 requireBuiltArtifacts([
   ...sharedCliArtifacts,
-  "packages/pi-background/dist/index.js",
-  "packages/pi-background/index.js",
-  "packages/pi-background/package.json",
+  "packages/pi-jobs/dist/index.js",
+  "packages/pi-jobs/index.js",
+  "packages/pi-jobs/package.json",
 ]);
 
 export default defineConfig({

@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import * as subagentCopy from "../../pi-subagent/src/process-tree.js";
-import * as backgroundCopy from "../src/process-tree.js";
+import { launchManaged, type ManagedProcess, psTarget } from "../src/process-tree.js";
 import { type FixturePid, isLive, records, waitFor } from "./process-tree-helpers.js";
 
 vi.mock("node:fs", async (original) => {
@@ -19,16 +18,7 @@ const LATE_GRACE_MS = 1_000;
 const LINGERING_GRACE_MS = 3_000;
 const fixture = fileURLToPath(new URL("./fixtures/tree.mjs", import.meta.url));
 
-type ProcessTree = typeof backgroundCopy;
-type ManagedProcess = ReturnType<ProcessTree["launchManaged"]>;
-
-// Each package keeps its own copy so it installs alone; both copies must pass the same suite.
-const copies: { name: string; tree: ProcessTree }[] = [
-  { name: "pi-background", tree: backgroundCopy },
-  { name: "pi-subagent", tree: subagentCopy },
-];
-
-describe.each(copies)("$name process tree", ({ tree: { launchManaged, psTarget } }) => {
+describe("process tree", () => {
   describe.skipIf(process.platform !== "linux")("real process cleanup gate", () => {
     it.concurrent.each(["cooperative", "ignoring", "grouped", "natural", "closed", "late"])(
       "reaps the leader and terminates %s descendants",
@@ -102,7 +92,7 @@ describe.each(copies)("$name process tree", ({ tree: { launchManaged, psTarget }
       const cli = fileURLToPath(
         new URL("./cli.js", import.meta.resolve("@earendil-works/pi-coding-agent")),
       );
-      const provider = fileURLToPath(new URL("./fixtures/provider.ts", import.meta.url));
+      const provider = fileURLToPath(new URL("./fixtures/background-provider.ts", import.meta.url));
       let diagnostics = "";
       const managed = launchManaged({
         command: process.execPath,

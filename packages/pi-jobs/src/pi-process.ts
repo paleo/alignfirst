@@ -76,7 +76,7 @@ export async function runPi(
   options.signal.addEventListener("abort", stop, { once: true });
   try {
     const invocation = await (options.invocation ?? resolvePiInvocation)();
-    directory = await mkdtemp(join(tmpdir(), "pi-subagent-prompt-"));
+    directory = await mkdtemp(join(tmpdir(), "pi-jobs-prompt-"));
     const prompt = join(directory, "profile.md");
     await writeFile(prompt, assignment.profile.prompt, { mode: 0o600 });
     const args = [

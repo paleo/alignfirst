@@ -14,9 +14,7 @@ const root = process.cwd();
 const agentDir = process.env.PI_CODING_AGENT_DIR;
 const model = process.env.PI_ACCEPTANCE_MODEL;
 const artifacts = process.env.PI_ACCEPTANCE_ARTIFACTS;
-const paths = ["pi-subagent", "pi-background"].map((name) =>
-  join(root, "node_modules/@alignfirst", name),
-);
+const extension = join(root, "node_modules/@alignfirst/pi-jobs");
 const outcomes = [];
 const cli = join(root, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
 const cwd = join(root, "project");
@@ -83,7 +81,7 @@ async function subagents() {
       "--no-session",
       "--no-extensions",
       "-e",
-      paths[0],
+      extension,
       "--model",
       model,
       "--thinking",
@@ -414,7 +412,7 @@ async function parent(tools, directory = cwd) {
           noContextFiles: true,
           noThemes: true,
           noPromptTemplates: true,
-          additionalExtensionPaths: paths,
+          additionalExtensionPaths: [extension],
         },
       });
       const created = await createAgentSessionFromServices({

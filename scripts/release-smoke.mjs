@@ -60,24 +60,21 @@ function smokeTestRelease() {
     `CLI release smoke passed: docmap@${docmap.version}, workspace@${workspace.version}, alignfirst@${alignfirst.version}.`,
   );
   if (process.argv.includes("--cli-only")) return;
-  const [subagent, background] = ["pi-subagent", "pi-background"].map(packWorkspace);
-  // Separate installs prove that each extension installs and loads without the other.
-  for (const packed of [subagent, background]) {
-    const root = disposableInstall(packed.name.split("/").at(-1), [packed], true);
-    const directory = join(root, "node_modules", packed.name);
-    assert(!existsSync(join(directory, "node_modules")), "No bundled host/sibling copies");
-    assert(!existsSync(join(root, "node_modules/alignfirst")));
-    for (const script of ["pi-packed-smoke.mjs", "pi-smoke-provider.mjs"])
-      copyFileSync(join(repositoryRoot, "scripts", script), join(root, script));
-    execFileSync(process.execPath, [join(root, "pi-packed-smoke.mjs"), packed.name], {
-      cwd: root,
-      env: isolatedEnvironment(root),
-      stdio: "inherit",
-      timeout: 120000,
-    });
-  }
+  const jobs = packWorkspace("pi-jobs");
+  const root = disposableInstall("pi-jobs", [jobs], true);
+  const directory = join(root, "node_modules", jobs.name);
+  assert(!existsSync(join(directory, "node_modules")), "No bundled host copies");
+  assert(!existsSync(join(root, "node_modules/alignfirst")));
+  for (const script of ["pi-packed-smoke.mjs", "pi-smoke-provider.mjs"])
+    copyFileSync(join(repositoryRoot, "scripts", script), join(root, script));
+  execFileSync(process.execPath, [join(root, "pi-packed-smoke.mjs"), jobs.name], {
+    cwd: root,
+    env: isolatedEnvironment(root),
+    stdio: "inherit",
+    timeout: 120000,
+  });
   console.log(
-    `Release smoke passed: alignfirst@${alignfirst.version}, Pi ${PI_HOST_VERSION}, each extension independently.`,
+    `Release smoke passed: alignfirst@${alignfirst.version}, Pi ${PI_HOST_VERSION}, pi-jobs@${jobs.version}.`,
   );
 }
 

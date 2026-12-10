@@ -56,7 +56,7 @@ function run() {
     PI_ACCEPTANCE_MODEL: model,
     PI_ACCEPTANCE_ARTIFACTS: artifacts,
   };
-  const tarballs = ["docmap", "alignfirst", "pi-subagent", "pi-background"].map((name) => {
+  const tarballs = ["docmap", "alignfirst", "pi-jobs"].map((name) => {
     const output = JSON.parse(
       execFileSync("npm", ["pack", "--json", "--pack-destination", root], {
         cwd: join(repository, "packages", name),
@@ -83,10 +83,7 @@ function run() {
   writeFileSync(
     join(agentDir, "settings.json"),
     JSON.stringify({
-      extensions: [
-        join(root, "node_modules/@alignfirst/pi-subagent"),
-        join(root, "node_modules/@alignfirst/pi-background"),
-      ],
+      extensions: [join(root, "node_modules/@alignfirst/pi-jobs")],
       defaultProvider: provider,
       defaultModel: modelId,
       defaultThinkingLevel: "low",

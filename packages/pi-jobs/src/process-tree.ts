@@ -42,9 +42,7 @@ export interface Target {
 
 export function launchManaged(options: LaunchOptions): ManagedProcess {
   if (process.platform !== "linux" && process.platform !== "darwin") {
-    throw new Error(
-      "Background process supervision requires Linux, macOS, or Windows through WSL.",
-    );
+    throw new Error("Process supervision requires Linux, macOS, or Windows through WSL.");
   }
   const child = spawn(options.command, options.args, {
     cwd: options.cwd,
@@ -124,7 +122,7 @@ async function terminate(
   if (targets.size > 0) await delay(50);
   await refreshTargets(managed, targets, groups);
   if (targets.size > 0) {
-    throw new Error(`Background cleanup could not confirm exit: ${[...targets.keys()].join(", ")}`);
+    throw new Error(`Process cleanup could not confirm exit: ${[...targets.keys()].join(", ")}`);
   }
 }
 
@@ -177,7 +175,7 @@ async function refreshTargets(
   for (const pid of own) {
     const target = live.get(pid);
     if (!target) continue;
-    if (pid <= 1 || pid === process.pid) throw new Error("Unsafe background cleanup target.");
+    if (pid <= 1 || pid === process.pid) throw new Error("Unsafe process cleanup target.");
     targets.set(pid, target);
     if (target.group === target.pid) groups.add(target.group);
   }
