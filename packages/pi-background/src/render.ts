@@ -3,13 +3,15 @@ import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import type { BackgroundInput, BackgroundResult } from "./background-tool.js";
 import type { NoticeDetails } from "./completion.js";
 import type { JobMetadata } from "./jobs.js";
+import { sanitize } from "./output-buffer.js";
 
 type LineJob = Pick<JobMetadata, "id" | "label" | "status" | "exitCode" | "signal" | "error">;
 
+// Result details are already sanitized previews; tool arguments and error text are not.
 export function renderCall(args: BackgroundInput): Text {
   const target = callTarget(args);
   const text = `background ${args.action}${target === undefined ? "" : ` ${target}`}`;
-  return new Text(truncateToWidth(displayable(text), 100), 0, 0);
+  return new Text(truncateToWidth(sanitize(text), 100), 0, 0);
 }
 
 // Arguments stream in, so a field can still be absent.
@@ -26,9 +28,9 @@ export function renderResult(
   if (isError) {
     const block = result.content.find((content) => content.type === "text");
     const text = block?.type === "text" ? block.text : "Background action failed.";
-    return new Text(displayable(text), 0, 0);
+    return new Text(sanitize(text), 0, 0);
   }
-  return new Text(displayable(resultText(result.details, expanded)), 0, 0);
+  return new Text(resultText(result.details, expanded), 0, 0);
 }
 
 function resultText(data: BackgroundResult, expanded: boolean): string {
@@ -71,12 +73,6 @@ export function renderNotice(
   const box = new Box(outputPad, 1, (text) => theme.bg("customMessageBg", text));
   box.addChild(new Text(theme.fg("customMessageLabel", theme.bold("[background]")), 0, 0));
   const lines = message.details.jobs.map((job) => jobLine(job, undefined, expanded));
-  box.addChild(new Text(theme.fg("customMessageText", displayable(lines.join("\n"))), 0, 0));
+  box.addChild(new Text(theme.fg("customMessageText", lines.join("\n")), 0, 0));
   return box;
-}
-
-// Pi's TUI passes terminal controls through; previews of commands, labels, errors and output
-// must not drive the terminal.
-function displayable(text: string): string {
-  return text.replace(/(?![\n\t])\p{Cc}/gu, "");
 }

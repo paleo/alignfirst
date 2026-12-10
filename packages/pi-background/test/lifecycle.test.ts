@@ -8,6 +8,7 @@ import { launchManaged, type ManagedProcess } from "../src/process-tree.js";
 import { gate, host, jobFrom, readPidFile, waitFor, waitJob } from "./host-fixture.js";
 
 const waitCommand = "while [ ! -f release ]; do sleep 0.02; done; printf 'PRIVATE-LOG'; exit 0";
+const secondWaitCommand = "while [ ! -f release2 ]; do sleep 0.02; done";
 
 describe("actual Pi 1.3.0 native completion", () => {
   it("returns a launch tool result and acknowledgement before idle completion requests another provider turn", async () => {
@@ -349,6 +350,34 @@ describe("actual Pi 1.3.0 native completion", () => {
       expect(h.requests).toHaveLength(2);
       expect(notices(h.requests[1])).toHaveLength(1);
       expect(notices(h.requests[1])[0].content).toContain(job.id);
+    } finally {
+      busy.release();
+      await h.close();
+    }
+  });
+
+  it("lets a waited job end without waking Pi for a notice held by an interrupted run", async () => {
+    const busy = gate();
+    const h = await host({
+      respond: async (request) => {
+        if (request === 1) await busy.promise;
+        return { text: "ack" };
+      },
+    });
+    try {
+      const held = jobFrom(await h.call({ action: "start", command: waitCommand }));
+      const pending = h.runtime.session.prompt("hold");
+      await waitFor(() => h.requests.length === 1);
+      writeFileSync(join(h.cwd, "release"), "go");
+      await waitJob(h, held.id);
+      await h.runtime.session.abort();
+      await pending;
+      const waited = jobFrom(await h.call({ action: "start", command: secondWaitCommand }));
+      const waiting = h.call({ action: "wait", ids: [waited.id] });
+      writeFileSync(join(h.cwd, "release2"), "go");
+      expect(await waiting).toMatchObject({ jobs: [{ id: waited.id }] });
+      await h.runtime.session.waitForIdle();
+      expect(h.requests).toHaveLength(1);
     } finally {
       busy.release();
       await h.close();

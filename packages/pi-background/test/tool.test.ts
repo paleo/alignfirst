@@ -490,7 +490,7 @@ describe("public background actions", () => {
     }
   });
 
-  it("reports a launch that ended before acknowledgement to a wait started meanwhile, without a notice", async () => {
+  it("reports to a wait a launch that ended before its acknowledgement, without a notice", async () => {
     const entered = gate();
     const acknowledgement = gate();
     let managed: ManagedProcess | undefined;
@@ -509,10 +509,12 @@ describe("public background actions", () => {
     try {
       const starting = h.call({ action: "start", command: "true" });
       await entered.promise;
-      const waiting = h.call({ action: "wait" });
       if (!managed) throw new Error("Missing process.");
       await managed.exited;
       await managed.stop();
+      // Lets the registry record the terminal status before the wait selects its jobs.
+      await new Promise((resolve) => setImmediate(resolve));
+      const waiting = h.call({ action: "wait" });
       acknowledgement.release();
       const job = jobFrom(await starting);
       expect(await waiting).toMatchObject({ jobs: [{ id: job.id, status: "succeeded" }] });

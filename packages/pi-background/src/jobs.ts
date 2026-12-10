@@ -185,7 +185,7 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
       // Starting jobs are reserved too, so their acknowledgement cannot send a notice meanwhile.
       const awaited =
         input.ids === undefined
-          ? [...jobs.values()].filter((job) => job.status === "running" || job.notice === "pending")
+          ? [...jobs.values()].filter((job) => !job.cancelled && job.notice !== "handled")
           : [...new Set(input.ids)].map((id) => get(id));
       for (const job of awaited) ++job.waiters;
       try {

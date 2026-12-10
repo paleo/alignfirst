@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import {
   type AgentToolResult,
   type ExtensionAPI,
@@ -99,6 +100,8 @@ export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<Pi
       onUpdate,
       ctx,
     ): Promise<AgentToolResult<SubagentResult | undefined>> {
+      if (unresolved.size > 0)
+        throw new Error("Subagent lifecycle cleanup is in progress or incomplete; launch refused.");
       const captured = owner;
       const controller = new AbortController();
       let cancellationDeadline: number | undefined;
@@ -202,6 +205,8 @@ async function acquireSlot(
     ++owner.heldSlots;
     return true;
   }
+  onWait();
+  if (signal.aborted) return false;
   return new Promise((resolve) => {
     const grant = () => {
       signal.removeEventListener("abort", cancel);
@@ -213,7 +218,6 @@ async function acquireSlot(
     };
     owner.waitingCalls.push(grant);
     signal.addEventListener("abort", cancel, { once: true });
-    onWait();
   });
 }
 
@@ -227,5 +231,5 @@ function releaseSlot(owner: Owner): void {
 // Pi's TUI passes terminal controls through; task, profile and output previews must not drive the
 // terminal.
 function displayable(text: string): string {
-  return text.replace(/(?![\n\t])\p{Cc}/gu, "");
+  return stripVTControlCharacters(text).replace(/(?![\n\t])\p{Cc}/gu, "");
 }

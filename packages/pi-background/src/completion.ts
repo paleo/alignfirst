@@ -48,7 +48,7 @@ export function createCompletionGuard(
     complete(job) {
       if (!registry.active() || !job.accepted || job.cancelled || job.notice === "handled") return;
       job.notice = "pending";
-      if (running || protectedOperation || !context.isIdle()) return;
+      if (job.waiters > 0 || running || protectedOperation || !context.isIdle()) return;
       sendHeld();
     },
     settled(aborted) {
@@ -70,10 +70,10 @@ export function createCompletionGuard(
 
   function takeHeld(): CompletionMessage | undefined {
     const jobs: NoticeJob[] = [];
-    let bytes = 0;
+    let bytes = Buffer.byteLength(notice([], registry.origin).content);
     for (const job of registry.held()) {
       const row = noticeJob(job);
-      const size = Buffer.byteLength(JSON.stringify(row));
+      const size = Buffer.byteLength(JSON.stringify(row)) + 1;
       if (bytes + size > 24 * 1024) break;
       bytes += size;
       job.notice = "handled";

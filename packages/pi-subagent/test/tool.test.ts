@@ -211,6 +211,49 @@ describe("registered public subagent tool", () => {
     await Promise.all(pending);
   });
 
+  it("keeps no queue entry for a call whose waiting update throws", async () => {
+    const host = harness();
+    const aborts = Array.from({ length: 4 }, () => new AbortController());
+    const pending = aborts.map((abort, index) =>
+      host.tool.execute(`busy-${index}`, { task: "wait" }, abort.signal, undefined, host.context),
+    );
+    await waitFor(() => host.captures().length === 4);
+    const throwing = host.tool.execute(
+      "throwing",
+      { task: "throwing" },
+      undefined,
+      () => {
+        throw new Error("controlled progress failure");
+      },
+      host.context,
+    );
+    await expect(throwing).rejects.toThrow("controlled progress failure");
+    const next = host.tool.execute("next", { task: "next" }, undefined, undefined, host.context);
+    aborts[0].abort();
+    await waitFor(() => host.captures().some((capture) => capture.input.includes("next")));
+    await host.emit("session_shutdown", {});
+    await Promise.all([...pending, next]);
+  });
+
+  it("refuses launches while a lifecycle cleanup has failed", async () => {
+    const host = harness();
+    const pending = Array.from({ length: 4 }, (_, index) =>
+      host.tool.execute(`busy-${index}`, { task: "wait" }, undefined, undefined, host.context),
+    );
+    await waitFor(() => host.captures().length === 4);
+    inspection.denied = true;
+    await expect(
+      host.emit("session_tree", { oldLeafId: "old", newLeafId: "new" }),
+    ).rejects.toThrow();
+    await expect(
+      host.tool.execute("fifth", { task: "fifth" }, undefined, undefined, host.context),
+    ).rejects.toThrow();
+    expect(host.captures()).toHaveLength(4);
+    inspection.denied = false;
+    await host.emit("session_shutdown", {});
+    await Promise.all(pending);
+  });
+
   it("keeps the slot of a child whose cleanup failed", async () => {
     const host = harness();
     const aborts = Array.from({ length: 4 }, () => new AbortController());
