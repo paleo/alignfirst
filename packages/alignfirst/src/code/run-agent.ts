@@ -368,6 +368,7 @@ function guardChildLifecycle(
       return;
     }
     sealAndExit = () => {
+      release();
       agent.killGroup();
       try {
         applyCompletion(sessionFilePath, buildTerminationUpdate(signal, state, new Date()));
@@ -383,15 +384,14 @@ function guardChildLifecycle(
     child.once("close", sealAndExit);
     setTimeout(sealAndExit, TERMINATION_GRACE_MS);
   };
-  for (const signal of TERMINATION_SIGNALS) process.on(signal, onSignal);
-  process.on("exit", agent.killGroup);
-  return {
-    isTerminating: () => sealAndExit !== undefined,
-    release() {
-      for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
-      process.off("exit", agent.killGroup);
-    },
+  const release = () => {
+    for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
+    process.off("exit", agent.killGroup);
   };
+  for (const signal of TERMINATION_SIGNALS) process.on(signal, onSignal);
+  // Covers an exit that bypasses the signal handler.
+  process.on("exit", agent.killGroup);
+  return { isTerminating: () => sealAndExit !== undefined, release };
 }
 
 // A closed reader or a hung-up terminal must not interrupt the cleanup and the sealing.
