@@ -39,14 +39,17 @@ afterEach(() => {
 });
 
 describe("built worktree CLI lifecycle", () => {
-  // The test signals the CLI's process group, as a terminal does on Ctrl+C or hangup.
+  // The test signals the CLI's process group, as a terminal does on Ctrl+C or hangup. The agent
+  // keeps a child in its own process group.
   it.each([
-    ["SIGINT", 130],
-    ["SIGTERM", 143],
-    ["SIGHUP", 129],
+    ["SIGINT, the agent resisting SIGTERM", "resistant", "SIGINT", 130, false],
+    ["SIGTERM, the agent resisting SIGTERM", "resistant", "SIGTERM", 143, false],
+    ["SIGHUP, the agent resisting SIGTERM", "resistant", "SIGHUP", 129, false],
+    ["SIGINT, the agent exiting on SIGTERM", "yielding", "SIGINT", 130, false],
+    ["a second SIGINT (force quit)", "resistant", "SIGINT", 130, true],
   ] as const)(
-    "after %s on its group, stops the agent with SIGTERM and kills the agent's group",
-    async (signal, exitCode) => {
+    "after %s, stops the agent once, seals once and kills its group",
+    async (_case, mode, signal, exitCode, forceQuit) => {
       const fixture = makeFixture("local");
       const { repo, env, home, sessions } = fixture;
       const child = spawn(
@@ -54,7 +57,7 @@ describe("built worktree CLI lifecycle", () => {
         [alignfirst, "code", "new", "-m", "Wait offline", "--quiet"],
         {
           cwd: repo,
-          env: { ...env, TEST_AGENT_MODE: "resistant" },
+          env: { ...env, TEST_AGENT_MODE: mode },
           stdio: ["ignore", "pipe", "pipe"],
           detached: true,
         },
@@ -71,27 +74,33 @@ describe("built worktree CLI lifecycle", () => {
         },
       );
       let agentPids: number[] = [];
+      const signalsFile = join(home, "agent-signals");
       const deadline = setTimeout(() => child.kill("SIGKILL"), 20_000);
       try {
         await waitUntil(() => existsSync(join(home, "agent-ready")));
         agentPids = readFileSync(join(home, "agent-ready"), "utf8").split(" ").map(Number);
-        if (child.pid === undefined) throw new Error("The CLI did not start.");
+        const cliGroup = child.pid;
+        if (cliGroup === undefined) throw new Error("The CLI did not start.");
         const started = Date.now();
-        process.kill(-child.pid, signal);
+        process.kill(-cliGroup, signal);
+        if (forceQuit) {
+          await waitUntil(() => existsSync(signalsFile));
+          process.kill(-cliGroup, signal);
+        }
         const outcome = await closed;
         expect(outcome, stderr).toEqual({ code: exitCode, signal: null });
-        expect(Date.now() - started).toBeGreaterThanOrEqual(9_800);
+        const elapsed = Date.now() - started;
+        if (mode === "resistant" && !forceQuit) expect(elapsed).toBeGreaterThanOrEqual(9_800);
+        else expect(elapsed).toBeLessThan(8_000);
         await waitUntil(() => !agentPids.some(isExecuting));
-        const received = readFileSync(join(home, "agent-signals"), "utf8").trim().split("\n");
-        expect(received).toContain("SIGTERM");
-        expect(received).not.toContain("SIGINT");
-        expect(received).not.toContain("SIGHUP");
+        expect(readFileSync(signalsFile, "utf8").trim().split("\n")).toEqual(["SIGTERM"]);
         const records = readdirSync(join(sessions, "_sessions"));
         expect(records).toHaveLength(1);
         expect(records[0]).not.toContain(".running.");
         const text = readFileSync(join(sessions, "_sessions", records[0] ?? ""), "utf8");
         expect(text).toContain("status: failed");
         expect(text).toContain("exitReason: terminated");
+        if (mode === "yielding") expect(text).toContain("shutdown output");
       } finally {
         clearTimeout(deadline);
         for (const pid of agentPids) if (isExecuting(pid)) process.kill(pid, "SIGKILL");
@@ -202,19 +211,25 @@ function makeFixture(mode: Mode): Fixture {
   writeFileSync(alignfirstShim, `#!${childRuntime}\nimport(${JSON.stringify(alignfirst)});\n`, {
     mode: 0o755,
   });
-  // Under TEST_AGENT_MODE=resistant, an agent that records the signals it receives without
-  // stopping, with a child in its process group; else a successful agent.
+  // Under TEST_AGENT_MODE, an agent that records the signals it receives, with a child in its
+  // process group: `resistant` keeps running, `yielding` prints a line and exits on SIGTERM. It
+  // stops once its child has. Without the variable, a successful agent.
   writeFileSync(
     join(bin, "claude"),
     `#!/bin/sh
 cat > "$HOME/agent-prompt.txt"
-if [ "$TEST_AGENT_MODE" = resistant ]; then
+if [ -n "$TEST_AGENT_MODE" ]; then
   for signal in INT TERM HUP; do
     trap "echo SIG$signal >> '$HOME/agent-signals'" "$signal"
   done
+  if [ "$TEST_AGENT_MODE" = yielding ]; then
+    trap "echo SIGTERM >> '$HOME/agent-signals'; echo 'shutdown output'; exit 143" TERM
+  fi
   sleep 30 &
-  printf '%s %s' "$$" "$!" > "$HOME/agent-ready"
-  while :; do wait; done
+  child=$!
+  printf '%s %s' "$$" "$child" > "$HOME/agent-ready"
+  while kill -0 "$child" 2>/dev/null; do wait "$child"; done
+  exit 0
 fi
 for arg in "$@"; do printf '%s\\n' "$arg"; done > "$HOME/agent-args.txt"
 printf '%s\\n' '{"type":"system","subtype":"init","session_id":"fixture-session"}'
@@ -244,15 +259,11 @@ async function waitUntil(predicate: () => boolean): Promise<void> {
   }
 }
 
-function isExecuting(pid: number | undefined): boolean {
-  if (pid === undefined) return false;
-  try {
-    // A killed orphan may briefly remain as a zombie until the host init reaps it.
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0] !== "Z";
-  } catch {
-    return false;
-  }
+function isExecuting(pid: number): boolean {
+  const ps = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
+  // A killed orphan may briefly remain as a zombie until the host init reaps it.
+  const stat = ps.stdout.trim();
+  return stat !== "" && !stat.startsWith("Z");
 }
 
 function git(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]): string {

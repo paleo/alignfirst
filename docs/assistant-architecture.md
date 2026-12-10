@@ -162,7 +162,11 @@ The CLI creates a missing companion before launch, independently of permission m
 
 On POSIX, the agent runs in its own process group, so terminal signals reach only the CLI. Pi's headless mode handles `SIGTERM` but not `SIGINT`: a Ctrl+C delivered to Pi would kill it before its extensions stop their background jobs.
 
-On `SIGINT`, `SIGTERM` or `SIGHUP`, the CLI seals the session file (`status: failed`, `exitReason: terminated`) and sends `SIGTERM` to the agent. Once the agent exits, or after a ten-second grace, the CLI sends `SIGKILL` to the agent's process group. The grace exceeds the shutdown of a Pi agent, whose extensions stop their jobs within five seconds and then reap them. Claude and Pi shut down on `SIGTERM`; `codex exec` handles it as Ctrl-C, and on Linux its commands receive a parent-death signal.
+On `SIGINT`, `SIGTERM` or `SIGHUP`, the CLI sends `SIGTERM` to the agent. Once the agent exits, or after a ten-second grace, the CLI sends `SIGKILL` to the agent's process group, then seals the session file (`status: failed`, `exitReason: terminated`). Sealing last keeps the agent's shutdown output in the running file. The grace exceeds the shutdown of a Pi agent, whose extensions stop their jobs within five seconds and then reap them. Claude and Pi shut down on `SIGTERM`; `codex exec` handles it as Ctrl-C, and on Linux its commands receive a parent-death signal.
+
+The agent receives a single `SIGTERM` per run, whether a signal or an identity failure requests the stop: Pi exits at once on a second one, before its extensions have stopped their jobs. A second signal to the CLI force-quits instead: the CLI sends `SIGKILL` to the agent's group at once, then seals the session and exits. Pi's background jobs run in their own process groups and survive a force quit. On Ctrl+C, the CLI prints the grace and how to force quit.
+
+A process group ID can be reused once its last member exits. The CLI kills the agent's group when the agent exits during a stop, and never signals the group of an agent that exited before.
 
 Ctrl+Z suspends only the CLI. The agent keeps working until its output pipe fills.
 
