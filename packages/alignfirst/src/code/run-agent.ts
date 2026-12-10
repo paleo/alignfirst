@@ -331,10 +331,8 @@ interface AgentControl {
 // exits during a stop, while the ID still belongs to it, and never signaled after another exit.
 function controlAgent(child: ChildProcess): AgentControl {
   let stopping = false;
-  let groupReleased = false;
   child.once("exit", () => {
     if (stopping) killAgentGroup(child);
-    groupReleased = true;
   });
   return {
     stop() {
@@ -343,7 +341,7 @@ function controlAgent(child: ChildProcess): AgentControl {
       signalChild(child, "SIGTERM");
     },
     killGroup() {
-      if (!groupReleased) killAgentGroup(child);
+      if (isRunning(child)) killAgentGroup(child);
     },
   };
 }
@@ -362,37 +360,36 @@ function guardChildLifecycle(
   sessionFilePath: string,
   state: AgentProtocolState,
 ): TerminationGuard {
-  const forceKill = () => agent.killGroup();
-  let terminating = false;
-  let forceQuit = () => {};
-  const onSignal = async (signal: NodeJS.Signals) => {
-    if (terminating) {
-      if (signal === "SIGINT") forceQuit();
+  // Set by the first signal.
+  let sealAndExit: (() => void) | undefined;
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (sealAndExit !== undefined) {
+      if (signal === "SIGINT") sealAndExit();
       return;
     }
-    terminating = true;
-    const forced = new Promise<void>((resolve) => {
-      forceQuit = resolve;
-    });
+    sealAndExit = () => {
+      agent.killGroup();
+      try {
+        applyCompletion(sessionFilePath, buildTerminationUpdate(signal, state, new Date()));
+      } catch {
+        // Session sealing is best-effort when the file is missing or malformed.
+      }
+      process.exit(128 + constants.signals[signal]);
+    };
     ignoreOutputErrors();
     if (signal === "SIGINT") process.stderr.write(FORCE_QUIT_NOTE);
     agent.stop();
-    await Promise.race([waitForChildClose(child, TERMINATION_GRACE_MS), forced]);
-    forceKill();
-    try {
-      applyCompletion(sessionFilePath, buildTerminationUpdate(signal, state, new Date()));
-    } catch {
-      // Session sealing is best-effort when the file is missing or malformed.
-    }
-    process.exit(128 + constants.signals[signal]);
+    // `close` follows the last output line of every process holding the agent's pipes.
+    child.once("close", sealAndExit);
+    setTimeout(sealAndExit, TERMINATION_GRACE_MS);
   };
   for (const signal of TERMINATION_SIGNALS) process.on(signal, onSignal);
-  process.on("exit", forceKill);
+  process.on("exit", agent.killGroup);
   return {
-    isTerminating: () => terminating,
+    isTerminating: () => sealAndExit !== undefined,
     release() {
       for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
-      process.off("exit", forceKill);
+      process.off("exit", agent.killGroup);
     },
   };
 }
@@ -410,12 +407,16 @@ function stopAgent(agent: AgentControl): NodeJS.Timeout {
 }
 
 function signalChild(child: ChildProcess, signal: NodeJS.Signals): void {
-  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (!isRunning(child)) return;
   try {
     child.kill(signal);
   } catch {
     // The child exited between the liveness check and the signal.
   }
+}
+
+function isRunning(child: ChildProcess): boolean {
+  return child.exitCode === null && child.signalCode === null;
 }
 
 // Also kills what remains of the group after the agent exits: descendants it left in its group.
@@ -429,21 +430,6 @@ function killAgentGroup(child: ChildProcess): void {
   } catch {
     // The group is already empty.
   }
-}
-
-// `close` follows the last output line of every process holding the agent's pipes.
-function waitForChildClose(child: ChildProcess, graceMs: number): Promise<void> {
-  return new Promise((resolve) => {
-    const onClose = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      child.off("close", onClose);
-      resolve();
-    }, graceMs);
-    child.once("close", onClose);
-  });
 }
 
 export function buildTerminationUpdate(
