@@ -14,7 +14,7 @@ const references = [
     name: "OpenClaw deployment template",
     directory: join(
       repository,
-      "skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/base",
+      "skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base",
     ),
     filename: "alignfirst.jsonc",
     portRange: null,

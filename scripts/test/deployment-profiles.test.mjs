@@ -28,7 +28,7 @@ import { assistantSettingsOf } from "../../packages/alignfirst/dist/settings.js"
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const template = join(
   repository,
-  "skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template",
+  "skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template",
 );
 const guard = fileURLToPath(new URL("./fixtures/deployment-deny-network.mjs", import.meta.url));
 const tokens = {

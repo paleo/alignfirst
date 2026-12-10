@@ -2,7 +2,7 @@
 
 Maintainer's map of the AlignFirst Assistant for OpenClaw: the product and its OpenClaw packaging. This
 document is the entry point for working _on_ the product in this repository. For creation and
-deployment, use the [`openclaw-alignfirst-assistant`](../../skills/openclaw-alignfirst-assistant/SKILL.md) skill.
+deployment, use the [`alignfirst-openclaw-setup`](../../skills/alignfirst-openclaw-setup/SKILL.md) skill.
 
 The [`@alignfirst/service-openclaw-plugin`](../../packages/service-openclaw-plugin/README.md) package supplies the product's OpenClaw capabilities. OpenClaw displays it as **AlignFirst Service**, with plugin ID `alignfirst-service`. Its root entry point registers feature modules; the first, `src/thread-handoff/`, owns the `thread_handoff` tool, delivery hook, recovery service and `openclaw thread-handoff` maintenance commands. Additional assistant capabilities can register through the same plugin.
 
@@ -95,7 +95,7 @@ The same templates serve a second platform, `codingAgent`: a Claude Code, Codex,
 
 ## Deployment
 
-The [`openclaw-alignfirst-assistant`](../../skills/openclaw-alignfirst-assistant/SKILL.md) skill owns creation
+The [`alignfirst-openclaw-setup`](../../skills/alignfirst-openclaw-setup/SKILL.md) skill owns creation
 and deployment. It assembles a version-controlled admin repository from a common base plus one channel
 overlay, one coding-agent overlay and the optional dev-server gateway. The generated runbooks derive
 configuration from the installed OpenClaw version, keep secrets outside git, and prepare managed
@@ -117,7 +117,7 @@ Pi deployment templates install the latest stable Pi on both Slack and Discord. 
 
 Outside the writable service `~/.alignfirst/` tree, all other managed instructions, settings/resource declarations, extensions, skills, npm/git package trees, native `bin` helpers, trust and path anchors retain controlled-maintenance protection. Root-owned sticky writable native anchors permit auth/session/cache writes without permitting replacement of root-owned managed entries. Do not freeze the whole native directory. Project trust governs discovery, not an OS sandbox or protection against project changes. Record one manually approved dedicated project/worktree parent; never silently trust the entire projects root.
 
-The protected launcher derives the Pi entry and Node requirement from the installed npm package metadata and execs `/usr/bin/node` with its protected CLI entry, preserving cwd, arguments, environment and project PATH. Packaged subagents reuse `process.execPath`. Both installed inventory/policy helpers run from root-owned `/opt/<service-user>/libexec`, not the mutable seed. They inventory all child and optional quota stores, reject ambiguous paths, aliases/overlaps and escaping package links, and retain resolved pre-unlock inventories for failure restoration. Native backup/recovery uses private explicit destination mappings and exact replacement, not a merge of executable trees. See the [deployment gate](../../skills/openclaw-alignfirst-assistant/SKILL.md#deployment-gate) of the `openclaw-alignfirst-assistant` skill and generated runbooks.
+The protected launcher derives the Pi entry and Node requirement from the installed npm package metadata and execs `/usr/bin/node` with its protected CLI entry, preserving cwd, arguments, environment and project PATH. Packaged subagents reuse `process.execPath`. Both installed inventory/policy helpers run from root-owned `/opt/<service-user>/libexec`, not the mutable seed. They inventory all child and optional quota stores, reject ambiguous paths, aliases/overlaps and escaping package links, and retain resolved pre-unlock inventories for failure restoration. Native backup/recovery uses private explicit destination mappings and exact replacement, not a merge of executable trees. See the [deployment gate](../../skills/alignfirst-openclaw-setup/SKILL.md#deployment-gate) of the `alignfirst-openclaw-setup` skill and generated runbooks.
 
 After building `alignfirst`, run `npm run test:openclaw-templates`. The stdlib suite renders each agent on one surface, alternating the gateway and work-files options, and checks script syntax, real AlignFirst validation, default/custom and multi-profile inventory, JSON and managed-block idempotence. Privileged and native commands are stand-ins that journal each call and the resulting owner, mode and immutable flag; the tests assert on that journal. They are POSIX shell scripts, except `install` and the maintenance `runuser`, which are Node scripts. In the runbooks fixture, `install` runs under the Node permission guard; the shell stand-ins do not. A pinned Pi run, with fake credentials, disposable state and network rejection, proves no-model startup, reserved resource discovery and credential writes beside read-only resources. Maintenance fixtures cover success, failure, signals, partial unlock, snapshot restoration and backup mapping. Runtime fixtures prove launcher and project-tool Node selection. These observations do not certify kernel ownership/immutable enforcement or real containment.
 

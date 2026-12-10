@@ -2,7 +2,7 @@
 
 `~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root and the sync preferences. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi or Antigravity assistant delegates with the built-in defaults of its own harness.
 
-This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `openclaw-alignfirst-assistant` skill.
+This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `alignfirst-openclaw-setup` skill.
 
 Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate` and `preferInstalled` when they are absent, and `{{CMD}} uninstall` removes `preferInstalled`. Both keep the other keys, the file's mode and a symlink.
 

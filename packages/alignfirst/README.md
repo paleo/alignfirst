@@ -96,7 +96,7 @@ Invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or
 The assistant runs on a server, under its own name in Slack or Discord. Install the setup skill for the coding agent that will prepare the deployment:
 
 ```sh
-npx skills add https://github.com/paleo/alignfirst --global --skill openclaw-alignfirst-assistant
+npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst-openclaw-setup
 ```
 
 Then ask that agent:

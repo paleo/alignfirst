@@ -26,7 +26,7 @@ import {
 
 const template = fileURLToPath(
   new URL(
-    "../../skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/",
+    "../../skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/",
     import.meta.url,
   ),
 );

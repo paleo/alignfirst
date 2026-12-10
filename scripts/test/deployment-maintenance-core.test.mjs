@@ -30,7 +30,7 @@ import {
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = join(
   repository,
-  "skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/base/infra/openclaw",
+  "skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/infra/openclaw",
 );
 const outcomes = {
   success: {},
