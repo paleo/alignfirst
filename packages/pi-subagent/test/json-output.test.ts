@@ -114,6 +114,30 @@ describe("bounded Pi JSON output", () => {
     expect(result.usage.totalTokens).toBe(10);
   });
 
+  it("attributes usage to the provider and model that spent it", () => {
+    const usage = answer().message.usage;
+    const nested = {
+      type: "entry_appended",
+      entry: { type: "usage", id: "nested", provider: "nested", model: "small", usage },
+    };
+    const result = parse([
+      header,
+      { type: "message_end", message: { ...answer().message, responseModel: "local-v2" } },
+      { type: "message_end", message: { role: "toolResult", toolCallId: "one", usage } },
+      nested,
+      nested,
+      { type: "agent_settled", aborted: false },
+    ]);
+    const tokens = Object.fromEntries(
+      result.modelUsage.map((entry) => [
+        `${entry.provider}/${entry.model}`,
+        entry.usage.totalTokens,
+      ]),
+    );
+    expect(tokens).toEqual({ "fixture/local-v2": 10, "nested/small": 5 });
+    expect(result.usage.totalTokens).toBe(15);
+  });
+
   it("preserves optional usage without adding reasoning to total tokens again", () => {
     const message = {
       ...answer().message,

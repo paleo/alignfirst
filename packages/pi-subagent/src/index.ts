@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import {
   type AgentToolResult,
   type ExtensionAPI,
@@ -6,14 +7,18 @@ import {
   hasTrustRequiringProjectResources,
   ProjectTrustStore,
 } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 import type { PiInvocation } from "./pi-process.js";
 import type { ManagedProcess } from "./process-tree.js";
 import { dispatch, OutputSchema, Parameters, type SubagentResult } from "./run.js";
 
+const MAX_LIVE_CHILDREN = 4;
+
 interface Owner {
   retired: boolean;
   calls: Set<LiveCall>;
+  heldSlots: number;
+  waitingCalls: (() => void)[];
   processes: Set<ManagedProcess>;
   cleanupDeadline?: number;
   trustedProject?: string;
@@ -81,10 +86,11 @@ export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<Pi
     name: "subagent",
     label: "Subagent",
     description:
-      "Delegate isolated synchronous Pi assignments. Use task, tasks (max eight; four concurrent), " +
-      "or chain with {previous}. Omitted agent selects the bundled worker. Children share files, not the parent " +
-      "conversation. Project profiles require explicit trusted scope. Do not detach work or launch daemons. " +
-      "Results total at most 50 KiB; request an explicit project file for larger deliverables.",
+      "Delegate one isolated synchronous Pi assignment per call. Several subagent calls in one message run " +
+      "in parallel; at most four children run at once and further calls queue. Omitted agent selects the " +
+      "bundled worker. Children share files, not the parent conversation. Project profiles require explicit " +
+      "trusted scope. Do not detach work or launch daemons. The result is at most 50 KiB; request an explicit " +
+      "project file for larger deliverables.",
     parameters: Parameters,
     outputSchema: OutputSchema,
     async execute(
@@ -94,6 +100,8 @@ export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<Pi
       onUpdate,
       ctx,
     ): Promise<AgentToolResult<SubagentResult | undefined>> {
+      if (unresolved.size > 0)
+        throw new Error("Subagent lifecycle cleanup is in progress or incomplete; launch refused.");
       const captured = owner;
       const controller = new AbortController();
       let cancellationDeadline: number | undefined;
@@ -112,7 +120,16 @@ export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<Pi
       signal?.addEventListener("abort", abort, { once: true });
       if (signal?.aborted || captured.retired) abort();
       const active = () => owner === captured && !captured.retired;
+      let slotted = false;
+      // A child whose cleanup failed stays owned and keeps its slot.
+      let retained: ManagedProcess | undefined;
       try {
+        slotted = await acquireSlot(captured, controller.signal, () =>
+          onUpdate?.({
+            content: [{ type: "text", text: "Waiting for a free subagent slot." }],
+            details: undefined,
+          }),
+        );
         const result = await dispatch(params, {
           cwd: ctx.cwd,
           model: ctx.model === undefined ? undefined : `${ctx.model.provider}/${ctx.model.id}`,
@@ -127,39 +144,40 @@ export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<Pi
           deadline: () => captured.cleanupDeadline ?? cancellationDeadline,
           own(child) {
             captured.processes.add(child);
+            retained = child;
           },
           release(child) {
             captured.processes.delete(child);
-          },
-          progress(text) {
-            if (active() && !controller.signal.aborted)
-              onUpdate?.({ content: [{ type: "text", text }], details: undefined });
+            retained = undefined;
           },
         });
+        if (active()) {
+          for (const { provider, model, usage } of result.modelUsage)
+            pi.appendUsage({ kind: "subagent", provider, model, usage, note: result.data.agent });
+        }
         return {
           content: [{ type: "text", text: result.text }],
           details: result.data,
           structuredContent: result.data,
-          usage: result.usage,
           isError: result.isError,
         };
       } finally {
+        if (slotted && retained === undefined) releaseSlot(captured);
         captured.calls.delete(call);
         signal?.removeEventListener("abort", abort);
         complete();
       }
     },
     renderCall(args) {
-      return new Text(
-        `subagent ${args.tasks !== undefined ? "parallel" : args.chain !== undefined ? "chain" : "single"}`,
-        0,
-        0,
-      );
+      // Arguments stream in, so the task can still be absent.
+      const preview = args.task === undefined ? "" : ` ${args.task.split("\n")[0]}`;
+      const text = displayable(`subagent ${args.agent ?? "worker"}${preview}`);
+      return new Text(truncateToWidth(text, 100), 0, 0);
     },
     renderResult(result, { expanded }) {
       const block = result.content.find((content) => content.type === "text");
       const text = block?.type === "text" ? block.text : "Subagent finished.";
-      return new Text(expanded ? text : text.split("\n").slice(0, 8).join("\n"), 0, 0);
+      return new Text(displayable(expanded ? text : text.split("\n").slice(0, 8).join("\n")), 0, 0);
     },
   });
 }
@@ -174,5 +192,47 @@ function projectTrustEstablished(ctx: ExtensionContext, owner: Owner): boolean {
 }
 
 function newOwner(): Owner {
-  return { retired: false, calls: new Set(), processes: new Set() };
+  return { retired: false, calls: new Set(), heldSlots: 0, waitingCalls: [], processes: new Set() };
+}
+
+async function acquireSlot(
+  owner: Owner,
+  signal: AbortSignal,
+  onWait: () => void,
+): Promise<boolean> {
+  if (signal.aborted) return false;
+  if (owner.heldSlots < MAX_LIVE_CHILDREN) {
+    ++owner.heldSlots;
+    return true;
+  }
+  return new Promise((resolve) => {
+    const grant = () => {
+      signal.removeEventListener("abort", cancel);
+      resolve(true);
+    };
+    const cancel = () => {
+      owner.waitingCalls.splice(owner.waitingCalls.indexOf(grant), 1);
+      resolve(false);
+    };
+    // Queued before the progress update, so a call submitted from it queues behind this one.
+    owner.waitingCalls.push(grant);
+    signal.addEventListener("abort", cancel, { once: true });
+    // Progress updates are best effort.
+    try {
+      onWait();
+    } catch {}
+  });
+}
+
+// A released slot passes directly to the first waiting call, so a later arrival cannot take it.
+function releaseSlot(owner: Owner): void {
+  const next = owner.waitingCalls.shift();
+  if (next === undefined) --owner.heldSlots;
+  else next();
+}
+
+// Pi's TUI passes terminal controls through; task, profile and output previews must not drive the
+// terminal.
+function displayable(text: string): string {
+  return stripVTControlCharacters(text).replace(/(?![\n\t])\p{Cc}/gu, "");
 }

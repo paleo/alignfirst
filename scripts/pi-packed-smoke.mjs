@@ -126,30 +126,22 @@ async function createRuntime() {
 async function callSubagent() {
   const result = await call("subagent", { task: "Return the fixture answer" });
   assert.equal(result.isError, false, JSON.stringify(result));
-  assert.equal(result.structuredContent.results[0].output, "PACKED-CHILD-OK");
+  assert.equal(result.structuredContent.output, "PACKED-CHILD-OK");
 }
 
 async function callBackground() {
   const started = (await call("background", { action: "start", command: "exit 0" }))
     .structuredContent.job;
-  await waitFor(async () => {
-    const { job } = (await call("background", { action: "status", id: started.id }))
-      .structuredContent;
-    assert.notEqual(job.status, "failed", JSON.stringify(job));
-    return job.status === "succeeded";
-  });
+  const { jobs, timedOut } = (
+    await call("background", { action: "wait", ids: [started.id], timeoutSeconds: 10 })
+  ).structuredContent;
+  assert.equal(timedOut, false, "Packed smoke wait timed out");
+  const job = jobs.find((job) => job.id === started.id);
+  assert.equal(job?.status, "succeeded", JSON.stringify(jobs));
 }
 
 async function call(name, input) {
   const tool = runtime.session.agent.state.tools.find((tool) => tool.name === name);
   assert(tool, `Missing tool ${name}`);
   return tool.execute("packed-smoke", input);
-}
-
-async function waitFor(check) {
-  const deadline = Date.now() + 10000;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error("Packed smoke watchdog expired");
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
 }

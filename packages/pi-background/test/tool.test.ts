@@ -15,6 +15,7 @@ import {
 
 const TEST_GRACE_MS = 300;
 const waitCommand = "while [ ! -f release ]; do sleep 0.02; done; printf 'done'; exit 0";
+const secondWaitCommand = "while [ ! -f release2 ]; do sleep 0.02; done";
 
 describe("public background actions", () => {
   it.each([
@@ -30,6 +31,9 @@ describe("public background actions", () => {
       maxBytes,
     })),
     { action: "stop", id: "c710e799-2adf-4e40-a514-51a26bdd3631", maxBytes: 1 },
+    { action: "wait", ids: [] },
+    { action: "wait", timeoutSeconds: 0 },
+    { action: "wait", id: "c710e799-2adf-4e40-a514-51a26bdd3631" },
   ])("refuses invalid input %j", (input) => {
     expect(() => validateInput(input)).toThrow();
   });
@@ -381,6 +385,206 @@ describe("public background actions", () => {
       await waitFor(() => h.requests.length === 1);
       expect(jobFrom(await h.call({ action: "status", id: job.id })).status).toBe("succeeded");
     } finally {
+      await h.close();
+    }
+  });
+
+  it("waits for the running jobs and reports them instead of a completion turn", async () => {
+    const h = await host();
+    try {
+      const job = jobFrom(await h.call({ action: "start", command: waitCommand }));
+      const waiting = h.call({ action: "wait" });
+      writeFileSync(join(h.cwd, "release"), "go");
+      expect(await waiting).toMatchObject({
+        jobs: [{ id: job.id, status: "succeeded" }],
+        running: [],
+        timedOut: false,
+      });
+      await h.runtime.session.waitForIdle();
+      expect(h.requests).toHaveLength(0);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("returns on the first resolved job with any and lists the others as running", async () => {
+    const h = await host();
+    try {
+      const first = jobFrom(await h.call({ action: "start", command: waitCommand }));
+      const second = jobFrom(await h.call({ action: "start", command: secondWaitCommand }));
+      const waiting = h.call({ action: "wait", ids: [first.id, second.id], any: true });
+      writeFileSync(join(h.cwd, "release"), "go");
+      expect(await waiting).toMatchObject({
+        jobs: [{ id: first.id, status: "succeeded" }],
+        running: [{ id: second.id, status: "running" }],
+        timedOut: false,
+      });
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("times out with the job still running, which later sends its notice", async () => {
+    const h = await host();
+    try {
+      const job = jobFrom(await h.call({ action: "start", command: waitCommand }));
+      expect(await h.call({ action: "wait", timeoutSeconds: 1 })).toMatchObject({
+        jobs: [],
+        running: [{ id: job.id, status: "running" }],
+        timedOut: true,
+      });
+      writeFileSync(join(h.cwd, "release"), "go");
+      await waitFor(() => h.requests.length === 1);
+      expect(JSON.stringify(h.requests[0])).toContain(job.id);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("releases the held notice of a job that finished during an interrupted wait", async () => {
+    const h = await host();
+    const controller = new AbortController();
+    try {
+      const first = jobFrom(await h.call({ action: "start", command: waitCommand }));
+      const second = jobFrom(await h.call({ action: "start", command: secondWaitCommand }));
+      const waiting = h.call({ action: "wait" }, controller.signal);
+      const observed = Promise.allSettled([waiting]);
+      writeFileSync(join(h.cwd, "release"), "go");
+      await waitJob(h, first.id);
+      expect(h.requests).toHaveLength(0);
+      controller.abort();
+      expect(await observed).toMatchObject([{ status: "rejected" }]);
+      await waitFor(() => h.requests.length === 1);
+      expect(JSON.stringify(h.requests[0])).toContain(first.id);
+      expect(jobFrom(await h.call({ action: "status", id: second.id })).status).toBe("running");
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("reports a job whose cleanup failed instead of blocking", async () => {
+    let attempts = 0;
+    const h = await host({
+      background: {
+        launch(options) {
+          const managed = importLaunch(options);
+          const original = managed.stop;
+          managed.stop = async (deadline) => {
+            if (++attempts === 1) throw new Error("controlled inspection denied");
+            return original(deadline ?? Date.now() + TEST_GRACE_MS);
+          };
+          return managed;
+        },
+      },
+    });
+    try {
+      const job = jobFrom(await h.call({ action: "start", command: waitCommand }));
+      await expect(h.call({ action: "stop", id: job.id })).rejects.toThrow();
+      expect(await h.call({ action: "wait", ids: [job.id] })).toMatchObject({
+        jobs: [{ id: job.id, status: "running", error: expect.any(String) }],
+        running: [],
+        timedOut: false,
+      });
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("waits for a job whose stop is still cleaning up", async () => {
+    const cleanupEntered = gate();
+    const cleanupGate = gate();
+    const h = await host({
+      background: {
+        launch(options) {
+          const managed = importLaunch(options);
+          const original = managed.stop;
+          managed.stop = async (deadline) => {
+            cleanupEntered.release();
+            await cleanupGate.promise;
+            return original(deadline ?? Date.now() + TEST_GRACE_MS);
+          };
+          return managed;
+        },
+      },
+    });
+    try {
+      const job = jobFrom(await h.call({ action: "start", command: waitCommand }));
+      const stopping = h.call({ action: "stop", id: job.id });
+      await cleanupEntered.promise;
+      const waiting = h.call({ action: "wait" });
+      cleanupGate.release();
+      expect(await waiting).toMatchObject({
+        jobs: [{ id: job.id, status: "cancelled" }],
+        running: [],
+        timedOut: false,
+      });
+      await stopping;
+    } finally {
+      cleanupGate.release();
+      await h.close();
+    }
+  });
+
+  it("reports to a wait a launch that ended before its acknowledgement, without a notice", async () => {
+    const entered = gate();
+    const acknowledgement = gate();
+    let managed: ManagedProcess | undefined;
+    const h = await host({
+      background: {
+        launch(options) {
+          managed = importLaunch(options);
+          return managed;
+        },
+        beforeAcknowledge: async () => {
+          entered.release();
+          await acknowledgement.promise;
+        },
+      },
+    });
+    try {
+      const starting = h.call({ action: "start", command: "true" });
+      await entered.promise;
+      if (!managed) throw new Error("Missing process.");
+      await managed.exited;
+      await managed.stop();
+      // Lets the registry record the terminal status before the wait selects its jobs.
+      await new Promise((resolve) => setImmediate(resolve));
+      const waiting = h.call({ action: "wait" });
+      acknowledgement.release();
+      const job = jobFrom(await starting);
+      expect(await waiting).toMatchObject({ jobs: [{ id: job.id, status: "succeeded" }] });
+      await h.runtime.session.waitForIdle();
+      expect(h.requests).toHaveLength(0);
+    } finally {
+      acknowledgement.release();
+      await h.close();
+    }
+  });
+
+  it("keeps the wait timeout while a launch awaits acknowledgement", async () => {
+    const entered = gate();
+    const acknowledgement = gate();
+    const h = await host({
+      background: {
+        beforeAcknowledge: async () => {
+          entered.release();
+          await acknowledgement.promise;
+        },
+      },
+    });
+    try {
+      const starting = h.call({ action: "start", command: waitCommand });
+      await entered.promise;
+      expect(await h.call({ action: "wait", timeoutSeconds: 1 })).toEqual({
+        action: "wait",
+        jobs: [],
+        running: [],
+        timedOut: true,
+      });
+      acknowledgement.release();
+      await starting;
+    } finally {
+      acknowledgement.release();
       await h.close();
     }
   });

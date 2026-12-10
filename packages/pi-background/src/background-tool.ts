@@ -3,6 +3,10 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { type JobMetadata, type JobRegistry, jobMetadata } from "./jobs.js";
 
+const Handle = Type.String({
+  pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+});
+
 export const Parameters = Type.Union([
   Type.Object(
     {
@@ -20,10 +24,17 @@ export const Parameters = Type.Union([
   Type.Object(
     {
       action: Type.Literal("output"),
-      id: Type.String({
-        pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-      }),
+      id: Handle,
       maxBytes: Type.Optional(Type.Integer({ minimum: 1, maximum: 51200 })),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("wait"),
+      ids: Type.Optional(Type.Array(Handle, { minItems: 1, maxItems: 32 })),
+      any: Type.Optional(Type.Boolean()),
+      timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 86400 })),
     },
     { additionalProperties: false },
   ),
@@ -81,21 +92,22 @@ export const OutputSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
+  Type.Object(
+    {
+      action: Type.Literal("wait"),
+      jobs: Type.Array(JobSchema, { maxItems: 32 }),
+      running: Type.Array(JobSchema, { maxItems: 32 }),
+      timedOut: Type.Boolean(),
+    },
+    { additionalProperties: false },
+  ),
 ]);
 
 export type BackgroundInput = Static<typeof Parameters>;
 export type BackgroundResult = Static<typeof OutputSchema>;
 
 function handleAction<T extends string>(action: T) {
-  return Type.Object(
-    {
-      action: Type.Literal(action),
-      id: Type.String({
-        pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-      }),
-    },
-    { additionalProperties: false },
-  );
+  return Type.Object({ action: Type.Literal(action), id: Handle }, { additionalProperties: false });
 }
 
 export function validateInput(input: unknown): asserts input is BackgroundInput {
@@ -130,12 +142,14 @@ export async function executeAction(
   input: BackgroundInput,
   registry: JobRegistry,
   ctx: ExtensionContext,
+  signal: AbortSignal | undefined,
   start: (input: { command: string; cwd?: string; label?: string }) => Promise<JobMetadata>,
 ): Promise<BackgroundResult> {
   validateInput(input);
   if (input.action === "start" && "command" in input)
     return { action: "start", job: await start(input) };
   if (input.action === "list") return { action: "list", jobs: registry.list() };
+  if (input.action === "wait") return { action: "wait", ...(await registry.wait(input, signal)) };
   if (!("id" in input)) throw new Error("Background action requires a handle.");
   if (input.action === "stop") return { action: "stop", job: await registry.stop(input.id) };
   if (input.action === "clear") {

@@ -14,15 +14,11 @@ afterEach(() => {
 
 describe("dispatch", () => {
   it.each([
-    { tasks: [] },
+    {},
     { task: " " },
     { task: "x", thinking: "extreme" },
     { task: "x", tasks: [{ task: "y" }] },
-    { tasks: [{ task: "x" }], cwd: "elsewhere" },
-    { chain: [{ task: "" }] },
-    { tasks: Array.from({ length: 9 }, () => ({ task: "x" })) },
-    { task: "x", confirmProjectAgents: false },
-  ])("rejects invalid/mixed input %#", async (input) => {
+  ])("rejects invalid input %#", async (input) => {
     await expect(dispatch(input, context())).rejects.toThrow();
   });
 
@@ -38,27 +34,17 @@ describe("dispatch", () => {
       captured.push(assignment);
       return success(assignment.task);
     };
-    const result = await dispatch(
-      {
-        tasks: [
-          { task: "one", agent: "named", cwd: "child" },
-          { task: "two", agent: "named", model: "task/model", thinking: "max" },
-          { task: "three" },
-        ],
-        thinking: "low",
-      },
-      ctx,
-    );
+    await dispatch({ task: "one", agent: "named", cwd: "child", thinking: "low" }, ctx);
+    const overridden = await dispatch({ task: "two", agent: "named", model: "task/model" }, ctx);
+    await dispatch({ task: "three" }, ctx);
     expect(captured[0]).toMatchObject({
       cwd: join(ctx.cwd, "child"),
       model: "profile/model",
       thinking: "low",
     });
-    expect(captured[1]).toMatchObject({ model: "task/model", thinking: "max" });
-    expect(captured[2]).toMatchObject({ model: "parent/model", thinking: "low" });
-    expect(result.usage.totalTokens).toBe(15);
-    const top = await dispatch({ task: "top", agent: "named", model: "top/model" }, ctx);
-    expect(top.data.results[0]).toMatchObject({ model: "top/model", thinking: "high" });
+    expect(captured[1]).toMatchObject({ model: "task/model", thinking: "high" });
+    expect(captured[2]).toMatchObject({ model: "parent/model", thinking: "high" });
+    expect(overridden.data).toMatchObject({ model: "task/model", thinking: "high" });
   });
 
   it("keeps parent project profile discovery independent of task cwd", async () => {
@@ -74,7 +60,7 @@ describe("dispatch", () => {
       { task: "work", cwd: "child", agentScope: "both" },
       { ...ctx, trusted: true },
     );
-    expect(result.data.results[0]).toMatchObject({
+    expect(result.data).toMatchObject({
       model: "parent/profile",
       agentSource: "project",
       cwd: join(ctx.cwd, "child"),
@@ -82,89 +68,27 @@ describe("dispatch", () => {
     await expect(dispatch({ task: "work", agentScope: "both" }, ctx)).rejects.toThrow();
   });
 
-  it("limits concurrency to four and preserves input order and successful siblings", async () => {
+  it("refuses oversized result metadata before launch", async () => {
     const ctx = context();
-    let live = 0;
-    let peak = 0;
+    let launches = 0;
     ctx.runner = async (assignment) => {
-      peak = Math.max(peak, ++live);
-      await new Promise((resolve) => setTimeout(resolve, 15 - Number(assignment.task)));
-      --live;
-      return {
-        ...success(assignment.task),
-        status: assignment.task === "2" ? "failed" : "succeeded",
-      };
+      ++launches;
+      return success(assignment.task);
     };
-    const result = await dispatch(
-      { tasks: Array.from({ length: 8 }, (_, index) => ({ task: String(index) })) },
-      ctx,
-    );
-    expect(peak).toBe(4);
-    expect(result.isError).toBe(true);
-    expect(result.data.results.map((task) => task.output)).toEqual([
-      "0",
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
-      "6",
-      "7",
-    ]);
-    expect(result.data.results.filter((task) => task.status === "succeeded")).toHaveLength(7);
+    await expect(dispatch({ task: "x", model: "m".repeat(9 * 1024) }, ctx)).rejects.toThrow();
+    expect(launches).toBe(0);
   });
 
-  it("substitutes literal predecessor output and stops chains on failure", async () => {
-    const ctx = context();
-    const tasks: string[] = [];
-    ctx.runner = async (assignment) => {
-      tasks.push(assignment.task);
-      return {
-        ...success(assignment.task === "first" ? "$& literal" : "second"),
-        status: tasks.length === 2 ? "failed" : "succeeded",
-      };
-    };
-    const result = await dispatch(
-      { chain: [{ task: "first" }, { task: "next {previous}" }, { task: "never" }] },
-      ctx,
-    );
-    expect(tasks).toEqual(["first", "next $& literal"]);
-    expect(result.data.results).toHaveLength(2);
-    expect(result.isError).toBe(true);
-  });
-
-  it("refuses a truncated chain handoff", async () => {
-    const ctx = context();
-    ctx.runner = async () => ({ ...success("partial"), truncated: true });
-    const result = await dispatch({ chain: [{ task: "first" }, { task: "next {previous}" }] }, ctx);
-    expect(result.data.results).toHaveLength(1);
-    expect(result.data.results[0]).toMatchObject({ status: "failed", truncated: true });
-  });
-
-  it("budgets headings as well as answers across a long chain", async () => {
-    const ctx = context();
-    ctx.runner = async () => success("x".repeat(75));
-    const result = await dispatch(
-      { chain: Array.from({ length: 500 }, () => ({ task: "x" })) },
-      ctx,
-    );
-    expect(result.data.results).toHaveLength(500);
-    expect(Buffer.byteLength(result.text)).toBeLessThanOrEqual(50 * 1024);
-    expect(result.data.results.every((task) => task.truncated)).toBe(true);
-  });
-
-  it("bounds total model content and retained text across parallel results", async () => {
+  it("bounds the answer to 40 KiB and the model content to 50 KiB", async () => {
     const ctx = context();
     ctx.runner = async () => ({
       ...success("😀".repeat(30_000)),
       error: "diagnostic".repeat(2000),
     });
-    const result = await dispatch({ tasks: Array.from({ length: 8 }, () => ({ task: "x" })) }, ctx);
+    const result = await dispatch({ task: "x" }, ctx);
+    expect(Buffer.byteLength(result.data.output)).toBeLessThanOrEqual(40 * 1024);
     expect(Buffer.byteLength(result.text)).toBeLessThanOrEqual(50 * 1024);
-    expect(result.data.results.every((task) => task.truncated)).toBe(true);
-    expect(
-      result.data.results.reduce((sum, task) => sum + Buffer.byteLength(task.output), 0),
-    ).toBeLessThanOrEqual(40 * 1024);
+    expect(result.data.truncated).toBe(true);
   });
 });
 
@@ -192,5 +116,6 @@ function success(output: string): PiOutcome {
     output,
     truncated: false,
     usage: { ...emptyUsage(), input: 2, output: 3, totalTokens: 5 },
+    modelUsage: [],
   };
 }

@@ -67,18 +67,18 @@ export default function provider(pi: ExtensionAPI) {
       queueMicrotask(() => {
         stream.push({ type: "start", partial: message });
         if (isParent && !calledTool) {
-          const toolCall = {
-            type: "toolCall" as const,
-            id: "fixture-subagent",
-            name: "subagent",
-            arguments: {
-              tasks: [{ task: parentTask }, { task: "second assignment" }],
-              agentScope: process.env.SUBAGENT_PARENT_SCOPE ?? "user",
-            },
-          };
-          message.content.push(toolCall);
-          stream.push({ type: "toolcall_start", contentIndex: 0, partial: message });
-          stream.push({ type: "toolcall_end", contentIndex: 0, toolCall, partial: message });
+          const agentScope = process.env.SUBAGENT_PARENT_SCOPE ?? "user";
+          for (const [index, task] of [parentTask, "second assignment"].entries()) {
+            const toolCall = {
+              type: "toolCall" as const,
+              id: `fixture-subagent-${index}`,
+              name: "subagent",
+              arguments: { task, agentScope },
+            };
+            message.content.push(toolCall);
+            stream.push({ type: "toolcall_start", contentIndex: index, partial: message });
+            stream.push({ type: "toolcall_end", contentIndex: index, toolCall, partial: message });
+          }
           message.stopReason = "toolUse";
           stream.push({ type: "done", reason: "toolUse", message });
         } else if (command !== undefined && !calledTool) {

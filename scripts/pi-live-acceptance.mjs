@@ -6,7 +6,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -17,6 +19,8 @@ const repository = dirname(dirname(fileURLToPath(import.meta.url)));
 const root = mkdtempSync(join(tmpdir(), "pi-live-acceptance-"));
 const artifacts = mkdtempSync(join(tmpdir(), "pi-live-evidence-"));
 const sourceAgent = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent");
+const withheldVariable =
+  /API_KEY|TOKEN|SECRET|PASSWORD|^(CLAUDE|CODEX_|ANTIGRAVITY_|PI_(?!ACCEPTANCE_))|^AI_AGENT$/;
 
 try {
   assert(
@@ -33,15 +37,16 @@ function run() {
   const model = readAcceptanceModel();
   const agentDir = join(root, "home/.pi/agent");
   mkdirSync(agentDir, { recursive: true });
-  const auth = JSON.parse(readFileSync(join(sourceAgent, "auth.json"), "utf8"));
+  const authFile = join(sourceAgent, "auth.json");
+  const auth = JSON.parse(readFileSync(authFile, "utf8"));
   const provider = model.split("/")[0];
   const modelId = model.slice(provider.length + 1);
   assert(auth[provider], `BLOCKED: no existing credential for ${provider}`);
-  writeFileSync(join(agentDir, "auth.json"), JSON.stringify({ [provider]: auth[provider] }), {
-    mode: 0o600,
-  });
+  // A copy would refresh an OAuth token on its own and invalidate the user's login. Through the
+  // link, Pi writes a refresh back to the real file under its lock on the resolved path.
+  symlinkSync(realpathSync(authFile), join(agentDir, "auth.json"));
   const env = {
-    ...process.env,
+    ...withoutInheritedSession(process.env),
     HOME: join(root, "home"),
     PI_CODING_AGENT_DIR: agentDir,
     PI_CODING_AGENT_SESSION_DIR: join(root, "sessions"),
@@ -51,20 +56,6 @@ function run() {
     PI_ACCEPTANCE_MODEL: model,
     PI_ACCEPTANCE_ARTIFACTS: artifacts,
   };
-  for (const key of Object.keys(env)) {
-    if (
-      /API_KEY|TOKEN|SECRET|PASSWORD/.test(key) ||
-      [
-        "NODE_OPTIONS",
-        "NODE_PATH",
-        "PI_PACKAGE_DIR",
-        "PI_MANAGED_INSTALL_ROOT",
-        "npm_config_user_agent",
-        "ALIGNFIRST_DELEGATED_AGENT",
-      ].includes(key)
-    )
-      delete env[key];
-  }
   const tarballs = ["docmap", "alignfirst", "pi-subagent", "pi-background"].map((name) => {
     const output = JSON.parse(
       execFileSync("npm", ["pack", "--json", "--pack-destination", root], {
@@ -83,7 +74,7 @@ function run() {
       "--omit=peer",
       "--no-audit",
       "--no-fund",
-      "@earendil-works/pi-coding-agent@1.7.0",
+      "@earendil-works/pi-coding-agent@1.9.0",
       ...tarballs,
     ],
     { cwd: root, stdio: "pipe" },
@@ -141,6 +132,23 @@ function run() {
     stdio: "inherit",
     timeout: 900000,
   });
+}
+
+// Credentials, Node overrides and the variables of the harness that runs this script, such as
+// CLAUDECODE, must not reach the tested Pi or the coding agents it launches.
+function withoutInheritedSession(source) {
+  return Object.fromEntries(
+    Object.entries(source).filter(
+      ([key]) =>
+        !withheldVariable.test(key) &&
+        ![
+          "NODE_OPTIONS",
+          "NODE_PATH",
+          "npm_config_user_agent",
+          "ALIGNFIRST_DELEGATED_AGENT",
+        ].includes(key),
+    ),
+  );
 }
 
 // The environment wins over the git-ignored scripts/.env, which keeps model versions out of git.

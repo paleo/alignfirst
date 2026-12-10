@@ -26,7 +26,19 @@ export interface ParsedOutput {
   output: string;
   truncated: boolean;
   usage: Usage;
+  modelUsage: ModelUsage[];
   error?: string;
+}
+
+export interface ModelUsage {
+  provider: string;
+  model: string;
+  usage: Usage;
+}
+
+interface ModelRef {
+  provider: string;
+  model: string;
 }
 
 interface State {
@@ -39,6 +51,8 @@ interface State {
   error?: string;
   protocolError?: string;
   usage: Usage;
+  modelUsage: Map<string, ModelUsage>;
+  latestModel?: ModelRef;
   finalized: Set<string>;
   assistantEpoch: number;
 }
@@ -54,6 +68,7 @@ export function createJsonOutput(): JsonOutput {
     output: "",
     truncated: false,
     usage: emptyUsage(),
+    modelUsage: new Map(),
     finalized: new Set(),
     assistantEpoch: 0,
   };
@@ -101,7 +116,13 @@ export function createJsonOutput(): JsonOutput {
                   : state.output.trim() === ""
                     ? "Pi settled without a final answer."
                     : undefined)));
-      return { output: state.output, truncated: state.truncated, usage: state.usage, error };
+      return {
+        output: state.output,
+        truncated: state.truncated,
+        usage: state.usage,
+        modelUsage: [...state.modelUsage.values()],
+        error,
+      };
     },
   };
 }
@@ -127,7 +148,7 @@ function parseLine(line: string, state: State): void {
           typeof event.timestamp !== "string" ||
           !Number.isFinite(Date.parse(event.timestamp))
         ) {
-          throw new Error("Invalid Pi 1.4.0 session header.");
+          throw new Error("Invalid Pi session header.");
         }
         state.header = true;
         return;
@@ -143,6 +164,9 @@ function parseLine(line: string, state: State): void {
         return;
       case "message_end":
         captureMessage(event.message, state);
+        return;
+      case "entry_appended":
+        captureUsageEntry(event.entry, state);
         return;
       case "agent_settled":
         if (typeof event.aborted !== "boolean")
@@ -183,11 +207,15 @@ function captureMessage(message: unknown, state: State): void {
   state.settled = false;
   if (message.role === "toolResult") {
     if (typeof message.toolCallId !== "string") throw new Error("Invalid toolResult ID.");
-    captureUsage(message.usage, `tool:${message.toolCallId}`, state);
+    if (state.latestModel !== undefined)
+      captureUsage(message.usage, `tool:${message.toolCallId}`, state.latestModel, state);
     return;
   }
   if (message.role !== "assistant") return;
+  const model = message.responseModel ?? message.model;
   if (
+    typeof message.provider !== "string" ||
+    typeof model !== "string" ||
     !Array.isArray(message.content) ||
     typeof message.stopReason !== "string" ||
     !STOP_REASONS.has(message.stopReason) ||
@@ -218,10 +246,28 @@ function captureMessage(message: unknown, state: State): void {
     typeof message.responseId === "string"
       ? message.responseId
       : `${message.provider}/${message.model}/${message.timestamp}`;
-  captureUsage(message.usage, `assistant:${state.assistantEpoch}:${id}`, state);
+  state.latestModel = { provider: message.provider, model };
+  captureUsage(message.usage, `assistant:${state.assistantEpoch}:${id}`, state.latestModel, state);
 }
 
-function captureUsage(value: unknown, id: string, state: State): void {
+function captureUsageEntry(entry: unknown, state: State): void {
+  if (
+    !record(entry) ||
+    entry.type !== "usage" ||
+    typeof entry.id !== "string" ||
+    typeof entry.provider !== "string" ||
+    typeof entry.model !== "string"
+  )
+    return;
+  captureUsage(
+    entry.usage,
+    `entry:${entry.id}`,
+    { provider: entry.provider, model: entry.model },
+    state,
+  );
+}
+
+function captureUsage(value: unknown, id: string, source: ModelRef, state: State): void {
   const key = createHash("sha256").update(id).digest("hex");
   if (value === undefined || state.finalized.has(key)) return;
   if (!record(value) || !record(value.cost)) throw new Error("Invalid finalized usage.");
@@ -249,6 +295,10 @@ function captureUsage(value: unknown, id: string, state: State): void {
     usage.cost[key] = count;
   }
   addUsage(state.usage, usage);
+  const pair = `${source.provider}/${source.model}`;
+  const recorded = state.modelUsage.get(pair);
+  if (recorded === undefined) state.modelUsage.set(pair, { ...source, usage });
+  else addUsage(recorded.usage, usage);
   state.finalized.add(key);
 }
 
@@ -263,7 +313,7 @@ export function emptyUsage(): Usage {
   };
 }
 
-export function addUsage(total: Usage, value: Usage): void {
+function addUsage(total: Usage, value: Usage): void {
   const updated = { ...total, cost: { ...total.cost } };
   for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const) {
     updated[key] += value[key];

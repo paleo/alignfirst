@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { readPackedFilename } from "./npm-pack.mjs";
 import { verifyPackagedWorkspaces } from "./test/packaged-workspace-acceptance.mjs";
 
-const PI_HOST_VERSION = "1.7.0";
+const PI_HOST_VERSION = "1.9.0";
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const installRoot = mkdtempSync(join(tmpdir(), "alignfirst-release-"));
