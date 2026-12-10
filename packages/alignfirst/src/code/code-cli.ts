@@ -1052,6 +1052,7 @@ export function buildRunConfig(input: RunInput): RunConfig {
       catchupContent: input.catchupContent,
       contextContent: input.contextContent,
       form: input.form,
+      harness: code.harness,
     }),
     sessionFilePath: input.sessionFilePath,
     nativeContext: nativeContext(code),

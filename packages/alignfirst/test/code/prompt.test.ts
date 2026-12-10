@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildPrompt } from "../../src/code/prompt.js";
 
-const RESUMED = { form: "alignfirst", newSession: false };
+const RESUMED = { form: "alignfirst", newSession: false, harness: "claude" } as const;
 
 describe("buildPrompt", () => {
   it("preserves the raw message when no protocol or context is supplied", () => {
@@ -25,5 +25,18 @@ describe("buildPrompt", () => {
     expect(prompt).toContain(message);
     expect(prompt.indexOf(contextContent)).toBeLessThan(prompt.indexOf(catchupContent));
     expect(prompt.indexOf(catchupContent)).toBeLessThan(prompt.indexOf(message));
+  });
+
+  it.each(["claude", "pi", "agy"] as const)(
+    "opens a new %s session without a run context",
+    (harness) => {
+      const message = "Go.";
+      expect(buildPrompt({ ...RESUMED, newSession: true, harness, message })).toBe(message);
+    },
+  );
+
+  it("tells a new Codex session to wait for its jobs before ending its turn", () => {
+    const prompt = buildPrompt({ ...RESUMED, newSession: true, harness: "codex", message: "Go." });
+    expect(prompt).toMatch(/## Run context\n\n.*wait for each one you started/);
   });
 });
