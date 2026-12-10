@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   createAgentSessionFromServices,
@@ -234,7 +234,9 @@ async function assistant() {
     "fixture",
   );
   git("-C", project, "worktree", "add", "--quiet", "-b", "test-worktree", worktree);
-  for (const directory of [project, worktree]) mkdirSync(join(directory, ".plans"));
+  // A linked worktree reaches .plans through the main worktree, as AlignFirst workspaces do.
+  mkdirSync(join(project, ".plans"));
+  symlinkSync(join(project, ".plans"), join(worktree, ".plans"));
   const h = await parent(["background", "bash"], project);
   const key = `live-${crypto.randomUUID()}`;
   try {
