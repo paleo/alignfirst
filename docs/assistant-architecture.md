@@ -160,7 +160,13 @@ The CLI creates a missing companion before launch, independently of permission m
 
 ### Termination and Status
 
-On handled termination, the CLI seals the session file (`status: failed`, `exitReason: terminated`), sends `SIGTERM` to its child, and escalates to `SIGKILL` after its two-second grace. The assistant's harness owns attached process-tree supervision; this does not promise crash-proof descendant cleanup.
+On POSIX, the agent runs in its own process group, so terminal signals reach only the CLI. Pi's headless mode handles `SIGTERM` but not `SIGINT`: a Ctrl+C delivered to Pi would kill it before its extensions stop their background jobs.
+
+On `SIGINT`, `SIGTERM` or `SIGHUP`, the CLI seals the session file (`status: failed`, `exitReason: terminated`) and sends `SIGTERM` to the agent. Once the agent exits, or after its two-second grace, the CLI sends `SIGKILL` to the agent's process group. Claude and Pi shut down on `SIGTERM`; `codex exec` handles it as Ctrl-C, and on Linux its commands receive a parent-death signal.
+
+Ctrl+Z suspends only the CLI. The agent keeps working until its output pipe fills.
+
+The assistant's harness owns attached process-tree supervision. A `SIGKILL` of the CLI leaves the detached agent running until a write to its closed output pipe fails. This does not promise crash-proof descendant cleanup.
 
 Abrupt host loss, a crash or `SIGKILL` can leave a stale `running` status. Status queries and launch scans seal a record as `terminated` only when its `machineId` matches this installation and its process is conclusively gone: probing the pid returns `ESRCH`, or the pid exists and its readable Linux start time differs from the recorded one. Status prints `machineId` after `pid`.
 

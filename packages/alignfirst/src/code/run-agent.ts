@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { constants } from "node:os";
 
 import {
   ASSISTANT_HARNESS_VARIABLE,
@@ -15,6 +16,10 @@ import {
 } from "./session-file.js";
 
 const TERMINATION_GRACE_MS = 2000;
+const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+// In its own process group, the agent receives no terminal signal: Ctrl+C reaches only this
+// process, which stops the agent with `SIGTERM`. Pi's headless mode does not handle `SIGINT`.
+const DETACH_AGENT = process.platform !== "win32";
 
 // Every harness's session identity, and the assistant's harness request: the agent starts its own
 // session, so it inherits none of them.
@@ -115,12 +120,15 @@ export interface AgentAdapter {
 export type SpawnAgentProcess = (
   command: string,
   args: readonly string[],
-  options: {
-    cwd: string;
-    env: NodeJS.ProcessEnv;
-    stdio: ["pipe", "pipe", "pipe"];
-  },
+  options: AgentSpawnOptions,
 ) => ChildProcess;
+
+export interface AgentSpawnOptions {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  stdio: ["pipe", "pipe", "pipe"];
+  detached: boolean;
+}
 
 export async function runAgent(
   config: RunConfig,
@@ -162,11 +170,7 @@ export async function runAgent(
 function spawnDirectChild(
   command: string,
   args: readonly string[],
-  options: {
-    cwd: string;
-    env: NodeJS.ProcessEnv;
-    stdio: ["pipe", "pipe", "pipe"];
-  },
+  options: AgentSpawnOptions,
 ): ChildProcess {
   return spawn(command, args, options);
 }
@@ -212,6 +216,7 @@ function spawnAgent(
     cwd: config.cwd,
     env: config.env,
     stdio: ["pipe", "pipe", "pipe"],
+    detached: DETACH_AGENT,
   });
   const detachChildGuards = guardChildLifecycle(child, config.sessionFilePath, state);
   let buffer = "";
@@ -316,9 +321,9 @@ function guardChildLifecycle(
   sessionFilePath: string,
   state: AgentProtocolState,
 ): () => void {
-  // Seal the session, ask the child to stop, then force-kill it after a short grace period so
-  // interrupted runs leave neither a stale session record nor an orphaned child process.
-  const forceKill = () => signalChild(child, "SIGKILL");
+  // Seal the session, ask the agent to stop, then force-kill its process group after a grace
+  // period, so interrupted runs leave neither a stale session record nor orphaned processes.
+  const forceKill = () => killAgentGroup(child);
   const onSignal = async (signal: NodeJS.Signals) => {
     try {
       applyCompletion(sessionFilePath, buildTerminationUpdate(signal, state, new Date()));
@@ -328,25 +333,21 @@ function guardChildLifecycle(
     signalChild(child, "SIGTERM");
     await waitForChildExit(child, TERMINATION_GRACE_MS);
     forceKill();
-    process.exit(signal === "SIGINT" ? 130 : 143);
+    process.exit(128 + constants.signals[signal]);
   };
-  const onSigint = () => onSignal("SIGINT");
-  const onSigterm = () => onSignal("SIGTERM");
-  process.on("SIGINT", onSigint);
-  process.on("SIGTERM", onSigterm);
+  for (const signal of TERMINATION_SIGNALS) process.on(signal, onSignal);
   process.on("exit", forceKill);
   return () => {
-    process.off("SIGINT", onSigint);
-    process.off("SIGTERM", onSigterm);
+    for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
     process.off("exit", forceKill);
   };
 }
 
-// Asks the child to stop, then force-kills it after the grace period. Clear the returned timer
-// once the child has closed.
+// Asks the child to stop, then force-kills its process group after the grace period. Clear the
+// returned timer once the child has closed.
 function stopChild(child: ChildProcess): NodeJS.Timeout {
   signalChild(child, "SIGTERM");
-  return setTimeout(() => signalChild(child, "SIGKILL"), TERMINATION_GRACE_MS);
+  return setTimeout(() => killAgentGroup(child), TERMINATION_GRACE_MS);
 }
 
 function signalChild(child: ChildProcess, signal: NodeJS.Signals): void {
@@ -355,6 +356,19 @@ function signalChild(child: ChildProcess, signal: NodeJS.Signals): void {
     child.kill(signal);
   } catch {
     // The child exited between the liveness check and the signal.
+  }
+}
+
+// Also kills what remains of the group after the agent exits: descendants it left in its group.
+function killAgentGroup(child: ChildProcess): void {
+  if (!DETACH_AGENT || child.pid === undefined) {
+    signalChild(child, "SIGKILL");
+    return;
+  }
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // The group is already empty.
   }
 }
 
