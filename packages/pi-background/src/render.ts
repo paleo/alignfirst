@@ -1,5 +1,5 @@
-import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
-import { Text, truncateToWidth } from "@earendil-works/pi-tui";
+import type { AgentToolResult, MessageRenderOptions, Theme } from "@earendil-works/pi-coding-agent";
+import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import type { BackgroundInput, BackgroundResult } from "./background-tool.js";
 import type { NoticeDetails } from "./completion.js";
 import type { JobMetadata } from "./jobs.js";
@@ -61,8 +61,16 @@ function jobLine(job: LineJob, name: string): string {
   return `${job.status} ${name}${exit}${error}`;
 }
 
-export function renderNotice(message: { details?: NoticeDetails }): Text | undefined {
+// Drawn like Pi's own custom messages: a labelled box, one line per job.
+export function renderNotice(
+  message: { details?: NoticeDetails },
+  { outputPad }: MessageRenderOptions,
+  theme: Theme,
+): Box | undefined {
   if (!message.details) return;
+  const box = new Box(outputPad, 1, (text) => theme.bg("customMessageBg", text));
+  box.addChild(new Text(theme.fg("customMessageLabel", theme.bold("[background]")), 0, 0));
   const lines = message.details.jobs.map((job) => jobLine(job, job.label ?? job.id.slice(0, 8)));
-  return new Text(lines.join("\n"), 0, 0);
+  box.addChild(new Text(theme.fg("customMessageText", lines.join("\n")), 0, 0));
+  return box;
 }
