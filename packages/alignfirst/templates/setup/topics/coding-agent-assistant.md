@@ -130,7 +130,7 @@ Codex CLI is not required to run Pi, including Pi's ChatGPT subscription route. 
 
    Once separately authenticated, `{{CMD}} code quota --profile pi-quota` reads the selected native account's limits. The report labels the profile and source, not a verified Pi account. If the pairing cannot be established, treat it only as that CLI's quota or select `none`.
 
-For an OpenClaw Pi deployment, installation and native authentication target the service account and its effective service environment instead; follow the `openclaw-alignfirst-assistant` skill.
+For an OpenClaw Pi deployment, installation and native authentication target the service account and its effective service environment instead; follow the `alignfirst-openclaw-setup` skill.
 
 ### Global assistant instructions
 

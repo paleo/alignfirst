@@ -6,7 +6,7 @@ read_when:
   - adding a setup topic
   - changing the canonical bootstrap section or its diagnosis
   - changing a template of `alignfirst assistant guide`
-  - changing the skill `openclaw-alignfirst-assistant`
+  - changing the skill `alignfirst-openclaw-setup`
 ---
 
 # Setup Guide
@@ -93,4 +93,4 @@ The `code` guide adds the values of the selected profile, such as `{{PROFILE}}` 
 
 ## The OpenClaw Skill
 
-The OpenClaw material is a separate skill, `skills/openclaw-alignfirst-assistant/`, distributed through `npx skills add`. It holds the admin-repository template under `assets/openclaw-assistant-template/`. It keeps its own freshness gate, which compares the installed `metadata.version` with the upstream one: bump that version whenever the skill or its assets change. Its pointers to the setup guide are `npx -y alignfirst setup guide <topic>` commands. It points to no README either: `scripts/test/openclaw-setup-skill-links.test.mjs` checks the skill and its template.
+The OpenClaw material is a separate skill, `skills/alignfirst-openclaw-setup/`, distributed through `npx skills add`. It holds the admin-repository template under `assets/openclaw-assistant-template/`. It keeps its own freshness gate, which compares the installed `metadata.version` with the upstream one: bump that version whenever the skill or its assets change. Its pointers to the setup guide are `npx -y alignfirst setup guide <topic>` commands. It points to no README either: `scripts/test/openclaw-setup-skill-links.test.mjs` checks the skill and its template.

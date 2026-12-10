@@ -18,12 +18,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { renderPiLauncher } from "../../skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/base/infra/openclaw/node-runtime/pi-launcher.mjs";
+import { renderPiLauncher } from "../../skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/infra/openclaw/node-runtime/pi-launcher.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const runtime = join(
   repository,
-  "skills/openclaw-alignfirst-assistant/assets/openclaw-assistant-template/base/infra/openclaw/node-runtime",
+  "skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/infra/openclaw/node-runtime",
 );
 const host = join(repository, "node_modules/@earendil-works/pi-coding-agent");
 const guard = join(repository, "scripts/test/fixtures/deployment-deny-network.mjs");

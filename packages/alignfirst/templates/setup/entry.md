@@ -16,7 +16,7 @@ Run `{{CMD}} setup status` from the root of each project to set up. It is the in
 - A project an assistant will work on: `{{CMD}} setup guide assistant-project`.
 - The AlignFirst Assistant: default to a coding agent and read `{{CMD}} setup guide coding-agent-assistant`.
 - The settings file, its assistant profiles, models or quota: `{{CMD}} setup guide settings`.
-- Only if the user explicitly mentions OpenClaw for the AlignFirst Assistant: install the `openclaw-alignfirst-assistant` skill with `{{SKILLS}} add https://github.com/paleo/alignfirst --global --skill openclaw-alignfirst-assistant --yes </dev/null`, then follow it.
+- Only if the user explicitly mentions OpenClaw for the AlignFirst Assistant: install the `alignfirst-openclaw-setup` skill with `{{SKILLS}} add https://github.com/paleo/alignfirst --global --skill alignfirst-openclaw-setup --yes </dev/null`, then follow it.
 - An upgrade, or any legacy signal in the status report: `{{CMD}} setup guide upgrade`. A legacy `.local-wt` runtime directory goes straight to `{{CMD}} setup guide upgrade-data-dir`.
 
 ## Topics

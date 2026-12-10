@@ -20,7 +20,7 @@ When the user asks to create a PR:
 
      | Changed code | Check |
      | --- | --- |
-     | OpenClaw packages, the OpenClaw code of the AlignFirst Assistant, `skills/openclaw-alignfirst-assistant/` or `openclaw-assistant-tests/` | `npm run test:openclaw`, or its relevant part (see [Offline helper checks](openclaw-assistant/running-openclaw-tests.md#offline-helper-checks)) |
+     | OpenClaw packages, the OpenClaw code of the AlignFirst Assistant, `skills/alignfirst-openclaw-setup/` or `openclaw-assistant-tests/` | `npm run test:openclaw`, or its relevant part (see [Offline helper checks](openclaw-assistant/running-openclaw-tests.md#offline-helper-checks)) |
 
 2. **Ensure a changeset exists** when the branch touches `packages/`. Check for at least one changeset file in `.changeset/` (excluding `README.md`); if none exists, create one following [writing-a-changeset.md](writing-a-changeset.md), and include it in the commit.
 3. **Commit and push.** Commit any uncommitted changes, including files modified by `lint:fix`. Then push the branch.

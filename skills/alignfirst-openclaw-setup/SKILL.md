@@ -1,12 +1,12 @@
 ---
-name: openclaw-alignfirst-assistant
+name: alignfirst-openclaw-setup
 description: >-
   Create or operate an AlignFirst Assistant on OpenClaw: render its private admin repository, which holds the runbooks, the OpenClaw seed and the scripts that rebuild the server.
 license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.5.3"
+  version: "0.6.0"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -20,7 +20,7 @@ Before rendering, upgrading or operating an assistant, fetch the upstream skill 
 
 ```sh
 curl --fail --silent --show-error --location --max-time 20 --range 0-1023 \
-  https://raw.githubusercontent.com/paleo/alignfirst/refs/heads/main/skills/openclaw-alignfirst-assistant/SKILL.md \
+  https://raw.githubusercontent.com/paleo/alignfirst/refs/heads/main/skills/alignfirst-openclaw-setup/SKILL.md \
   | sed -n '1,/^---$/p'
 ```
 

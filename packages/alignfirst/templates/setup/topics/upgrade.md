@@ -72,7 +72,7 @@ The `aligndev` CLI is now part of `alignfirst`, and AlignDev is now the AlignFir
 7. Rename each `_aligndev/` directory of the work files to `_sessions/` once no run is active in it: at the root of the work files and in each ticket directory. When both exist, move the files of `_aligndev/` into `_sessions/`. The CLI reads both names meanwhile.
 8. In a project pinned on an `alignfirst` older than the merge, raise `cliVersion` and the dev-dependency together; see `{{CMD}} setup guide pin`.
 
-The old names keep working until version 1, except the `aligndev` command: its final release prints an upgrade notice and fails. A pre-merge `aligndev` or `alignfirst` cannot be combined with the merged CLI. An OpenClaw deployment has no compatibility layer: its operator upgrades it by hand, with the current `openclaw-alignfirst-assistant` skill.
+The old names keep working until version 1, except the `aligndev` command: its final release prints an upgrade notice and fails. A pre-merge `aligndev` or `alignfirst` cannot be combined with the merged CLI. An OpenClaw deployment has no compatibility layer: its operator upgrades it by hand, with the current `alignfirst-openclaw-setup` skill.
 
 ## Move the Home Directory
 
@@ -233,7 +233,7 @@ After:
 }
 ```
 
-On an OpenClaw host, port the settings and project changes of the current `openclaw-alignfirst-assistant` template to the admin repository, then re-seed through controlled maintenance, preserving the writable service AlignFirst home (see "Keep the Service AlignFirst Home Writable").
+On an OpenClaw host, port the settings and project changes of the current `alignfirst-openclaw-setup` template to the admin repository, then re-seed through controlled maintenance, preserving the writable service AlignFirst home (see "Keep the Service AlignFirst Home Writable").
 
 ## Declare AlignDev Pi Models
 
@@ -277,7 +277,7 @@ After:
 }
 ```
 
-On an OpenClaw host, add `models` beside `defaultModel` in the admin repository's `infra/openclaw/alignfirst.settings.json`. The list replaces the accepted names: include the `defaultModel` and every `modelAliases` name in use. Bring `infra/openclaw/deployment-profiles.mjs` to the current `openclaw-alignfirst-assistant` template, then re-seed through controlled maintenance, preserving the writable service AlignFirst home (see "Keep the Service AlignFirst Home Writable").
+On an OpenClaw host, add `models` beside `defaultModel` in the admin repository's `infra/openclaw/alignfirst.settings.json`. The list replaces the accepted names: include the `defaultModel` and every `modelAliases` name in use. Bring `infra/openclaw/deployment-profiles.mjs` to the current `alignfirst-openclaw-setup` template, then re-seed through controlled maintenance, preserving the writable service AlignFirst home (see "Keep the Service AlignFirst Home Writable").
 
 ## Declare AlignDev Antigravity Models
 

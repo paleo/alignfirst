@@ -16,7 +16,7 @@ The repository publishes Agent Skills through the `skills` CLI (`npx skills add 
 
 Twelve skills are generated: `alspec`, `alplan`, `al`, `alcatchup`, `alcatchupaad`, `alcatchupspec`, `almerge`, `alreview`, `aldescription`, `alignfirst`, `alassistant` and `aligndev`. Each runs a command of the `alignfirst` package. `alassistant` starts the AlignFirst Assistant through `alignfirst assistant guide`. `aligndev` is the final version of the former assistant skill: it sends the agent to `alignfirst setup guide` to replace it with `alassistant`, and stays in the repository until version 1, outside the default installation.
 
-Two skills are hand-written, in `skills/` only: `paseo-alignfirst-workspace` and `openclaw-alignfirst-assistant`. The second keeps its own version rule; see "The OpenClaw Skill" in [setup-guide.md](setup-guide.md).
+Two skills are hand-written, in `skills/` only: `paseo-alignfirst-workspace` and `alignfirst-openclaw-setup`. The second keeps its own version rule; see "The OpenClaw Skill" in [setup-guide.md](setup-guide.md).
 
 ## Variants
 
