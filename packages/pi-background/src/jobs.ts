@@ -14,6 +14,7 @@ export interface JobRegistry {
   active: () => boolean;
   start: (input: StartInput, launch: LaunchContext, signal?: AbortSignal) => Promise<JobMetadata>;
   list: () => JobMetadata[];
+  held: () => Job[];
   get: (id: string) => Job;
   stop: (id: string) => Promise<JobMetadata>;
   clear: (id: string) => void;
@@ -57,8 +58,7 @@ export interface Job {
   output: OutputBuffer;
   accepted: boolean;
   cancelled: boolean;
-  sendAttempted: boolean;
-  noticePending: boolean;
+  notice: "none" | "pending" | "handled";
   waiters: number;
   cleanupFailed: boolean;
   exit?: ProcessExit;
@@ -117,12 +117,6 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     return job;
   };
   const finish = (job: Job) => finishJob(job, () => active, options.completed, changed);
-  const unreportedAfterStarts = async () => {
-    await Promise.allSettled([...starts]);
-    return [...jobs.values()].filter(
-      (job) => job.accepted && (job.status === "running" || job.noticePending),
-    );
-  };
   return {
     origin: options.origin,
     active: () => active,
@@ -146,8 +140,7 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
         output: createOutputBuffer(),
         accepted: false,
         cancelled: false,
-        sendAttempted: false,
-        noticePending: false,
+        notice: "none",
         waiters: 0,
         cleanupFailed: false,
       };
@@ -166,12 +159,17 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
       check();
       return [...jobs.values()].filter((job) => job.accepted).map(jobMetadata);
     },
+    held() {
+      check();
+      return [...jobs.values()].filter(
+        (job) => job.accepted && job.notice === "pending" && !job.cancelled && job.waiters === 0,
+      );
+    },
     get,
     async stop(id) {
       const job = get(id);
       if (job.status !== "running") return jobMetadata(job);
       job.cancelled = true;
-      job.noticePending = false;
       await finish(job);
       check();
       return jobMetadata(job);
@@ -180,41 +178,42 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
       const job = get(id);
       if (job.status === "running")
         throw new Error("Only terminal background jobs can be cleared.");
-      job.noticePending = false;
       jobs.delete(id);
     },
     async wait(input, signal) {
+      check();
+      // Starting jobs are reserved too, so their acknowledgement cannot send a notice meanwhile.
       const awaited =
         input.ids === undefined
-          ? await unreportedAfterStarts()
+          ? [...jobs.values()].filter((job) => job.status === "running" || job.notice === "pending")
           : [...new Set(input.ids)].map((id) => get(id));
       for (const job of awaited) ++job.waiters;
       try {
         const reason = await untilWoken(
           wakes,
-          () => !active || waitHolds(awaited, input.any === true),
+          () => !active || waitHolds(awaited, jobs, input.any === true),
           input.timeoutSeconds,
           signal,
         );
         if (reason === "abort")
           throw new Error("Background wait interrupted; the jobs keep running.");
         check();
-        return waitResult(awaited, [...jobs.values()], reason === "timeout");
+        return waitResult(
+          awaited.filter((job) => job.accepted),
+          [...jobs.values()],
+          reason === "timeout",
+        );
       } finally {
         for (const job of awaited) --job.waiters;
         for (const job of awaited) {
-          if (job.status !== "running" && job.noticePending && job.waiters === 0)
-            options.completed(job);
+          if (job.notice === "pending" && job.waiters === 0) options.completed(job);
         }
       }
     },
     async retire() {
       active = false;
       changed();
-      for (const job of jobs.values()) {
-        job.cancelled = true;
-        job.noticePending = false;
-      }
+      for (const job of jobs.values()) job.cancelled = true;
       const results = await Promise.allSettled([
         ...[...jobs.values()].filter((job) => job.process !== undefined).map(finish),
         ...starts,
@@ -234,8 +233,11 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
   };
 }
 
-function waitHolds(awaited: Job[], any: boolean): boolean {
-  return awaited.every(resolved) || (any && awaited.some(resolved));
+// A launch refused before acknowledgement leaves the registry and no longer holds the wait.
+function waitHolds(awaited: Job[], jobs: Map<string, Job>, any: boolean): boolean {
+  const reported = (job: Job) => job.accepted && resolved(job);
+  const settled = (job: Job) => reported(job) || jobs.get(job.id) !== job;
+  return awaited.every(settled) || (any && awaited.some(reported));
 }
 
 function resolved(job: Job): boolean {
@@ -272,11 +274,7 @@ function untilWoken(
 
 function waitResult(awaited: Job[], all: Job[], timedOut: boolean): WaitResult {
   const reported = awaited.filter(resolved);
-  for (const job of reported) {
-    if (job.status === "running") continue;
-    job.noticePending = false;
-    job.sendAttempted = true;
-  }
+  for (const job of reported) if (job.status !== "running") job.notice = "handled";
   const running = all.filter(
     (job) => job.accepted && job.status === "running" && !reported.includes(job),
   );
@@ -294,7 +292,6 @@ async function startJob(
 ): Promise<JobMetadata> {
   const abort = () => {
     job.cancelled = true;
-    job.noticePending = false;
     if (job.process) void finish(job).catch(() => {});
   };
   signal?.addEventListener("abort", abort, { once: true });

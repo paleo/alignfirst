@@ -490,7 +490,41 @@ describe("public background actions", () => {
     }
   });
 
-  it("covers a launch still held before acknowledgement", async () => {
+  it("reports a launch that ended before acknowledgement to a wait started meanwhile, without a notice", async () => {
+    const entered = gate();
+    const acknowledgement = gate();
+    let managed: ManagedProcess | undefined;
+    const h = await host({
+      background: {
+        launch(options) {
+          managed = importLaunch(options);
+          return managed;
+        },
+        beforeAcknowledge: async () => {
+          entered.release();
+          await acknowledgement.promise;
+        },
+      },
+    });
+    try {
+      const starting = h.call({ action: "start", command: "true" });
+      await entered.promise;
+      const waiting = h.call({ action: "wait" });
+      if (!managed) throw new Error("Missing process.");
+      await managed.exited;
+      await managed.stop();
+      acknowledgement.release();
+      const job = jobFrom(await starting);
+      expect(await waiting).toMatchObject({ jobs: [{ id: job.id, status: "succeeded" }] });
+      await h.runtime.session.waitForIdle();
+      expect(h.requests).toHaveLength(0);
+    } finally {
+      acknowledgement.release();
+      await h.close();
+    }
+  });
+
+  it("keeps the wait timeout while a launch awaits acknowledgement", async () => {
     const entered = gate();
     const acknowledgement = gate();
     const h = await host({
@@ -504,13 +538,14 @@ describe("public background actions", () => {
     try {
       const starting = h.call({ action: "start", command: waitCommand });
       await entered.promise;
-      const waiting = h.call({ action: "wait" });
-      // Lets the wait select its jobs while the launch is still held.
-      await new Promise((resolve) => setImmediate(resolve));
+      expect(await h.call({ action: "wait", timeoutSeconds: 1 })).toEqual({
+        action: "wait",
+        jobs: [],
+        running: [],
+        timedOut: true,
+      });
       acknowledgement.release();
-      const job = jobFrom(await starting);
-      writeFileSync(join(h.cwd, "release"), "go");
-      expect(await waiting).toMatchObject({ jobs: [{ id: job.id, status: "succeeded" }] });
+      await starting;
     } finally {
       acknowledgement.release();
       await h.close();

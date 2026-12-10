@@ -93,6 +93,7 @@ export async function dispatch(input: unknown, context: DispatchContext): Promis
     model: input.model ?? profile.model ?? context.model,
     thinking: input.thinking ?? context.thinking,
   };
+  checkMetadataSize(profile.name, assignment);
   const outcome = await run(assignment, context);
   const output = bounded(outcome.output, 40 * 1024);
   const error = outcome.error === undefined ? undefined : bounded(outcome.error, 8 * 1024);
@@ -115,6 +116,12 @@ export async function dispatch(input: unknown, context: DispatchContext): Promis
     isError: outcome.status !== "succeeded",
     modelUsage: outcome.modelUsage,
   };
+}
+
+// The result echoes this metadata, so it stays bounded even when the launch fails.
+function checkMetadataSize(agent: string, { cwd, model, thinking }: PiAssignment): void {
+  if (Buffer.byteLength(JSON.stringify({ agent, cwd, model, thinking })) > 8 * 1024)
+    throw new Error("Subagent metadata exceeds 8 KiB. Shorten the cwd, model or agent name.");
 }
 
 async function run(assignment: PiAssignment, context: DispatchContext): Promise<PiOutcome> {

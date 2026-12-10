@@ -118,6 +118,8 @@ export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<Pi
       if (signal?.aborted || captured.retired) abort();
       const active = () => owner === captured && !captured.retired;
       let slotted = false;
+      // A child whose cleanup failed stays owned and keeps its slot.
+      let retained: ManagedProcess | undefined;
       try {
         slotted = await acquireSlot(captured, controller.signal, () =>
           onUpdate?.({
@@ -139,9 +141,11 @@ export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<Pi
           deadline: () => captured.cleanupDeadline ?? cancellationDeadline,
           own(child) {
             captured.processes.add(child);
+            retained = child;
           },
           release(child) {
             captured.processes.delete(child);
+            retained = undefined;
           },
         });
         if (active()) {
@@ -155,7 +159,7 @@ export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<Pi
           isError: result.isError,
         };
       } finally {
-        if (slotted) releaseSlot(captured);
+        if (slotted && retained === undefined) releaseSlot(captured);
         captured.calls.delete(call);
         signal?.removeEventListener("abort", abort);
         complete();
@@ -164,12 +168,13 @@ export function registerSubagent(pi: ExtensionAPI, invocation?: () => Promise<Pi
     renderCall(args) {
       // Arguments stream in, so the task can still be absent.
       const preview = args.task === undefined ? "" : ` ${args.task.split("\n")[0]}`;
-      return new Text(truncateToWidth(`subagent ${args.agent ?? "worker"}${preview}`, 100), 0, 0);
+      const text = displayable(`subagent ${args.agent ?? "worker"}${preview}`);
+      return new Text(truncateToWidth(text, 100), 0, 0);
     },
     renderResult(result, { expanded }) {
       const block = result.content.find((content) => content.type === "text");
       const text = block?.type === "text" ? block.text : "Subagent finished.";
-      return new Text(expanded ? text : text.split("\n").slice(0, 8).join("\n"), 0, 0);
+      return new Text(displayable(expanded ? text : text.split("\n").slice(0, 8).join("\n")), 0, 0);
     },
   });
 }
@@ -197,7 +202,6 @@ async function acquireSlot(
     ++owner.heldSlots;
     return true;
   }
-  onWait();
   return new Promise((resolve) => {
     const grant = () => {
       signal.removeEventListener("abort", cancel);
@@ -209,6 +213,7 @@ async function acquireSlot(
     };
     owner.waitingCalls.push(grant);
     signal.addEventListener("abort", cancel, { once: true });
+    onWait();
   });
 }
 
@@ -217,4 +222,10 @@ function releaseSlot(owner: Owner): void {
   const next = owner.waitingCalls.shift();
   if (next === undefined) --owner.heldSlots;
   else next();
+}
+
+// Pi's TUI passes terminal controls through; task, profile and output previews must not drive the
+// terminal.
+function displayable(text: string): string {
+  return text.replace(/(?![\n\t])\p{Cc}/gu, "");
 }

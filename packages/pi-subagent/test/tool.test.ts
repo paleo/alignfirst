@@ -20,6 +20,7 @@ import type {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerSubagent } from "../src/index.js";
 import type { PiInvocation } from "../src/pi-process.js";
+import type * as ProcessTree from "../src/process-tree.js";
 import type { Parameters, SubagentResult } from "../src/run.js";
 
 const fixture = fileURLToPath(new URL("./fixtures/pi.mjs", import.meta.url));
@@ -28,8 +29,27 @@ const fixtureInvocation = async (): Promise<PiInvocation> => ({
   args: [fixture],
 });
 const cleanups: (() => Promise<void>)[] = [];
+const inspection = vi.hoisted(() => ({ denied: false }));
+
+// Substitutes only the OS inspection failure; process launch and stop stay real.
+vi.mock("../src/process-tree.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof ProcessTree>();
+  return {
+    ...actual,
+    launchManaged(options: ProcessTree.LaunchOptions) {
+      const managed = actual.launchManaged(options);
+      const stop = managed.stop;
+      managed.stop = async (deadline) => {
+        if (inspection.denied) throw new Error("controlled inspection denied");
+        return stop(deadline);
+      };
+      return managed;
+    },
+  };
+});
 
 afterEach(async () => {
+  inspection.denied = false;
   await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
   vi.unstubAllEnvs();
 });
@@ -169,6 +189,44 @@ describe("registered public subagent tool", () => {
     for (const abort of aborts) abort.abort();
     await Promise.all(pending);
     expect(host.captures()).toHaveLength(5);
+  });
+
+  it("cancels a queued call aborted from its waiting update", async () => {
+    const host = harness();
+    const pending = Array.from({ length: 4 }, (_, index) =>
+      host.tool.execute(`busy-${index}`, { task: "wait" }, undefined, undefined, host.context),
+    );
+    await waitFor(() => host.captures().length === 4);
+    const abort = new AbortController();
+    const queued = await host.tool.execute(
+      "queued",
+      { task: "queued" },
+      abort.signal,
+      () => abort.abort(),
+      host.context,
+    );
+    expect(queued.details?.status).toBe("cancelled");
+    expect(host.captures()).toHaveLength(4);
+    await host.emit("session_shutdown", {});
+    await Promise.all(pending);
+  });
+
+  it("keeps the slot of a child whose cleanup failed", async () => {
+    const host = harness();
+    const aborts = Array.from({ length: 4 }, () => new AbortController());
+    const pending = aborts.map((abort, index) =>
+      host.tool.execute(`busy-${index}`, { task: "wait" }, abort.signal, undefined, host.context),
+    );
+    await waitFor(() => host.captures().length === 4);
+    inspection.denied = true;
+    aborts[0].abort();
+    expect((await pending[0]).details?.error).toContain("controlled inspection denied");
+    inspection.denied = false;
+    const waiting = vi.fn();
+    const next = host.tool.execute("next", { task: "next" }, undefined, waiting, host.context);
+    expect(waiting).toHaveBeenCalled();
+    await host.emit("session_shutdown", {});
+    await Promise.all([...pending, next]);
   });
 
   it.each(["session_shutdown", "session_start", "session_tree"])(

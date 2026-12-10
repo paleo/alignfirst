@@ -26,7 +26,7 @@ Each call runs one assignment. An omitted `agent` selects the bundled `worker`.
 
 A call accepts `task` and the optional `agent`, `cwd`, `model`, `thinking`, and `agentScope`. Blank tasks, names and models, and unknown fields are errors. A relative cwd resolves from the parent's cwd; it changes execution, not profile discovery.
 
-For parallel work, the model issues several `subagent` calls in one message: Pi runs sibling tool calls concurrently. At most four children run at once per session. Further calls wait in arrival order and report the wait through a progress update. For a chain, the model makes sequential calls and passes the previous answer into the next task.
+For parallel work, the model issues several `subagent` calls in one message: Pi runs sibling tool calls concurrently. At most four children run at once per session. Further calls wait in arrival order and report the wait through a progress update. A child whose cleanup failed keeps its slot until lifecycle cleanup succeeds. For a chain, the model makes sequential calls and passes the previous answer into the next task.
 
 Model precedence is call override → profile model → parent provider/model. Thinking precedence is call override → parent thinking, independently of model. Thinking accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; Pi may clamp it to the model's capabilities. Settings are snapshotted at dispatch. Model selectors pass directly to Pi.
 
@@ -65,13 +65,13 @@ Children retain normal Pi discovery in their execution directory. A different ta
 
 Each child is an installed Pi CLI process in JSON/print mode with `--no-session`. The extension resolves the host package's declared Pi executable entry; it never relaunches an arbitrary SDK application's entry script. No child session is persisted, parent transcript copied, or transient parent system prompt inherited. The profile prompt is appended to Pi's normal prompt. The assignment is stdin data inside a fixed `Task:` envelope and footer, preserving its bytes, including trailing whitespace, without interpreting a leading slash command or shell syntax.
 
-A result reports `agent`, `agentSource`, resolved `cwd`, available `model` and `thinking`, `status` (`succeeded`, `failed`, or `cancelled`), available `exitCode`/`signal`, `output`, `truncated`, bounded `error`, and the total `usage`. The same data is available as `structuredContent` and tool details. A failure or cancellation marks the tool result as an error.
+A result reports `agent`, `agentSource`, resolved `cwd`, available `model` and `thinking`, `status` (`succeeded`, `failed`, or `cancelled`), available `exitCode`/`signal`, `output`, `truncated`, bounded `error`, and the total `usage`. The same data is available as `structuredContent` and tool details. A failure or cancellation marks the tool result as an error. A call whose resolved `agent`, `cwd`, `model` and `thinking` exceed 8 KiB is refused before launch.
 
 When a child ends, whatever its status, the extension records its usage with `pi.appendUsage()`: one `subagent` record per provider and model, with the profile name as note. Pi's footer, session stats and `/session` breakdown count these records, including the usage of nested subagents. The tool result carries no `usage` field.
 
 Success requires a valid session header, an authoritative successful final assistant response, non-aborted `agent_settled`, and exit zero. `agent_end`, partial text, or a zero exit alone is insufficient. A later successful response can recover a provider error; malformed protocol stays fatal. A model length-limit stop is a failure, independently of display truncation.
 
-Model-facing content stays under 50 KiB: at most 40 KiB of answer text and 8 KiB of diagnostics. Per-child parsing retains at most 48 KiB of final answer text and rejects protocol records above 1 MiB. Finalized usage identities are bounded. Truncation is marked; omitted text has no hidden full-output artifact. For larger deliverables, ask the child to write an explicit project file and return its path.
+Model-facing content stays under 50 KiB: at most 40 KiB of answer text and 8 KiB of diagnostics. Per-child parsing retains at most 48 KiB of final answer text and rejects protocol records above 1 MiB. Finalized usage identities are bounded. Truncation is marked; omitted text has no hidden full-output artifact. For larger deliverables, ask the child to write an explicit project file and return its path. The TUI removes terminal controls from task previews and results.
 
 ## Filesystem and process ownership
 

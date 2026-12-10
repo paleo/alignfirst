@@ -355,6 +355,47 @@ describe("actual Pi 1.3.0 native completion", () => {
     }
   });
 
+  it("holds a completion that lands while an interrupted run is still settling", async () => {
+    const busy = gate();
+    const settling = gate();
+    const settled = gate();
+    const h = await host({
+      before: [
+        (pi) => {
+          pi.on("agent_settled", async () => {
+            settling.release();
+            await settled.promise;
+          });
+        },
+      ],
+      respond: async (request) => {
+        if (request === 1) await busy.promise;
+        return { text: "ack" };
+      },
+    });
+    try {
+      const job = jobFrom(await h.call({ action: "start", command: waitCommand }));
+      const pending = h.runtime.session.prompt("hold");
+      await waitFor(() => h.requests.length === 1);
+      // Abort resolves only after settlement, which this test holds open.
+      const aborting = h.runtime.session.abort();
+      await settling.promise;
+      writeFileSync(join(h.cwd, "release"), "go");
+      await waitJob(h, job.id);
+      settled.release();
+      await aborting;
+      await pending;
+      await h.runtime.session.waitForIdle();
+      expect(h.requests).toHaveLength(1);
+      await h.runtime.session.prompt("later");
+      expect(notices(h.requests[1])[0].content).toContain(job.id);
+    } finally {
+      busy.release();
+      settled.release();
+      await h.close();
+    }
+  });
+
   it("lets wait collect a job that ended earlier in the run, with no turn afterwards", async () => {
     let id = "";
     const h = await host({

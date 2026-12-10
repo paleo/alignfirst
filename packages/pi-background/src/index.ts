@@ -95,8 +95,11 @@ export function registerBackground(pi: ExtensionAPI, options: BackgroundOptions 
     const message = event.messageType === "user" ? current.completion.recover() : undefined;
     if (message) return { message };
   });
+  pi.on("agent_start", () => {
+    work?.completion.started();
+  });
   pi.on("agent_settled", (event) => {
-    if (!event.aborted) work?.completion.flush();
+    work?.completion.settled(event.aborted);
   });
   pi.registerMessageRenderer("background-completion", renderNotice);
   pi.registerTool({

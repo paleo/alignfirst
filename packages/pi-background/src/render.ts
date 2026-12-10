@@ -4,12 +4,12 @@ import type { BackgroundInput, BackgroundResult } from "./background-tool.js";
 import type { NoticeDetails } from "./completion.js";
 import type { JobMetadata } from "./jobs.js";
 
-type LineJob = Pick<JobMetadata, "status" | "exitCode" | "signal" | "error">;
+type LineJob = Pick<JobMetadata, "id" | "label" | "status" | "exitCode" | "signal" | "error">;
 
 export function renderCall(args: BackgroundInput): Text {
   const target = callTarget(args);
   const text = `background ${args.action}${target === undefined ? "" : ` ${target}`}`;
-  return new Text(truncateToWidth(text, 100), 0, 0);
+  return new Text(truncateToWidth(displayable(text), 100), 0, 0);
 }
 
 // Arguments stream in, so a field can still be absent.
@@ -25,32 +25,32 @@ export function renderResult(
 ): Text {
   if (isError) {
     const block = result.content.find((content) => content.type === "text");
-    return new Text(block?.type === "text" ? block.text : "Background action failed.", 0, 0);
+    const text = block?.type === "text" ? block.text : "Background action failed.";
+    return new Text(displayable(text), 0, 0);
   }
-  return new Text(resultText(result.details, expanded), 0, 0);
+  return new Text(displayable(resultText(result.details, expanded)), 0, 0);
 }
 
 function resultText(data: BackgroundResult, expanded: boolean): string {
+  const line = (job: JobMetadata) => jobLine(job, job.command.split("\n")[0], expanded);
   if (data.action === "list")
-    return data.jobs.length === 0 ? "No background jobs." : data.jobs.map(toolJobLine).join("\n");
+    return data.jobs.length === 0 ? "No background jobs." : data.jobs.map(line).join("\n");
   if (data.action === "clear") return `Cleared ${data.id.slice(0, 8)}.`;
   if (data.action === "wait") {
-    const lines = data.jobs.map(toolJobLine);
+    const lines = data.jobs.map(line);
     lines.push(`${data.timedOut ? "Timed out. " : ""}${data.running.length} still running.`);
     return lines.join("\n");
   }
   if (data.action === "output") {
     const log = expanded ? data.output : data.output.split("\n").slice(-8).join("\n");
-    return `${toolJobLine(data.job)}\n${log}`;
+    return `${line(data.job)}\n${log}`;
   }
-  return toolJobLine(data.job);
+  return line(data.job);
 }
 
-function toolJobLine(job: JobMetadata): string {
-  return jobLine(job, job.label ?? job.command.split("\n")[0]);
-}
-
-function jobLine(job: LineJob, name: string): string {
+function jobLine(job: LineJob, fallbackName: string | undefined, expanded: boolean): string {
+  const handle = expanded ? job.id : job.id.slice(0, 8);
+  const name = job.label ?? fallbackName;
   const exit =
     job.signal !== undefined
       ? ` signal ${job.signal}`
@@ -58,19 +58,25 @@ function jobLine(job: LineJob, name: string): string {
         ? ` exit ${job.exitCode}`
         : "";
   const error = job.error === undefined ? "" : `: ${job.error}`;
-  return `${job.status} ${name}${exit}${error}`;
+  return `${job.status} ${handle}${name === undefined ? "" : ` ${name}`}${exit}${error}`;
 }
 
 // Drawn like Pi's own custom messages: a labelled box, one line per job.
 export function renderNotice(
   message: { details?: NoticeDetails },
-  { outputPad }: MessageRenderOptions,
+  { expanded, outputPad }: MessageRenderOptions,
   theme: Theme,
 ): Box | undefined {
   if (!message.details) return;
   const box = new Box(outputPad, 1, (text) => theme.bg("customMessageBg", text));
   box.addChild(new Text(theme.fg("customMessageLabel", theme.bold("[background]")), 0, 0));
-  const lines = message.details.jobs.map((job) => jobLine(job, job.label ?? job.id.slice(0, 8)));
-  box.addChild(new Text(theme.fg("customMessageText", lines.join("\n")), 0, 0));
+  const lines = message.details.jobs.map((job) => jobLine(job, undefined, expanded));
+  box.addChild(new Text(theme.fg("customMessageText", displayable(lines.join("\n"))), 0, 0));
   return box;
+}
+
+// Pi's TUI passes terminal controls through; previews of commands, labels, errors and output
+// must not drive the terminal.
+function displayable(text: string): string {
+  return text.replace(/(?![\n\t])\p{Cc}/gu, "");
 }

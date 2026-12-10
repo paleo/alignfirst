@@ -68,6 +68,17 @@ describe("dispatch", () => {
     await expect(dispatch({ task: "work", agentScope: "both" }, ctx)).rejects.toThrow();
   });
 
+  it("refuses oversized result metadata before launch", async () => {
+    const ctx = context();
+    let launches = 0;
+    ctx.runner = async (assignment) => {
+      ++launches;
+      return success(assignment.task);
+    };
+    await expect(dispatch({ task: "x", model: "m".repeat(9 * 1024) }, ctx)).rejects.toThrow();
+    expect(launches).toBe(0);
+  });
+
   it("bounds the answer to 40 KiB and the model content to 50 KiB", async () => {
     const ctx = context();
     ctx.runner = async () => ({

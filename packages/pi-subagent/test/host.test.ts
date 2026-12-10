@@ -105,6 +105,17 @@ describe("actual Pi headless parent", () => {
           isRecord(event) && event.type === "tool_execution_end" && event.toolName === "subagent",
       );
       expect(toolEvents).toHaveLength(2);
+      const subagentPhases = events.flatMap((event) =>
+        isRecord(event) &&
+        event.toolName === "subagent" &&
+        (event.type === "tool_execution_start" || event.type === "tool_execution_end")
+          ? [event.type]
+          : [],
+      );
+      expect(subagentPhases.slice(0, 2), "both calls start before either finishes").toEqual([
+        "tool_execution_start",
+        "tool_execution_start",
+      ]);
       for (const event of toolEvents) {
         expect(event).toMatchObject({
           isError: false,

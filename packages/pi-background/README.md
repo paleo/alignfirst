@@ -42,7 +42,7 @@ Stdin is closed. There is no interactive input interface or default execution ti
 | `output` | `id`; optional integer `maxBytes` | `{ action, job, output, returnedBytes, outputBytes, retainedBytes, truncated }`. |
 | `stop` | `id` | `{ action, job }` after owned process cleanup. Repeated calls share cleanup; terminal calls return existing state. |
 | `clear` | `id` of a terminal job | `{ action, id, cleared: true }`. Releases that record and its output. |
-| `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job and also returns the jobs that ended during the current run before their notice was sent. |
+| `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job, including launches not yet acknowledged, and also returns the jobs that ended during the current run before their notice was sent. |
 
 Unknown fields and fields belonging to another action are refused. Handles are UUIDs, never arbitrary PIDs. Unknown, cleared, retired, and foreign handles are errors.
 
@@ -66,7 +66,7 @@ A `wait` result lists in `jobs` the awaited jobs that ended, and in `running` ev
 
 ### Results and bounds
 
-Every successful result has matching textual JSON, `structuredContent`, and bounded `details`, with a declared `outputSchema`. The TUI displays results and completion notices as one readable line per job, and the footer shows the number of running jobs.
+Every successful result has matching textual JSON, `structuredContent`, and bounded `details`, with a declared `outputSchema`. The TUI displays results and completion notices as one readable line per job, with the first eight characters of its handle; the expanded view shows the full handle. Terminal controls are removed from the display. The footer shows the number of running jobs.
 
 A `job` has `id`, `command`, absolute `cwd`, optional `label`, `status`, ISO `startedAt`, optional ISO `finishedAt`, available `exitCode`/`signal`, optional bounded `error`, and `outputBytes`, `retainedBytes`, `truncated`. Status is `running`, `succeeded`, `failed`, or `cancelled`. Commands above 256 bytes, labels above 128 bytes, and cwd above 512 bytes use explicitly marked `…[preview]` metadata. Complete strings are not hidden in details. Error diagnostics are bounded to 512 bytes plus their marker/prefix.
 
@@ -85,7 +85,7 @@ Combined output follows observed decoded arrival order. Stdout and stderr do not
 
 ## Completion and ownership
 
-In a persistent session, end the parent turn after acknowledging a launch, instead of polling, and rely on the completion notice. Use `wait` when the result is needed within the turn. On natural success or failure while Pi is idle, the extension makes one native `sendMessage` attempt with `triggerTurn: true`. It is not a receipt that a model consumed the notice. A job that ends during a run keeps its notice locally. When the run settles, the held notices go out as one message that requests one turn. An interrupted run leaves them for the next user prompt.
+In a persistent session, end the parent turn after acknowledging a launch, instead of polling, and rely on the completion notice. Use `wait` when the result is needed within the turn. On natural success or failure while Pi is idle, the extension makes one native `sendMessage` attempt with `triggerTurn: true`. It is not a receipt that a model consumed the notice. A job that ends during a run keeps its notice locally. When the run settles, the held notices go out as one message that requests one turn. A run lasts until this extension's settlement handler, even though Pi reports idle earlier. An interrupted run holds them until the next turn, which a user prompt or a later completion starts.
 
 A job reported by `wait` sends no notice, so a `wait` without `ids` collects a short job that ended before the call at no extra turn. While a `wait` awaits a job, its notice is held; when the last such wait ends without reporting the job, the notice follows the ordinary path. A notice submitted before the wait is not retracted.
 
@@ -94,7 +94,7 @@ A completion notice contains bounded untrusted metadata: handle, originating ses
 | Event | Jobs and notices |
 | --- | --- |
 | Ordinary parent turn ends | Accepted jobs continue. Idle completion requests another turn; a completion during a run is sent when the run settles. |
-| Parent interruption after launch acknowledgement | Accepted jobs continue. Notices held by the interrupted run wait for the next user prompt. |
+| Parent interruption after launch acknowledgement | Accepted jobs continue. Notices held by the interrupted run wait for the next turn, started by a user prompt or a later completion. |
 | Launch interrupted before acknowledgement | Created work is stopped; an unsuccessful launch produces no completion turn. |
 | Explicit `stop` | Cancellation intent precedes signals; successful cleanup reports `cancelled` without a new completion turn. |
 | Manual standalone compaction | Jobs continue. Completions are held locally and may wait for a later ordinary user turn, even after compaction ends. |

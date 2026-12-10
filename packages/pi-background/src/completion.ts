@@ -4,8 +4,9 @@ import { preview } from "./output-buffer.js";
 
 export interface CompletionGuard {
   protect: () => void;
+  started: () => void;
   complete: (job: Job) => void;
-  flush: () => void;
+  settled: (aborted: boolean) => void;
   recover: () => CompletionMessage | undefined;
 }
 
@@ -32,67 +33,65 @@ export function createCompletionGuard(
   context: ExtensionContext,
 ): CompletionGuard {
   let protectedOperation = false;
+  // Pi reports idle before settlement handlers run, so the run lasts until this guard settles it.
+  let running = false;
   // A notice is submitted only while Pi is idle. A job ending during a run keeps its notice here,
-  // so a wait can still collect it; the run's settlement sends what is left.
+  // so a wait can still collect it. A non-aborted settlement sends what is left; otherwise the
+  // next turn carries it.
   return {
     protect() {
       protectedOperation = true;
     },
-    complete(job) {
-      if (!registry.active() || !job.accepted || job.cancelled || job.sendAttempted) return;
-      job.noticePending = true;
-      if (job.waiters > 0 || protectedOperation || !context.isIdle()) return;
-      send([job]);
+    started() {
+      running = true;
     },
-    flush() {
-      if (!registry.active() || protectedOperation) return;
-      const held = heldJobs();
-      if (held.length > 0) send(held);
+    complete(job) {
+      if (!registry.active() || !job.accepted || job.cancelled || job.notice === "handled") return;
+      job.notice = "pending";
+      if (running || protectedOperation || !context.isIdle()) return;
+      sendHeld();
+    },
+    settled(aborted) {
+      running = false;
+      if (!aborted) sendHeld();
     },
     recover() {
       if (!registry.active()) return;
       protectedOperation = false;
-      const held = heldJobs();
-      if (held.length === 0) return;
-      markSent(held);
-      return notice(held, registry.origin);
+      return takeHeld();
     },
   };
 
-  function send(jobs: Job[]): void {
-    markSent(jobs);
-    pi.sendMessage(notice(jobs, registry.origin), { triggerTurn: true });
+  function sendHeld(): void {
+    if (!registry.active() || protectedOperation) return;
+    const message = takeHeld();
+    if (message) pi.sendMessage(message, { triggerTurn: true });
   }
 
-  function heldJobs(): Job[] {
-    const held: Job[] = [];
+  function takeHeld(): CompletionMessage | undefined {
+    const jobs: NoticeJob[] = [];
     let bytes = 0;
-    for (const metadata of registry.list()) {
-      const job = registry.get(metadata.id);
-      if (!job.noticePending || job.sendAttempted || job.cancelled || job.waiters > 0) continue;
-      const size = Buffer.byteLength(notice([job], registry.origin).content);
+    for (const job of registry.held()) {
+      const row = noticeJob(job);
+      const size = Buffer.byteLength(JSON.stringify(row));
       if (bytes + size > 24 * 1024) break;
       bytes += size;
-      held.push(job);
+      job.notice = "handled";
+      jobs.push(row);
     }
-    return held;
+    if (jobs.length > 0) return notice(jobs, registry.origin);
   }
 }
 
-function markSent(jobs: Job[]): void {
-  for (const job of jobs) {
-    job.noticePending = false;
-    job.sendAttempted = true;
-  }
+function noticeJob(job: Job): NoticeJob {
+  const { id, cwd, label, status, exitCode, signal, error } = jobMetadata(job);
+  return { id, cwd, label, status, exitCode, signal, error };
 }
 
-function notice(jobs: Job[], origin: Origin): CompletionMessage {
+function notice(jobs: NoticeJob[], origin: Origin): CompletionMessage {
   const details: NoticeDetails = {
     origin: { ...origin, sessionId: preview(origin.sessionId, 128) },
-    jobs: jobs.map((job) => {
-      const { id, cwd, label, status, exitCode, signal, error } = jobMetadata(job);
-      return { id, cwd, label, status, exitCode, signal, error };
-    }),
+    jobs,
   };
   return {
     customType: "background-completion",
