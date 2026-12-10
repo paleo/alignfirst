@@ -1,5 +1,11 @@
 # alignfirst
 
+## 0.29.2
+
+### Patch Changes
+
+- e773937: The OpenClaw setup skill is now named `alignfirst-openclaw-setup`.
+
 ## 0.29.1
 
 ### Patch Changes
