@@ -18,6 +18,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import { writeConfig, writeRegistry } from "../helpers.js";
 
 type Mode = "local" | "separateSessions";
+type AgentMode = "resistant" | "yielding" | "closing";
+
+interface TerminationCase {
+  name: string;
+  mode: AgentMode;
+  signals: readonly NodeJS.Signals[];
+  exitCode: number;
+  // The CLI exits well before the grace ends.
+  prompt?: boolean;
+  transcript?: string;
+  // The CLI runs without `--quiet`, and its stdout and stderr readers close before the signal.
+  closedOutput?: boolean;
+}
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const alignfirst = join(root, "packages/alignfirst/bin/alignfirst.mjs");
@@ -40,21 +53,55 @@ afterEach(() => {
 
 describe("built worktree CLI lifecycle", () => {
   // The test signals the CLI's process group, as a terminal does on Ctrl+C or hangup. The agent
-  // keeps a child in its own process group.
-  it.each([
-    ["SIGINT, the agent resisting SIGTERM", "resistant", "SIGINT", 130, false],
-    ["SIGTERM, the agent resisting SIGTERM", "resistant", "SIGTERM", 143, false],
-    ["SIGHUP, the agent resisting SIGTERM", "resistant", "SIGHUP", 129, false],
-    ["SIGINT, the agent exiting on SIGTERM", "yielding", "SIGINT", 130, false],
-    ["a second SIGINT (force quit)", "resistant", "SIGINT", 130, true],
-  ] as const)(
-    "after %s, stops the agent once, seals once and kills its group",
-    async (_case, mode, signal, exitCode, forceQuit) => {
+  // keeps a child in its own process group. A second signal follows the agent's SIGTERM.
+  it.each<TerminationCase>([
+    { name: "SIGINT, the agent resisting", mode: "resistant", signals: ["SIGINT"], exitCode: 130 },
+    {
+      name: "SIGTERM twice, the agent resisting",
+      mode: "resistant",
+      signals: ["SIGTERM", "SIGTERM"],
+      exitCode: 143,
+    },
+    { name: "SIGHUP, the agent resisting", mode: "resistant", signals: ["SIGHUP"], exitCode: 129 },
+    {
+      name: "SIGINT twice (force quit), the agent resisting",
+      mode: "resistant",
+      signals: ["SIGINT", "SIGINT"],
+      exitCode: 130,
+      prompt: true,
+    },
+    {
+      name: "SIGINT, the agent exiting before its last line",
+      mode: "yielding",
+      signals: ["SIGINT"],
+      exitCode: 130,
+      prompt: true,
+      transcript: "shutdown output",
+    },
+    {
+      name: "SIGINT, the agent closing its output then succeeding",
+      mode: "closing",
+      signals: ["SIGINT"],
+      exitCode: 130,
+      prompt: true,
+    },
+    {
+      name: "SIGINT, the CLI's output readers closed",
+      mode: "yielding",
+      signals: ["SIGINT"],
+      exitCode: 130,
+      prompt: true,
+      transcript: "shutdown output",
+      closedOutput: true,
+    },
+  ])(
+    "after $name, stops the agent once, seals it terminated and kills its group",
+    async ({ mode, signals, exitCode, prompt, transcript, closedOutput }) => {
       const fixture = makeFixture("local");
       const { repo, env, home, sessions } = fixture;
       const child = spawn(
         childRuntime,
-        [alignfirst, "code", "new", "-m", "Wait offline", "--quiet"],
+        [alignfirst, "code", "new", "-m", "Wait offline", ...(closedOutput ? [] : ["--quiet"])],
         {
           cwd: repo,
           env: { ...env, TEST_AGENT_MODE: mode },
@@ -81,17 +128,22 @@ describe("built worktree CLI lifecycle", () => {
         agentPids = readFileSync(join(home, "agent-ready"), "utf8").split(" ").map(Number);
         const cliGroup = child.pid;
         if (cliGroup === undefined) throw new Error("The CLI did not start.");
+        if (closedOutput) {
+          child.stdout.destroy();
+          child.stderr.destroy();
+        }
         const started = Date.now();
-        process.kill(-cliGroup, signal);
-        if (forceQuit) {
+        const [first, second] = signals;
+        process.kill(-cliGroup, first);
+        if (second !== undefined) {
           await waitUntil(() => existsSync(signalsFile));
-          process.kill(-cliGroup, signal);
+          process.kill(-cliGroup, second);
         }
         const outcome = await closed;
         expect(outcome, stderr).toEqual({ code: exitCode, signal: null });
         const elapsed = Date.now() - started;
-        if (mode === "resistant" && !forceQuit) expect(elapsed).toBeGreaterThanOrEqual(9_800);
-        else expect(elapsed).toBeLessThan(8_000);
+        if (prompt) expect(elapsed).toBeLessThan(8_000);
+        else expect(elapsed).toBeGreaterThanOrEqual(9_800);
         await waitUntil(() => !agentPids.some(isExecuting));
         expect(readFileSync(signalsFile, "utf8").trim().split("\n")).toEqual(["SIGTERM"]);
         const records = readdirSync(join(sessions, "_sessions"));
@@ -100,7 +152,7 @@ describe("built worktree CLI lifecycle", () => {
         const text = readFileSync(join(sessions, "_sessions", records[0] ?? ""), "utf8");
         expect(text).toContain("status: failed");
         expect(text).toContain("exitReason: terminated");
-        if (mode === "yielding") expect(text).toContain("shutdown output");
+        if (transcript !== undefined) expect(text).toContain(transcript);
       } finally {
         clearTimeout(deadline);
         for (const pid of agentPids) if (isExecuting(pid)) process.kill(pid, "SIGKILL");
@@ -212,20 +264,35 @@ function makeFixture(mode: Mode): Fixture {
     mode: 0o755,
   });
   // Under TEST_AGENT_MODE, an agent that records the signals it receives, with a child in its
-  // process group: `resistant` keeps running, `yielding` prints a line and exits on SIGTERM. It
-  // stops once its child has. Without the variable, a successful agent.
+  // process group. On SIGTERM, `resistant` keeps running; `yielding` exits and leaves its last line
+  // to a writer in another process group; `closing` reports success, closes its output, then exits
+  // shortly after.
+  // It stops once its child has. Without the variable, a successful agent.
+  const lateWriter = `require("node:child_process").spawn("sh", ["-c", "sleep 0.5; echo shutdown output"], { detached: true, stdio: "inherit" }).unref()`;
   writeFileSync(
     join(bin, "claude"),
     `#!/bin/sh
 cat > "$HOME/agent-prompt.txt"
+yield_on_term() {
+  echo SIGTERM >> "$HOME/agent-signals"
+  "${childRuntime}" -e '${lateWriter}'
+  exit 143
+}
+close_on_term() {
+  echo SIGTERM >> "$HOME/agent-signals"
+  printf '%s\\n' '{"type":"system","subtype":"init","session_id":"fixture-session"}'
+  printf '%s\\n' '{"type":"result","session_id":"fixture-session","result":"fixture complete","is_error":false}'
+  exec >&- 2>&-
+  sleep 0.3
+  exit 0
+}
 if [ -n "$TEST_AGENT_MODE" ]; then
   for signal in INT TERM HUP; do
     trap "echo SIG$signal >> '$HOME/agent-signals'" "$signal"
   done
-  if [ "$TEST_AGENT_MODE" = yielding ]; then
-    trap "echo SIGTERM >> '$HOME/agent-signals'; echo 'shutdown output'; exit 143" TERM
-  fi
-  sleep 30 &
+  [ "$TEST_AGENT_MODE" = yielding ] && trap yield_on_term TERM
+  [ "$TEST_AGENT_MODE" = closing ] && trap close_on_term TERM
+  sleep 30 >/dev/null 2>&1 &
   child=$!
   printf '%s %s' "$$" "$child" > "$HOME/agent-ready"
   while kill -0 "$child" 2>/dev/null; do wait "$child"; done

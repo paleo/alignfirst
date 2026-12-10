@@ -221,7 +221,7 @@ function spawnAgent(
     detached: DETACH_AGENT,
   });
   const agent = controlAgent(child);
-  const detachChildGuards = guardChildLifecycle(child, agent, config.sessionFilePath, state);
+  const guard = guardChildLifecycle(child, agent, config.sessionFilePath, state);
   let buffer = "";
   let stderr = "";
   let inputError: Error | undefined;
@@ -245,11 +245,12 @@ function spawnAgent(
   });
   return new Promise((resolve) => {
     let settled = false;
+    // Once a termination signal has arrived, the termination handler alone seals the session.
     const finish = (outcome: ProcessOutcome) => {
-      if (settled) return;
+      if (settled || guard.isTerminating()) return;
       settled = true;
       clearTimeout(identityStopTimer);
-      detachChildGuards();
+      guard.release();
       resolve(outcome);
     };
     child.on("close", (code) => {
@@ -347,25 +348,36 @@ function controlAgent(child: ChildProcess): AgentControl {
   };
 }
 
-// On the first signal, stops the agent, then seals the session once the agent has exited or the
-// grace has expired, so its shutdown output still lands in the running file. A second signal
-// force-quits: it kills the agent's group at once.
+interface TerminationGuard {
+  isTerminating(): boolean;
+  release(): void;
+}
+
+// On the first signal, stops the agent, then seals the session once the agent's output has closed
+// or the grace has expired, so its shutdown output lands in the running file. Repeated signals are
+// ignored, except `SIGINT`: a second Ctrl+C force-quits by killing the agent's group at once.
 function guardChildLifecycle(
   child: ChildProcess,
   agent: AgentControl,
   sessionFilePath: string,
   state: AgentProtocolState,
-): () => void {
+): TerminationGuard {
   const forceKill = () => agent.killGroup();
-  let forceQuit: (() => void) | undefined;
+  let terminating = false;
+  let forceQuit = () => {};
   const onSignal = async (signal: NodeJS.Signals) => {
-    if (forceQuit !== undefined) return forceQuit();
+    if (terminating) {
+      if (signal === "SIGINT") forceQuit();
+      return;
+    }
+    terminating = true;
     const forced = new Promise<void>((resolve) => {
       forceQuit = resolve;
     });
+    ignoreOutputErrors();
     if (signal === "SIGINT") process.stderr.write(FORCE_QUIT_NOTE);
     agent.stop();
-    await Promise.race([waitForChildExit(child, TERMINATION_GRACE_MS), forced]);
+    await Promise.race([waitForChildClose(child, TERMINATION_GRACE_MS), forced]);
     forceKill();
     try {
       applyCompletion(sessionFilePath, buildTerminationUpdate(signal, state, new Date()));
@@ -376,10 +388,18 @@ function guardChildLifecycle(
   };
   for (const signal of TERMINATION_SIGNALS) process.on(signal, onSignal);
   process.on("exit", forceKill);
-  return () => {
-    for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
-    process.off("exit", forceKill);
+  return {
+    isTerminating: () => terminating,
+    release() {
+      for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
+      process.off("exit", forceKill);
+    },
   };
+}
+
+// A closed reader or a hung-up terminal must not interrupt the cleanup and the sealing.
+function ignoreOutputErrors(): void {
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
 }
 
 // Asks the agent to stop, then force-kills its process group after the grace period. Clear the
@@ -411,18 +431,18 @@ function killAgentGroup(child: ChildProcess): void {
   }
 }
 
-function waitForChildExit(child: ChildProcess, graceMs: number): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+// `close` follows the last output line of every process holding the agent's pipes.
+function waitForChildClose(child: ChildProcess, graceMs: number): Promise<void> {
   return new Promise((resolve) => {
-    const onExit = () => {
+    const onClose = () => {
       clearTimeout(timer);
       resolve();
     };
     const timer = setTimeout(() => {
-      child.off("exit", onExit);
+      child.off("close", onClose);
       resolve();
     }, graceMs);
-    child.once("exit", onExit);
+    child.once("close", onClose);
   });
 }
 
