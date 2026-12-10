@@ -1,5 +1,18 @@
 # alignfirst
 
+## 0.29.0
+
+### Minor Changes
+
+- 09451b7: `alignfirst code` runs a Pi coding agent in RPC mode: with `@alignfirst/pi-jobs` loaded, the agent keeps running while its background jobs run, for up to ten wake turns. A run that still holds work after the last one succeeds with the exit reason `wake_cap`. The setup guides now install `@alignfirst/pi-jobs`, which replaces `@alignfirst/pi-background` and `@alignfirst/pi-subagent`.
+
+### Patch Changes
+
+- 9a60052: Improved documentation about the Pi subagent extension.
+- a4ed09e: With `preferInstalled`, a package-runner call that runs the installed launcher, such as `bunx alignfirst` with the launcher on `PATH`, now prints the bare `alignfirst` commands.
+- b6eb041: Ctrl+C on `alignfirst code` now lets the coding agent stop its background jobs before it exits. A second Ctrl+C force-quits; a repeated `SIGTERM` or `SIGHUP` is ignored.
+- 3d0c586: `alignfirst code` now waits ten seconds instead of two before force-killing a terminated coding agent, so a Pi agent can stop its background jobs.
+
 ## 0.28.1
 
 ### Patch Changes
