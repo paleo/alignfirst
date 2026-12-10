@@ -58,24 +58,18 @@ try {
 async function subagents() {
   const h = await parent(["subagent"]);
   try {
-    for (const input of [
-      { task: "Do not use tools. Reply exactly SINGLE-OK." },
-      {
-        tasks: [
-          { task: "Do not use tools. Reply exactly PARALLEL-ONE." },
-          { task: "Do not use tools. Reply exactly PARALLEL-TWO." },
-        ],
-      },
-    ]) {
-      const result = await h.call("subagent", { ...input, model, thinking: "low" });
+    const run = async (answer) => {
+      const task = `Do not use tools. Reply exactly ${answer}.`;
+      const result = await h.call("subagent", { task, model, thinking: "low" });
       assert.equal(result.isError, false, JSON.stringify(result));
-      const expected = input.task !== undefined ? ["SINGLE-OK"] : ["PARALLEL-ONE", "PARALLEL-TWO"];
-      assert.deepEqual(
-        result.structuredContent.results.map((r) => r.output.trim()),
-        expected,
-      );
-    }
-    outcomes.push("packaged live synchronous single and parallel children");
+      return result.structuredContent.output.trim();
+    };
+    assert.equal(await run("SINGLE-OK"), "SINGLE-OK");
+    assert.deepEqual(await Promise.all([run("PARALLEL-ONE"), run("PARALLEL-TWO")]), [
+      "PARALLEL-ONE",
+      "PARALLEL-TWO",
+    ]);
+    outcomes.push("packaged live synchronous single child and two concurrent children");
   } finally {
     await h.close();
   }
@@ -96,7 +90,7 @@ async function subagents() {
       "low",
       "--tools",
       "subagent",
-      `Call subagent twice sequentially. First input: {"task":"Do not use tools. Reply exactly HEADLESS-SINGLE.","model":"${model}","thinking":"low"}. Second input: {"tasks":[{"task":"Do not use tools. Reply exactly HEADLESS-ONE."},{"task":"Do not use tools. Reply exactly HEADLESS-TWO."}],"model":"${model}","thinking":"low"}. Omit agent to use bundled worker; terra is a model, not an agent profile. After both calls succeed reply exactly HEADLESS-OK. Do not ask interactive questions.`,
+      `First call subagent once with input {"task":"Do not use tools. Reply exactly HEADLESS-SINGLE.","model":"${model}","thinking":"low"}. After it succeeds, call subagent twice in one message, one call per task: {"task":"Do not use tools. Reply exactly HEADLESS-ONE.","model":"${model}","thinking":"low"} and {"task":"Do not use tools. Reply exactly HEADLESS-TWO.","model":"${model}","thinking":"low"}. Omit agent to use bundled worker; terra is a model, not an agent profile. After all three calls succeed reply exactly HEADLESS-OK. Do not ask interactive questions.`,
     ],
     { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"] },
   );
@@ -134,19 +128,14 @@ async function subagents() {
   const results = events.filter(
     (e) => e.type === "tool_execution_end" && e.toolName === "subagent",
   );
-  assert.equal(results.length, 2);
+  assert.equal(results.length, 3);
   assert(
     results.every((result) => result.isError === false),
     JSON.stringify(results),
   );
-  assert.deepEqual(
-    results[0].result.structuredContent.results.map((r) => r.output.trim()),
-    ["HEADLESS-SINGLE"],
-  );
-  assert.deepEqual(
-    results[1].result.structuredContent.results.map((r) => r.output.trim()),
-    ["HEADLESS-ONE", "HEADLESS-TWO"],
-  );
+  const outputs = results.map((result) => result.result.structuredContent.output.trim());
+  assert.equal(outputs[0], "HEADLESS-SINGLE");
+  assert.deepEqual(outputs.slice(1).sort(), ["HEADLESS-ONE", "HEADLESS-TWO"]);
   assert(
     events.some(
       (e) =>
@@ -155,7 +144,7 @@ async function subagents() {
         text(e.message).trim() === "HEADLESS-OK",
     ),
   );
-  outcomes.push("live headless parent delegates single and parallel packaged subagents");
+  outcomes.push("live headless parent delegates one packaged subagent, then two in one message");
 }
 
 async function ordinaryCompletion() {
