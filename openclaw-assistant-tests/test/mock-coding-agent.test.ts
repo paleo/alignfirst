@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
+import { text } from "node:stream/consumers";
 import { test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import type { CliMockHandler, ScenarioContext } from "@alignfirst/openclaw-test";
@@ -11,11 +13,17 @@ import { createClaudeAdapter } from "../../packages/alignfirst/dist/code/claude-
 import { createCodexAdapter } from "../../packages/alignfirst/dist/code/codex-agent.js";
 import { createPiAdapter } from "../../packages/alignfirst/dist/code/pi-agent.js";
 import { buildPrompt } from "../../packages/alignfirst/dist/code/prompt.js";
-import type { AgentAdapter, RunConfig } from "../../packages/alignfirst/dist/code/run-agent.js";
+import {
+  type AgentAdapter,
+  type RunConfig,
+  type RunResult,
+  runAgent,
+} from "../../packages/alignfirst/dist/code/run-agent.js";
 import { type CodingAgent, PI_CONTRACT_MODEL } from "../scripts/coding-agent-settings.ts";
 
 import {
-  buildPiStreamResponse,
+  buildPiPromptResponse,
+  buildPiStateResponse,
   type CodingAgentCall,
   extractCodingPrompt,
   isAlignfirstWrapperCall,
@@ -38,6 +46,7 @@ const REVIEW_INSTRUCTION =
 const REVIEW_RESULT = "Review complete against main. No findings.";
 const IMPLEMENTATION_RESULT = "Implementation fixture result";
 const WORKTREE = "/home/assistant/projects/nimbus-ABC-0120-export-bold";
+const PI_FRONT_END = new URL("../scripts/pi-rpc-mock.mjs", import.meta.url).pathname;
 const PUBLISH_REQUEST =
   "Publish the existing local commit on branch ABC-0120/export-bold: push it to origin " +
   "with upstream tracking. Do not change code or create a PR. Report the remote branch URL or push result.";
@@ -47,7 +56,7 @@ test("each agent uses stdin for new and resumed wrapper calls", () => {
     for (const resumed of [false, true]) {
       const argv =
         agent === "pi"
-          ? ["--mode", "json", ...(resumed ? ["--session", "session-1"] : [])]
+          ? ["--mode", "rpc", ...(resumed ? ["--session", "session-1"] : [])]
           : agent === "claude"
             ? [
                 "-p",
@@ -123,7 +132,7 @@ test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping
         const argv = adapter.buildArgs(config);
         const call: CodingAgentCall = { agent, argv, cwd: fixture.home, stdin: prompt };
         assert.equal(isReviewProtocolPrompt(extractCodingPrompt(call)), true, agent);
-        const response = await fixture.invoke(agent, argv, prompt);
+        const response = await fixture.run(agent, argv, prompt);
         assert.equal(response.exitCode, 0, response.stderr);
         const assessment = assessStream(adapter, config, response.stdout);
         assert.equal(
@@ -143,7 +152,7 @@ test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping
       ticket: "ABC-0160",
     });
     const config = { ...mockRunConfig(fixture.home), prompt };
-    const response = await fixture.invoke(agent, adapter.buildArgs(config), prompt);
+    const response = await fixture.run(agent, adapter.buildArgs(config), prompt);
     assert.equal(response.exitCode, 0, response.stderr);
     assert.equal(
       assessStream(adapter, config, response.stdout).result,
@@ -293,36 +302,46 @@ test("Pi helper rejects malformed or bypass argv", async (t) => {
   const fixture = createMockFixture(t, "pi");
   for (const argv of [
     [],
+    ["--mode", "json"],
     ["--mode", "text"],
-    ["--mode", "json", "positional prompt"],
-    ["--mode", "json", "--model"],
-    ["--mode", "json", "--model", " "],
-    ["--mode", "json", "--session"],
-    ["--mode", "json", "--session", ""],
-    ["--mode", "json", "--model", "--session"],
-    ["--mode", "json", "--session", "native-id", "--model", PI_CONTRACT_MODEL],
-    ["--mode", "json", "--session", "id", "--session", "id"],
-    ["--mode", "json", "--model", PI_CONTRACT_MODEL, "--model", PI_CONTRACT_MODEL],
-    ["--mode", "json", "--approve"],
-    ["--mode", "json", "--no-session"],
-    ["--mode", "json", "-"],
+    ["--mode", "rpc", "positional prompt"],
+    ["--mode", "rpc", "--model"],
+    ["--mode", "rpc", "--model", " "],
+    ["--mode", "rpc", "--session"],
+    ["--mode", "rpc", "--session", ""],
+    ["--mode", "rpc", "--model", "--session"],
+    ["--mode", "rpc", "--session", "native-id", "--model", PI_CONTRACT_MODEL],
+    ["--mode", "rpc", "--session", "id", "--session", "id"],
+    ["--mode", "rpc", "--model", PI_CONTRACT_MODEL, "--model", PI_CONTRACT_MODEL],
+    ["--mode", "rpc", "--approve"],
+    ["--mode", "rpc", "--no-session"],
+    ["--mode", "rpc", "-"],
   ]) {
     const label = JSON.stringify(argv);
     const call: CodingAgentCall = { agent: "pi", argv, stdin: PROMPT, cwd: "/fixture" };
     assert.equal(isAlignfirstWrapperCall(call), false, label);
     assert.equal(extractCodingPrompt(call), undefined, label);
-    const response = await fixture.invoke("pi", argv);
+    const response = await fixture.invoke("pi", argv, piCommand("prompt", PROMPT));
     assert.equal(response.exitCode, 1, label);
     assert.equal(response.stdout, "", label);
   }
 });
 
-test("Pi validates optional native model, thinking and session, and requires stdin", () => {
+test("Pi helper refuses input other than a get_state or prompt command", async (t) => {
+  const fixture = createMockFixture(t, "pi");
+  for (const input of [PROMPT, piCommand("abort")]) {
+    const response = await fixture.invoke("pi", ["--mode", "rpc"], input);
+    assert.equal(response.exitCode, 1, input);
+    assert.equal(response.stdout, "", input);
+  }
+});
+
+test("Pi validates optional native model, thinking and session, and requires a prompt", () => {
   const call: CodingAgentCall = {
     agent: "pi",
     cwd: "/fixture",
     stdin: PROMPT,
-    argv: ["--mode", "json", "--model", PI_CONTRACT_MODEL, "--session", "native-id"],
+    argv: ["--mode", "rpc", "--model", PI_CONTRACT_MODEL, "--session", "native-id"],
   };
   assert.equal(isAlignfirstWrapperCall(call), true);
   assert.equal(extractCodingPrompt(call), PROMPT);
@@ -331,8 +350,8 @@ test("Pi validates optional native model, thinking and session, and requires std
   assert.equal(isAlignfirstWrapperCall({ ...call, argv: withThinking }), true);
 });
 
-// Parser-only permutations (duplicate headers, invalid message blocks, usage fields, retries and
-// post-settlement work) remain in packages/alignfirst/test/code/pi-agent.test.ts.
+// Parser-only permutations (invalid message blocks, usage fields, retries and post-settlement work)
+// remain in packages/alignfirst/test/code/pi-agent.test.ts.
 test("each queued Pi failure variant fails the real adapter contract", async (t) => {
   for (const [variant, authEvidence] of [
     ["wrongIdentity", false],
@@ -342,50 +361,72 @@ test("each queued Pi failure variant fails the real adapter contract", async (t)
     ["assistantError", false],
     ["authenticationFailure", true],
     ["malformedJson", false],
-    ["malformedHeader", false],
+    ["malformedIdentity", false],
     ["malformedSettlement", false],
   ] satisfies [PiResponseVariant, boolean][]) {
     const fixture = createMockFixture(t, "pi");
     const adapter = createPiAdapter();
     const config = mockRunConfig(fixture.home, "native-id");
     fixture.handle.queuePiResponse(variant);
-    const response = await fixture.invoke("pi", adapter.buildArgs(config));
+    const response = await fixture.run("pi", adapter.buildArgs(config));
     const assessment = assessStream(adapter, config, response.stdout);
     assert.equal(assessment.succeeded, false, variant);
     assert.equal(assessment.authEvidence, authEvidence, variant);
+    // A real Pi in RPC mode survives a failed run.
+    assert.equal(response.exitCode, variant === "missingSettlement" ? 1 : 0, variant);
     if (variant === "assistantError" || variant === "aborted" || authEvidence) {
       assert.equal(assessment.result, undefined, variant);
-      assert.equal(response.exitCode, variant === "aborted" ? 0 : 1, variant);
       assert.doesNotMatch(response.stdout, /Fixture result/u);
     }
-    const next = await fixture.invoke("pi", adapter.buildArgs(config));
+    const next = await fixture.run("pi", adapter.buildArgs(config));
     assert.equal(assessStream(adapter, config, next.stdout).succeeded, true, variant);
     assert.deepEqual(readdirSync(fixture.home), [], variant);
   }
 });
 
-test("Pi streams are bounded deterministic version-3 records with latest-response occupancy", () => {
-  const response = buildPiStreamResponse("native-id", "/fixture", "Fixture result");
-  assert.deepEqual(response, buildPiStreamResponse("native-id", "/fixture", "Fixture result"));
-  const records = response.stdout
+test("Pi responses are bounded deterministic records with latest-response occupancy", () => {
+  const state = buildPiStateResponse("native-id");
+  const run = buildPiPromptResponse("Fixture result");
+  assert.equal(state, buildPiStateResponse("native-id"));
+  assert.deepEqual(run, buildPiPromptResponse("Fixture result"));
+  assert.equal(JSON.parse(state).data.sessionId, "native-id");
+  const records = run.stdout
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
-  assert.deepEqual(records[0], {
-    type: "session",
-    version: 3,
-    id: "native-id",
-    timestamp: "2026-10-17T00:00:00.000Z",
-    cwd: "/fixture",
-  });
   assert.deepEqual(records.at(-1), { type: "agent_settled", aborted: false });
   assert.equal(records.at(-2).message.stopReason, "stop");
   const adapter = createPiAdapter();
   const config = mockRunConfig("/unused", "native-id");
-  const assessment = assessStream(adapter, config, response.stdout);
+  const assessment = assessStream(adapter, config, state + run.stdout);
+  assert.equal(assessment.result, "Fixture result");
   assert.equal(assessment.contextTokens, MOCK_CONTEXT_TOKENS);
   assert.notEqual(assessment.contextTokens, records.at(-2).message.usage.totalTokens);
-  assert.throws(() => buildPiStreamResponse("id", "/fixture", "x".repeat(16_385)));
+  assert.throws(() => buildPiPromptResponse("x".repeat(16_385)));
+});
+
+test("the Pi RPC front-end forwards each command as one call", { timeout: 20_000 }, async (t) => {
+  const fixture = createMockFixture(t, "pi");
+  const runnerUrl = await serveMockCli(t, fixture.invoke);
+  const first = await runPiFrontEnd(t, runnerUrl, mockRunConfig(fixture.home));
+  assert.equal(first.result.status, "succeeded", first.result.result);
+  assert.equal(first.result.result, "Fixture result");
+  assert.equal(first.exitCode, 0);
+  const sessionId = first.result.sessionId ?? assert.fail("the new run has no session ID");
+  assert.match(sessionId, /^alignfirst-mock-\d+$/u);
+  const resumed = await runPiFrontEnd(t, runnerUrl, mockRunConfig(fixture.home, sessionId));
+  assert.equal(resumed.result.status, "succeeded", resumed.result.result);
+  assert.equal(resumed.result.sessionId, sessionId);
+  assert.equal(resumed.exitCode, 0);
+  assert.deepEqual(
+    fixture.handle.codingAgentCalls.map((call) => call.stdin),
+    [PROMPT, PROMPT],
+  );
+
+  fixture.handle.queuePiResponse("missingSettlement");
+  const crashed = await runPiFrontEnd(t, runnerUrl, mockRunConfig(fixture.home, sessionId));
+  assert.equal(crashed.result.status, "failed");
+  assert.equal(crashed.exitCode, 1);
 });
 
 function createMockFixture(
@@ -445,7 +486,18 @@ function createMockFixture(
     await setImmediate();
     return { exitCode, stdout, stderr };
   }
-  return { handle, home, invoke };
+  // Pi answers a run in two calls, as `alignfirst code` sends them: `get_state`, then the prompt.
+  async function run(name: string, argv: string[], prompt = PROMPT) {
+    if (name !== "pi") return invoke(name, argv, prompt);
+    const state = await invoke(name, argv, piCommand("get_state"));
+    const response = await invoke(name, argv, piCommand("prompt", prompt));
+    return { ...response, stdout: state.stdout + response.stdout };
+  }
+  return { handle, home, invoke, run };
+}
+
+function piCommand(type: string, message?: string): string {
+  return JSON.stringify({ type, message });
 }
 
 function mockRunConfig(home: string, resume?: string): RunConfig {
@@ -467,6 +519,52 @@ function assessStream(adapter: AgentAdapter, config: RunConfig, stdout: string) 
   const state = adapter.createState(config);
   for (const line of stdout.trimEnd().split("\n")) adapter.interpretLine(line, state);
   return adapter.assess(state);
+}
+
+async function serveMockCli(
+  t: TestContext,
+  invoke: (name: string, argv: string[], stdin: string) => Promise<object>,
+): Promise<string> {
+  const server = createServer(async (request, response) => {
+    if (request.method !== "POST" || request.url !== "/mock-cli/invoke") {
+      response.statusCode = 404;
+      response.end();
+      return;
+    }
+    const body = JSON.parse(await text(request));
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify(await invoke(body.cli, body.argv, body.stdin)));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+// Runs the built `alignfirst code` runner against the front-end, which stands for `pi`.
+async function runPiFrontEnd(
+  t: TestContext,
+  runnerUrl: string,
+  config: RunConfig,
+): Promise<{ result: RunResult; exitCode: number | null }> {
+  writeFileSync(config.sessionFilePath, "---\nstatus: running\n---\n");
+  const children: ChildProcess[] = [];
+  const result = await runAgent(
+    { ...config, quiet: true, env: { ...config.env, OPENCLAW_TEST_RUNNER_URL: runnerUrl } },
+    createPiAdapter(),
+    { write() {} },
+    (_command, args, options) => {
+      const child = spawn(process.execPath, [PI_FRONT_END, ...args], options);
+      children.push(child);
+      t.after(() => child.kill("SIGKILL"));
+      return child;
+    },
+  );
+  return { result, exitCode: children[0]?.exitCode ?? null };
 }
 
 function createPushFixture(t: TestContext) {

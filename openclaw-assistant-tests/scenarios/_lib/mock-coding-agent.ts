@@ -269,74 +269,86 @@ export type PiResponseVariant =
   | "assistantError"
   | "authenticationFailure"
   | "malformedJson"
-  | "malformedHeader"
+  | "malformedIdentity"
   | "malformedSettlement";
 
-export function buildPiStreamResponse(
+const PI_IDENTITY_VARIANTS: readonly PiResponseVariant[] = [
+  "wrongIdentity",
+  "missingIdentity",
+  "malformedIdentity",
+];
+
+export function buildPiStateResponse(
   sessionId: string,
-  cwd: string,
+  variant: PiResponseVariant = "success",
+): string {
+  if (sessionId.length > 256) throw new Error("Pi mock response exceeds fixture bounds");
+  const response = { type: "response", command: "get_state" };
+  if (variant === "missingIdentity") {
+    return `${JSON.stringify({ ...response, success: false, error: "Pi state fixture failure" })}\n`;
+  }
+  const id =
+    variant === "wrongIdentity"
+      ? `${sessionId}-wrong`
+      : variant === "malformedIdentity"
+        ? `${sessionId} invalid`
+        : sessionId;
+  return `${JSON.stringify({ ...response, success: true, data: { sessionId: id } })}\n`;
+}
+
+// A real Pi in RPC mode stays alive after a failed run: only a crash ends it with a nonzero code.
+export function buildPiPromptResponse(
   result: string,
   variant: PiResponseVariant = "success",
 ): { stdout: string; exitCode: number } {
-  if (result.length > 16_384 || cwd.length > 4_096 || sessionId.length > 256) {
-    throw new Error("Pi mock response exceeds fixture bounds");
+  if (result.length > 16_384) throw new Error("Pi mock response exceeds fixture bounds");
+  const response = { type: "response", command: "prompt" };
+  if (variant === "authenticationFailure") {
+    const refused = { ...response, success: false, error: "No API key found for openai." };
+    return { stdout: `${JSON.stringify(refused)}\n`, exitCode: 0 };
   }
-  const failed = variant === "assistantError" || variant === "authenticationFailure";
-  const events: unknown[] = [];
-  if (variant !== "missingIdentity") {
-    events.push({
-      type: "session",
-      version: variant === "malformedHeader" ? 2 : 3,
-      id: variant === "wrongIdentity" ? `${sessionId}-wrong` : sessionId,
-      timestamp: "2026-10-17T00:00:00.000Z",
-      cwd,
-    });
-  }
-  // Distinct earlier occupancy catches cumulative accounting; totalTokens is deliberately ignored.
-  events.push({
-    type: "message_end",
-    message: {
-      role: "assistant",
-      content: [{ type: "text", text: "Working on it…" }],
-      stopReason: "toolUse",
-      usage: { input: 8, output: 100, cacheRead: 40_000, cacheWrite: 0 },
-    },
-  });
-  events.push({
-    type: "message_end",
-    message: {
-      role: "assistant",
-      content: failed || variant === "aborted" ? [] : [{ type: "text", text: result }],
-      stopReason: failed ? "error" : variant === "aborted" ? "aborted" : "stop",
-      ...(failed
-        ? {
-            errorMessage:
-              variant === "authenticationFailure"
-                ? "No API key found for openai."
-                : "Pi provider fixture failure",
-          }
-        : {}),
-      usage: {
-        input: 8,
-        output: 992,
-        cacheRead: 125_000,
-        cacheWrite: 2_000,
-        totalTokens: MOCK_CODEX_STREAM_TOTAL,
+  const failed = variant === "assistantError";
+  const aborted = variant === "aborted";
+  const records = [
+    JSON.stringify({ ...response, success: true }),
+    JSON.stringify({ type: "agent_start" }),
+    // Distinct earlier occupancy catches cumulative accounting; totalTokens is deliberately ignored.
+    JSON.stringify({
+      type: "message_end",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: "Working on it…" }],
+        stopReason: "toolUse",
+        usage: { input: 8, output: 100, cacheRead: 40_000, cacheWrite: 0 },
       },
-    },
-  });
+    }),
+    JSON.stringify({
+      type: "message_end",
+      message: {
+        role: "assistant",
+        content: failed || aborted ? [] : [{ type: "text", text: result }],
+        stopReason: failed ? "error" : aborted ? "aborted" : "stop",
+        ...(failed ? { errorMessage: "Pi provider fixture failure" } : {}),
+        usage: {
+          input: 8,
+          output: 992,
+          cacheRead: 125_000,
+          cacheWrite: 2_000,
+          totalTokens: MOCK_CODEX_STREAM_TOTAL,
+        },
+      },
+    }),
+  ];
+  if (variant === "malformedJson") records.push("{malformed json");
   if (variant !== "missingSettlement") {
-    events.push({
-      type: "agent_settled",
-      ...(variant === "malformedSettlement" ? {} : { aborted: variant === "aborted" }),
-    });
+    records.push(
+      JSON.stringify({
+        type: "agent_settled",
+        ...(variant === "malformedSettlement" ? {} : { aborted }),
+      }),
+    );
   }
-  return {
-    stdout:
-      `${events.map((event) => JSON.stringify(event)).join("\n")}\n` +
-      (variant === "malformedJson" ? "{malformed json\n" : ""),
-    exitCode: failed ? 1 : 0,
-  };
+  return { stdout: `${records.join("\n")}\n`, exitCode: variant === "missingSettlement" ? 1 : 0 };
 }
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -419,7 +431,19 @@ export function setupCodingAgentMock(
 
   for (const agent of ["claude", "codex", "pi"] as const) {
     ctx.mockCli(agent, async ({ argv, cwd, stdin, stdout, stderr }) => {
-      const call: CodingAgentCall = { agent, argv, cwd, stdin: await text(stdin) };
+      const input = await text(stdin);
+      // Pi runs in RPC mode: each call carries one command record, and a prompt is the run.
+      const piCommand = agent === "pi" ? parsePiCommand(input) : undefined;
+      const piPrompt =
+        piCommand?.type === "prompt" && typeof piCommand.message === "string"
+          ? piCommand.message
+          : undefined;
+      const call: CodingAgentCall = { agent, argv, cwd, stdin: piPrompt ?? input };
+      if (piCommand?.type === "get_state") {
+        const sessionId = resumeSessionId(call) ?? nextStreamSessionId();
+        stdout.write(buildPiStateResponse(sessionId, takePiVariant(piResponses, true)));
+        return 0;
+      }
       codingAgentCalls.push(call);
       try {
         if (isNativeVersionCall(call)) {
@@ -441,7 +465,11 @@ export function setupCodingAgentMock(
           );
           return 0;
         }
-        if (prompt === undefined || !isAlignfirstWrapperCall(call)) {
+        if (
+          prompt === undefined ||
+          !isAlignfirstWrapperCall(call) ||
+          (agent === "pi" && piPrompt === undefined)
+        ) {
           stderr.write(
             `mock-coding-agent: malformed ${agent} invocation: ${JSON.stringify(argv)}\n`,
           );
@@ -538,18 +566,14 @@ export function setupCodingAgentMock(
           resultText = defaultResult;
         }
         await delay(streamDelayMs);
+        if (agent === "pi") {
+          const response = buildPiPromptResponse(resultText, takePiVariant(piResponses, false));
+          stdout.write(response.stdout);
+          return response.exitCode;
+        }
         const sessionId = resumeSessionId(call) ?? nextStreamSessionId();
         if (agent === "claude") {
           stdout.write(buildClaudeStreamResponse(sessionId, resultText));
-        } else if (agent === "pi") {
-          const response = buildPiStreamResponse(
-            sessionId,
-            cwd,
-            resultText,
-            piResponses.shift() ?? "success",
-          );
-          stdout.write(response.stdout);
-          return response.exitCode;
         } else {
           writeCodexRollout(sessionId, options.codexHome ?? MOCK_CODEX_HOME);
           const response = buildCodexStreamResponse(
@@ -634,6 +658,27 @@ export function setupCodingAgentMock(
   };
 }
 
+interface PiCommand {
+  type: unknown;
+  message?: unknown;
+}
+
+function parsePiCommand(input: string): PiCommand | undefined {
+  try {
+    const value: unknown = JSON.parse(input);
+    if (typeof value === "object" && value !== null && "type" in value) return value;
+  } catch {}
+}
+
+// `get_state` takes the head of the queue only when it is an identity variant, `prompt` only when
+// it is a run variant.
+function takePiVariant(queue: PiResponseVariant[], identity: boolean): PiResponseVariant {
+  const head = queue[0];
+  if (head === undefined || PI_IDENTITY_VARIANTS.includes(head) !== identity) return "success";
+  queue.shift();
+  return head;
+}
+
 export function isLogReviewPrompt(prompt: string): boolean {
   return LOG_REVIEW_INTENT_RE.test(prompt);
 }
@@ -665,7 +710,7 @@ export function isAlignfirstWrapperCall(call: CodingAgentCall): boolean {
 
 function isPiWrapperCall(call: CodingAgentCall): boolean {
   const args = call.argv;
-  if (args[0] !== "--mode" || args[1] !== "json" || call.stdin.trim() === "") return false;
+  if (args[0] !== "--mode" || args[1] !== "rpc" || call.stdin.trim() === "") return false;
   let index = 2;
   for (const flag of ["--model", "--thinking", "--session"]) {
     if (args[index] !== flag) continue;
