@@ -217,7 +217,7 @@ async function acquireSlot(
     // Queued before the progress update, so a call submitted from it queues behind this one.
     owner.waitingCalls.push(grant);
     signal.addEventListener("abort", cancel, { once: true });
-    // Progress is cosmetic: a failing callback neither fails the call nor holds its queue entry.
+    // Progress updates are best effort.
     try {
       onWait();
     } catch {}

@@ -26,12 +26,13 @@ export function renderResult(
   expanded: boolean,
   isError: boolean,
 ): Text {
-  if (isError) {
-    const block = result.content.find((content) => content.type === "text");
-    const text = block?.type === "text" ? block.text : "Background action failed.";
-    return new Text(sanitize(text), 0, 0);
-  }
-  return new Text(sanitize(resultText(result.details, expanded)), 0, 0);
+  const text = isError ? errorText(result) : resultText(result.details, expanded);
+  return new Text(sanitize(text), 0, 0);
+}
+
+function errorText(result: AgentToolResult<BackgroundResult>): string {
+  const block = result.content.find((content) => content.type === "text");
+  return block?.type === "text" ? block.text : "Background action failed.";
 }
 
 function resultText(data: BackgroundResult, expanded: boolean): string {
