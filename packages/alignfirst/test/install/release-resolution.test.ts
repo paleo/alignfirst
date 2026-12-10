@@ -10,6 +10,7 @@ import {
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 100 * DAY;
 const RUNNING = "1.0.0";
+const PREVIEW = "2.1.0-preview.0";
 const RUNNER_CALL: ResolutionInput = {
   runningVersion: RUNNING,
   installed: false,
@@ -75,9 +76,29 @@ describe("release resolution", () => {
       { storeMode: true, redirected: false, target: RUNNING, handover: false },
     ],
     [
-      "an installed release launched through a runner is not redirected to the default",
+      "an installed release launched through a runner is redirected to the default",
       { ...INSTALLED_CALL, runnerLaunch: true, defaultVersion: "2.0.0" },
+      { storeMode: true, redirected: true, target: "2.0.0", handover: true },
+    ],
+    [
+      "an installed release launched through a runner hands over to itself, to drop the runner variables",
+      { ...INSTALLED_CALL, runnerLaunch: true },
+      { storeMode: true, redirected: true, target: RUNNING, handover: true },
+    ],
+    [
+      "an installed prerelease launched through a runner is redirected",
+      { ...INSTALLED_CALL, runningVersion: PREVIEW, runnerLaunch: true, defaultVersion: PREVIEW },
+      { storeMode: true, redirected: true, target: PREVIEW, handover: true },
+    ],
+    [
+      "an installed release launched through a runner without preferInstalled is not redirected",
+      { ...INSTALLED_CALL, runnerLaunch: true, preferInstalled: false },
       { storeMode: true, redirected: false, target: RUNNING, handover: false },
+    ],
+    [
+      "an installed release launched through a runner hands over to a pinned one",
+      { ...INSTALLED_CALL, runnerLaunch: true, machinePin: "0.9.0" },
+      { storeMode: true, redirected: true, target: "0.9.0", handover: true },
     ],
     [
       "an installed release hands over to a pinned one",
