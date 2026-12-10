@@ -1,6 +1,6 @@
 # Pi Background
 
-Run non-interactive shell jobs through one `background` tool. Start returns an opaque handle after OS spawn acknowledgement. Pi can continue the conversation while the command runs. Natural completion requests a native follow-up turn in an ordinary idle or busy session.
+Run non-interactive shell jobs through one `background` tool. Start returns an opaque handle after OS spawn acknowledgement. Pi can continue the conversation while the command runs, or wait for it. Natural completion requests a native follow-up turn in an ordinary idle or busy session.
 
 This package works independently of any project tooling and of the subagent extension.
 
@@ -10,7 +10,7 @@ This package works independently of any project tooling and of the subagent exte
 pi install npm:@alignfirst/pi-background
 ```
 
-Requires the Node.js runtime declared in `engines.node`. See the [supported and tested baseline](https://github.com/paleo/alignfirst/blob/main/docs/pi-extensions.md#supported-and-tested-baseline) for Pi compatibility and checks not rerun after the dependency upgrade. macOS and Windows through WSL are supported targets but have not been exercised here. Native Windows is refused before process launch. Host peer ranges are `*` under Pi's package rules; they do not certify future Pi versions.
+Requires Pi 1.8.0 or later and the Node.js runtime declared in `engines.node`. See the [supported and tested baseline](https://github.com/paleo/alignfirst/blob/main/docs/pi-extensions.md#supported-and-tested-baseline) for Pi compatibility and checks not rerun after the dependency upgrade. macOS and Windows through WSL are supported targets but have not been exercised here. Native Windows is refused before process launch. Host peer ranges are `*` under Pi's package rules; they do not certify future Pi versions.
 
 The package declares root `index.js` as its sole Pi extension entry. It forwards the default factory from compiled `dist/index.js`, so Pi displays the npm package label without `:dist`. Loading starts no process or timer. Installation and loading do not install profiles, skills, or the other extension.
 
@@ -42,6 +42,7 @@ Stdin is closed. There is no interactive input interface or default execution ti
 | `output` | `id`; optional integer `maxBytes` | `{ action, job, output, returnedBytes, outputBytes, retainedBytes, truncated }`. |
 | `stop` | `id` | `{ action, job }` after owned process cleanup. Repeated calls share cleanup; terminal calls return existing state. |
 | `clear` | `id` of a terminal job | `{ action, id, cleared: true }`. Releases that record and its output. |
+| `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job. |
 
 Unknown fields and fields belonging to another action are refused. Handles are UUIDs, never arbitrary PIDs. Unknown, cleared, retired, and foreign handles are errors.
 
@@ -55,9 +56,17 @@ For example, read output and stop a still-running job:
 { "action": "stop", "id": "c710e799-2adf-4e40-a514-51a26bdd3631" }
 ```
 
+Wait up to ten minutes for one job:
+
+```json
+{ "action": "wait", "ids": ["c710e799-2adf-4e40-a514-51a26bdd3631"], "timeoutSeconds": 600 }
+```
+
+A `wait` result lists in `jobs` the awaited jobs that ended, and in `running` every other running job. A job whose cleanup failed counts as ended: it appears in `jobs` with status `running` and its error. `timedOut` is `true` only when the timeout ended the wait. Interrupting the call rejects it and leaves the jobs running.
+
 ### Results and bounds
 
-Every successful result has matching textual JSON, `structuredContent`, and bounded `details`, with a declared `outputSchema`.
+Every successful result has matching textual JSON, `structuredContent`, and bounded `details`, with a declared `outputSchema`. The TUI displays results and completion notices as one readable line per job, and the footer shows the number of running jobs.
 
 A `job` has `id`, `command`, absolute `cwd`, optional `label`, `status`, ISO `startedAt`, optional ISO `finishedAt`, available `exitCode`/`signal`, optional bounded `error`, and `outputBytes`, `retainedBytes`, `truncated`. Status is `running`, `succeeded`, `failed`, or `cancelled`. Commands above 256 bytes, labels above 128 bytes, and cwd above 512 bytes use explicitly marked `…[preview]` metadata. Complete strings are not hidden in details. Error diagnostics are bounded to 512 bytes plus their marker/prefix.
 
@@ -76,7 +85,9 @@ Combined output follows observed decoded arrival order. Stdout and stderr do not
 
 ## Completion and ownership
 
-After acknowledging a launch, end the parent turn instead of polling. On natural success or failure, the extension makes one native `sendMessage` attempt with `triggerTurn: true` and `deliverAs: "followUp"`. This requests an idle turn or follows active work. It is not a receipt that a model consumed the notice.
+In a persistent session, end the parent turn after acknowledging a launch, instead of polling, and rely on the completion notice. Use `wait` when the result is needed within the turn. On natural success or failure, the extension makes one native `sendMessage` attempt with `triggerTurn: true` and `deliverAs: "followUp"`. This requests an idle turn or follows active work. It is not a receipt that a model consumed the notice.
+
+A job reported by `wait` sends no notice. While a `wait` awaits a job, its notice is held; when the last such wait ends without reporting the job, the notice follows the ordinary path. A notice submitted before the wait is not retracted.
 
 A completion notice contains bounded untrusted metadata: handle, originating session/runtime/generation, label, cwd, and terminal outcome. It omits the full command and logs. **Validate the handle with `status` before acting. Ignore unknown/retired handles and notices from an inactive origin.** Use `output` only when logs are needed.
 
@@ -101,7 +112,7 @@ A later ordinary user turn can receive retained local notices as context without
 
 Lifecycle handlers run sequentially across extensions. A completion while an earlier asynchronous shutdown handler is held can still be submitted by this extension's active owner. Once this extension's shutdown handler invalidates that owner, late callbacks submit nothing. Submitted notices retain the origin described above.
 
-A one-shot Pi process is not a persistent assistant. It exits and cleans up its jobs rather than remaining alive for completion reporting.
+A one-shot Pi process is not a persistent assistant. It collects its jobs with `wait` before exiting; jobs still running at exit are cleaned up.
 
 ## Process cleanup and permissions
 
@@ -126,7 +137,7 @@ npm run lint --workspace @alignfirst/pi-background
 npm pack --workspace @alignfirst/pi-background --dry-run --json
 ```
 
-`test/process-tree.test.ts` runs one conformance suite against the `process-tree.ts` copies of both Pi packages: real descendants, TERM resistance, separate groups, retained pipes, actual Pi/bash cleanup, query failure/retry, and reaping. `test/lifecycle.test.ts` uses Pi's public session runtime and a local scripted provider to exercise scheduling and replacement. `test/tool.test.ts` covers public actions, startup/cancellation races, capacity, cleanup failures, and output limits. Deterministic tests require no external model or network request. `test/integration/assistant-integration.test.ts` runs through `test:integration` and adds real CLI subprocess tests through the packed extension; this is a test dependency only. Repository `npm run release:smoke` verifies a standalone packed install without either CLI. Opt-in live and real terminal lifecycle checks are documented in [Pi Extensions](../../docs/pi-extensions.md#checks).
+`test/process-tree.test.ts` runs one conformance suite against the `process-tree.ts` copies of both Pi packages: real descendants, TERM resistance, separate groups, retained pipes, actual Pi/bash cleanup, query failure/retry, and reaping. `test/lifecycle.test.ts` uses Pi's public session runtime and a local scripted provider to exercise scheduling and replacement. `test/tool.test.ts` covers public actions, waits and their notices, startup/cancellation races, capacity, cleanup failures, and output limits. Deterministic tests require no external model or network request. `test/integration/assistant-integration.test.ts` runs through `test:integration` and adds real CLI subprocess tests through the packed extension; this is a test dependency only. Repository `npm run release:smoke` verifies a standalone packed install without either CLI. Opt-in live and real terminal lifecycle checks are documented in [Pi Extensions](../../docs/pi-extensions.md#checks).
 
 The package-local `src/process-tree.ts` deliberately duplicates the small cleanup leaf from `pi-subagent`; apply generic cleanup fixes to both packages. Neither package imports the other at runtime.
 

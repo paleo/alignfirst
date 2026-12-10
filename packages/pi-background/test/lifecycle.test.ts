@@ -483,7 +483,7 @@ describe.skipIf(process.platform !== "linux")("actual runtime process retirement
       await laterEntered.promise;
       expect(await nested).toMatchObject({
         isError: true,
-        details: { results: [{ status: "cancelled" }] },
+        details: { status: "cancelled" },
       });
       expect(
         descendants.filter(

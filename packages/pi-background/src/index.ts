@@ -16,6 +16,7 @@ import {
 } from "./background-tool.js";
 import { type CompletionGuard, createCompletionGuard } from "./completion.js";
 import { createRegistry, type JobRegistry, type RegistryOptions } from "./jobs.js";
+import { renderCall, renderNotice, renderResult } from "./render.js";
 
 export interface BackgroundOptions {
   launch?: RegistryOptions["launch"];
@@ -45,12 +46,14 @@ export function registerBackground(pi: ExtensionAPI, options: BackgroundOptions 
       ...options,
       origin: { sessionId: ctx.sessionManager.getSessionId(), runtimeId, generation },
       completed: (job) => completion.complete(job),
+      changed: () => showRunning(ctx, registry),
     });
     const completion = createCompletionGuard(pi, registry, ctx);
     work = { registry, completion };
     return work;
   };
-  const retire = async () => {
+  const retire = async (ctx: ExtensionContext) => {
+    ctx.ui.setStatus("background", undefined);
     replacing = true;
     if (work) unresolved.add(work.registry);
     work = undefined;
@@ -68,17 +71,17 @@ export function registerBackground(pi: ExtensionAPI, options: BackgroundOptions 
     }
   };
   pi.on("session_start", async (_event, ctx) => {
-    if (work || unresolved.size > 0) await retire();
+    if (work || unresolved.size > 0) await retire(ctx);
     replacing = false;
     initialize(ctx);
   });
-  pi.on("session_shutdown", retire);
+  pi.on("session_shutdown", (_event, ctx) => retire(ctx));
   pi.on("session_before_tree", () => {
     work?.completion.protect();
   });
   pi.on("session_tree", async (event, ctx) => {
     if (event.newLeafId === event.oldLeafId) return;
-    const cleanup = retire();
+    const cleanup = retire(ctx);
     ++generation;
     await cleanup;
     replacing = false;
@@ -99,23 +102,28 @@ export function registerBackground(pi: ExtensionAPI, options: BackgroundOptions 
   pi.on("agent_settled", () => {
     work?.completion.settled();
   });
+  pi.registerMessageRenderer("background-completion", renderNotice);
   pi.registerTool({
     name: "background",
     label: "Background",
     description:
       "Run attached, non-interactive shell commands without waiting for completion. " +
-      "Actions: start, list, status, output, stop, clear. Closed stdin; no default timeout. " +
+      "Actions: start, list, status, output, stop, clear, wait. Closed stdin; no default timeout. " +
       "Never use nohup, daemonization or detachment to outlive this owner. " +
       "Eight live jobs and 32 retained records; clear terminal records to free capacity. " +
       "Output is ephemeral: 1 MiB retained, reads default 16 KiB/max 50 KiB. " +
       "Ordinary idle/busy completion requests a native follow-up; protected compaction/tree " +
-      "may wait for a later user turn. Validate notice handles with status before acting.",
+      "may wait for a later user turn. Validate notice handles with status before acting. " +
+      "In a persistent session, end the turn after a launch and rely on the notice. " +
+      "wait blocks until the jobs end, or the first with any, up to optional timeoutSeconds; " +
+      "use it when results are needed within the turn, as in one-shot Pi. " +
+      "Pass ids for specific outcomes. A job reported by wait sends no notice.",
     parameters: Parameters,
     outputSchema: OutputSchema,
     async execute(_id, input, signal, _onUpdate, ctx): Promise<AgentToolResult<BackgroundResult>> {
       validateInput(input);
       const current = initialize(ctx);
-      const data = await executeAction(input, current.registry, ctx, (request) => {
+      const data = await executeAction(input, current.registry, ctx, signal, (request) => {
         const configured = pi.getSettings().shellPath;
         const shell = getShellConfig(
           configured?.startsWith("~/") ? join(homedir(), configured.slice(2)) : configured,
@@ -139,7 +147,16 @@ export function registerBackground(pi: ExtensionAPI, options: BackgroundOptions 
         structuredContent: data,
       };
     },
+    renderCall,
+    renderResult: (result, { expanded }, _theme, { isError }) =>
+      renderResult(result, expanded, isError),
   });
+}
+
+function showRunning(ctx: ExtensionContext, registry: JobRegistry): void {
+  const count = registry.list().filter((job) => job.status === "running").length;
+  const text = count === 0 ? undefined : `${count} ${count === 1 ? "job" : "jobs"} running`;
+  ctx.ui.setStatus("background", text);
 }
 
 function launchEnvironment(ctx: ExtensionContext): NodeJS.ProcessEnv {
