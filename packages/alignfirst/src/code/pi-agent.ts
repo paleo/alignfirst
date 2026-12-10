@@ -1,5 +1,19 @@
-import type { AgentAdapter, AgentAssessment, AgentProtocolState, RunConfig } from "./run-agent.js";
+import { createHarnessLoop, type HarnessAction, type HarnessLoop } from "./harness-loop.js";
+import type {
+  AgentAdapter,
+  AgentAssessment,
+  AgentDrive,
+  AgentProtocolState,
+  RunConfig,
+} from "./run-agent.js";
 
+const WAKE_TURNS = 10;
+const WAKE_PROMPT = "Background jobs ended; their notices are attached. Continue the task.";
+const WRAP_UP_PROMPT =
+  "Background jobs ended; their notices are attached. This is your final turn: jobs still " +
+  "running when it ends are stopped. Stop or record your background work, then report the " +
+  "state of the task.";
+const SESSION_ID = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/i;
 const MISSING_USAGE = "Pi's latest assistant message did not report valid context usage.";
 const STOP_REASONS = new Set([
   "pending",
@@ -13,7 +27,13 @@ const STOP_REASONS = new Set([
 
 interface PiState extends AgentProtocolState {
   expectedSessionId?: string;
-  headerSeen: boolean;
+  prompt: string;
+  loop: HarnessLoop;
+  // RPC commands waiting to be written, one JSON line each.
+  pending?: string;
+  endInput: boolean;
+  wakeTurn: number;
+  wakeCapped: boolean;
   stopReason?: string;
   settledAborted: boolean;
 }
@@ -21,17 +41,19 @@ interface PiState extends AgentProtocolState {
 export function createPiAdapter(): AgentAdapter {
   return {
     executable: "pi",
+    env: { PI_JOBS_HARNESS: "1" },
     buildArgs: buildPiArgs,
     createState: createPiState,
     interpretLine: interpretPiLine,
     assess: assessPiState,
     isAuthenticationError: isPiAuthenticationError,
     failureMessage: piFailure,
+    drive: drivePi,
   };
 }
 
 function buildPiArgs(config: RunConfig): string[] {
-  const args = ["--mode", "json"];
+  const args = ["--mode", "rpc"];
   if (config.executableModel !== undefined) args.push("--model", config.executableModel);
   if (config.effort !== undefined) args.push("--thinking", config.effort);
   if (config.resume !== undefined) args.push("--session", config.resume);
@@ -41,8 +63,12 @@ function buildPiArgs(config: RunConfig): string[] {
 function createPiState(config: RunConfig): PiState {
   return {
     expectedSessionId: config.resume,
+    prompt: config.prompt,
+    loop: createHarnessLoop({ wakeTurns: WAKE_TURNS, atCap: "finish" }),
+    endInput: false,
+    wakeTurn: 0,
+    wakeCapped: false,
     earlierResults: [],
-    headerSeen: false,
     settledAborted: false,
     protocolComplete: false,
     protocolFailed: false,
@@ -50,6 +76,24 @@ function createPiState(config: RunConfig): PiState {
     contextCompacted: false,
     contextTokensError: MISSING_USAGE,
   };
+}
+
+// Pi reads stdin only after the extensions' startup handlers, so the identity request can be
+// written at once, and a dialog before its answer comes from a startup handler. The prompt follows
+// the identity.
+function drivePi(_config: RunConfig, state: PiState): AgentDrive {
+  return {
+    opening: command({ id: "state", type: "get_state" }),
+    next() {
+      const write = state.pending;
+      state.pending = undefined;
+      return { write, end: state.endInput };
+    },
+  };
+}
+
+function command(record: Record<string, unknown>): string {
+  return `${JSON.stringify(record)}\n`;
 }
 
 function interpretPiLine(line: string, state: PiState): string | undefined {
@@ -62,12 +106,15 @@ function interpretPiLine(line: string, state: PiState): string | undefined {
   if (!isRecord(event) || typeof event.type !== "string") {
     return invalidProtocol(state, "expected an event object with a type");
   }
-  if (!state.headerSeen && event.type !== "session") {
-    invalidProtocol(state, "missing initial session header");
-  }
+  const rendered = interpretRecord(event, state);
+  const wakeLine = act(state.loop.feed(event), state);
+  return rendered ?? wakeLine;
+}
+
+function interpretRecord(event: Record<string, unknown>, state: PiState): string | undefined {
   switch (event.type) {
-    case "session":
-      return captureHeader(event, state);
+    case "response":
+      return captureResponse(event, state);
     case "agent_start":
     case "turn_start":
       supersedeCompletedResponse(state);
@@ -121,38 +168,55 @@ function supersedeCompletedResponse(state: PiState): void {
   state.resultComplete = false;
 }
 
+// Pi in RPC mode runs until stdin closes: a failed run closes it so that Pi shuts down.
 function invalidProtocol(state: PiState, detail: string): string {
+  return failProtocol(state, `Invalid Pi RPC stream: ${detail}.`);
+}
+
+function failProtocol(state: PiState, failure: string): string {
   state.protocolFailed = true;
-  state.failure = `Invalid pi JSON stream: ${detail}.`;
-  return `[error] ${state.failure}`;
+  state.failure = failure;
+  state.endInput = true;
+  return `[error] ${failure}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function captureHeader(event: Record<string, unknown>, state: PiState): string {
-  if (
-    state.headerSeen ||
-    event.version !== 3 ||
-    typeof event.id !== "string" ||
-    !/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/i.test(event.id) ||
-    typeof event.cwd !== "string" ||
-    event.cwd.trim() === "" ||
-    typeof event.timestamp !== "string" ||
-    !Number.isFinite(Date.parse(event.timestamp))
-  ) {
-    return invalidProtocol(state, "invalid or unsupported session header (requires pi 1.4.0)");
+function captureResponse(event: Record<string, unknown>, state: PiState): string | undefined {
+  if (event.command === "get_state") return captureIdentity(event, state);
+  if (event.command !== "prompt") return;
+  if (event.success !== true) {
+    const error = typeof event.error === "string" ? event.error : "Pi refused the prompt.";
+    state.authEvidence = isPiAuthenticationError(error);
+    return failProtocol(state, error);
   }
-  state.headerSeen = true;
-  if (state.expectedSessionId !== undefined && event.id !== state.expectedSessionId) {
+  if (isRecord(event.data) && event.data.disposition === "handled") {
+    return failProtocol(state, "Pi handled the prompt as a command; no run followed.");
+  }
+}
+
+function captureIdentity(event: Record<string, unknown>, state: PiState): string {
+  const id = event.success === true && isRecord(event.data) ? event.data.sessionId : undefined;
+  if (typeof id !== "string" || !SESSION_ID.test(id)) {
+    return invalidProtocol(state, "get_state returned no valid session ID");
+  }
+  if (state.expectedSessionId !== undefined && id !== state.expectedSessionId) {
     return invalidProtocol(
       state,
-      `resumed session ID ${event.id} differs from ${state.expectedSessionId}`,
+      `resumed session ID ${id} differs from ${state.expectedSessionId}`,
     );
   }
-  state.sessionId = event.id;
-  return `[init] session ${event.id}`;
+  state.sessionId = id;
+  queue(state, { id: "prompt", type: "prompt", message: state.prompt });
+  return `[init] session ${id}`;
+}
+
+// Nothing is sent once stdin must end.
+function queue(state: PiState, record: Record<string, unknown>): void {
+  if (state.endInput) return;
+  state.pending = (state.pending ?? "") + command(record);
 }
 
 function captureMessage(event: Record<string, unknown>, state: PiState): string | undefined {
@@ -219,6 +283,36 @@ function renderTool(event: Record<string, unknown>): string | undefined {
   return `[tool: ${event.toolName}] ${outcome}`;
 }
 
+function act(action: HarnessAction | undefined, state: PiState): string | undefined {
+  if (action === undefined || state.endInput) return;
+  if (action.type === "reply" && state.sessionId === undefined) return startupDialog(state);
+  if (action.type === "reply") queue(state, action.record);
+  else if (action.type === "wake") return wake(action.last, state);
+  else if (action.type === "finish") {
+    state.endInput = true;
+    state.wakeCapped = action.capped;
+  }
+}
+
+// Pi does not read stdin yet, so neither the reply nor the end of stdin reaches it: the runner
+// stops it as for a missing identity.
+function startupDialog(state: PiState): string {
+  state.identityFailure = "A Pi extension opened a dialog during startup; nobody can answer it.";
+  return failProtocol(state, state.identityFailure);
+}
+
+// The steer behaviour starts a run on an idle Pi, and joins a run that another extension started.
+function wake(last: boolean, state: PiState): string {
+  ++state.wakeTurn;
+  queue(state, {
+    id: `wake-${state.wakeTurn}`,
+    type: "prompt",
+    message: last ? WRAP_UP_PROMPT : WAKE_PROMPT,
+    streamingBehavior: "steer",
+  });
+  return `[wake] turn ${state.wakeTurn} of ${WAKE_TURNS}: background jobs ended`;
+}
+
 function assessPiState(state: PiState): AgentAssessment {
   const succeeded =
     state.sessionId !== undefined &&
@@ -232,11 +326,15 @@ function assessPiState(state: PiState): AgentAssessment {
     succeeded,
     sessionId: state.sessionId,
     result: state.result,
-    error: succeeded || (!state.headerSeen && !state.protocolFailed) ? undefined : piFailure(state),
+    error:
+      succeeded || (state.sessionId === undefined && !state.protocolFailed)
+        ? undefined
+        : piFailure(state),
     authEvidence: state.authEvidence,
     contextTokens: state.contextTokens,
     contextCompacted: state.contextCompacted,
     contextTokensError: state.contextTokensError,
+    wakeCapped: state.wakeCapped,
   };
 }
 

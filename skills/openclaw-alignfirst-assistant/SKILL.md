@@ -6,7 +6,7 @@ license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.5.1"
+  version: "0.5.2"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -51,7 +51,7 @@ Existing settings are never converted automatically. Confirm each string's inten
 
 The runbooks install the inventory/policy helpers root-owned under `/opt/{{SERVICE_USER}}/libexec`. Native anchors are root-owned service-group-writable sticky directories; individual resources and trees are protected without freezing the whole Pi directory. Managed alternate context names use neutral directory sentinels; empty reserved system-prompt files retain Pi's normal prompt. Credentials, locks, sessions and native caches remain mutable. Native `bin` helpers, npm/git packages, external managed targets and shared skills are inventoried too. Use concrete unpadded filesystem paths, not file URLs or external discovery globs.
 
-OpenClaw remains the persistent parent. A Pi child needs no `pi-background`; production headless waiting has not shipped. The [maintainer map](https://github.com/paleo/alignfirst/blob/main/docs/openclaw-assistant/openclaw-assistant.md#pi-deployment-gate) describes offline evidence. OS ownership/immutable enforcement, real authentication/renewal, conversation, reboot and recovery acceptance must still be executed on the deployment host.
+OpenClaw remains the persistent parent and needs no Pi extension to delegate. With `@alignfirst/pi-jobs`, a Pi coding child now keeps running while its background jobs run. The [maintainer map](https://github.com/paleo/alignfirst/blob/main/docs/openclaw-assistant/openclaw-assistant.md#pi-deployment-gate) describes offline evidence. OS ownership/immutable enforcement, real authentication/renewal, conversation, reboot and recovery acceptance must still be executed on the deployment host.
 
 ## Topology
 
@@ -172,7 +172,7 @@ OpenClaw, its plugins, the coding agent and `ctx7` change only in maintenance wi
 
 - **Surface**: `slack` or `discord`. Every surface also serves the OpenClaw apps (web, desktop, mobile) through the same gateway.
 - **Coding agent**: `claude-code`, `codex` or `pi`.
-- **Pi child choices**, when selected: provider, native model ID, default/custom native directory, authentication method and optional quota source, independently of OpenClaw's runtime model. Offer installation of the independent `pi-subagent` package only with approval and a duplicate-tool audit. Quota `codex`/`claude` needs its own installed CLI and separately authenticated store; see the section "Optional quota setup for Pi" of `npx -y alignfirst setup guide coding-agent-assistant`.
+- **Pi child choices**, when selected: provider, native model ID, default/custom native directory, authentication method and optional quota source, independently of OpenClaw's runtime model. Offer installation of the `pi-jobs` package, which gives the child the `subagent` and `background` tools, only with approval and a duplicate-tool audit. Quota `codex`/`claude` needs its own installed CLI and separately authenticated store; see the section "Optional quota setup for Pi" of `npx -y alignfirst setup guide coding-agent-assistant`.
 - **Work-files repository**: yes or no. Yes when the team has one (see `npx -y alignfirst setup guide work-files`).
 - **AlignFirst update policy**: follow each release (default), update in maintenance only, or pin an exact version. A locked AlignFirst home rules out the default.
 - **Dev-server gateway**: yes or no, default yes. Skipping is not recommended: without the gateway there are no remote dev URLs, and the managed projects' public URLs fall back to localhost.

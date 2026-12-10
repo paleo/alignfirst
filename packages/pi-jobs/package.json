@@ -1,0 +1,62 @@
+{
+  "name": "@alignfirst/pi-jobs",
+  "version": "0.0.0",
+  "description": "Isolated Pi subagents and session-owned background shell jobs, with bounded results and owned process cleanup.",
+  "license": "MIT",
+  "author": "Thomas MUR",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "background",
+    "subagent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/paleo/alignfirst.git",
+    "directory": "packages/pi-jobs"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "files": [
+    "index.js",
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "pi": {
+    "extensions": [
+      "./index.js"
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clear": "rimraf dist/*",
+    "lint": "biome check",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.9.0",
+    "@earendil-works/pi-coding-agent": "1.9.0",
+    "@earendil-works/pi-tui": "1.9.0",
+    "@types/node": "~26.6.11",
+    "rimraf": "~6.1.4",
+    "typebox": "~1.4.7",
+    "typescript": "~7.0.2",
+    "vitest": "~5.1.2"
+  }
+}

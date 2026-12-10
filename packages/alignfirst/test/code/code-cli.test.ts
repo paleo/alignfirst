@@ -71,6 +71,7 @@ import {
   buildReport,
   type FakeAgent,
   installFakeAgent,
+  installFakePi,
   printJsonLines,
   quote,
 } from "./stand-ins.js";
@@ -1250,23 +1251,20 @@ describe("launches", () => {
     let fake: FakeAgent;
     beforeEach(() => {
       writeConfig(home, { code: { harness: "pi" } });
-      fake = installFakeAgent(
-        base,
-        "pi",
-        `printf '{"type":"session","version":3,"id":"pi-session","cwd":"%s","timestamp":"2026-08-29T11:55:29.000Z"}\\n' "$(pwd)"
-${printJsonLines(
-  {
-    type: "message_end",
-    message: {
-      role: "assistant",
-      stopReason: "stop",
-      content: [{ type: "text", text: "private pi answer" }],
-      usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
-    },
-  },
-  { type: "agent_settled", aborted: false },
-)}`,
-      );
+      fake = installFakePi(base, "pi-session", [
+        [
+          {
+            type: "message_end",
+            message: {
+              role: "assistant",
+              stopReason: "stop",
+              content: [{ type: "text", text: "private pi answer" }],
+              usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+            },
+          },
+          { type: "agent_settled", aborted: false },
+        ],
+      ]);
     });
 
     it("starts quietly with native selectors and resumes the exact session with inherited models", async () => {
@@ -1277,7 +1275,7 @@ ${printJsonLines(
       expect(first.code, first.stderr).toBe(0);
       expect(first.stdout).toContain("Session ID: pi-session");
       expect(first.stdout).not.toContain("private pi answer");
-      expect(fake.received().args).toEqual(["--mode", "json", "--model", selected]);
+      expect(fake.received().args).toEqual(["--mode", "rpc", "--model", selected]);
       expect(fake.received().prompt).toMatch(/go$/);
       expect(readCompletion(newest().path)).toMatchObject({
         frontmatter: { agent: "pi", model: selected },
@@ -1290,7 +1288,7 @@ ${printJsonLines(
       expect(resumed.code, resumed.stderr).toBe(0);
       expect(fake.received().args).toEqual([
         "--mode",
-        "json",
+        "rpc",
         "--model",
         selected,
         "--session",
@@ -1335,7 +1333,7 @@ ${printJsonLines(
       const result = await launch(["new", "-m", "go"], { env });
       expect(result.code, result.stderr).toBe(0);
       expect(existsSync(companion)).toBe(true);
-      expect(fake.received().args).toEqual(["--mode", "json"]);
+      expect(fake.received().args).toEqual(["--mode", "rpc"]);
     });
   });
 });

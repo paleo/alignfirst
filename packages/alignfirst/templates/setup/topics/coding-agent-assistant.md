@@ -178,14 +178,20 @@ When the user uses Paseo, follow `{{CMD}} setup guide paseo`.
 
 ## 4. Install Pi tools for the requested roles
 
-The skill supplies instructions only. Neither extension installs it, the CLI, profiles or the other extension. Obtain approval before a global installation:
+The skill supplies instructions only. One package, `@alignfirst/pi-jobs`, serves both roles; it installs no skill, CLI or profile. Obtain approval before a global installation. First remove the former packages that `pi list` shows, then install it:
 
-- **Pi as the assistant's harness:** `pi install npm:@alignfirst/pi-background`. This generic tool runs the ordinary quoted `{{CMD}} code` command; the playbook supplies `--quiet`, a unique run identity, result retrieval and workflow decisions.
-- **Pi as the agent's harness:** `pi install npm:@alignfirst/pi-subagent` in the agent's environment, for isolated plan and review assignments. The assistant still delegates through `{{CMD}} code`, never directly through `subagent`.
+```sh
+pi remove npm:@alignfirst/pi-background
+pi remove npm:@alignfirst/pi-subagent
+pi install npm:@alignfirst/pi-jobs
+```
 
-Install both when both roles use Pi. Before installing the packaged subagent replacement, identify any existing extension registering `subagent` and obtain explicit approval to disable it through `pi config`. Do not overwrite the local extension or profiles, or load both implementations. Reload after installation; `/reload` cancels active jobs and subagents.
+- **Pi as the assistant's harness:** its generic `background` tool runs the ordinary quoted `{{CMD}} code` command; the playbook supplies `--quiet`, a unique run identity, result retrieval and workflow decisions.
+- **Pi as the agent's harness:** install it in the agent's environment. Its `subagent` tool serves isolated plan and review assignments, and under `{{CMD}} code` the agent keeps running while its background jobs run. The assistant still delegates through `{{CMD}} code`, never directly through `subagent`.
 
-Install current stable packages and inspect their declared Pi peer and Node runtime compatibility. A Pi assistant must remain alive after acknowledging a launch; print or JSON one-shot processes do not qualify. A missing `background` capability is a setup blocker, not permission to block on bash or detach with `&`. Manual compaction or cancelled navigation can delay notices; interruption or queue clearing can lose automatic continuation. Submitted notices can survive navigation or reload, so validate current handle ownership before acting. Delivery is not exactly once, and shutdown cancels work without crash recovery. Once loaded, each tool describes its own parameters and limits.
+Install it once when both roles share a Pi environment. Before installing, identify any existing extension registering `subagent` and obtain explicit approval to disable it through `pi config`. Do not overwrite the local extension or profiles, or load both implementations. Reload after installation; `/reload` cancels active jobs and subagents.
+
+Install the current stable package and inspect its declared Pi peer and Node runtime compatibility. A Pi assistant must remain alive after acknowledging a launch; print or JSON one-shot processes do not qualify. A missing `background` capability is a setup blocker, not permission to block on bash or detach with `&`. Manual compaction or cancelled navigation can delay notices; interruption or queue clearing can lose automatic continuation. Submitted notices can survive navigation or reload, so validate current handle ownership before acting. Delivery is not exactly once, and shutdown cancels work without crash recovery. Once loaded, each tool describes its own parameters and limits.
 
 ## 5. Start the assistant
 
@@ -197,7 +203,7 @@ A session can also work on other projects, and its starting directory need not b
 
 As the assistant's harness, Claude Code, Codex and Antigravity use their established elevation: request escalated permissions in Codex, disable Claude Code's sandbox for the launch when it is enabled, or run every `alignfirst` command outside Antigravity's sandbox. The developer approves those requests because the agent needs network access and writes outside the project.
 
-Pi and both extensions use ordinary OS permissions. The cwd controls discovery, not filesystem isolation. Saved project trust controls resource loading, not tool access. A profile's `skipPermissions` has no effect on Pi. The CLI prepares companions and injects project context; the generic tool only honors the command and cwd.
+Pi and its extension use ordinary OS permissions. The cwd controls discovery, not filesystem isolation. Saved project trust controls resource loading, not tool access. A profile's `skipPermissions` has no effect on Pi. The CLI prepares companions and injects project context; the generic tool only honors the command and cwd.
 
 ### Antigravity permissions
 

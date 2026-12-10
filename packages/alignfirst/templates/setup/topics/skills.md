@@ -65,7 +65,13 @@ A skill alone supplies no executable Pi tools. Preserve duplicate-tool audits an
 
 ### Optional Pi subagents
 
-For a direct AlignFirst user who requests isolated plan or review delegation, offer `pi install npm:@alignfirst/pi-subagent` as a separate executable capability. Without a subagent tool, the protocols keep their host-neutral fallback. A skills-only request installs no extensions. The generic background package is unnecessary for synchronous delegation.
+For a direct AlignFirst user who requests isolated plan or review delegation, offer `@alignfirst/pi-jobs` as a separate executable capability: it provides the `subagent` and `background` tools. Without a subagent tool, the protocols keep their host-neutral fallback. A skills-only request installs no extensions. First remove the former packages that `pi list` shows, then install it:
+
+```sh
+pi remove npm:@alignfirst/pi-background
+pi remove npm:@alignfirst/pi-subagent
+pi install npm:@alignfirst/pi-jobs
+```
 
 Before replacing an existing local `subagent` extension, obtain approval and disable it explicitly with `pi config`. Keep its profiles, and never load both tools. `/reload` cancels active subagents and background jobs.
 

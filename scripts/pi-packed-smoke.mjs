@@ -11,9 +11,9 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 const root = process.cwd();
-const names = process.argv.slice(2);
-const paths = names.map((name) => join(root, "node_modules", name));
-const tools = names.map((name) => (name.endsWith("subagent") ? "subagent" : "background"));
+const name = process.argv[2];
+const path = join(root, "node_modules", name);
+const tools = ["background", "subagent"];
 const agentDir = process.env.PI_CODING_AGENT_DIR;
 const cwd = join(root, "project");
 const provider = join(root, "pi-smoke-provider.mjs");
@@ -34,11 +34,11 @@ writeFileSync(
 await verifyLoadSideEffects();
 const runtime = await createRuntime();
 try {
-  assert.deepEqual(runtime.session.getActiveToolNames().sort(), [...tools].sort());
-  if (tools.includes("subagent")) await callSubagent();
-  if (tools.includes("background")) await callBackground();
+  assert.deepEqual(runtime.session.getActiveToolNames().sort(), tools);
+  await callSubagent();
+  await callBackground();
   assert.deepEqual(errors, []);
-  console.log(`Packed standalone smoke passed: ${names.join(", ")}.`);
+  console.log(`Packed standalone smoke passed: ${name}.`);
 } finally {
   await runtime.dispose();
 }
@@ -65,22 +65,20 @@ async function verifyLoadSideEffects() {
   const before = process
     .getActiveResourcesInfo()
     .filter((type) => type === "Timeout" || type === "ProcessWrap");
-  const loader = await load(paths);
+  const loader = await load([path]);
   assert.deepEqual(
     process.getActiveResourcesInfo().filter((type) => type === "Timeout" || type === "ProcessWrap"),
     before,
     "Extension load creates no process/timer beyond host initialization",
   );
   const extensions = loader.getExtensions().extensions;
-  assert.equal(extensions.length, names.length, "Packed extension loader: extension count");
-  for (const extension of extensions)
-    assert.equal(extension.tools.size, 1, "Packed extension loader: one tool per factory");
+  assert.equal(extensions.length, 1, "Packed extension loader: extension count");
   assert.deepEqual(
-    extensions.flatMap((extension) => [...extension.tools.keys()]).sort(),
-    [...tools].sort(),
-    "Packed extension loader: exact tool registrations",
+    [...extensions[0].tools.keys()].sort(),
+    tools,
+    "Packed extension loader: two tools for one extension",
   );
-  assert(paths.every((path) => extensions.some((extension) => extension.path.startsWith(path))));
+  assert(extensions[0].path.startsWith(path));
   assert.deepEqual(loader.getSkills().skills, []);
 }
 
@@ -102,7 +100,7 @@ async function createRuntime() {
           noThemes: true,
           noPromptTemplates: true,
           noContextFiles: true,
-          additionalExtensionPaths: [...paths, provider],
+          additionalExtensionPaths: [path, provider],
         },
       });
       const created = await createAgentSessionFromServices({

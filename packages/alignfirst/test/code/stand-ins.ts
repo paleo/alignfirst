@@ -106,6 +106,58 @@ ${body}
   };
 }
 
+// Writes `<base>/bin/pi`, the `piRpcScript` fake, which records its arguments and its first prompt.
+export function installFakePi(base: string, sessionId: string, runs: object[][]): FakeAgent {
+  const bin = join(base, "bin");
+  mkdirSync(bin, { recursive: true });
+  const recordFile = join(bin, "pi-received.json");
+  writeFileSync(
+    join(bin, "pi"),
+    `#!${process.execPath}\n${piRpcScript(sessionId, runs, recordFile)}`,
+    { mode: 0o755 },
+  );
+  return {
+    path: `${bin}:${process.env.PATH ?? ""}`,
+    received: () => JSON.parse(readFileSync(recordFile, "utf8")),
+  };
+}
+
+// The source of a Node fake Pi in RPC mode. It answers `get_state` with `sessionId`, and the n-th
+// prompt with a successful response followed by the events of `runs[n]`, the last run repeating; a
+// run that starts with a response replaces the successful one. It exits once stdin ends. With
+// `recordFile`, it writes its arguments and its first prompt there, as JSON.
+export function piRpcScript(
+  sessionId: string | undefined,
+  runs: object[][],
+  recordFile?: string,
+): string {
+  return `
+const fs = require("node:fs");
+const state = ${JSON.stringify(sessionId === undefined ? {} : { sessionId })};
+const runs = ${JSON.stringify(runs)};
+const recordFile = ${JSON.stringify(recordFile ?? null)};
+const emit = (record) => process.stdout.write(JSON.stringify(record) + "\\n");
+let prompts = 0;
+let buffer = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  const lines = (buffer + chunk).split("\\n");
+  buffer = lines.pop();
+  for (const line of lines) {
+    const command = JSON.parse(line);
+    const response = { id: command.id, type: "response", command: command.type, success: true };
+    if (command.type === "get_state") emit({ ...response, data: state });
+    if (command.type !== "prompt") continue;
+    if (prompts === 0 && recordFile !== null)
+      fs.writeFileSync(recordFile, JSON.stringify({ args: process.argv.slice(2), prompt: command.message }));
+    const run = runs[Math.min(prompts++, runs.length - 1)];
+    if (run[0]?.type !== "response") emit({ ...response, data: { disposition: "started" } });
+    for (const event of run) emit(event);
+  }
+});
+`;
+}
+
 // Shell lines printing each value as one JSON line on stdout.
 export function printJsonLines(...values: object[]): string {
   return values.map((value) => `printf '%s\\n' ${quote(JSON.stringify(value))}`).join("\n");

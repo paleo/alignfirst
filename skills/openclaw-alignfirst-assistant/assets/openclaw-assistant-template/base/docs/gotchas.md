@@ -38,7 +38,7 @@ Native roots and their ancestors up to the service home are root-owned sticky wr
 
 The sole approved executable-declaration exception is `<agent-dir>/auth.json`, private, service-owned and replaceable with adjacent locks for OAuth and automatic credential/refresh-token renewal. It may contain executable API-key commands; another same-UID process can persist them for later account-level execution. This is not administrator escalation, and permissions cannot distinguish it from native renewal. Protected settings cannot save interactive preferences outside maintenance. Trust edits use `agent-config`, skills use `agent-skills`, and context edits use `instructions`.
 
-Saved project trust applies to a manually approved parent and future worktrees beneath it. The nearest saved decision wins. Trust is discovery policy, not a sandbox. A writable project registry can route to every provisioned account; it grants no extra Linux isolation. OpenClaw is the persistent parent and needs no `pi-background` for a Pi child.
+Saved project trust applies to a manually approved parent and future worktrees beneath it. The nearest saved decision wins. Trust is discovery policy, not a sandbox. A writable project registry can route to every provisioned account; it grants no extra Linux isolation. OpenClaw is the persistent parent and needs no Pi extension for a Pi child.
 
 ## Containers are per-user
 

@@ -265,7 +265,7 @@ sudo cat "/proc/$gateway_pid/environ" | tr '\0' '\n' | grep -E '^(PATH|SHELL)='
 
 ## Smoke test
 
-These are deployment-host acceptance procedures, separate from offline template checks. Record actual channel, native authentication/renewal, private backup/recovery and reboot results. For Pi, recheck the selected store, saved parent trust, native `bin` helpers, one copy of each subagent tool, and protected resources after updates. An OpenClaw Pi child does not require `pi-background`.
+These are deployment-host acceptance procedures, separate from offline template checks. Record actual channel, native authentication/renewal, private backup/recovery and reboot results. For Pi, recheck the selected store, saved parent trust, native `bin` helpers, one copy of the `subagent` and `background` tools, and protected resources after updates. OpenClaw needs no Pi extension for a Pi child.
 
 `--non-interactive` reports without applying anything:
 

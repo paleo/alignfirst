@@ -167,7 +167,7 @@ function assertSelectedNewCall(mock: CodingAgentMockHandle, agent: CodingAgent):
   assertEqual(calls.length, 1, "new coding-agent execution count");
   const expected =
     agent === "pi"
-      ? ["--mode", "json", "--model", PI_CONTRACT_MODEL]
+      ? ["--mode", "rpc", "--model", PI_CONTRACT_MODEL]
       : agent === "codex"
         ? ["exec", "--json", "--sandbox", "workspace-write", "--model", "gpt-6.1-terra", "-"]
         : [
@@ -201,7 +201,7 @@ function assertSelectedResumeCall(
   assertEqual(calls.length, 2, "new and resume coding-agent execution count");
   const expected =
     agent === "pi"
-      ? ["--mode", "json", "--model", PI_CONTRACT_MODEL, "--session", sessionId]
+      ? ["--mode", "rpc", "--model", PI_CONTRACT_MODEL, "--session", sessionId]
       : agent === "codex"
         ? [
             "exec",
@@ -301,13 +301,13 @@ async function assertPiFailures(
 ): Promise<void> {
   const cases: [PiResponseVariant, number, string, string][] = [
     ["wrongIdentity", 1, "error", "differs from"],
-    ["missingIdentity", 1, "error", "missing initial session header"],
+    ["missingIdentity", 1, "error", "no valid session ID"],
     ["missingSettlement", 1, "error", "before agent_settled"],
     ["aborted", 1, "error", "after an abort"],
     ["assistantError", 1, "error", "Pi provider fixture failure"],
     ["authenticationFailure", 2, "auth_required", "/login <provider>"],
     ["malformedJson", 1, "error", "invalid JSON record"],
-    ["malformedHeader", 1, "error", "session header"],
+    ["malformedIdentity", 1, "error", "no valid session ID"],
     ["malformedSettlement", 1, "error", "aborted boolean"],
   ];
   for (const [variant, exitCode, exitReason, fragment] of cases) {
