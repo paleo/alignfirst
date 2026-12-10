@@ -211,7 +211,7 @@ describe("registered public subagent tool", () => {
     await Promise.all(pending);
   });
 
-  it("keeps no queue entry for a call whose waiting update throws", async () => {
+  it("keeps the queue place of a call whose waiting update throws", async () => {
     const host = harness();
     const aborts = Array.from({ length: 4 }, () => new AbortController());
     const pending = aborts.map((abort, index) =>
@@ -220,19 +220,59 @@ describe("registered public subagent tool", () => {
     await waitFor(() => host.captures().length === 4);
     const throwing = host.tool.execute(
       "throwing",
-      { task: "throwing" },
+      { task: "wait throwing" },
       undefined,
       () => {
         throw new Error("controlled progress failure");
       },
       host.context,
     );
-    await expect(throwing).rejects.toThrow("controlled progress failure");
-    const next = host.tool.execute("next", { task: "next" }, undefined, undefined, host.context);
+    const next = host.tool.execute(
+      "next",
+      { task: "wait next" },
+      undefined,
+      undefined,
+      host.context,
+    );
     aborts[0].abort();
-    await waitFor(() => host.captures().some((capture) => capture.input.includes("next")));
+    await waitFor(() => host.captures().length === 5);
+    expect(host.captures().map((capture) => capture.input)).toContain(
+      "Task:\nwait throwing\nEnd of task.",
+    );
     await host.emit("session_shutdown", {});
-    await Promise.all([...pending, next]);
+    await Promise.all([...pending, throwing, next]);
+  });
+
+  it("queues a call submitted from a waiting update behind the waiting call", async () => {
+    const host = harness();
+    const aborts = Array.from({ length: 4 }, () => new AbortController());
+    const pending = aborts.map((abort, index) =>
+      host.tool.execute(`busy-${index}`, { task: "wait" }, abort.signal, undefined, host.context),
+    );
+    await waitFor(() => host.captures().length === 4);
+    let nested: Promise<unknown> | undefined;
+    const first = host.tool.execute(
+      "first",
+      { task: "wait first" },
+      undefined,
+      () => {
+        nested ??= host.tool.execute(
+          "nested",
+          { task: "wait nested" },
+          undefined,
+          undefined,
+          host.context,
+        );
+      },
+      host.context,
+    );
+    aborts[0].abort();
+    await waitFor(() => host.captures().length === 5);
+    expect(host.captures().map((capture) => capture.input)).toContain(
+      "Task:\nwait first\nEnd of task.",
+    );
+    await host.emit("session_shutdown", {});
+    await Promise.all([...pending, first, nested]);
   });
 
   it("refuses launches while a lifecycle cleanup has failed", async () => {

@@ -42,7 +42,7 @@ Stdin is closed. There is no interactive input interface or default execution ti
 | `output` | `id`; optional integer `maxBytes` | `{ action, job, output, returnedBytes, outputBytes, retainedBytes, truncated }`. |
 | `stop` | `id` | `{ action, job }` after owned process cleanup. Repeated calls share cleanup; terminal calls return existing state. |
 | `clear` | `id` of a terminal job | `{ action, id, cleared: true }`. Releases that record and its output. |
-| `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job, including launches not yet acknowledged, and also returns the jobs that ended during the current run before their notice was sent. |
+| `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job, including one being stopped and launches not yet acknowledged, and also returns the jobs that ended during the current run before their notice was sent. |
 
 Unknown fields and fields belonging to another action are refused. Handles are UUIDs, never arbitrary PIDs. Unknown, cleared, retired, and foreign handles are errors.
 

@@ -205,8 +205,6 @@ async function acquireSlot(
     ++owner.heldSlots;
     return true;
   }
-  onWait();
-  if (signal.aborted) return false;
   return new Promise((resolve) => {
     const grant = () => {
       signal.removeEventListener("abort", cancel);
@@ -216,8 +214,13 @@ async function acquireSlot(
       owner.waitingCalls.splice(owner.waitingCalls.indexOf(grant), 1);
       resolve(false);
     };
+    // Queued before the progress update, so a call submitted from it queues behind this one.
     owner.waitingCalls.push(grant);
     signal.addEventListener("abort", cancel, { once: true });
+    // Progress is cosmetic: a failing callback neither fails the call nor holds its queue entry.
+    try {
+      onWait();
+    } catch {}
   });
 }
 

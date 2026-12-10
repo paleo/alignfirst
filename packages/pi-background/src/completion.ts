@@ -48,7 +48,7 @@ export function createCompletionGuard(
     complete(job) {
       if (!registry.active() || !job.accepted || job.cancelled || job.notice === "handled") return;
       job.notice = "pending";
-      if (job.waiters > 0 || running || protectedOperation || !context.isIdle()) return;
+      if (job.waiters > 0 || running || !context.isIdle()) return;
       sendHeld();
     },
     settled(aborted) {

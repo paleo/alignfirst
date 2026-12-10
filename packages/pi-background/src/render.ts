@@ -7,7 +7,8 @@ import { sanitize } from "./output-buffer.js";
 
 type LineJob = Pick<JobMetadata, "id" | "label" | "status" | "exitCode" | "signal" | "error">;
 
-// Result details are already sanitized previews; tool arguments and error text are not.
+// Every displayed text passes through `sanitize`, including details this extension built: Pi hooks
+// can replace them.
 export function renderCall(args: BackgroundInput): Text {
   const target = callTarget(args);
   const text = `background ${args.action}${target === undefined ? "" : ` ${target}`}`;
@@ -30,7 +31,7 @@ export function renderResult(
     const text = block?.type === "text" ? block.text : "Background action failed.";
     return new Text(sanitize(text), 0, 0);
   }
-  return new Text(resultText(result.details, expanded), 0, 0);
+  return new Text(sanitize(resultText(result.details, expanded)), 0, 0);
 }
 
 function resultText(data: BackgroundResult, expanded: boolean): string {
@@ -73,6 +74,6 @@ export function renderNotice(
   const box = new Box(outputPad, 1, (text) => theme.bg("customMessageBg", text));
   box.addChild(new Text(theme.fg("customMessageLabel", theme.bold("[background]")), 0, 0));
   const lines = message.details.jobs.map((job) => jobLine(job, undefined, expanded));
-  box.addChild(new Text(theme.fg("customMessageText", lines.join("\n")), 0, 0));
+  box.addChild(new Text(theme.fg("customMessageText", sanitize(lines.join("\n"))), 0, 0));
   return box;
 }

@@ -490,6 +490,41 @@ describe("public background actions", () => {
     }
   });
 
+  it("waits for a job whose stop is still cleaning up", async () => {
+    const cleanupEntered = gate();
+    const cleanupGate = gate();
+    const h = await host({
+      background: {
+        launch(options) {
+          const managed = importLaunch(options);
+          const original = managed.stop;
+          managed.stop = async (deadline) => {
+            cleanupEntered.release();
+            await cleanupGate.promise;
+            return original(deadline ?? Date.now() + TEST_GRACE_MS);
+          };
+          return managed;
+        },
+      },
+    });
+    try {
+      const job = jobFrom(await h.call({ action: "start", command: waitCommand }));
+      const stopping = h.call({ action: "stop", id: job.id });
+      await cleanupEntered.promise;
+      const waiting = h.call({ action: "wait" });
+      cleanupGate.release();
+      expect(await waiting).toMatchObject({
+        jobs: [{ id: job.id, status: "cancelled" }],
+        running: [],
+        timedOut: false,
+      });
+      await stopping;
+    } finally {
+      cleanupGate.release();
+      await h.close();
+    }
+  });
+
   it("reports to a wait a launch that ended before its acknowledgement, without a notice", async () => {
     const entered = gate();
     const acknowledgement = gate();
