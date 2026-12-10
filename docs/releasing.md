@@ -88,7 +88,7 @@ A trusted publisher binds to an existing package, so a name the registry has nev
               @alignfirst/openclaw-channel-mock-core @alignfirst/openclaw-discord-mock \
               @alignfirst/openclaw-slack-mock @alignfirst/openclaw-test \
               @alignfirst/service-openclaw-plugin @alignfirst/workspace \
-              @alignfirst/pi-subagent @alignfirst/pi-background; do
+              @alignfirst/pi-jobs; do
      npm trust github "$pkg" --repo paleo/alignfirst --file release.yml --env release --allow-publish
      npm access set mfa=publish "$pkg"
    done
@@ -101,13 +101,13 @@ A trusted publisher binds to an existing package, so a name the registry has nev
    npm deprecate @paleo/docmap "Renamed to @alignfirst/docmap"
    ```
 
-`@alignfirst/pi-subagent` and `@alignfirst/pi-background` each need their own bootstrap and trusted-publisher binding; a version bump alone does not establish registry provisioning. `scripts/release-pending.mjs` excludes only `0.0.0` placeholders. For an unprovisioned name, follow the steps above before its first CI publication. No additional publish job or GitHub environment is needed.
+`@alignfirst/pi-jobs` is a new name: its manifest keeps the `0.0.0` placeholder until its first release, and it needs its own bootstrap and trusted-publisher binding. A version bump alone does not establish registry provisioning. `scripts/release-pending.mjs` excludes only `0.0.0` placeholders. For an unprovisioned name, follow the steps above before its first CI publication. No additional publish job or GitHub environment is needed.
 
 Publishing the current versions first preserves the invariant above: `check` reports nothing pending until the **release: version packages** PR lands, and the rename's own release is the first one CI is asked to approve.
 
 ## Retiring a package
 
-A package merged into another ends with one final release, then an npm deprecation. `aligndev`, merged into `alignfirst`, follows these steps:
+A package merged into another ends with an npm deprecation, after a final release when its users need an upgrade notice. `aligndev`, merged into `alignfirst`, follows these steps:
 
 1. The final release holds only a dependency-free bin, which prints an upgrade notice and exits 1 whatever the arguments. Its manifest has no `dependencies` and no `engines`: npm resolves it on every Node, also once deprecated, and never falls back to an older version such as the bin-less `0.0.0` above. Without dependencies, Changesets never releases it again.
 2. Once that release is published, an owner deprecates the package by hand:
@@ -117,6 +117,13 @@ A package merged into another ends with one final release, then an npm deprecati
    ```
 
 The package stays a public workspace until version 1, and its name stays in the registration loop above.
+
+`@alignfirst/pi-background` and `@alignfirst/pi-subagent`, merged into `@alignfirst/pi-jobs`, left the workspace without a final release. An owner deprecates them by hand:
+
+```bash
+npm deprecate @alignfirst/pi-background "Merged into @alignfirst/pi-jobs"
+npm deprecate @alignfirst/pi-subagent "Merged into @alignfirst/pi-jobs"
+```
 
 ## Owner setup (one-time)
 

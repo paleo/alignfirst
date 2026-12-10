@@ -51,7 +51,7 @@ As soon as the run is backgrounded, tell the user — in the user's language —
 {{#pi}}
 ### Your harness: Pi
 
-Before launching, establish that the `background` tool is available and that your session stays alive after its acknowledgement. A one-shot print/JSON process is not a persistent assistant. A missing capability is an installation problem: explain that your Pi session needs `pi install npm:@alignfirst/pi-background`. Do not substitute a blocking bash call, shell `&`, `nohup` or a detach wrapper, and do not promise a wake without the facility.
+Before launching, establish that the `background` tool is available and that your session stays alive after its acknowledgement. A one-shot print/JSON process is not a persistent assistant. A missing capability is an installation problem: explain that your Pi session needs `pi install npm:@alignfirst/pi-jobs`. Do not substitute a blocking bash call, shell `&`, `nohup` or a detach wrapper, and do not promise a wake without the facility.
 
 Retain these distinct values for each run:
 
@@ -115,6 +115,8 @@ Retain the initial `Session file: <path>` control line. End the launch turn on i
 Read a finished run with `{{CMD}} code status <selector> --result`, from the run's worktree. The selector is the session file, `--ticket <id>` or `--meta <key>`; the last two select the newest matching run. The output holds `status` (`succeeded` or `failed`), `exitReason`, the agent's `sessionId` and the Result block. A run that is still `running` shows its metadata only.
 
 An `exitReason` of `auth_required` (`{{CMD}} code new/resume` exits `2`) means the agent is not authenticated on this machine. The command's diagnostic holds the login instructions of the selected profile; the Result block opens with them, followed by the agent's own error. Relay the instructions to the user unchanged, without that error. Do not retry until the agent is authenticated. Other launch/run failures exit `1`; success exits `0`. A successful `status` query exits `0` even for a failed run: read its `status` and `exitReason`.
+
+An `exitReason` of `wake_cap` means that the run succeeded but used all its wake turns: the agent's background jobs still held work after its final turn, and those still running were stopped. Read the report, and continue with `{{CMD}} code resume` when it shows unfinished work.
 
 Verify the result before reporting it: for a run that changed code, run `{{GUIDE}} change-wrap-up` and follow it. Do not reconstruct what happened: no re-running the agent, no fetch or merge, no `git` archaeology to double-check its account. The session file is authoritative for that.
 

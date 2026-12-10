@@ -1,0 +1,5 @@
+---
+"@alignfirst/pi-jobs": minor
+---
+
+First release, which replaces `@alignfirst/pi-background` and `@alignfirst/pi-subagent`: one extension registers the `subagent` and `background` tools over one job registry per session. For their users, `subagent` runs one task per call, without `tasks` and `chain`, at most four children at once, and returns one flat result; child usage is recorded per model in the session's cost. `background` gained the `wait` action, which also collects jobs that ended during the run without an extra turn, a status line counting running jobs, and a readable display of results and notices. `subagent` with `background: true` runs the child as a job that the `background` actions manage. Shell jobs accept `unref`, which a `wait` without `ids` skips. The bundled profile `worker` became `default`, with the `background` tool. A child keeps running while its own jobs run, for up to ten wake turns; a child still held after them pauses, and the new actions `continue` and `steer` drive it. Requires Pi 1.8.0 or later.
