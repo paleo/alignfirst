@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createOutputBuffer, type OutputBuffer, preview } from "./output-buffer.js";
-import type { PiProcessOptions } from "./pi-process.js";
+import type { ParsedOutput } from "./json-output.js";
+import type { ChildControl, PiProcessOptions } from "./pi-process.js";
 import {
   type LaunchOptions,
   launchManaged,
@@ -22,9 +23,20 @@ export interface JobRegistry {
   held: () => Job[];
   get: (id: string) => Job;
   stop: (id: string) => Promise<JobMetadata>;
-  clear: (id: string) => void;
+  clear: (id: string) => Promise<void>;
+  continue: (id: string, turns: number) => JobMetadata;
+  steer: (id: string, message: string) => JobMetadata;
   wait: (input: WaitInput, signal?: AbortSignal) => Promise<WaitResult>;
+  // The numbers of the harness status record.
+  counts: () => JobCounts;
   retire: () => Promise<void>;
+}
+
+export interface JobCounts {
+  // Jobs that hold the run.
+  running: number;
+  // Jobs whose outcome the model has not received.
+  ended: number;
 }
 
 export interface Origin {
@@ -87,6 +99,8 @@ export interface SubagentJob extends JobBase {
   model?: string;
   // The last finished run: its text is the answer that the output action returns.
   result?: SubagentRun;
+  // Set once the child has received its task.
+  control?: ChildControl;
   controller: AbortController;
   deadline?: number;
   ended?: Promise<SubagentRun>;
@@ -112,6 +126,8 @@ export interface ChildLaunch {
   job: SubagentJob;
   // Resolves once the child process has started; never resolves when its launch fails.
   started: Promise<void>;
+  // Resolves with the latest answer at the first pause.
+  paused: Promise<ParsedOutput>;
   ended: Promise<SubagentRun>;
 }
 
@@ -190,6 +206,12 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     job.cancelled = true;
     return finish(job);
   };
+  const child = (id: string, statuses: JobMetadata["status"][]) => {
+    const job = get(id);
+    if (job.kind !== "subagent" || job.control === undefined || !statuses.includes(job.status))
+      throw new Error(`This action applies to a subagent job that is ${statuses.join(" or ")}.`);
+    return { job, control: job.control };
+  };
   return {
     origin: options.origin,
     active: () => active,
@@ -248,15 +270,33 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     get,
     async stop(id) {
       const job = get(id);
-      if (job.status !== "running") return jobMetadata(job);
+      if (!live(job)) return jobMetadata(job);
       await stopJob(job);
       check();
       return jobMetadata(job);
     },
-    clear(id) {
+    async clear(id) {
       const job = get(id);
-      if (job.status === "running") throw new Error("Only terminal jobs can be cleared.");
+      if (job.status === "paused") {
+        await stopJob(job);
+        check();
+      }
+      if (live(job)) throw new Error("Only terminal jobs can be cleared.");
       jobs.delete(id);
+      changed();
+    },
+    continue(id, turns) {
+      const { job, control } = child(id, ["paused"]);
+      job.status = "running";
+      job.notice = "none";
+      control.grant(turns);
+      changed();
+      return jobMetadata(job);
+    },
+    steer(id, message) {
+      const { job, control } = child(id, ["running", "paused"]);
+      control.steer(message);
+      return jobMetadata(job);
     },
     async wait(input, signal) {
       check();
@@ -293,7 +333,17 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
         for (const job of awaited) {
           if (job.notice === "pending" && job.waiters === 0) options.completed(job);
         }
+        changed();
       }
+    },
+    counts() {
+      const holding = [...jobs.values()].filter(
+        (job) => job.accepted && !(job.kind === "shell" && job.unref),
+      );
+      return {
+        running: holding.filter((job) => job.status === "running" && !job.cleanupFailed).length,
+        ended: holding.filter((job) => job.notice === "pending" && !job.cancelled).length,
+      };
     },
     async retire() {
       active = false;
@@ -301,7 +351,7 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
       const owned = () => [...jobs.values(), ...children.unlisted];
       const results = await Promise.allSettled([...owned().map(stopJob), ...starts]);
       const failures = results.filter((result) => result.status === "rejected");
-      const unresolved = owned().filter((job) => job.status === "running" && job.process);
+      const unresolved = owned().filter((job) => live(job) && job.process);
       if (unresolved.length > 0) {
         throw new AggregateError(
           failures,
@@ -312,6 +362,10 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
       children.unlisted.clear();
     },
   };
+}
+
+function live(job: Job): boolean {
+  return job.status === "running" || job.status === "paused";
 }
 
 // A launch refused before acknowledgement leaves the registry and no longer holds the wait.
@@ -495,22 +549,57 @@ function launchChild(
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) abort();
   let started!: () => void;
-  const launch: ChildLaunch = {
-    job,
-    started: new Promise((resolve) => {
-      started = resolve;
-    }),
-    ended: runChild(children, job, input, onWait, () => {
+  let paused!: (answer: ParsedOutput) => void;
+  const hooks: ChildHooks = {
+    started(control) {
+      job.control = control;
       if (input.background) {
         job.accepted = true;
         signal?.removeEventListener("abort", abort);
         children.changed();
       }
       started();
-    }).finally(() => signal?.removeEventListener("abort", abort)),
+    },
+    paused(answer) {
+      // A paused foreground child continues as a job with a handle; its call reports the pause.
+      const adopted = !job.accepted;
+      if (adopted) {
+        children.unlisted.delete(job);
+        children.jobs.set(job.id, job);
+        job.accepted = true;
+        signal?.removeEventListener("abort", abort);
+      }
+      pauseChild(children, job, !adopted);
+      paused(answer);
+    },
+  };
+  const launch: ChildLaunch = {
+    job,
+    started: new Promise((resolve) => {
+      started = resolve;
+    }),
+    paused: new Promise((resolve) => {
+      paused = resolve;
+    }),
+    ended: runChild(children, job, input, onWait, hooks).finally(() =>
+      signal?.removeEventListener("abort", abort),
+    ),
   };
   job.ended = launch.ended;
   return launch;
+}
+
+interface ChildHooks {
+  started: (control: ChildControl) => void;
+  paused: (answer: ParsedOutput) => void;
+}
+
+// A pause is an outcome like an end: it gets a notice, unless the waiting call reports it.
+function pauseChild(children: Children, job: SubagentJob, notify: boolean): void {
+  job.status = "paused";
+  if (notify) children.completed(job);
+  else job.notice = "handled";
+  children.changed();
 }
 
 function reserveBackground(children: Children): void {
@@ -532,7 +621,7 @@ async function runChild(
   job: SubagentJob,
   input: ChildInput,
   onWait: () => void,
-  started: () => void,
+  hooks: ChildHooks,
 ): Promise<SubagentRun> {
   const slotted =
     input.background || (await acquireSlot(children.slots, job.controller.signal, onWait));
@@ -540,7 +629,7 @@ async function runChild(
     signal: job.controller.signal,
     active: children.active,
     deadline: () => job.deadline,
-    started,
+    ...hooks,
     own(process) {
       job.process = process;
     },

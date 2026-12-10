@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bounded, createJsonOutput, emptyUsage } from "../src/json-output.js";
 
-const header = {
-  type: "session",
-  version: 3,
-  id: "fixture-id",
-  cwd: "/tmp",
-  timestamp: "2026-06-01T00:00:00Z",
-};
-
 function answer(text = "final", stopReason = "stop", timestamp = 1) {
   return {
     type: "message_end",
@@ -38,7 +30,6 @@ describe("bounded Pi JSON output", () => {
     final.message.content.push({ type: "text", text: "second" });
     const bytes = Buffer.from(
       [
-        header,
         { type: "message_update", usage: { input: 999 } },
         final,
         { type: "unknown-future-event" },
@@ -58,27 +49,24 @@ describe("bounded Pi JSON output", () => {
   });
 
   it.each([
-    [answer(), { type: "agent_settled", aborted: false }],
-    [header, answer()],
-    [header, answer(), { type: "agent_end", willRetry: false }],
-    [header, answer(), { type: "agent_settled", aborted: true }],
-    [header, answer("failure", "error"), { type: "agent_settled", aborted: false }],
-    [header, answer("partial", "length"), { type: "agent_settled", aborted: false }],
-    [header, answer(), { type: "turn_start" }, { type: "agent_settled", aborted: false }],
+    [answer()],
+    [answer(), { type: "agent_end", willRetry: false }],
+    [answer(), { type: "agent_settled", aborted: true }],
+    [answer("failure", "error"), { type: "agent_settled", aborted: false }],
+    [answer("partial", "length"), { type: "agent_settled", aborted: false }],
+    [answer(), { type: "turn_start" }, { type: "agent_settled", aborted: false }],
     [
-      header,
       { type: "message_end", message: { role: "assistant", content: "bad" } },
       answer(),
       { type: "agent_settled", aborted: false },
     ],
-    [header, answer(), { type: "agent_settled", aborted: "false" }],
+    [answer(), { type: "agent_settled", aborted: "false" }],
   ])("rejects incomplete or invalid settlement %#", (...events) => {
     expect(parse(events).error).toBeDefined();
   });
 
   it("recovers intermediate provider errors but never malformed protocol", () => {
     const result = parse([
-      header,
       answer("error", "error"),
       { type: "auto_retry_end", success: false, finalError: "temporary" },
       { type: "agent_start" },
@@ -89,7 +77,7 @@ describe("bounded Pi JSON output", () => {
     expect(result.output).toBe("recovered");
     expect(result.usage.totalTokens).toBe(10);
     const parser = createJsonOutput();
-    parser.feed(Buffer.from(`${JSON.stringify(header)}\n{bad}\n${JSON.stringify(answer())}\n`));
+    parser.feed(Buffer.from(`{bad}\n${JSON.stringify(answer())}\n`));
     parser.end();
     expect(parser.assess().error).toBeDefined();
   });
@@ -101,7 +89,6 @@ describe("bounded Pi JSON output", () => {
       message: { role: "toolResult", toolCallId: "one", usage: final.message.usage },
     };
     const result = parse([
-      header,
       { type: "message_update", usage: final.message.usage },
       final,
       final,
@@ -121,7 +108,6 @@ describe("bounded Pi JSON output", () => {
       entry: { type: "usage", id: "nested", provider: "nested", model: "small", usage },
     };
     const result = parse([
-      header,
       { type: "message_end", message: { ...answer().message, responseModel: "local-v2" } },
       { type: "message_end", message: { role: "toolResult", toolCallId: "one", usage } },
       nested,
@@ -144,7 +130,6 @@ describe("bounded Pi JSON output", () => {
       usage: { ...answer().message.usage, cacheWrite1h: 1, reasoning: 2 },
     };
     const result = parse([
-      header,
       { type: "message_end", message },
       { type: "message_end", message },
       { type: "agent_settled", aborted: false },
@@ -160,7 +145,6 @@ describe("bounded Pi JSON output", () => {
   it("does not collapse distinct finalized responses with the same model timestamp", () => {
     const final = answer();
     const result = parse([
-      header,
       final,
       { type: "turn_start" },
       final,
@@ -171,7 +155,6 @@ describe("bounded Pi JSON output", () => {
 
   it("rejects oversized records and retains the failure after further input and end", () => {
     const parser = createJsonOutput();
-    parser.feed(Buffer.from(`${JSON.stringify(header)}\n`));
     parser.feed(Buffer.alloc(1024 * 1024 + 1, 65));
     const failure = parser.protocolError;
     expect(failure).toBeDefined();
@@ -179,6 +162,16 @@ describe("bounded Pi JSON output", () => {
     expect(parser.protocolError).toBe(failure);
     parser.end();
     expect(parser.assess().error).toBe(failure);
+  });
+
+  it("fails a child whose prompt Pi refused, keeping Pi's error", () => {
+    const result = parse([
+      { type: "response", command: "get_state", success: false, error: "unrelated" },
+      { type: "response", command: "prompt", success: false, error: "No API key found." },
+      answer(),
+      { type: "agent_settled", aborted: false },
+    ]);
+    expect(result.error).toBe("No API key found.");
   });
 
   it("truncates on byte boundaries even with tiny budgets", () => {

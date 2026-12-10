@@ -11,6 +11,7 @@ import { renderSubagentCall, renderSubagentResult } from "./render.js";
 import {
   OutputSchema,
   Parameters,
+  pausedRun,
   prepareAssignment,
   runAssignment,
   type SubagentResult,
@@ -38,7 +39,11 @@ export function registerSubagentTool(pi: ExtensionAPI, host: SubagentHost): void
       "job handle once the child has started, so you can continue other work; the child ends with " +
       "a completion notice, and the background tool's status, output, wait and stop actions apply " +
       "to the handle. At most four children run at once, foreground and background together: a " +
-      "further foreground call queues, a further background call is refused. Do not detach work " +
+      "further foreground call queues, a further background call is refused. A child keeps " +
+      "running while its own background jobs run, and resumes when they end. After ten such " +
+      "wake turns it pauses with status paused: a foreground call then returns the id and the " +
+      "latest answer, and the child stays behind as a background job; the background tool's " +
+      "continue grants more turns, steer sends it a message, stop ends it. Do not detach work " +
       "or launch daemons. The result is at most 50 KiB; request an explicit project file for " +
       "larger deliverables.",
     parameters: Parameters,
@@ -86,7 +91,11 @@ export function registerSubagentTool(pi: ExtensionAPI, host: SubagentHost): void
             details: undefined,
           }),
       );
-      if (params.background !== true) return toolResult(await launch.ended);
+      if (params.background !== true) {
+        // A paused child continues as a background job.
+        const paused = launch.paused.then((answer) => pausedRun(assignment, launch.job.id, answer));
+        return toolResult(await Promise.race([launch.ended, paused]));
+      }
       // A run that ends before the child has started is a failed launch.
       const ended = await Promise.race([launch.started.then(() => undefined), launch.ended]);
       return toolResult(ended ?? startedRun(assignment, launch.job.id));

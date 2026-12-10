@@ -37,30 +37,38 @@ export default function jobs(pi: ExtensionAPI): void {
 }
 
 export function registerJobs(pi: ExtensionAPI, options: JobsOptions = {}): void {
+  const harness = process.env.PI_JOBS_HARNESS === "1";
   let work: SessionWork | undefined;
   let runtimeId: string | undefined;
   let generation = 0;
   let replacing = false;
   let trustedProject: string | undefined;
   const unresolved = new Set<JobRegistry>();
+  let shownStatus: string | undefined;
+  const showStatus = (ctx: ExtensionContext, text: string | undefined) => {
+    if (text === shownStatus) return;
+    shownStatus = text;
+    ctx.ui.setStatus("jobs", text);
+  };
   const initialize = (ctx: ExtensionContext) => {
     if (replacing)
       throw new Error("Lifecycle cleanup is in progress or incomplete; launch refused.");
     if (work) return work;
     runtimeId ??= randomUUID();
+    const changed = () => showStatus(ctx, statusText(registry, harness));
     const registry = createRegistry({
       launch: options.launch,
       beforeAcknowledge: options.beforeAcknowledge,
       origin: { sessionId: ctx.sessionManager.getSessionId(), runtimeId, generation },
       completed: (job) => completion.complete(job),
-      changed: () => showRunning(ctx, registry),
+      changed,
     });
-    const completion = createCompletionGuard(pi, registry, ctx);
+    const completion = createCompletionGuard(pi, registry, ctx, { harness, changed });
     work = { registry, completion };
     return work;
   };
   const retire = async (ctx: ExtensionContext) => {
-    ctx.ui.setStatus("jobs", undefined);
+    showStatus(ctx, undefined);
     replacing = true;
     if (work) unresolved.add(work.registry);
     work = undefined;
@@ -114,11 +122,11 @@ export function registerJobs(pi: ExtensionAPI, options: JobsOptions = {}): void 
     description:
       "Run attached, non-interactive shell commands without waiting for completion, and manage " +
       "the jobs of both kinds: shell jobs started here and subagents started with background: " +
-      "true. Actions: start, list, status, output, stop, clear, wait. A shell job has closed " +
-      "stdin and no default timeout. Never use nohup, daemonization or detachment to outlive " +
-      "this owner. Eight live shell jobs and 32 retained records of both kinds; clear terminal " +
-      "records to free capacity. Shell output is ephemeral: 1 MiB retained, reads default " +
-      "16 KiB/max 50 KiB. The output of a subagent job is its answer. " +
+      "true. Actions: start, list, status, output, stop, clear, wait, continue, steer. A shell " +
+      "job has closed stdin and no default timeout. Never use nohup, daemonization or " +
+      "detachment to outlive this owner. Eight live shell jobs and 32 retained records of both " +
+      "kinds; clear terminal records to free capacity. Shell output is ephemeral: 1 MiB " +
+      "retained, reads default 16 KiB/max 50 KiB. The output of a subagent job is its answer. " +
       "Completion requests a turn once Pi is idle; protected compaction/tree may wait for a " +
       "later user turn. Validate notice handles with status before acting. " +
       "In a persistent session, end the turn after a launch and rely on the notice. " +
@@ -126,7 +134,11 @@ export function registerJobs(pi: ExtensionAPI, options: JobsOptions = {}): void 
       "use it when results are needed within the turn, as in one-shot Pi. " +
       "Without ids, wait also returns jobs that ended during this run and were not yet notified, " +
       "and skips shell jobs started with unref: true, such as a dev server. " +
-      "Pass ids for specific outcomes. A job reported by wait sends no notice.",
+      "Pass ids for specific outcomes. A job reported by wait sends no notice. " +
+      "A subagent keeps running while its own jobs run. After ten wake turns with work still " +
+      "held, it pauses: status paused, with a notice like an end, and output returns its latest " +
+      "answer. continue grants it more wake turns (turns, default 10); steer sends a message to " +
+      "a running or paused subagent and starts a turn when it is idle; stop ends it.",
     parameters: Parameters,
     outputSchema: OutputSchema,
     async execute(_id, input, signal, _onUpdate, ctx): Promise<AgentToolResult<BackgroundResult>> {
@@ -167,15 +179,17 @@ export function registerJobs(pi: ExtensionAPI, options: JobsOptions = {}): void 
   });
 }
 
-function showRunning(ctx: ExtensionContext, registry: JobRegistry): void {
+// Under a harness, the status is the record of the harness protocol, zero included.
+function statusText(registry: JobRegistry, harness: boolean): string | undefined {
+  if (harness) return JSON.stringify(registry.counts());
   const count = registry.list().filter((job) => job.status === "running").length;
-  const text = count === 0 ? undefined : `${count} ${count === 1 ? "job" : "jobs"} running`;
-  ctx.ui.setStatus("jobs", text);
+  return count === 0 ? undefined : `${count} ${count === 1 ? "job" : "jobs"} running`;
 }
 
 function launchEnvironment(ctx: ExtensionContext): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, AI_AGENT: "pi", PI_CODING_AGENT: "true" };
   for (const key of [
+    "PI_JOBS_HARNESS",
     "PI_SESSION_ID",
     "PI_SESSION_FILE",
     "PI_PROVIDER",

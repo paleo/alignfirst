@@ -9,6 +9,7 @@ import {
   type SubagentJob,
 } from "./jobs.js";
 import type { OutputSnapshot } from "./output-buffer.js";
+import { latestAnswer } from "./run.js";
 
 const Handle = Type.String({
   pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
@@ -43,6 +44,22 @@ export const Parameters = Type.Union([
       ids: Type.Optional(Type.Array(Handle, { minItems: 1, maxItems: 32 })),
       any: Type.Optional(Type.Boolean()),
       timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 86400 })),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("continue"),
+      id: Handle,
+      turns: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("steer"),
+      id: Handle,
+      message: Type.String({ minLength: 1, maxLength: 65536 }),
     },
     { additionalProperties: false },
   ),
@@ -90,7 +107,13 @@ export const OutputSchema = Type.Union([
   ),
   Type.Object(
     {
-      action: Type.Union([Type.Literal("start"), Type.Literal("status"), Type.Literal("stop")]),
+      action: Type.Union([
+        Type.Literal("start"),
+        Type.Literal("status"),
+        Type.Literal("stop"),
+        Type.Literal("continue"),
+        Type.Literal("steer"),
+      ]),
       job: JobSchema,
     },
     { additionalProperties: false },
@@ -136,6 +159,8 @@ export function validateInput(input: unknown): asserts input is BackgroundInput 
   ) {
     throw new Error("command must be nonblank, NUL-free, and at most 64 KiB.");
   }
+  if ("message" in input && input.message.trim() === "")
+    throw new Error("message must be nonblank.");
   for (const key of ["cwd", "label"] as const) {
     if (!(key in input)) continue;
     const value =
@@ -168,9 +193,15 @@ export async function executeAction(
   if (!("id" in input)) throw new Error("Background action requires a handle.");
   if (input.action === "stop") return { action: "stop", job: await registry.stop(input.id) };
   if (input.action === "clear") {
-    registry.clear(input.id);
+    await registry.clear(input.id);
     return { action: "clear", id: input.id, cleared: true };
   }
+  if (input.action === "continue") {
+    const turns = "turns" in input ? input.turns : undefined;
+    return { action: "continue", job: registry.continue(input.id, turns ?? 10) };
+  }
+  if (input.action === "steer" && "message" in input)
+    return { action: "steer", job: registry.steer(input.id, input.message) };
   const job = registry.get(input.id);
   if (input.action === "status") return { action: "status", job: jobMetadata(job) };
   if (input.action !== "output") throw new Error("Unknown background action.");
@@ -186,15 +217,18 @@ export async function executeAction(
   return { action: "output", job: jobMetadata(job), ...snapshot };
 }
 
-// The answer is already bounded, so it is returned whole.
+// The answer is already bounded, so it is returned whole. A paused child can still answer a steer.
 function childOutput(job: SubagentJob): OutputSnapshot {
-  const output = job.result?.text ?? "";
-  const bytes = Buffer.byteLength(output);
+  const answer =
+    job.status === "paused" && job.control !== undefined
+      ? latestAnswer(job.control.answer())
+      : { text: job.result?.text ?? "", truncated: job.result?.data.truncated ?? false };
+  const bytes = Buffer.byteLength(answer.text);
   return {
-    output,
+    output: answer.text,
     returnedBytes: bytes,
     outputBytes: bytes,
     retainedBytes: bytes,
-    truncated: job.result?.data.truncated ?? false,
+    truncated: answer.truncated,
   };
 }

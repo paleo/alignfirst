@@ -42,7 +42,6 @@ interface ModelRef {
 }
 
 interface State {
-  header: boolean;
   settled: boolean;
   aborted: boolean;
   stop?: string;
@@ -57,12 +56,12 @@ interface State {
   assistantEpoch: number;
 }
 
-export function createJsonOutput(): JsonOutput {
+// `onRecord` receives each valid record, after the parser has taken it into account.
+export function createJsonOutput(onRecord?: (record: Record<string, unknown>) => void): JsonOutput {
   const decoder = new StringDecoder("utf8");
   let pending = "";
   let ended = false;
   const state: State = {
-    header: false,
     settled: false,
     aborted: false,
     output: "",
@@ -79,7 +78,7 @@ export function createJsonOutput(): JsonOutput {
     while (newline !== -1) {
       const line = pending.slice(0, newline).replace(/\r$/, "");
       pending = pending.slice(newline + 1);
-      parseLine(line, state);
+      parseLine(line, state, onRecord);
       newline = pending.indexOf("\n");
     }
     if (Buffer.byteLength(pending) > MAX_RECORD) {
@@ -97,25 +96,23 @@ export function createJsonOutput(): JsonOutput {
     end() {
       if (ended) return;
       consume(decoder.end());
-      if (pending.trim() !== "") parseLine(pending, state);
+      if (pending.trim() !== "") parseLine(pending, state, onRecord);
       pending = "";
       ended = true;
     },
     assess() {
       const error =
         state.protocolError ??
-        (!state.header
-          ? "Missing Pi session header."
-          : !state.settled
-            ? "Pi exited before agent_settled."
-            : state.aborted
-              ? "Pi settled after abort."
-              : (state.error ??
-                (state.stop !== "stop"
-                  ? `Pi final stop reason: ${state.stop ?? "missing"}.`
-                  : state.output.trim() === ""
-                    ? "Pi settled without a final answer."
-                    : undefined)));
+        (!state.settled
+          ? "Pi exited before agent_settled."
+          : state.aborted
+            ? "Pi settled after abort."
+            : (state.error ??
+              (state.stop !== "stop"
+                ? `Pi final stop reason: ${state.stop ?? "missing"}.`
+                : state.output.trim() === ""
+                  ? "Pi settled without a final answer."
+                  : undefined)));
       return {
         output: state.output,
         truncated: state.truncated,
@@ -127,69 +124,69 @@ export function createJsonOutput(): JsonOutput {
   };
 }
 
-function parseLine(line: string, state: State): void {
+function parseLine(
+  line: string,
+  state: State,
+  onRecord: ((record: Record<string, unknown>) => void) | undefined,
+): void {
   if (line.trim() === "" || state.protocolError !== undefined) return;
+  let event: unknown;
   try {
     if (Buffer.byteLength(line) > MAX_RECORD) throw new Error("Pi protocol record exceeds 1 MiB.");
-    const event: unknown = JSON.parse(line);
+    event = JSON.parse(line);
     if (!record(event) || typeof event.type !== "string")
       throw new Error("Expected a typed Pi event.");
-    if (!state.header && event.type !== "session")
-      throw new Error("Missing initial Pi session header.");
-    switch (event.type) {
-      case "session":
-        if (
-          state.header ||
-          event.version !== 3 ||
-          typeof event.id !== "string" ||
-          !/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/i.test(event.id) ||
-          typeof event.cwd !== "string" ||
-          event.cwd.trim() === "" ||
-          typeof event.timestamp !== "string" ||
-          !Number.isFinite(Date.parse(event.timestamp))
-        ) {
-          throw new Error("Invalid Pi session header.");
-        }
-        state.header = true;
-        return;
-      case "agent_start":
-      case "turn_start":
-        resetAnswer(state);
-        return;
-      case "message_start":
-        if (!record(event.message) || typeof event.message.role !== "string")
-          throw new Error("Invalid message_start.");
-        state.settled = false;
-        if (event.message.role === "assistant") resetAnswer(state);
-        return;
-      case "message_end":
-        captureMessage(event.message, state);
-        return;
-      case "entry_appended":
-        captureUsageEntry(event.entry, state);
-        return;
-      case "agent_settled":
-        if (typeof event.aborted !== "boolean")
-          throw new Error("Invalid agent_settled aborted flag.");
-        state.settled = true;
-        state.aborted = event.aborted;
-        return;
-      case "auto_retry_start":
-      case "compaction_start":
-        state.settled = false;
-        return;
-      case "auto_retry_end":
-        if (event.success === false && typeof event.finalError === "string")
-          state.error = bounded(event.finalError, MAX_DIAGNOSTIC).text;
-        return;
-      default:
-        return;
-    }
+    parseEvent(event, state);
   } catch (error) {
     state.protocolError = bounded(
       `Invalid Pi JSON stream: ${error instanceof Error ? error.message : String(error)}`,
       MAX_DIAGNOSTIC,
     ).text;
+  }
+  if (state.protocolError === undefined && record(event)) onRecord?.(event);
+}
+
+function parseEvent(event: Record<string, unknown>, state: State): void {
+  switch (event.type) {
+    case "response":
+      // A refused prompt leaves Pi alive and idle: the child has failed.
+      if (event.command === "prompt" && event.success !== true) {
+        const error = typeof event.error === "string" ? event.error : "Pi refused the prompt.";
+        state.protocolError = bounded(error, MAX_DIAGNOSTIC).text;
+      }
+      return;
+    case "agent_start":
+    case "turn_start":
+      resetAnswer(state);
+      return;
+    case "message_start":
+      if (!record(event.message) || typeof event.message.role !== "string")
+        throw new Error("Invalid message_start.");
+      state.settled = false;
+      if (event.message.role === "assistant") resetAnswer(state);
+      return;
+    case "message_end":
+      captureMessage(event.message, state);
+      return;
+    case "entry_appended":
+      captureUsageEntry(event.entry, state);
+      return;
+    case "agent_settled":
+      if (typeof event.aborted !== "boolean")
+        throw new Error("Invalid agent_settled aborted flag.");
+      state.settled = true;
+      state.aborted = event.aborted;
+      return;
+    case "auto_retry_start":
+    case "compaction_start":
+      state.settled = false;
+      return;
+    case "auto_retry_end":
+      if (event.success === false && typeof event.finalError === "string")
+        state.error = bounded(event.finalError, MAX_DIAGNOSTIC).text;
+      return;
+    default:
+      return;
   }
 }
 

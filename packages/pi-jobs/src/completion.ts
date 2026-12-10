@@ -27,10 +27,18 @@ export type NoticeJob = Pick<
   "id" | "kind" | "cwd" | "label" | "status" | "exitCode" | "signal" | "error"
 >;
 
+export interface GuardOptions {
+  // Under a harness, the guard never starts a turn: the next prompt carries the held notices.
+  harness: boolean;
+  // Called when a notice becomes held or is taken.
+  changed: () => void;
+}
+
 export function createCompletionGuard(
   pi: ExtensionAPI,
   registry: JobRegistry,
   context: ExtensionContext,
+  options: GuardOptions,
 ): CompletionGuard {
   let protectedOperation = false;
   // Pi reports idle before settlement handlers run, so the run lasts until this guard settles it.
@@ -48,6 +56,7 @@ export function createCompletionGuard(
     complete(job) {
       if (!registry.active() || !job.accepted || job.cancelled || job.notice === "handled") return;
       job.notice = "pending";
+      options.changed();
       if (job.waiters > 0 || running || !context.isIdle()) return;
       sendHeld();
     },
@@ -63,7 +72,7 @@ export function createCompletionGuard(
   };
 
   function sendHeld(): void {
-    if (!registry.active() || protectedOperation) return;
+    if (options.harness || !registry.active() || protectedOperation) return;
     const message = takeHeld();
     if (message) pi.sendMessage(message, { triggerTurn: true });
   }
@@ -79,7 +88,9 @@ export function createCompletionGuard(
       job.notice = "handled";
       jobs.push(row);
     }
-    if (jobs.length > 0) return notice(jobs, registry.origin);
+    if (jobs.length === 0) return;
+    options.changed();
+    return notice(jobs, registry.origin);
   }
 }
 

@@ -2,9 +2,10 @@ import { resolve } from "node:path";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { discoverAgents } from "./agents.js";
-import { bounded, emptyUsage, type ModelUsage } from "./json-output.js";
+import { bounded, emptyUsage, type ModelUsage, type ParsedOutput } from "./json-output.js";
 import { type PiAssignment, type PiOutcome, type PiProcessOptions, runPi } from "./pi-process.js";
 
+const MAX_OUTPUT = 40 * 1024;
 const NonBlank = Type.String({ pattern: "\\S" });
 const Thinking = Type.Union(
   ["off", "minimal", "low", "medium", "high", "xhigh", "max"].map((level) => Type.Literal(level)),
@@ -116,7 +117,7 @@ export async function runAssignment(
   context: RunContext,
 ): Promise<SubagentRun> {
   const outcome = await run(assignment, context);
-  const output = bounded(outcome.output, 40 * 1024);
+  const output = latestAnswer(outcome);
   const error = outcome.error === undefined ? undefined : bounded(outcome.error, 8 * 1024);
   return {
     data: {
@@ -125,7 +126,7 @@ export async function runAssignment(
       exitCode: outcome.exitCode,
       signal: outcome.signal,
       output: output.text,
-      truncated: outcome.truncated || output.truncated || error?.truncated === true,
+      truncated: output.truncated || error?.truncated === true,
       error: error?.text,
       usage: outcome.usage,
     },
@@ -147,6 +148,11 @@ async function run(assignment: PiAssignment, context: RunContext): Promise<PiOut
 
 function notLaunched(status: PiOutcome["status"], error: string): PiOutcome {
   return { status, output: "", truncated: false, usage: emptyUsage(), modelUsage: [], error };
+}
+
+export function latestAnswer(answer: ParsedOutput): { text: string; truncated: boolean } {
+  const output = bounded(answer.output, MAX_OUTPUT);
+  return { text: output.text, truncated: answer.truncated || output.truncated };
 }
 
 function identity(assignment: PiAssignment) {
@@ -172,6 +178,26 @@ export function startedRun(assignment: PiAssignment, id: string): SubagentRun {
     text:
       `Subagent started in the background as job ${id}. ` +
       "Its completion arrives as a notice; read its answer with background action=output.",
+    isError: false,
+    modelUsage: [],
+  };
+}
+
+export function pausedRun(assignment: PiAssignment, id: string, answer: ParsedOutput): SubagentRun {
+  const output = latestAnswer(answer);
+  return {
+    data: {
+      ...identity(assignment),
+      id,
+      status: "paused",
+      output: output.text,
+      truncated: output.truncated,
+      usage: answer.usage,
+    },
+    text:
+      `Subagent paused as job ${id}: it used its wake turns while its background jobs kept ` +
+      "giving it work. Use background action=continue, steer or stop on this handle. " +
+      `Its latest answer:\n${output.text}`,
     isError: false,
     modelUsage: [],
   };

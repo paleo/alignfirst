@@ -91,6 +91,7 @@ describe("registered public subagent tool", () => {
   it.each([
     { failure: "startup error", task: "startup-error", invocation: fixtureInvocation },
     { failure: "signal", task: "signal", invocation: fixtureInvocation },
+    { failure: "refused prompt", task: "refuse", invocation: fixtureInvocation },
     {
       failure: "missing executable",
       task: "work",
@@ -524,6 +525,134 @@ describe("registered public subagent tool", () => {
     await pending;
   });
 
+  it("keeps a child alive while its job runs, then returns the answer of its wake run", async () => {
+    const host = harness();
+    const result = await host.tool.execute(
+      "hold",
+      { task: "hold 1" },
+      undefined,
+      undefined,
+      host.context,
+    );
+    expect(result.details).toMatchObject({
+      status: "succeeded",
+      output: "hold 1 #1",
+      usage: { totalTokens: 10 },
+    });
+    expect(host.captures()[0].prompts).toHaveLength(2);
+  });
+
+  it("cancels a dialog of the child", async () => {
+    const host = harness();
+    const result = await host.tool.execute(
+      "dialog",
+      { task: "dialog" },
+      undefined,
+      undefined,
+      host.context,
+    );
+    expect(result.isError).toBe(false);
+    expect(host.captures()[0].replies).toEqual([
+      { type: "extension_ui_response", id: "dialog", cancelled: true },
+    ]);
+  });
+
+  it("returns a foreground child paused after ten wake turns as a job that keeps its slot", async () => {
+    const host = harness();
+    const result = await host.tool.execute(
+      "pause",
+      { task: "hold 11" },
+      undefined,
+      undefined,
+      host.context,
+    );
+    expect(result.details).toMatchObject({ status: "paused", output: "hold 11 #10" });
+    const id = result.details?.id;
+    expect(await host.call({ action: "list" })).toMatchObject({ jobs: [{ id, status: "paused" }] });
+    for (const index of [1, 2, 3]) {
+      await host.tool.execute(
+        `busy-${index}`,
+        { task: "wait", background: true },
+        undefined,
+        undefined,
+        host.context,
+      );
+    }
+    await expect(
+      host.tool.execute(
+        "refused",
+        { task: "wait", background: true },
+        undefined,
+        undefined,
+        host.context,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("continues a paused child until it ends with a completion notice", async () => {
+    const host = harness();
+    const paused = await host.tool.execute(
+      "pause",
+      { task: "hold 11" },
+      undefined,
+      undefined,
+      host.context,
+    );
+    const id = paused.details?.id ?? "";
+    expect(jobFrom(await host.call({ action: "continue", id })).status).toBe("running");
+    await waitFor(() => host.messages.length === 1);
+    expect(await host.call({ action: "output", id })).toMatchObject({
+      job: { status: "succeeded" },
+      output: "hold 11 #11",
+    });
+  });
+
+  it("reports the pause of a background child once to a wait without ids", async () => {
+    const host = harness();
+    // A parent in the middle of a run holds the notice.
+    host.context.isIdle = () => false;
+    const started = await host.tool.execute(
+      "pause",
+      { task: "hold 11", background: true },
+      undefined,
+      undefined,
+      host.context,
+    );
+    const id = started.details?.id;
+    expect(await host.call({ action: "wait" })).toMatchObject({ jobs: [{ id, status: "paused" }] });
+    expect(await host.call({ action: "wait", timeoutSeconds: 1 })).toMatchObject({
+      jobs: [],
+      timedOut: false,
+    });
+    expect(host.messages).toEqual([]);
+  });
+
+  it("steers a paused child into a turn whose answer output returns", async () => {
+    const host = harness();
+    const id = await pausedBackgroundChild(host);
+    const steered = jobFrom(await host.call({ action: "steer", id, message: "Look again." }));
+    expect(steered.status).toBe("paused");
+    // The task, ten wake prompts, then the steer.
+    await waitFor(() => host.captures()[0].prompts.length === 12);
+    expect(host.captures()[0].prompts.at(-1)).toMatchObject({
+      type: "prompt",
+      streamingBehavior: "steer",
+      message: expect.stringContaining("Look again."),
+    });
+    await waitFor(async () => {
+      const result = await host.call({ action: "output", id });
+      return "output" in result && result.output === "hold 11 #11";
+    });
+  });
+
+  it("stops a paused child that is cleared", async () => {
+    const host = harness();
+    const id = await pausedBackgroundChild(host);
+    await host.call({ action: "clear", id });
+    expect(isAlive(host.captures()[0].pid)).toBe(false);
+    expect(await host.call({ action: "list" })).toMatchObject({ jobs: [] });
+  });
+
   it("appends the usage of a background child once, when it ends", async () => {
     const host = harness();
     const started = await host.tool.execute(
@@ -541,6 +670,28 @@ describe("registered public subagent tool", () => {
 });
 
 describe("background subagent in the Pi runtime", () => {
+  it.each(["shell", "terminal subagent"])("refuses to steer a %s job", async (kind) => {
+    const h = await runtimeHost({
+      jobs: { invocation: fixtureInvocation },
+      tools: ["background", "subagent"],
+    });
+    try {
+      let id: string;
+      if (kind === "shell") {
+        id = jobFrom(await h.call({ action: "start", command: "sleep 30" })).id;
+      } else {
+        const started = await h.execute("subagent", { task: "work", background: true });
+        id = Value.Check(OutputSchema, started.structuredContent)
+          ? (started.structuredContent.id ?? "")
+          : "";
+        await h.call({ action: "wait", ids: [id] });
+      }
+      await expect(h.call({ action: "steer", id, message: "Look again." })).rejects.toThrow();
+    } finally {
+      await h.close();
+    }
+  });
+
   it("returns a running handle, then one completion turn, then its answer through output", async () => {
     const h = await runtimeHost({
       jobs: { invocation: fixtureInvocation },
@@ -571,7 +722,24 @@ interface Capture {
   pid: number;
   runtime: string;
   input: string;
+  prompts: Record<string, unknown>[];
+  replies: Record<string, unknown>[];
   env: Record<string, string>;
+}
+
+// Starts a background child that pauses, and collects its pause.
+async function pausedBackgroundChild(host: ReturnType<typeof harness>): Promise<string> {
+  host.context.isIdle = () => false;
+  const started = await host.tool.execute(
+    "pause",
+    { task: "hold 11", background: true },
+    undefined,
+    undefined,
+    host.context,
+  );
+  const id = started.details?.id ?? "";
+  await host.call({ action: "wait", ids: [id] });
+  return id;
 }
 
 // Without an invocation, the extension resolves the installed Pi package as in production.
@@ -655,9 +823,9 @@ function isAlive(pid: number): boolean {
   }
 }
 
-async function waitFor(check: () => boolean): Promise<void> {
+async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
   const deadline = Date.now() + 5_000;
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() >= deadline) throw new Error("Tool fixture synchronization timed out.");
     await new Promise((resolve) => setTimeout(resolve, 10));
   }

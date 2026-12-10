@@ -5,9 +5,12 @@ import { basename, join, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { getPackageDir } from "@earendil-works/pi-coding-agent";
 import type { AgentProfile } from "./agents.js";
+import { createHarnessLoop, type HarnessAction } from "./harness-loop.js";
 import { bounded, createJsonOutput, type ParsedOutput } from "./json-output.js";
 import { launchManaged, type ManagedProcess, type ProcessExit } from "./process-tree.js";
 
+const WAKE_TURNS = 10;
+const WAKE_PROMPT = "Background jobs ended; their notices are attached. Continue the assignment.";
 const SESSION_METADATA = [
   "PI_SESSION_ID",
   "PI_SESSION_FILE",
@@ -31,7 +34,17 @@ export interface PiProcessOptions {
   release: (process: ManagedProcess) => void;
   invocation?: () => Promise<PiInvocation>;
   deadline?: () => number | undefined;
-  started?: () => void;
+  // Called once the task is sent.
+  started?: (control: ChildControl) => void;
+  // Called when the child used its wake turns while its jobs left work for it.
+  paused?: (answer: ParsedOutput) => void;
+}
+
+export interface ChildControl {
+  grant: (turns: number) => void;
+  steer: (message: string) => void;
+  // The answer of the latest run.
+  answer: () => ParsedOutput;
 }
 
 export interface PiInvocation {
@@ -49,7 +62,8 @@ export async function runPi(
   assignment: PiAssignment,
   options: PiProcessOptions,
 ): Promise<PiOutcome> {
-  const output = createJsonOutput();
+  const loop = createHarnessLoop({ wakeTurns: WAKE_TURNS, atCap: "pause" });
+  const output = createJsonOutput((record) => act(loop.feed(record)));
   const diagnosticDecoder = new StringDecoder("utf8");
   let stderr = "";
   let inputError: string | undefined;
@@ -70,6 +84,29 @@ export async function runPi(
       })
       .finally(stopped);
   };
+  // Writes one RPC command; refused once the child is stopping or its input has ended.
+  const send = (command: Record<string, unknown>): boolean => {
+    if (!managed || stopping !== undefined || !managed.child.stdin.writable) return false;
+    managed.child.stdin.write(`${JSON.stringify(command)}\n`, "utf8");
+    return true;
+  };
+  const act = (action: HarnessAction | undefined) => {
+    if (stopping !== undefined) return;
+    if (action?.type === "reply") send(action.record);
+    else if (action?.type === "wake")
+      send({ type: "prompt", message: WAKE_PROMPT, streamingBehavior: "steer" });
+    else if (action?.type === "finish") managed?.child.stdin.end();
+    else if (action?.type === "pause") options.paused?.(output.assess());
+  };
+  const control: ChildControl = {
+    grant: (turns) => act(loop.grant(turns)),
+    steer(message) {
+      const prompt = `Message from the parent agent:\n${message}\nEnd of message.`;
+      if (!send({ type: "prompt", message: prompt, streamingBehavior: "steer" }))
+        throw new Error("The subagent is ending; it no longer accepts messages.");
+    },
+    answer: () => output.assess(),
+  };
   const onInputError = (error: Error) => {
     inputError = `Process I/O error: ${error.message}`;
     stop();
@@ -83,8 +120,7 @@ export async function runPi(
     const args = [
       ...invocation.args,
       "--mode",
-      "json",
-      "--print",
+      "rpc",
       "--no-session",
       "--append-system-prompt",
       prompt,
@@ -117,11 +153,10 @@ export async function runPi(
     const spawnError = await managed.spawned;
     if (spawnError !== undefined) throw spawnError;
     if (options.signal.aborted || !options.active()) stop();
-    // Pi trims piped stdin. The fixed footer keeps assignment trailing whitespace inside the envelope.
-    if (stopping === undefined) {
-      managed.child.stdin.end(`Task:\n${assignment.task}\nEnd of task.`, "utf8");
-      options.started?.();
-    }
+    // The envelope keeps a leading slash from being read as a command, and the footer keeps
+    // trailing whitespace inside the task.
+    const task = `Task:\n${assignment.task}\nEnd of task.`;
+    if (send({ type: "prompt", message: task })) options.started?.(control);
     await Promise.race([managed.exited, stopFinished]);
     if (stopping === undefined) stop();
     await stopping;
@@ -180,7 +215,7 @@ function terminalState(managed: ManagedProcess): ProcessExit {
 }
 
 function childEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env };
+  const env: NodeJS.ProcessEnv = { ...process.env, PI_JOBS_HARNESS: "1" };
   for (const name of SESSION_METADATA) delete env[name];
   return env;
 }
