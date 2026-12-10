@@ -2,8 +2,8 @@ import type { CodingAgent } from "./coding-agent.js";
 
 export const PROTOCOLS = ["spec", "plan", "aad", "description", "review", "merge"] as const;
 
-// Opens every new session but Pi's, whose harness keeps it alive while its jobs run. Codex kills its
-// subagents when its turn ends; Claude waits for them.
+// Opens every new Codex session: `codex exec` exits when its turn ends, stopping the agent's
+// subagents and background commands. Claude, Pi and Antigravity wait for them and wake the agent.
 const RUN_CONTEXT =
   "You run non-interactively. When your turn ends, the process exits and kills every subagent " +
   "and background command still running. Before ending your turn, wait for each one you started " +
@@ -30,7 +30,7 @@ export function buildPrompt(input: PromptInput): string {
   const instruction =
     protocol === undefined ? message : buildProtocolPrompt(form, protocol, ticket, message);
   const sections: string[] = [];
-  if (newSession && harness !== "pi") sections.push("## Run context", RUN_CONTEXT);
+  if (newSession && harness === "codex") sections.push("## Run context", RUN_CONTEXT);
   if (contextContent !== undefined) sections.push("## Project context", contextContent.trimEnd());
   if (catchupContent !== undefined) sections.push("## Ticket history", catchupContent);
   if (sections.length === 0) return instruction ?? "";

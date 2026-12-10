@@ -27,12 +27,15 @@ describe("buildPrompt", () => {
     expect(prompt.indexOf(catchupContent)).toBeLessThan(prompt.indexOf(message));
   });
 
-  it("opens a new Pi session without a run context", () => {
-    const message = "Go.";
-    expect(buildPrompt({ ...RESUMED, newSession: true, harness: "pi", message })).toBe(message);
-  });
+  it.each(["claude", "pi", "agy"] as const)(
+    "opens a new %s session without a run context",
+    (harness) => {
+      const message = "Go.";
+      expect(buildPrompt({ ...RESUMED, newSession: true, harness, message })).toBe(message);
+    },
+  );
 
-  it("tells a new non-Pi session to wait for its jobs before ending its turn", () => {
+  it("tells a new Codex session to wait for its jobs before ending its turn", () => {
     const prompt = buildPrompt({ ...RESUMED, newSession: true, harness: "codex", message: "Go." });
     expect(prompt).toMatch(/## Run context\n\n.*wait for each one you started/);
   });
