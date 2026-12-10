@@ -53,14 +53,14 @@ function resultText(data: BackgroundResult, expanded: boolean): string {
 function jobLine(job: LineJob, fallbackName: string | undefined, expanded: boolean): string {
   const handle = expanded ? job.id : job.id.slice(0, 8);
   const name = job.label ?? fallbackName;
-  const exit =
+  const outcome =
     job.signal !== undefined
-      ? ` signal ${job.signal}`
+      ? ` (signal ${job.signal})`
       : job.exitCode !== undefined
-        ? ` exit ${job.exitCode}`
+        ? ` (exit ${job.exitCode})`
         : "";
   const error = job.error === undefined ? "" : `: ${job.error}`;
-  return `${job.status} ${handle}${name === undefined ? "" : ` ${name}`}${exit}${error}`;
+  return `${job.status}${outcome} ${handle}${name === undefined ? "" : ` ${name}`}${error}`;
 }
 
 // Drawn like Pi's own custom messages: a labelled box, one line per job.
