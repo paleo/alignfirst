@@ -1,12 +1,16 @@
-// A fake Pi in RPC mode. The task of the first prompt selects a behaviour:
+// A fake Pi in RPC mode. With `--startup-dialog`, it asks a confirmation before reading its input,
+// as a startup handler of an extension does, and never reads it. Otherwise it answers `get_state`,
+// and the task of the first prompt selects a behaviour:
 // - "startup-error", "signal": fails before any run;
 // - "wait…": never ends its run; "gate…": answers once a `release` file exists;
 // - "refuse": refuses the prompt and stays alive;
+// - "handled": reports the prompt as handled by an input hook, without a run;
 // - "dialog": asks a confirmation and answers only after the reply;
 // - "hold N": its first N runs each hold a job, which ends right after the run settles;
+// - "keep": its first run holds a job that never ends;
 // - anything else: answers with the task.
-// Each later prompt starts a run answered with "<task> #<run>". The capture file records the
-// prompts and the dialog replies.
+// Each later prompt starts a run answered with "<task> #<run>", unless its message contains
+// "refuse", which Pi refuses. The capture file records the prompts and the dialog replies.
 import { existsSync, renameSync, writeFileSync } from "node:fs";
 
 if (process.argv.includes("--epipe")) {
@@ -31,12 +35,20 @@ const capture = {
     ].map((key) => [key, process.env[key]]),
   ),
 };
+if (process.argv.includes("--startup-dialog")) {
+  emit({ type: "extension_ui_request", id: "startup", method: "confirm", title: "Proceed?" });
+  setInterval(() => {}, 1000);
+} else {
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", read);
+  process.stdin.on("end", () => process.exit(0));
+}
 let task;
 let runs = 0;
 let holds = 0;
 let pending = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
+
+function read(chunk) {
   pending += chunk;
   let newline = pending.indexOf("\n");
   while (newline !== -1) {
@@ -44,10 +56,13 @@ process.stdin.on("data", (chunk) => {
     pending = pending.slice(newline + 1);
     newline = pending.indexOf("\n");
   }
-});
-process.stdin.on("end", () => process.exit(0));
+}
 
 function receive(command) {
+  if (command.type === "get_state") {
+    emit({ id: command.id, type: "response", command: "get_state", success: true, data: {} });
+    return;
+  }
   if (command.type === "extension_ui_response") {
     capture.replies.push(command);
     save();
@@ -57,17 +72,25 @@ function receive(command) {
   capture.prompts.push(command);
   if (task !== undefined) {
     save();
-    emit({ type: "response", command: "prompt", success: true });
+    if (command.message.includes("refuse")) {
+      respond(command, { success: false, error: "Cannot submit a prompt during compaction." });
+      return;
+    }
+    respond(command, { success: true });
     run(`${task} #${runs}`);
     return;
   }
   capture.input = command.message;
   save();
   task = command.message.slice("Task:\n".length, -"\nEnd of task.".length);
-  start();
+  start(command);
 }
 
-function start() {
+function respond(command, response) {
+  emit({ id: command.id, type: "response", command: "prompt", ...response });
+}
+
+function start(command) {
   if (task === "startup-error") {
     process.stderr.write("No API key found for fixture.\n");
     process.exit(1);
@@ -77,10 +100,14 @@ function start() {
     return;
   }
   if (task === "refuse") {
-    emit({ type: "response", command: "prompt", success: false, error: "No API key for fixture." });
+    respond(command, { success: false, error: "No API key for fixture." });
     return;
   }
-  emit({ type: "response", command: "prompt", success: true });
+  if (task === "handled") {
+    respond(command, { success: true, data: { disposition: "handled" } });
+    return;
+  }
+  respond(command, { success: true });
   if (task.startsWith("wait")) {
     emit({ type: "agent_start" });
     return;
@@ -99,6 +126,13 @@ function start() {
     emit({ type: "extension_ui_request", id: "dialog", method: "confirm", title: "Proceed?" });
     return;
   }
+  if (task === "keep") {
+    ++runs;
+    emit({ type: "agent_start" });
+    status(1, 0);
+    answer(task);
+    return;
+  }
   if (task.startsWith("hold ")) holds = Number(task.slice("hold ".length));
   run(task);
 }
@@ -106,7 +140,7 @@ function start() {
 // Pi's extension recovers the held notices before the run opens.
 function run(text) {
   const holding = runs < holds;
-  if (runs > 0) status(0, 0);
+  if (runs > 0 && holds > 0) status(0, 0);
   ++runs;
   emit({ type: "agent_start" });
   if (holding) status(1, 0);

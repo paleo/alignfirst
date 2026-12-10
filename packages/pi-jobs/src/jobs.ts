@@ -18,14 +18,14 @@ export interface JobRegistry {
   origin: Origin;
   active: () => boolean;
   start: (input: StartInput, launch: LaunchContext, signal?: AbortSignal) => Promise<JobMetadata>;
-  child: (input: ChildInput, signal: AbortSignal | undefined, onWait: () => void) => ChildLaunch;
+  child: (input: ChildInput, signal: AbortSignal | undefined) => ChildLaunch;
   list: () => JobMetadata[];
   held: () => Job[];
   get: (id: string) => Job;
   stop: (id: string) => Promise<JobMetadata>;
   clear: (id: string) => Promise<void>;
   continue: (id: string, turns: number) => JobMetadata;
-  steer: (id: string, message: string) => JobMetadata;
+  steer: (id: string, message: string) => Promise<JobMetadata>;
   wait: (input: WaitInput, signal?: AbortSignal) => Promise<WaitResult>;
   // The numbers of the harness status record.
   counts: () => JobCounts;
@@ -124,12 +124,14 @@ export interface ChildInput {
 
 export interface ChildLaunch {
   job: SubagentJob;
-  // Resolves once the child process has started; never resolves when its launch fails.
-  started: Promise<void>;
-  // Resolves with the latest answer at the first pause.
-  paused: Promise<ParsedOutput>;
-  ended: Promise<SubagentRun>;
+  // The first of: the start of a background child, the pause of a foreground child, the end.
+  outcome: Promise<ChildOutcome>;
 }
+
+export type ChildOutcome =
+  | { type: "started" }
+  | { type: "paused"; answer: ParsedOutput }
+  | { type: "ended"; run: SubagentRun };
 
 export interface WaitInput {
   ids?: string[];
@@ -163,15 +165,11 @@ interface Children {
   jobs: Map<string, Job>;
   // Children owned for cleanup only, without a handle: foreground ones and failed launches.
   unlisted: Set<SubagentJob>;
-  slots: Slots;
+  // Live children, foreground and background.
+  live: number;
   active: () => boolean;
   completed: (job: Job) => void;
   changed: () => void;
-}
-
-interface Slots {
-  held: number;
-  waiting: (() => void)[];
 }
 
 export function createRegistry(options: RegistryOptions): JobRegistry {
@@ -186,7 +184,7 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
   const children: Children = {
     jobs,
     unlisted: new Set(),
-    slots: { held: 0, waiting: [] },
+    live: 0,
     active: () => active,
     completed: options.completed,
     changed,
@@ -206,6 +204,11 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     job.cancelled = true;
     return finish(job);
   };
+  const resume = (job: SubagentJob) => {
+    job.status = "running";
+    job.notice = "none";
+    changed();
+  };
   const child = (id: string, statuses: JobMetadata["status"][]) => {
     const job = get(id);
     if (job.kind !== "subagent" || job.control === undefined || !statuses.includes(job.status))
@@ -223,9 +226,7 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
       if (live.length >= 8) {
         throw new Error("Eight shell jobs are live. Stop a job before starting another.");
       }
-      if (jobs.size >= 32) {
-        throw new Error("32 job records retained. Clear a terminal job before starting another.");
-      }
+      checkRecords(children);
       const job: ShellJob = {
         kind: "shell",
         id: randomUUID(),
@@ -253,9 +254,9 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
         .catch(() => {});
       return pending;
     },
-    child(input, signal, onWait) {
+    child(input, signal) {
       check();
-      return launchChild(children, input, signal, onWait);
+      return launchChild(children, input, signal);
     },
     list() {
       check();
@@ -287,15 +288,16 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
     },
     continue(id, turns) {
       const { job, control } = child(id, ["paused"]);
-      job.status = "running";
-      job.notice = "none";
+      resume(job);
       control.grant(turns);
-      changed();
       return jobMetadata(job);
     },
-    steer(id, message) {
+    // A steered paused child runs again with no wake turn left: it ends or pauses again.
+    async steer(id, message) {
       const { job, control } = child(id, ["running", "paused"]);
-      control.steer(message);
+      await control.steer(message);
+      check();
+      if (job.status === "paused") resume(job);
       return jobMetadata(job);
     },
     async wait(input, signal) {
@@ -313,21 +315,25 @@ export function createRegistry(options: RegistryOptions): JobRegistry {
             )
           : [...new Set(input.ids)].map((id) => get(id));
       for (const job of awaited) ++job.waiters;
+      // Taken when the wait ends, before a sibling call can resume a reported job.
+      const result = (timedOut: boolean) =>
+        waitResult(
+          awaited.filter((job) => job.accepted),
+          [...jobs.values()],
+          timedOut,
+        );
       try {
-        const reason = await untilWoken(
+        const outcome = await untilWoken(
           wakes,
           () => !active || waitHolds(awaited, jobs, input.any === true),
           input.timeoutSeconds,
           signal,
+          result,
         );
-        if (reason === "abort")
+        if (outcome === "abort")
           throw new Error("Background wait interrupted; the jobs keep running.");
         check();
-        return waitResult(
-          awaited.filter((job) => job.accepted),
-          [...jobs.values()],
-          reason === "timeout",
-        );
+        return outcome;
       } finally {
         for (const job of awaited) --job.waiters;
         for (const job of awaited) {
@@ -379,27 +385,29 @@ function resolved(job: Job): boolean {
   return job.status !== "running" || job.cleanupFailed;
 }
 
-function untilWoken(
+// Resolves with the result taken when the condition holds or the timeout expires.
+function untilWoken<T>(
   wakes: Set<() => void>,
   holds: () => boolean,
   timeoutSeconds: number | undefined,
   signal: AbortSignal | undefined,
-): Promise<"held" | "timeout" | "abort"> {
+  result: (timedOut: boolean) => T,
+): Promise<T | "abort"> {
   return new Promise((resolve) => {
-    const end = (reason: "held" | "timeout" | "abort") => {
+    const end = (outcome: T | "abort") => {
       wakes.delete(wake);
       clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
-      resolve(reason);
+      resolve(outcome);
     };
     const wake = () => {
-      if (holds()) end("held");
+      if (holds()) end(result(false));
     };
     const abort = () => end("abort");
     const timer =
       timeoutSeconds === undefined
         ? undefined
-        : setTimeout(() => end("timeout"), timeoutSeconds * 1000);
+        : setTimeout(() => end(result(true)), timeoutSeconds * 1000);
     wakes.add(wake);
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
@@ -509,6 +517,7 @@ async function finishJob(
     } catch (error) {
       job.cleanupFailed = true;
       job.error = `Cleanup incomplete: ${preview(error instanceof Error ? error.message : String(error), 512)}`;
+      if (active() && job.accepted && !job.cancelled) completed(job);
       throw error;
     } finally {
       job.cleanup = undefined;
@@ -522,9 +531,8 @@ function launchChild(
   children: Children,
   input: ChildInput,
   signal: AbortSignal | undefined,
-  onWait: () => void,
 ): ChildLaunch {
-  if (input.background) reserveBackground(children);
+  reserveChild(children);
   const job: SubagentJob = {
     kind: "subagent",
     id: randomUUID(),
@@ -548,17 +556,18 @@ function launchChild(
   const abort = () => cancelChild(job);
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) abort();
-  let started!: () => void;
-  let paused!: (answer: ParsedOutput) => void;
+  let report!: (outcome: ChildOutcome) => void;
+  const outcome = new Promise<ChildOutcome>((resolve) => {
+    report = resolve;
+  });
   const hooks: ChildHooks = {
     started(control) {
       job.control = control;
-      if (input.background) {
-        job.accepted = true;
-        signal?.removeEventListener("abort", abort);
-        children.changed();
-      }
-      started();
+      if (!input.background) return;
+      job.accepted = true;
+      signal?.removeEventListener("abort", abort);
+      children.changed();
+      report({ type: "started" });
     },
     paused(answer) {
       // A paused foreground child continues as a job with a handle; its call reports the pause.
@@ -570,28 +579,33 @@ function launchChild(
         signal?.removeEventListener("abort", abort);
       }
       pauseChild(children, job, !adopted);
-      paused(answer);
+      report({ type: "paused", answer });
     },
   };
-  const launch: ChildLaunch = {
-    job,
-    started: new Promise((resolve) => {
-      started = resolve;
-    }),
-    paused: new Promise((resolve) => {
-      paused = resolve;
-    }),
-    ended: runChild(children, job, input, onWait, hooks).finally(() =>
-      signal?.removeEventListener("abort", abort),
-    ),
-  };
-  job.ended = launch.ended;
-  return launch;
+  job.ended = runChild(children, job, input, hooks).finally(() =>
+    signal?.removeEventListener("abort", abort),
+  );
+  void job.ended.then((run) => report({ type: "ended", run }));
+  return { job, outcome };
 }
 
 interface ChildHooks {
   started: (control: ChildControl) => void;
   paused: (answer: ParsedOutput) => void;
+}
+
+// Beyond four live children or 32 records, a launch is refused. A foreground child counts as a
+// record, since it becomes one when it pauses.
+function reserveChild(children: Children): void {
+  if (children.live >= MAX_LIVE_CHILDREN)
+    throw new Error("Four subagent children are live. Stop or await one before starting another.");
+  checkRecords(children);
+  ++children.live;
+}
+
+function checkRecords(children: Children): void {
+  if (children.jobs.size + children.unlisted.size >= 32)
+    throw new Error("32 job records retained. Clear a terminal job before starting another.");
 }
 
 // A pause is an outcome like an end: it gets a notice, unless the waiting call reports it.
@@ -600,14 +614,6 @@ function pauseChild(children: Children, job: SubagentJob, notify: boolean): void
   if (notify) children.completed(job);
   else job.notice = "handled";
   children.changed();
-}
-
-function reserveBackground(children: Children): void {
-  if (children.slots.held >= MAX_LIVE_CHILDREN)
-    throw new Error("Four subagent children are live. Stop or await one before starting another.");
-  if (children.jobs.size >= 32)
-    throw new Error("32 job records retained. Clear a terminal job before starting another.");
-  ++children.slots.held;
 }
 
 function cancelChild(job: SubagentJob): void {
@@ -620,11 +626,8 @@ async function runChild(
   children: Children,
   job: SubagentJob,
   input: ChildInput,
-  onWait: () => void,
   hooks: ChildHooks,
 ): Promise<SubagentRun> {
-  const slotted =
-    input.background || (await acquireSlot(children.slots, job.controller.signal, onWait));
   const run = await input.run({
     signal: job.controller.signal,
     active: children.active,
@@ -637,42 +640,14 @@ async function runChild(
       job.process = undefined;
     },
   });
-  endChild(children, job, run, slotted);
+  endChild(children, job, run);
   return run;
 }
 
-async function acquireSlot(
-  slots: Slots,
-  signal: AbortSignal,
-  onWait: () => void,
-): Promise<boolean> {
-  if (signal.aborted) return false;
-  if (slots.held < MAX_LIVE_CHILDREN) {
-    ++slots.held;
-    return true;
-  }
-  return new Promise((resolve) => {
-    const grant = () => {
-      signal.removeEventListener("abort", cancel);
-      resolve(true);
-    };
-    const cancel = () => {
-      slots.waiting.splice(slots.waiting.indexOf(grant), 1);
-      resolve(false);
-    };
-    // Queued before the progress update, so a call submitted from it queues behind this one.
-    slots.waiting.push(grant);
-    signal.addEventListener("abort", cancel, { once: true });
-    // Progress updates are best effort.
-    try {
-      onWait();
-    } catch {}
-  });
-}
-
-// A child whose process is still owned failed its cleanup: it stays running and keeps its slot. A
-// launch that failed has no handle, so it stays owned for cleanup only.
-function endChild(children: Children, job: SubagentJob, run: SubagentRun, slotted: boolean): void {
+// A child whose process is still owned failed its cleanup: it stays running and keeps its slot,
+// and its notice reports the failure. A launch that failed has no handle, so it stays owned for
+// cleanup only.
+function endChild(children: Children, job: SubagentJob, run: SubagentRun): void {
   job.result = run;
   job.error = run.data.error === undefined ? undefined : preview(run.data.error, 512);
   if (job.process) {
@@ -680,30 +655,18 @@ function endChild(children: Children, job: SubagentJob, run: SubagentRun, slotte
     if (!job.accepted && children.jobs.delete(job.id)) children.unlisted.add(job);
   } else {
     const status = run.data.status === "succeeded" ? "succeeded" : "failed";
-    closeChild(children, job, job.cancelled ? "cancelled" : status, slotted);
-    if (job.accepted && !job.cancelled) children.completed(job);
+    closeChild(children, job, job.cancelled ? "cancelled" : status);
   }
+  if (job.accepted && !job.cancelled) children.completed(job);
   children.changed();
 }
 
-function closeChild(
-  children: Children,
-  job: SubagentJob,
-  status: JobMetadata["status"],
-  slotted: boolean,
-): void {
+function closeChild(children: Children, job: SubagentJob, status: JobMetadata["status"]): void {
   job.status = status;
   job.finishedAt = new Date().toISOString();
-  if (slotted) releaseSlot(children.slots);
+  --children.live;
   children.unlisted.delete(job);
   if (!job.accepted) children.jobs.delete(job.id);
-}
-
-// A released slot passes directly to the first waiting call, so a later arrival cannot take it.
-function releaseSlot(slots: Slots): void {
-  const next = slots.waiting.shift();
-  if (next === undefined) --slots.held;
-  else next();
 }
 
 // Cancels the run, then retries the stop of a process whose cleanup failed. A failure rejects and
@@ -716,7 +679,7 @@ async function finishChild(children: Children, job: SubagentJob): Promise<void> 
   await managed.stop(job.deadline);
   if (job.process !== managed) return;
   job.process = undefined;
-  closeChild(children, job, "cancelled", true);
+  closeChild(children, job, "cancelled");
   children.changed();
 }
 

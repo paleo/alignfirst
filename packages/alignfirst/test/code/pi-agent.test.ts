@@ -186,6 +186,15 @@ describe("pi adapter", () => {
     });
   });
 
+  // Pi reads stdin only after its startup handlers: the runner must stop it.
+  it("stops Pi on a dialog opened before its identity", () => {
+    const f = fixture();
+    f.emit({ type: "extension_ui_request", id: "dialog-1", method: "confirm", title: "Sure?" });
+    expect(f.input().commands).toEqual([]);
+    expect(f.state.identityFailure).toBeDefined();
+    expect(f.assess().succeeded).toBe(false);
+  });
+
   it("ends stdin at the first settlement without any status record", () => {
     const f = fixture();
     f.emit(STATE);

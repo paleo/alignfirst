@@ -39,11 +39,12 @@ export function registerSubagentTool(pi: ExtensionAPI, host: SubagentHost): void
       "job handle once the child has started, so you can continue other work; the child ends with " +
       "a completion notice, and the background tool's status, output, wait and stop actions apply " +
       "to the handle. At most four children run at once, foreground and background together: a " +
-      "further foreground call queues, a further background call is refused. A child keeps " +
+      "further call is refused; send it again once a child has ended. A child keeps " +
       "running while its own background jobs run, and resumes when they end. After ten such " +
       "wake turns it pauses with status paused: a foreground call then returns the id and the " +
       "latest answer, and the child stays behind as a background job; the background tool's " +
-      "continue grants more turns, steer sends it a message, stop ends it. Do not detach work " +
+      "continue grants more turns, steer sends it a message and resumes it without wake turns, " +
+      "stop ends it. Do not detach work " +
       "or launch daemons. The result is at most 50 KiB; request an explicit project file for " +
       "larger deliverables.",
     parameters: Parameters,
@@ -52,7 +53,7 @@ export function registerSubagentTool(pi: ExtensionAPI, host: SubagentHost): void
       _id,
       params,
       signal,
-      onUpdate,
+      _onUpdate,
       ctx,
     ): Promise<AgentToolResult<SubagentResult | undefined>> {
       const registry = host.registry(ctx);
@@ -77,32 +78,31 @@ export function registerSubagentTool(pi: ExtensionAPI, host: SubagentHost): void
               ...options,
               invocation: host.invocation,
             });
-            if (options.active()) {
-              for (const { provider, model, usage } of run.modelUsage)
-                pi.appendUsage({ kind: "subagent", provider, model, usage, note: run.data.agent });
-            }
+            if (options.active()) appendUsage(pi, run);
             return run;
           },
         },
         signal,
-        () =>
-          onUpdate?.({
-            content: [{ type: "text", text: "Waiting for a free subagent slot." }],
-            details: undefined,
-          }),
       );
-      if (params.background !== true) {
-        // A paused child continues as a background job.
-        const paused = launch.paused.then((answer) => pausedRun(assignment, launch.job.id, answer));
-        return toolResult(await Promise.race([launch.ended, paused]));
-      }
-      // A run that ends before the child has started is a failed launch.
-      const ended = await Promise.race([launch.started.then(() => undefined), launch.ended]);
-      return toolResult(ended ?? startedRun(assignment, launch.job.id));
+      const outcome = await launch.outcome;
+      if (outcome.type === "ended") return toolResult(outcome.run);
+      return toolResult(
+        outcome.type === "started"
+          ? startedRun(assignment, launch.job.id)
+          : pausedRun(assignment, launch.job.id, outcome.answer),
+      );
     },
     renderCall: renderSubagentCall,
     renderResult: (result, { expanded }) => renderSubagentResult(result, expanded),
   });
+}
+
+// Usage accounting is best effort: a failed session write must not keep an ended child live.
+function appendUsage(pi: ExtensionAPI, run: SubagentRun): void {
+  try {
+    for (const { provider, model, usage } of run.modelUsage)
+      pi.appendUsage({ kind: "subagent", provider, model, usage, note: run.data.agent });
+  } catch {}
 }
 
 function projectTrustEstablished(ctx: ExtensionContext, trustedProject?: string): boolean {

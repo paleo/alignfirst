@@ -126,7 +126,7 @@ export function registerJobs(pi: ExtensionAPI, options: JobsOptions = {}): void 
       "job has closed stdin and no default timeout. Never use nohup, daemonization or " +
       "detachment to outlive this owner. Eight live shell jobs and 32 retained records of both " +
       "kinds; clear terminal records to free capacity. Shell output is ephemeral: 1 MiB " +
-      "retained, reads default 16 KiB/max 50 KiB. The output of a subagent job is its answer. " +
+      "retained, reads default 16 KiB/max 50 KiB. The output of a subagent job is its latest answer. " +
       "Completion requests a turn once Pi is idle; protected compaction/tree may wait for a " +
       "later user turn. Validate notice handles with status before acting. " +
       "In a persistent session, end the turn after a launch and rely on the notice. " +
@@ -138,7 +138,8 @@ export function registerJobs(pi: ExtensionAPI, options: JobsOptions = {}): void 
       "A subagent keeps running while its own jobs run. After ten wake turns with work still " +
       "held, it pauses: status paused, with a notice like an end, and output returns its latest " +
       "answer. continue grants it more wake turns (turns, default 10); steer sends a message to " +
-      "a running or paused subagent and starts a turn when it is idle; stop ends it.",
+      "a running or paused subagent and starts a turn when it is idle, a paused one resuming " +
+      "without wake turns; stop ends it.",
     parameters: Parameters,
     outputSchema: OutputSchema,
     async execute(_id, input, signal, _onUpdate, ctx): Promise<AgentToolResult<BackgroundResult>> {

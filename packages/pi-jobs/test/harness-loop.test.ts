@@ -63,9 +63,11 @@ describe("harness loop", () => {
       return loop;
     }
 
-    it("ignores a steered run while paused", () => {
-      const loop = paused();
-      expect(feed(loop, start, settle)).toEqual([]);
+    it("decides again when a steered run settles", () => {
+      expect(feed(paused(), start, settle)).toEqual([{ type: "pause" }]);
+      expect(feed(paused(), status(0, 0), start, settle)).toEqual([
+        { type: "finish", capped: false },
+      ]);
     });
 
     it("wakes on a grant while notices are held", () => {
@@ -74,7 +76,7 @@ describe("harness loop", () => {
 
     it("finishes on a grant once nothing is held", () => {
       const loop = paused();
-      feed(loop, status(0, 0), start, settle);
+      feed(loop, status(0, 0));
       expect(loop.grant(3)).toEqual({ type: "finish", capped: false });
     });
   });

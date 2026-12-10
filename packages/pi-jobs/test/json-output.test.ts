@@ -164,14 +164,16 @@ describe("bounded Pi JSON output", () => {
     expect(parser.assess().error).toBe(failure);
   });
 
-  it("fails a child whose prompt Pi refused, keeping Pi's error", () => {
+  it("keeps the latest nonblank answer, but fails a run whose final message is blank", () => {
     const result = parse([
-      { type: "response", command: "get_state", success: false, error: "unrelated" },
-      { type: "response", command: "prompt", success: false, error: "No API key found." },
-      answer(),
+      answer("first"),
+      { type: "agent_settled", aborted: false },
+      { type: "agent_start" },
+      answer(" ", "stop", 2),
       { type: "agent_settled", aborted: false },
     ]);
-    expect(result.error).toBe("No API key found.");
+    expect(result.output).toBe("first");
+    expect(result.error).toBeDefined();
   });
 
   it("truncates on byte boundaries even with tiny budgets", () => {

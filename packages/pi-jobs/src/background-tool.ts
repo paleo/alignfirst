@@ -159,8 +159,11 @@ export function validateInput(input: unknown): asserts input is BackgroundInput 
   ) {
     throw new Error("command must be nonblank, NUL-free, and at most 64 KiB.");
   }
-  if ("message" in input && input.message.trim() === "")
-    throw new Error("message must be nonblank.");
+  if (
+    "message" in input &&
+    (input.message.trim() === "" || Buffer.byteLength(input.message) > 65536)
+  )
+    throw new Error("message must be nonblank and at most 64 KiB.");
   for (const key of ["cwd", "label"] as const) {
     if (!(key in input)) continue;
     const value =
@@ -201,7 +204,7 @@ export async function executeAction(
     return { action: "continue", job: registry.continue(input.id, turns ?? 10) };
   }
   if (input.action === "steer" && "message" in input)
-    return { action: "steer", job: registry.steer(input.id, input.message) };
+    return { action: "steer", job: await registry.steer(input.id, input.message) };
   const job = registry.get(input.id);
   if (input.action === "status") return { action: "status", job: jobMetadata(job) };
   if (input.action !== "output") throw new Error("Unknown background action.");
@@ -217,12 +220,12 @@ export async function executeAction(
   return { action: "output", job: jobMetadata(job), ...snapshot };
 }
 
-// The answer is already bounded, so it is returned whole. A paused child can still answer a steer.
+// The answer is already bounded, so it is returned whole. A live child reports its latest answer.
 function childOutput(job: SubagentJob): OutputSnapshot {
   const answer =
-    job.status === "paused" && job.control !== undefined
-      ? latestAnswer(job.control.answer())
-      : { text: job.result?.text ?? "", truncated: job.result?.data.truncated ?? false };
+    job.result === undefined
+      ? latestAnswer(job.control?.answer() ?? { output: "", truncated: false })
+      : { text: job.result.text, truncated: job.result.data.truncated };
   const bytes = Buffer.byteLength(answer.text);
   return {
     output: answer.text,

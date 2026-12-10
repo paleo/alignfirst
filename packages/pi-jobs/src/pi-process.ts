@@ -34,7 +34,7 @@ export interface PiProcessOptions {
   release: (process: ManagedProcess) => void;
   invocation?: () => Promise<PiInvocation>;
   deadline?: () => number | undefined;
-  // Called once the task is sent.
+  // Called once Pi has read the handshake and the task is sent.
   started?: (control: ChildControl) => void;
   // Called when the child used its wake turns while its jobs left work for it.
   paused?: (answer: ParsedOutput) => void;
@@ -42,7 +42,8 @@ export interface PiProcessOptions {
 
 export interface ChildControl {
   grant: (turns: number) => void;
-  steer: (message: string) => void;
+  // Resolves once Pi has accepted the message; rejects with Pi's refusal.
+  steer: (message: string) => Promise<void>;
   // The answer of the latest run.
   answer: () => ParsedOutput;
 }
@@ -63,10 +64,18 @@ export async function runPi(
   options: PiProcessOptions,
 ): Promise<PiOutcome> {
   const loop = createHarnessLoop({ wakeTurns: WAKE_TURNS, atCap: "pause" });
-  const output = createJsonOutput((record) => act(loop.feed(record)));
+  const output = createJsonOutput((record) => {
+    if (record.type === "response") respond(record);
+    act(loop.feed(record));
+  });
   const diagnosticDecoder = new StringDecoder("utf8");
   let stderr = "";
-  let inputError: string | undefined;
+  // Set once Pi has answered the handshake, so reads its input.
+  let ready = false;
+  // The pending steer messages by command id.
+  const steers = new Map<string, (refusal?: string) => void>();
+  let steerCount = 0;
+  let failure: string | undefined;
   let cleanupError: string | undefined;
   let managed: ManagedProcess | undefined;
   let directory: string | undefined;
@@ -90,27 +99,55 @@ export async function runPi(
     managed.child.stdin.write(`${JSON.stringify(command)}\n`, "utf8");
     return true;
   };
+  const fail = (reason: string) => {
+    failure ??= reason;
+    stop();
+  };
   const act = (action: HarnessAction | undefined) => {
     if (stopping !== undefined) return;
-    if (action?.type === "reply") send(action.record);
+    if (action?.type === "reply" && !ready)
+      fail("A Pi extension opened a dialog during startup; nobody can answer it in a harness.");
+    else if (action?.type === "reply") send(action.record);
     else if (action?.type === "wake")
-      send({ type: "prompt", message: WAKE_PROMPT, streamingBehavior: "steer" });
+      send({ id: "wake", type: "prompt", message: WAKE_PROMPT, streamingBehavior: "steer" });
     else if (action?.type === "finish") managed?.child.stdin.end();
     else if (action?.type === "pause") options.paused?.(output.assess());
   };
   const control: ChildControl = {
     grant: (turns) => act(loop.grant(turns)),
     steer(message) {
+      const id = `steer-${++steerCount}`;
       const prompt = `Message from the parent agent:\n${message}\nEnd of message.`;
-      if (!send({ type: "prompt", message: prompt, streamingBehavior: "steer" }))
-        throw new Error("The subagent is ending; it no longer accepts messages.");
+      if (!send({ id, type: "prompt", message: prompt, streamingBehavior: "steer" }))
+        return Promise.reject(new Error("The subagent is ending; it no longer accepts messages."));
+      return new Promise((resolve, reject) => {
+        steers.set(id, (refusal) => {
+          steers.delete(id);
+          if (refusal === undefined) resolve();
+          else reject(new Error(refusal));
+        });
+      });
     },
     answer: () => output.assess(),
   };
-  const onInputError = (error: Error) => {
-    inputError = `Process I/O error: ${error.message}`;
-    stop();
+  // The task follows the handshake. A refused or handled task or wake prompt starts no run, so
+  // fails the child; a refused steer fails only its own call.
+  const respond = (record: Record<string, unknown>) => {
+    if (record.id === "state") {
+      if (record.success !== true) return fail(refusal(record));
+      ready = true;
+      if (send({ id: "task", type: "prompt", message: task })) options.started?.(control);
+      return;
+    }
+    if (record.command !== "prompt") return;
+    const refused = record.success !== true || handled(record) ? refusal(record) : undefined;
+    const settle = steers.get(String(record.id));
+    if (settle !== undefined) settle(refused);
+    else if (refused !== undefined) fail(refused);
   };
+  // The envelope keeps a leading slash from being read as a command, and the footer keeps
+  // trailing whitespace inside the task.
+  const task = `Task:\n${assignment.task}\nEnd of task.`;
   options.signal.addEventListener("abort", stop, { once: true });
   try {
     const invocation = await (options.invocation ?? resolvePiInvocation)();
@@ -147,16 +184,14 @@ export async function runPi(
       stderr(chunk) {
         stderr = bounded(stderr + diagnosticDecoder.write(chunk), 4 * 1024).text;
       },
-      inputError: onInputError,
+      inputError: (error) => fail(`Process I/O error: ${error.message}`),
     });
     options.own(managed);
     const spawnError = await managed.spawned;
     if (spawnError !== undefined) throw spawnError;
     if (options.signal.aborted || !options.active()) stop();
-    // The envelope keeps a leading slash from being read as a command, and the footer keeps
-    // trailing whitespace inside the task.
-    const task = `Task:\n${assignment.task}\nEnd of task.`;
-    if (send({ type: "prompt", message: task })) options.started?.(control);
+    // Pi reads its input only after the startup handlers of its extensions.
+    send({ id: "state", type: "get_state" });
     await Promise.race([managed.exited, stopFinished]);
     if (stopping === undefined) stop();
     await stopping;
@@ -166,7 +201,7 @@ export async function runPi(
     const exit = terminalState(managed);
     const error =
       cleanupError ??
-      inputError ??
+      failure ??
       parsed.error ??
       (exit.code !== 0
         ? `Pi exited with ${exit.signal ?? exit.code ?? "unknown status"}.`
@@ -201,9 +236,27 @@ export async function runPi(
       error: bounded(diagnostic, 4 * 1024).text,
     };
   } finally {
+    for (const settle of steers.values())
+      settle("The subagent ended before accepting the message.");
     options.signal.removeEventListener("abort", stop);
     if (directory !== undefined) await rm(directory, { recursive: true, force: true });
   }
+}
+
+function handled(record: Record<string, unknown>): boolean {
+  const data = record.data;
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "disposition" in data &&
+    data.disposition === "handled"
+  );
+}
+
+function refusal(record: Record<string, unknown>): string {
+  if (record.success === true) return "An input hook of Pi handled the prompt; no run followed.";
+  return bounded(typeof record.error === "string" ? record.error : "Pi refused the command.", 4096)
+    .text;
 }
 
 function cancelled(parsed: ParsedOutput): PiOutcome {

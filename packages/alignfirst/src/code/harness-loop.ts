@@ -68,7 +68,9 @@ export function createHarnessLoop(options: HarnessLoopOptions): HarnessLoop {
         if (record.method === "setStatus" && record.statusKey === "jobs")
           counts = readCounts(record.statusText);
       } else if (record.type === "agent_start") {
+        // A run started while paused, by a steer, ends with a decision like any other.
         open = true;
+        paused = false;
       } else if (record.type === "agent_settled") {
         open = false;
         due = true;

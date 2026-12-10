@@ -8,6 +8,13 @@ Two Pi tools in one extension, over one job registry per session. `subagent` run
 pi install npm:@alignfirst/pi-jobs
 ```
 
+It replaces `@alignfirst/pi-background` and `@alignfirst/pi-subagent`. First remove those that `pi list` shows, or both tool names are registered twice:
+
+```sh
+pi remove npm:@alignfirst/pi-background
+pi remove npm:@alignfirst/pi-subagent
+```
+
 Requires Pi 1.8.0 or later and Node.js 22.19.0 or later. See the [supported and tested baseline](https://github.com/paleo/alignfirst/blob/main/docs/pi-extensions.md#supported-and-tested-baseline) for Pi compatibility and checks not rerun after the dependency upgrade. macOS and Windows through WSL are supported targets but have not been exercised here. WSL uses the Linux path; native Windows is refused before process launch. Host peer ranges are `*` under Pi's package rules; they do not certify future Pi versions.
 
 If an existing local extension already registers `subagent`, disable it explicitly with `pi config` before installing this replacement. This includes a local `~/.pi/agent/extensions/subagent` example or symlink. Keep your profiles; this package does not overwrite them. Do not load both implementations.
@@ -28,15 +35,15 @@ Each call runs one assignment. An omitted `agent` selects the bundled `default` 
 
 A call accepts `task` and the optional `agent`, `cwd`, `model`, `thinking`, `agentScope`, and `background`. Blank tasks, names and models, and unknown fields are errors. A relative cwd resolves from the parent's cwd; it changes execution, not profile discovery.
 
-For parallel work, the model issues several `subagent` calls in one message: Pi runs sibling tool calls concurrently. At most four children run at once per session, foreground and background together. Further foreground calls wait in arrival order and report the wait through a progress update. A child whose cleanup failed keeps its slot until its cleanup succeeds. For a chain, the model makes sequential calls and passes the previous answer into the next task.
+For parallel work, the model issues several `subagent` calls in one message: Pi runs sibling tool calls concurrently. At most four children run at once per session, foreground and background together. A further call is refused, foreground or background; the model sends it again once a child has ended. A child whose cleanup failed keeps its slot until its cleanup succeeds. For a chain, the model makes sequential calls and passes the previous answer into the next task.
 
 Model precedence is call override → profile model → parent provider/model. Thinking precedence is call override → parent thinking, independently of model. Thinking accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; Pi may clamp it to the model's capabilities. Settings are snapshotted at dispatch. Model selectors pass directly to Pi.
 
 ### Background subagents
 
-With `"background": true`, the call returns once the child process has started, with the job `id`, status `running`, an empty `output` and zero usage. The child is then a job of the `background` tool: it ends with a completion notice, and the handle actions apply to it. A background start beyond four live children or 32 job records is refused instead of queued. A launch that fails before the child process starts returns its failed result, without `id`. Aborting the call before it returns cancels the launch; aborting it afterwards leaves the job running.
+With `"background": true`, the call returns once the child process has started, with the job `id`, status `running`, an empty `output` and zero usage. The child is then a job of the `background` tool: it ends with a completion notice, and the handle actions apply to it. A launch that fails before the child process starts returns its failed result, without `id`. Aborting the call before it returns cancels the launch; aborting it afterwards leaves the job running.
 
-A foreground child has no handle: it appears in no list, wait, notice or status line, and leaves no record once its call returns. A child that pauses is the exception: it becomes a job.
+A foreground child has no handle: it appears in no list, wait, notice or status line, and leaves no record once its call returns. A child that pauses is the exception: it becomes a job. A foreground child therefore counts against the 32 records while it runs.
 
 ### Wake turns, `paused`, `continue` and `steer`
 
@@ -56,7 +63,7 @@ The `background` tool drives a paused child:
 { "action": "steer", "id": "c710e799-2adf-4e40-a514-51a26bdd3631", "message": "Skip the slow suite." }
 ```
 
-`steer` sends a message to a running or paused child. During a run, Pi delivers it after the current tool calls; an idle child starts a turn at once. That turn takes no wake turn, and a paused child stays `paused`. Read its answer with `output`.
+`steer` sends a message to a running or paused child and returns once Pi has accepted it. During a run, Pi delivers it after the current tool calls; an idle child starts a turn at once. That turn takes no wake turn. A paused child resumes with status `running` and no wake turn left: once its turn settles, it ends, or pauses again while its jobs leave work. A message that Pi refuses, for example during a compaction, fails the `steer` call and leaves the child unchanged.
 
 ### Profiles and trust
 
@@ -91,11 +98,11 @@ Children retain normal Pi discovery in their execution directory. A different ta
 
 ### Subagent results and limits
 
-Each child is an installed Pi CLI process in RPC mode with `--no-session`, driven by the harness protocol below. The extension resolves the host package's declared Pi executable entry; it never relaunches an arbitrary SDK application's entry script. No child session is persisted, parent transcript copied, or transient parent system prompt inherited. The profile prompt is appended to Pi's normal prompt. The assignment is one RPC prompt inside a fixed `Task:` envelope and footer, preserving its bytes, including trailing whitespace, without interpreting a leading slash command or shell syntax. A steer message has its own fixed envelope.
+Each child is an installed Pi CLI process in RPC mode with `--no-session`, driven by the harness protocol below. The extension resolves the host package's declared Pi executable entry; it never relaunches an arbitrary SDK application's entry script. No child session is persisted, parent transcript copied, or transient parent system prompt inherited. The profile prompt is appended to Pi's normal prompt. The runner first sends `get_state`: Pi reads its input only after the startup handlers of its extensions, so a dialog that arrives before the answer cannot be answered and fails the child. An extension that hangs at startup without a dialog keeps the child waiting until its call is aborted or its job stopped. The assignment is one RPC prompt inside a fixed `Task:` envelope and footer, preserving its bytes, including trailing whitespace, without interpreting a leading slash command or shell syntax. A steer message has its own fixed envelope.
 
-A result reports `agent`, `agentSource`, resolved `cwd`, available `model` and `thinking`, `status` (`succeeded`, `failed`, `cancelled`, `running` for a background start, or `paused`), the `id` of a background or paused job, available `exitCode`/`signal`, `output`, `truncated`, bounded `error`, and the total `usage`. The same data is available as `structuredContent` and tool details. A failure or cancellation marks the tool result as an error. The answer is the one of the last run; usage sums every run. A call whose resolved `agent`, `cwd`, `model` and `thinking` exceed 8 KiB is refused before launch.
+A result reports `agent`, `agentSource`, resolved `cwd`, available `model` and `thinking`, `status` (`succeeded`, `failed`, `cancelled`, `running` for a background start, or `paused`), the `id` of a background or paused job, available `exitCode`/`signal`, `output`, `truncated`, bounded `error`, and the total `usage`. The same data is available as `structuredContent` and tool details. A failure or cancellation marks the tool result as an error. The answer is the latest nonblank assistant text; usage sums every run. A run whose final assistant message is blank still fails, with that answer. A call whose resolved `agent`, `cwd`, `model` and `thinking` exceed 8 KiB is refused before launch.
 
-When a child ends, whatever its status and mode, the extension records its usage once with `pi.appendUsage()`: one `subagent` record per provider and model, with the profile name as note. Pi's footer, session stats and `/session` breakdown count these records, including the usage of nested subagents. The tool result carries no `usage` field.
+When a child ends, whatever its status and mode, the extension records its usage once, on a best-effort basis, with `pi.appendUsage()`: one `subagent` record per provider and model, with the profile name as note. Pi's footer, session stats and `/session` breakdown count these records, including the usage of nested subagents. The tool result carries no `usage` field.
 
 Success requires an accepted prompt, an authoritative successful final assistant response, non-aborted `agent_settled`, and exit zero. A prompt that Pi refuses fails the child with Pi's error. `agent_end`, partial text, or a zero exit alone is insufficient. A later successful response can recover a provider error; malformed protocol stays fatal. A model length-limit stop is a failure, independently of display truncation.
 
@@ -128,12 +135,12 @@ Stdin is closed. There is no interactive input interface or default execution ti
 | `start` | Required nonblank `command`; optional `cwd`, `label`, `unref` | `{ action, job }` after spawn acknowledgement. An instant exit may already be terminal. |
 | `list` | None | `{ action, jobs }` with metadata only. |
 | `status` | `id` | `{ action, job }`; a failed job is a successful status query. |
-| `output` | `id`; optional integer `maxBytes` | `{ action, job, output, returnedBytes, outputBytes, retainedBytes, truncated }`. For a subagent job, `output` is its answer, at most 40 KiB, followed by its error; it stays empty until the child ends or pauses, `maxBytes` does not apply, and the three byte counts are the size of the returned text. A paused child returns its latest answer. |
+| `output` | `id`; optional integer `maxBytes` | `{ action, job, output, returnedBytes, outputBytes, retainedBytes, truncated }`. For a subagent job, `output` is its latest answer, at most 40 KiB, followed by its error once it has ended; `maxBytes` does not apply, and the three byte counts are the size of the returned text. |
 | `stop` | `id` | `{ action, job }` after owned process cleanup, with status `cancelled`. Repeated calls share cleanup; terminal calls return existing state. |
 | `clear` | `id` of a terminal or paused job | `{ action, id, cleared: true }`. Stops a paused child first, then releases that record and its output. |
 | `wait` | Optional `ids` (1–32 handles), `any`, integer `timeoutSeconds` (1–86,400) | `{ action, jobs, running, timedOut }` once every awaited job ended, or the first with `any`. Without `ids`, awaits every running job except `unref` shell jobs, including one being stopped and launches not yet acknowledged, and also returns the jobs that ended during the current run before their notice was sent. A paused job counts as ended. |
 | `continue` | `id` of a paused subagent job; optional integer `turns` (1–100) | `{ action, job }` with status `running`. |
-| `steer` | `id` of a running or paused subagent job; nonblank `message` (at most 64 KiB) | `{ action, job }`, status unchanged. |
+| `steer` | `id` of a running or paused subagent job; nonblank `message` (at most 64 KiB) | `{ action, job }` once Pi has accepted the message. A paused job resumes with status `running`. |
 
 Unknown fields and fields belonging to another action are refused. Handles are UUIDs, never arbitrary PIDs. Unknown, cleared, retired, and foreign handles are errors.
 
@@ -224,9 +231,9 @@ The harness sets `PI_JOBS_HARNESS=1` in Pi's environment. The extension removes 
 
 `src/harness-loop.ts` holds the decision rule, without imports. Feed it every stdout record of Pi; it returns what to do next:
 
-- `reply` — answer a dialog request with the given cancelling record. Nobody can answer a dialog in a harness.
+- `reply` — answer a dialog request with the given cancelling record. Nobody can answer a dialog in a harness. Pi reads its input only after its extensions' startup handlers, so a harness first sends a command that Pi answers at once, such as `get_state`: a dialog before that answer cannot be answered, and the harness stops Pi.
 - `wake` — send a wake prompt. `last` marks the final allowed wake turn.
-- `pause` — the cap is reached while notices are held. `grant(turns)` resumes the loop.
+- `pause` — the cap is reached while notices are held. `grant(turns)` resumes the loop; a run started meanwhile, by a steer, also ends the pause.
 - `finish` — close stdin; Pi shuts down in order and stops its jobs. `capped` reports work still held after the final wake turn.
 
 The loop decides once a run has settled (`agent_settled`) and no run is open (`agent_start`). It waits while `running` is above zero, wakes while `ended` is above zero, and finishes otherwise. A cleared status, or a text that is not the record, counts as zero, so a Pi without this extension behaves as one-shot Pi. The loop takes no decision between a wake prompt and the settlement of its run: Pi runs the recovery of held notices before it opens the run.
@@ -235,7 +242,7 @@ The loop decides once a run has settled (`agent_settled`) and no run is open (`a
 
 Subagent children and background jobs share Pi's operating-system permissions, filesystem, credentials, and network. This is not a sandbox. Keep work attached: do not use `nohup`, daemonization, or detachment to outlive the owner. There is no external-PID adoption. Subagents have no persistent session, resume, inter-agent messaging, or automatic worktree.
 
-One registry per session owns the shell jobs and the subagent children, foreground ones included. A foreground call's abort stops its child, or ends its wait for a free slot without a launch; `stop` cancels a background child. Session shutdown/replacement, reload, and successful tree navigation retire the old registry and stop everything it owns. Opening or cancelling a tree picker does not itself cancel work. Late launch preparation and callbacks cannot become work for a replacement owner. Teardown also awaits live subagent runs, including pending launch preparation and prompt-file cleanup.
+One registry per session owns the shell jobs and the subagent children, foreground ones included. A foreground call's abort stops its child; `stop` cancels a background child. Session shutdown/replacement, reload, and successful tree navigation retire the old registry and stop everything it owns. Opening or cancelling a tree picker does not itself cancel work. Late launch preparation and callbacks cannot become work for a replacement owner. Teardown also awaits live subagent runs, including pending launch preparation and prompt-file cleanup.
 
 Managed launches use an owned Unix process group without `unref()`. Cancellation starts immediately with TERM. Cleanup takes process-table snapshots (from `/proc` on Linux, `ps` on macOS), retains discovered descendant identities/groups across leader exit, refreshes descendants at escalation, and force-kills survivors after a shared five-second graceful deadline, allowing cooperative nested tools to clean up first. Direct-child exit and drained pipes are awaited separately with bounded failure reporting. Linux checks `/proc` start times before later signals; macOS snapshots compare `ps` start times and remain untested here. Zombies are terminal, and the direct child is reaped. Pi's own signal handling can force-kill its tracked bash groups during grace, so a subagent's descendants are not each promised five seconds. Independent jobs stop concurrently; another extension's handler can be awaited separately by Pi.
 

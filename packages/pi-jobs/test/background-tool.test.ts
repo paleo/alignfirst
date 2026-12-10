@@ -34,6 +34,8 @@ describe("public background actions", () => {
     { action: "wait", ids: [] },
     { action: "wait", timeoutSeconds: 0 },
     { action: "wait", id: "c710e799-2adf-4e40-a514-51a26bdd3631" },
+    // Within the character limit, above the byte limit.
+    { action: "steer", id: "c710e799-2adf-4e40-a514-51a26bdd3631", message: "😀".repeat(17000) },
   ])("refuses invalid input %j", (input) => {
     expect(() => validateInput(input)).toThrow();
   });
@@ -502,6 +504,30 @@ describe("public background actions", () => {
         running: [],
         timedOut: false,
       });
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("sends a notice for a job whose cleanup failed after it exited", async () => {
+    let attempts = 0;
+    const h = await host({
+      jobs: {
+        launch(options) {
+          const managed = importLaunch(options);
+          const original = managed.stop;
+          managed.stop = async (deadline) => {
+            if (++attempts === 1) throw new Error("controlled inspection denied");
+            return original(deadline ?? Date.now() + TEST_GRACE_MS);
+          };
+          return managed;
+        },
+      },
+    });
+    try {
+      const job = jobFrom(await h.call({ action: "start", command: "true" }));
+      await waitFor(() => h.requests.length === 1);
+      expect(JSON.stringify(h.requests[0])).toContain(job.id);
     } finally {
       await h.close();
     }

@@ -45,8 +45,11 @@ interface State {
   settled: boolean;
   aborted: boolean;
   stop?: string;
+  // The latest nonblank answer. It survives later runs and blank messages.
   output: string;
   truncated: boolean;
+  // Whether the latest assistant message has a nonblank text.
+  answered: boolean;
   error?: string;
   protocolError?: string;
   usage: Usage;
@@ -66,6 +69,7 @@ export function createJsonOutput(onRecord?: (record: Record<string, unknown>) =>
     aborted: false,
     output: "",
     truncated: false,
+    answered: false,
     usage: emptyUsage(),
     modelUsage: new Map(),
     finalized: new Set(),
@@ -110,7 +114,7 @@ export function createJsonOutput(onRecord?: (record: Record<string, unknown>) =>
             : (state.error ??
               (state.stop !== "stop"
                 ? `Pi final stop reason: ${state.stop ?? "missing"}.`
-                : state.output.trim() === ""
+                : !state.answered
                   ? "Pi settled without a final answer."
                   : undefined)));
       return {
@@ -148,13 +152,6 @@ function parseLine(
 
 function parseEvent(event: Record<string, unknown>, state: State): void {
   switch (event.type) {
-    case "response":
-      // A refused prompt leaves Pi alive and idle: the child has failed.
-      if (event.command === "prompt" && event.success !== true) {
-        const error = typeof event.error === "string" ? event.error : "Pi refused the prompt.";
-        state.protocolError = bounded(error, MAX_DIAGNOSTIC).text;
-      }
-      return;
     case "agent_start":
     case "turn_start":
       resetAnswer(state);
@@ -192,8 +189,7 @@ function parseEvent(event: Record<string, unknown>, state: State): void {
 
 function resetAnswer(state: State): void {
   ++state.assistantEpoch;
-  state.output = "";
-  state.truncated = false;
+  state.answered = false;
   state.stop = undefined;
   state.error = undefined;
   state.settled = false;
@@ -231,9 +227,12 @@ function captureMessage(message: unknown, state: State): void {
       record(block) && block.type === "text" && typeof block.text === "string" ? [block.text] : [],
     )
     .join("\n");
-  const answer = bounded(text, MAX_FINAL);
-  state.output = answer.text;
-  state.truncated = answer.truncated;
+  state.answered = text.trim() !== "";
+  if (state.answered) {
+    const answer = bounded(text, MAX_FINAL);
+    state.output = answer.text;
+    state.truncated = answer.truncated;
+  }
   state.stop = message.stopReason;
   state.error =
     typeof message.errorMessage === "string"

@@ -150,7 +150,10 @@ function notLaunched(status: PiOutcome["status"], error: string): PiOutcome {
   return { status, output: "", truncated: false, usage: emptyUsage(), modelUsage: [], error };
 }
 
-export function latestAnswer(answer: ParsedOutput): { text: string; truncated: boolean } {
+export function latestAnswer(answer: Pick<ParsedOutput, "output" | "truncated">): {
+  text: string;
+  truncated: boolean;
+} {
   const output = bounded(answer.output, MAX_OUTPUT);
   return { text: output.text, truncated: answer.truncated || output.truncated };
 }

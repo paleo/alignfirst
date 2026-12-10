@@ -92,6 +92,12 @@ describe("registered public subagent tool", () => {
     { failure: "startup error", task: "startup-error", invocation: fixtureInvocation },
     { failure: "signal", task: "signal", invocation: fixtureInvocation },
     { failure: "refused prompt", task: "refuse", invocation: fixtureInvocation },
+    { failure: "prompt handled by an input hook", task: "handled", invocation: fixtureInvocation },
+    {
+      failure: "dialog during startup",
+      task: "work",
+      invocation: async () => ({ command: process.execPath, args: [fixture, "--startup-dialog"] }),
+    },
     {
       failure: "missing executable",
       task: "work",
@@ -135,6 +141,19 @@ describe("registered public subagent tool", () => {
     expect(host.captures()[0].runtime).toBe(process.execPath);
   });
 
+  it("ends a child whose usage write failed", async () => {
+    const host = harness();
+    host.failUsage();
+    const result = await host.tool.execute(
+      "usage",
+      { task: "work" },
+      undefined,
+      undefined,
+      host.context,
+    );
+    expect(result.details?.status).toBe("succeeded");
+  });
+
   it("reports an invalid execution cwd without launching work elsewhere", async () => {
     const host = harness();
     const result = await host.tool.execute(
@@ -173,114 +192,52 @@ describe("registered public subagent tool", () => {
     expect(result.usage).toBeUndefined();
   });
 
-  it("runs at most four children per owner and queues further calls in arrival order", async () => {
-    const host = harness();
-    const aborts = Array.from({ length: 6 }, () => new AbortController());
-    const pending = aborts.map((abort, index) =>
-      host.tool.execute(
-        `limit-${index}`,
-        { task: `wait ${index}` },
-        abort.signal,
-        undefined,
-        host.context,
-      ),
-    );
-    await waitFor(() => host.captures().length === 4);
-    aborts[5].abort();
-    expect((await pending[5]).details?.status).toBe("cancelled");
-    expect(host.captures()).toHaveLength(4);
-    aborts[0].abort();
-    await waitFor(() => host.captures().length === 5);
-    expect(host.captures().map((capture) => capture.input)).toContain(
-      "Task:\nwait 4\nEnd of task.",
-    );
-    for (const abort of aborts) abort.abort();
-    await Promise.all(pending);
-    expect(host.captures()).toHaveLength(5);
-  });
-
-  it("cancels a queued call aborted from its waiting update", async () => {
-    const host = harness();
-    const pending = Array.from({ length: 4 }, (_, index) =>
-      host.tool.execute(`busy-${index}`, { task: "wait" }, undefined, undefined, host.context),
-    );
-    await waitFor(() => host.captures().length === 4);
-    const abort = new AbortController();
-    const queued = await host.tool.execute(
-      "queued",
-      { task: "queued" },
-      abort.signal,
-      () => abort.abort(),
-      host.context,
-    );
-    expect(queued.details?.status).toBe("cancelled");
-    expect(host.captures()).toHaveLength(4);
-    await host.emit("session_shutdown", {});
-    await Promise.all(pending);
-  });
-
-  it("keeps the queue place of a call whose waiting update throws", async () => {
-    const host = harness();
-    const aborts = Array.from({ length: 4 }, () => new AbortController());
-    const pending = aborts.map((abort, index) =>
-      host.tool.execute(`busy-${index}`, { task: "wait" }, abort.signal, undefined, host.context),
-    );
-    await waitFor(() => host.captures().length === 4);
-    const throwing = host.tool.execute(
-      "throwing",
-      { task: "wait throwing" },
-      undefined,
-      () => {
-        throw new Error("controlled progress failure");
-      },
-      host.context,
-    );
-    const next = host.tool.execute(
-      "next",
-      { task: "wait next" },
-      undefined,
-      undefined,
-      host.context,
-    );
-    aborts[0].abort();
-    await waitFor(() => host.captures().length === 5);
-    expect(host.captures().map((capture) => capture.input)).toContain(
-      "Task:\nwait throwing\nEnd of task.",
-    );
-    await host.emit("session_shutdown", {});
-    await Promise.all([...pending, throwing, next]);
-  });
-
-  it("queues a call submitted from a waiting update behind the waiting call", async () => {
-    const host = harness();
-    const aborts = Array.from({ length: 4 }, () => new AbortController());
-    const pending = aborts.map((abort, index) =>
-      host.tool.execute(`busy-${index}`, { task: "wait" }, abort.signal, undefined, host.context),
-    );
-    await waitFor(() => host.captures().length === 4);
-    let nested: Promise<unknown> | undefined;
-    const first = host.tool.execute(
-      "first",
-      { task: "wait first" },
-      undefined,
-      () => {
-        nested ??= host.tool.execute(
-          "nested",
-          { task: "wait nested" },
+  it.each([false, true])(
+    "refuses a fifth child, background %s, while four are live",
+    async (background) => {
+      const host = harness();
+      const pending = Array.from({ length: 4 }, (_, index) =>
+        host.tool.execute(
+          `busy-${index}`,
+          { task: "wait", background: index < 2 },
           undefined,
           undefined,
           host.context,
-        );
-      },
+        ),
+      );
+      await waitFor(() => host.captures().length === 4);
+      await expect(
+        host.tool.execute(
+          "fifth",
+          { task: "wait", background },
+          undefined,
+          undefined,
+          host.context,
+        ),
+      ).rejects.toThrow();
+      await host.emit("session_shutdown", {});
+      await Promise.all(pending);
+      expect(host.captures()).toHaveLength(4);
+    },
+  );
+
+  it("counts a foreground child against the 32 records it joins when it pauses", async () => {
+    const host = harness();
+    for (let index = 0; index < 31; ++index) {
+      const job = jobFrom(await host.call({ action: "start", command: "true" }));
+      await host.call({ action: "wait", ids: [job.id] });
+    }
+    const pending = host.tool.execute(
+      "foreground",
+      { task: "wait" },
+      undefined,
+      undefined,
       host.context,
     );
-    aborts[0].abort();
-    await waitFor(() => host.captures().length === 5);
-    expect(host.captures().map((capture) => capture.input)).toContain(
-      "Task:\nwait first\nEnd of task.",
-    );
+    await waitFor(() => host.captures().length === 1);
+    await expect(host.call({ action: "start", command: "true" })).rejects.toThrow();
     await host.emit("session_shutdown", {});
-    await Promise.all([...pending, first, nested]);
+    await pending;
   });
 
   it("refuses launches while a lifecycle cleanup has failed", async () => {
@@ -313,11 +270,11 @@ describe("registered public subagent tool", () => {
     aborts[0].abort();
     expect((await pending[0]).details?.error).toContain("controlled inspection denied");
     inspection.denied = false;
-    const waiting = vi.fn();
-    const next = host.tool.execute("next", { task: "next" }, undefined, waiting, host.context);
-    expect(waiting).toHaveBeenCalled();
+    await expect(
+      host.tool.execute("next", { task: "next" }, undefined, undefined, host.context),
+    ).rejects.toThrow();
     await host.emit("session_shutdown", {});
-    await Promise.all([...pending, next]);
+    await Promise.all(pending);
   });
 
   it.each(["session_shutdown", "session_start", "session_tree"])(
@@ -433,41 +390,6 @@ describe("registered public subagent tool", () => {
     const result = await pending;
     expect(result.details?.status).toBe("cancelled");
     expect(host.captures()).toEqual([]);
-  });
-
-  it("refuses a background start and queues a foreground call while four children are live", async () => {
-    const host = harness();
-    const pending = Array.from({ length: 4 }, (_, index) =>
-      host.tool.execute(
-        `busy-${index}`,
-        { task: "wait", background: index < 2 },
-        undefined,
-        undefined,
-        host.context,
-      ),
-    );
-    await waitFor(() => host.captures().length === 4);
-    await expect(
-      host.tool.execute(
-        "refused",
-        { task: "wait", background: true },
-        undefined,
-        undefined,
-        host.context,
-      ),
-    ).rejects.toThrow();
-    const waiting = vi.fn();
-    const queued = host.tool.execute(
-      "queued",
-      { task: "queued" },
-      undefined,
-      waiting,
-      host.context,
-    );
-    expect(waiting).toHaveBeenCalled();
-    await host.emit("session_shutdown", {});
-    await Promise.all([...pending, queued]);
-    expect(host.captures()).toHaveLength(4);
   });
 
   it("returns a background launch that fails before the child starts without a handle", async () => {
@@ -627,22 +549,57 @@ describe("registered public subagent tool", () => {
     expect(host.messages).toEqual([]);
   });
 
-  it("steers a paused child into a turn whose answer output returns", async () => {
+  it("resumes a steered paused child, which then ends like a running one", async () => {
     const host = harness();
     const id = await pausedBackgroundChild(host);
     const steered = jobFrom(await host.call({ action: "steer", id, message: "Look again." }));
-    expect(steered.status).toBe("paused");
-    // The task, ten wake prompts, then the steer.
-    await waitFor(() => host.captures()[0].prompts.length === 12);
+    expect(steered.status).toBe("running");
     expect(host.captures()[0].prompts.at(-1)).toMatchObject({
       type: "prompt",
       streamingBehavior: "steer",
       message: expect.stringContaining("Look again."),
     });
-    await waitFor(async () => {
-      const result = await host.call({ action: "output", id });
-      return "output" in result && result.output === "hold 11 #11";
+    expect(await host.call({ action: "wait", ids: [id] })).toMatchObject({
+      jobs: [{ id, status: "succeeded" }],
     });
+    expect(await host.call({ action: "output", id })).toMatchObject({ output: "hold 11 #11" });
+  });
+
+  it("refuses a steer that Pi refused, leaving the child paused", async () => {
+    const host = harness();
+    const id = await pausedBackgroundChild(host);
+    await expect(host.call({ action: "steer", id, message: "refuse" })).rejects.toThrow();
+    expect(jobFrom(await host.call({ action: "status", id })).status).toBe("paused");
+    expect(isAlive(host.captures()[0].pid)).toBe(true);
+  });
+
+  it("reports a paused job to a wait resolved in the same tick as its continue", async () => {
+    const host = harness();
+    const id = await pausedBackgroundChild(host);
+    const waited = host.call({ action: "wait", ids: [id] });
+    const continued = host.call({ action: "continue", id });
+    expect(await waited).toMatchObject({ jobs: [{ id, status: "paused" }] });
+    await continued;
+  });
+
+  it("returns the latest answer of a running child after its first run and a steered turn", async () => {
+    const host = harness();
+    const started = await host.tool.execute(
+      "keep",
+      { task: "keep", background: true },
+      undefined,
+      undefined,
+      host.context,
+    );
+    const id = started.details?.id ?? "";
+    const output = async () => {
+      const result = await host.call({ action: "output", id });
+      return "output" in result ? result.output : undefined;
+    };
+    await waitFor(async () => (await output()) === "keep");
+    await host.call({ action: "steer", id, message: "Look again." });
+    await waitFor(async () => (await output()) === "keep #1");
+    expect(jobFrom(await host.call({ action: "status", id })).status).toBe("running");
   });
 
   it("stops a paused child that is cleared", async () => {
@@ -754,6 +711,7 @@ function harness(
   const handlers = new Map<string, unknown>();
   const usages: UsageRecord[] = [];
   const messages: unknown[] = [];
+  let usageFailure = false;
   const api = {
     registerTool(tool: { name: string }) {
       tools.set(tool.name, tool);
@@ -763,11 +721,13 @@ function harness(
       handlers.set(name, handler);
     },
     appendUsage(record: UsageRecord) {
+      if (usageFailure) throw new Error("controlled session write failure");
       usages.push(record);
     },
     sendMessage(message: unknown) {
       messages.push(message);
     },
+    getSettings: () => ({}),
   };
   // Deliberately partial host double: these are the only registration APIs the extension may use.
   registerJobs(api as unknown as ExtensionAPI, { invocation });
@@ -787,7 +747,7 @@ function harness(
     thinkingLevel: "high",
     isProjectTrusted: () => false,
     isIdle: () => true,
-    sessionManager: { getSessionId: () => "fixture-session" },
+    sessionManager: { getSessionId: () => "fixture-session", getSessionFile: () => undefined },
     ui: { setStatus: () => {} },
   } as unknown as ExtensionToolContext;
   const emit = async (event: string, data: unknown) => {
@@ -805,6 +765,9 @@ function harness(
     emit,
     usages,
     messages,
+    failUsage: () => {
+      usageFailure = true;
+    },
     call: async (input: BackgroundInput) =>
       (await background.execute("background", input, undefined, undefined, context)).details,
     captures: (): Capture[] =>

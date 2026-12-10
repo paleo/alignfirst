@@ -79,7 +79,8 @@ function createPiState(config: RunConfig): PiState {
 }
 
 // Pi reads stdin only after the extensions' startup handlers, so the identity request can be
-// written at once. The prompt follows the identity.
+// written at once, and a dialog before its answer comes from a startup handler. The prompt follows
+// the identity.
 function drivePi(_config: RunConfig, state: PiState): AgentDrive {
   return {
     opening: command({ id: "state", type: "get_state" }),
@@ -284,12 +285,20 @@ function renderTool(event: Record<string, unknown>): string | undefined {
 
 function act(action: HarnessAction | undefined, state: PiState): string | undefined {
   if (action === undefined || state.endInput) return;
+  if (action.type === "reply" && state.sessionId === undefined) return startupDialog(state);
   if (action.type === "reply") queue(state, action.record);
   else if (action.type === "wake") return wake(action.last, state);
   else if (action.type === "finish") {
     state.endInput = true;
     state.wakeCapped = action.capped;
   }
+}
+
+// Pi does not read stdin yet, so neither the reply nor the end of stdin reaches it: the runner
+// stops it as for a missing identity.
+function startupDialog(state: PiState): string {
+  state.identityFailure = "A Pi extension opened a dialog during startup; nobody can answer it.";
+  return failProtocol(state, state.identityFailure);
 }
 
 // The steer behaviour starts a run on an idle Pi, and joins a run that another extension started.
