@@ -27,20 +27,13 @@ describe("buildPrompt", () => {
     expect(prompt.indexOf(catchupContent)).toBeLessThan(prompt.indexOf(message));
   });
 
-  it("tells a Pi agent that its jobs outlast the turn, within ten wake turns", () => {
-    const prompt = buildPrompt({ ...RESUMED, newSession: true, harness: "pi", message: "Go." });
-    expect(runContext(prompt)).toMatch(/at most 10 wake turns/);
+  it("opens a new Pi session without a run context", () => {
+    const message = "Go.";
+    expect(buildPrompt({ ...RESUMED, newSession: true, harness: "pi", message })).toBe(message);
   });
 
-  it("tells a non-Pi agent to wait for its jobs before ending its turn", () => {
+  it("tells a new non-Pi session to wait for its jobs before ending its turn", () => {
     const prompt = buildPrompt({ ...RESUMED, newSession: true, harness: "codex", message: "Go." });
-    expect(runContext(prompt)).toMatch(/wait for each one you started/);
-    expect(runContext(prompt)).not.toMatch(/wake turn/);
+    expect(prompt).toMatch(/## Run context\n\n.*wait for each one you started/);
   });
 });
-
-function runContext(prompt: string): string {
-  const match = /## Run context\n\n([\s\S]*?)\n\n## /.exec(prompt);
-  if (match === null) throw new Error("The prompt has no run context.");
-  return match[1];
-}

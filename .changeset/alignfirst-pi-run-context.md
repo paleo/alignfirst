@@ -2,4 +2,4 @@
 "alignfirst": patch
 ---
 
-A Pi coding agent now learns that its background jobs outlast its turn and wake it when they end.
+A new Pi coding session no longer opens with the instruction to wait for its background jobs before ending its turn.

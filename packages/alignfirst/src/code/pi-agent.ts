@@ -7,7 +7,7 @@ import type {
   RunConfig,
 } from "./run-agent.js";
 
-export const WAKE_TURNS = 10;
+const WAKE_TURNS = 10;
 const WAKE_PROMPT = "Background jobs ended; their notices are attached. Continue the task.";
 const WRAP_UP_PROMPT =
   "Background jobs ended; their notices are attached. This is your final turn: jobs still " +
