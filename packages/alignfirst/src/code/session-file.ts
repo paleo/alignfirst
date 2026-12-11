@@ -10,6 +10,7 @@ import {
 import { dirname, join } from "node:path";
 
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
+import { isProcessGone } from "../process-probe.js";
 import { CODING_AGENTS, type CodingAgent } from "./coding-agent.js";
 
 export interface SessionFrontmatter {
@@ -229,26 +230,7 @@ function interruptedCompletion(
 }
 
 function isRecordedProcessGone(frontmatter: SessionFrontmatter): boolean {
-  if (frontmatter.pid === null) return false;
-  try {
-    process.kill(frontmatter.pid, 0);
-  } catch (error) {
-    return error instanceof Error && "code" in error && error.code === "ESRCH";
-  }
-  if (frontmatter.pidStartTime === null) return false;
-  const currentStartTime = readPidStartTime(frontmatter.pid);
-  return currentStartTime !== null && currentStartTime !== frontmatter.pidStartTime;
-}
-
-export function readPidStartTime(pid: number): string | null {
-  if (process.platform !== "linux") return null;
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
-    const fieldsAfterCommand = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    return fieldsAfterCommand[19] ?? null;
-  } catch {
-    return null;
-  }
+  return frontmatter.pid !== null && isProcessGone(frontmatter.pid, frontmatter.pidStartTime);
 }
 
 export interface SessionRecord {

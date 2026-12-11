@@ -37,6 +37,7 @@ import { runProject } from "./project/project-cli.js";
 import { resolveProjectConfig } from "./project-config.js";
 import { layoutOf } from "./project-layout.js";
 import { assertSettingsFilesValid } from "./settings.js";
+import { runWatch } from "./watch/watch-cli.js";
 
 // They stay available under any version, to diagnose and repair a pin, or manage the store.
 const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", ...STORE_COMMANDS];
@@ -68,6 +69,7 @@ const LAZY_CONFIG_COMMANDS = [
   "assistant",
   "code",
   "project",
+  "watch",
   ...STORE_COMMANDS,
 ];
 
@@ -192,6 +194,7 @@ Coding agent:
   ${ctx.form} workspace <command> [--json]
   ${ctx.form} dev [<command>]
   ${ctx.form} plans <command>
+  ${ctx.form} watch <command> [<options>]
 
 Assistant:
   ${ctx.form} assistant guide [<runbook>] [--channel <surface>] [--profile <name>]
@@ -244,6 +247,8 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
       return runCode(ctx, args);
     case "project":
       return runProject(ctx, args);
+    case "watch":
+      return runWatch(ctx, args);
     case "assistant-instructions":
       return runAssistantContext(ctx, args);
     case "developer-instructions":

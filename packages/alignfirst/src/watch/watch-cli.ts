@@ -1,0 +1,454 @@
+import { parseArgs } from "node:util";
+
+import { type ActiveBlocks, renderTemplate } from "../assistant/guide/render-template.js";
+import { platformOf, resolveAssistantHarness } from "../assistant/harness.js";
+import { resolveCallerIdentity } from "../caller-identity.js";
+import { CliError, toCliError } from "../cli-error.js";
+import type { CommandContext } from "../context.js";
+import { errorMessage } from "../errors.js";
+import { parseCommandArgs } from "../parse-args.js";
+import { readTemplate } from "../templates.js";
+import { compareReading, type Snapshot } from "./events.js";
+import { RESERVED_FILTER_FLAGS, readSource } from "./sources/read-source.js";
+import { runWatchNext } from "./watch-next.js";
+import {
+  createWatch,
+  isWatchName,
+  listOwners,
+  listWatches,
+  removeWatch,
+  type WatchRecord,
+  type WatchSource,
+  type WatchTarget,
+  watchExists,
+} from "./watch-store.js";
+
+const GUIDE_TEMPLATE = "watch/guide.md";
+const DURATION_PATTERN = /^([1-9]\d*)(s|m|h)$/;
+const DURATION_UNITS_MS: Readonly<Record<string, number>> = { s: 1_000, m: 60_000, h: 3_600_000 };
+const MIN_INTERVAL_MS = 10_000;
+const DEFAULT_INTERVAL_MS = 60_000;
+const DEFAULT_LINEAR_CLI = "linearis";
+const PLATFORM_TARGETS = {
+  github: ["issue", "pr", "issues"],
+  gitlab: ["issue", "mr", "issues"],
+  linear: ["issue", "issues"],
+} as const;
+const NUMBER_PATTERN = /^[1-9]\d*$/;
+const LINEAR_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+
+type WatchPlatform = keyof typeof PLATFORM_TARGETS;
+
+export async function runWatch(ctx: CommandContext, args: string[]): Promise<number> {
+  const [command, ...rest] = args;
+  try {
+    switch (command) {
+      case "add":
+        return await addWatch(ctx, rest);
+      case "list":
+        return listCommand(ctx, rest);
+      case "remove":
+        return removeCommand(ctx, rest);
+      case "next":
+        return await nextCommand(ctx, rest);
+      case "--guide":
+        assertNoArgument(rest, ctx.form);
+        ctx.stdout.write(`${renderWatchGuide(ctx)}\n`);
+        return 0;
+      case "--help":
+      case "-h":
+        ctx.stdout.write(watchUsage(ctx.form));
+        return 0;
+      default:
+        throw new CliError(`Unknown or missing watch command.\n\n${watchUsage(ctx.form)}`);
+    }
+  } catch (error) {
+    throw toCliError(error);
+  }
+}
+
+function watchUsage(form: string): string {
+  return `Usage:
+  ${form} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>]) [--repo <owner/name>]
+  ${form} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>]) [--repo <group/project>]
+  ${form} watch add linear (issue <id> | issues [-- <linearis issues list filters>]) [--cli <executable>]
+  ${form} watch add command --run "<shell command>"
+  ${form} watch list [--all] [--json]
+  ${form} watch remove (<name>... | --all)
+  ${form} watch next [--timeout <duration>] [--json]
+  ${form} watch --guide
+
+add options: --name <name> (default: derived from the source, such as github-pr-17) and
+--interval <duration> (such as 30s, 5m, 1h; minimum 10s, default 1m).
+
+Every command takes --owner <key>. A watch belongs to its owner, by default the caller identity:
+ALIGNFIRST_ASSISTANT_ID for a sub-assistant, else the session ID of the detected coding agent.
+Without an identity, --owner is required.
+
+watch next polls the owner's watches until a poll yields events, prints them and exits. Read
+\`${form} watch --guide\` before using watches.
+`;
+}
+
+function assertNoArgument(args: string[], form: string): void {
+  if (args.length > 0) throw new CliError(`Unexpected argument: ${args[0]}\n\n${watchUsage(form)}`);
+}
+
+function renderWatchGuide(ctx: CommandContext): string {
+  const { harness } = resolveAssistantHarness(ctx.env);
+  const active: ActiveBlocks = {
+    platform: platformOf(harness),
+    harness: harness === "openclaw" ? undefined : harness,
+  };
+  return renderTemplate(readTemplate(GUIDE_TEMPLATE), GUIDE_TEMPLATE, active, ctx.form);
+}
+
+async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
+  const usage = watchUsage(ctx.form);
+  const { own, filters } = splitFilters(args);
+  const { values, positionals } = parseCommandArgs(usage, () =>
+    parseArgs({
+      args: own,
+      options: {
+        name: { type: "string" },
+        interval: { type: "string" },
+        owner: { type: "string" },
+        repo: { type: "string" },
+        cli: { type: "string" },
+        run: { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      strict: true,
+      allowPositionals: true,
+    }),
+  );
+  if (values.help) {
+    ctx.stdout.write(usage);
+    return 0;
+  }
+  const source = buildSource(positionals, values, filters);
+  const owner = resolveOwner(ctx, values.owner);
+  const name = values.name ?? defaultName(source);
+  if (!isWatchName(name)) {
+    throw new CliError(
+      `Error: invalid watch name "${name}": use letters, digits, ".", "_" and "-". Pass --name.`,
+    );
+  }
+  const intervalMs = parseInterval(values.interval);
+  assertAvailable(ctx, owner, name);
+  const snapshot = await pollBaseline(ctx, source);
+  assertAvailable(ctx, owner, name);
+  const now = new Date().toISOString();
+  createWatch(ctx.home, {
+    owner,
+    name,
+    source,
+    dir: ctx.cwd,
+    intervalMs,
+    judge: null,
+    snapshot,
+    pending: [],
+    failures: 0,
+    createdAt: now,
+    polledAt: now,
+  });
+  ctx.stdout.write(`Watch ${name} added for ${owner}.\n`);
+  return 0;
+}
+
+interface SplitArgs {
+  own: string[];
+  // After the first `--`: the filters of a list.
+  filters?: string[];
+}
+
+function splitFilters(args: string[]): SplitArgs {
+  const end = args.indexOf("--");
+  if (end === -1) return { own: args };
+  return { own: args.slice(0, end), filters: args.slice(end + 1) };
+}
+
+interface SourceOptions {
+  repo?: string;
+  cli?: string;
+  run?: string;
+}
+
+function buildSource(
+  positionals: string[],
+  options: SourceOptions,
+  filters: string[] | undefined,
+): WatchSource {
+  const [kind, ...rest] = positionals;
+  if (kind === "command") {
+    assertOptionsOf("command", options, ["run"]);
+    if (rest.length > 0) throw new CliError(`Error: unexpected argument "${rest[0]}".`);
+    if (filters !== undefined) throw new CliError("Error: a command watch takes no filters.");
+    if (options.run === undefined || options.run.trim() === "") {
+      throw new CliError('Error: a command watch requires --run "<shell command>".');
+    }
+    return { kind, run: options.run };
+  }
+  if (!isPlatform(kind)) {
+    throw new CliError("Error: the source is github, gitlab, linear or command.");
+  }
+  const target = buildTarget(kind, rest, filters);
+  if (kind === "linear") {
+    assertOptionsOf(kind, options, ["cli"]);
+    return { kind, target, cli: nonBlank(options.cli, "--cli") ?? DEFAULT_LINEAR_CLI };
+  }
+  assertOptionsOf(kind, options, ["repo"]);
+  const repo = nonBlank(options.repo, "--repo");
+  return repo === undefined ? { kind, target } : { kind, target, repo };
+}
+
+function assertOptionsOf(
+  kind: string,
+  options: SourceOptions,
+  accepted: (keyof SourceOptions)[],
+): void {
+  for (const option of ["repo", "cli", "run"] as const) {
+    if (options[option] !== undefined && !accepted.includes(option)) {
+      throw new CliError(`Error: --${option} does not apply to a ${kind} watch.`);
+    }
+  }
+}
+
+function isPlatform(kind: string | undefined): kind is WatchPlatform {
+  return kind !== undefined && Object.hasOwn(PLATFORM_TARGETS, kind);
+}
+
+function nonBlank(value: string | undefined, option: string): string | undefined {
+  if (value !== undefined && value.trim() === "") throw new CliError(`Error: ${option} is blank.`);
+  return value;
+}
+
+function buildTarget(
+  platform: WatchPlatform,
+  args: string[],
+  filters: string[] | undefined,
+): WatchTarget {
+  const [type, id, ...extra] = args;
+  const targets: readonly string[] = PLATFORM_TARGETS[platform];
+  if (type === undefined || !targets.includes(type)) {
+    throw new CliError(`Error: a ${platform} watch targets ${targets.join(", ")}.`);
+  }
+  if (type === "issues") {
+    if (id !== undefined) throw new CliError(`Error: unexpected argument "${id}".`);
+    assertNoReservedFilter(platform, filters ?? []);
+    return { type, filters: filters ?? [] };
+  }
+  if (extra.length > 0) throw new CliError(`Error: unexpected argument "${extra[0]}".`);
+  if (filters !== undefined) throw new CliError("Error: only an issues watch takes filters.");
+  const pattern = platform === "linear" ? LINEAR_ID_PATTERN : NUMBER_PATTERN;
+  if (id === undefined || !pattern.test(id)) {
+    throw new CliError(`Error: ${platform} ${type} requires a valid identifier.`);
+  }
+  if (type === "issue" || type === "pr" || type === "mr") return { type, id };
+  throw new CliError(`Error: a ${platform} watch targets ${targets.join(", ")}.`);
+}
+
+// The CLI adds the output, limit, page and repository flags itself.
+function assertNoReservedFilter(platform: WatchPlatform, filters: string[]): void {
+  for (const filter of filters) {
+    const flag = RESERVED_FILTER_FLAGS[platform].find((reserved) => sets(filter, reserved));
+    if (flag !== undefined) {
+      throw new CliError(`Error: the filter ${flag} is reserved: the watch sets it.`);
+    }
+  }
+}
+
+// `--flag`, `--flag=value`, `-f` or `-fvalue`.
+function sets(argument: string, flag: string): boolean {
+  if (argument === flag || argument.startsWith(`${flag}=`)) return true;
+  return !flag.startsWith("--") && argument.startsWith(flag) && !argument.startsWith("--");
+}
+
+function defaultName(source: WatchSource): string {
+  if (source.kind === "command") return "command";
+  const { target } = source;
+  if (target.type === "issues") return `${source.kind}-issues`;
+  return `${source.kind}-${target.type}-${target.id}`;
+}
+
+function parseInterval(value: string | undefined): number {
+  if (value === undefined) return DEFAULT_INTERVAL_MS;
+  const intervalMs = parseDuration(value, "--interval");
+  if (intervalMs < MIN_INTERVAL_MS) throw new CliError("Error: --interval is at least 10s.");
+  return intervalMs;
+}
+
+function parseDuration(value: string, option: string): number {
+  const match = DURATION_PATTERN.exec(value);
+  if (match === null) {
+    throw new CliError(`Error: ${option} takes a duration such as 30s, 5m or 1h.`);
+  }
+  const [, amount, unit] = match;
+  return Number(amount) * DURATION_UNITS_MS[unit];
+}
+
+function resolveOwner(ctx: CommandContext, owner: string | undefined): string {
+  if (owner !== undefined) {
+    if (owner.trim() === "") throw new CliError("Error: --owner is blank.");
+    return owner;
+  }
+  const identity = resolveCallerIdentity(ctx.env);
+  if (identity !== undefined) return identity.key;
+  throw new CliError(
+    "Error: no caller identity in this environment. Pass --owner <key>: the same key on every watch command.",
+  );
+}
+
+function assertAvailable(ctx: CommandContext, owner: string, name: string): void {
+  if (!watchExists(ctx.home, owner, name)) return;
+  throw new CliError(`Error: the watch ${name} exists. Pass another --name.`);
+}
+
+// The first poll, its events dropped.
+async function pollBaseline(ctx: CommandContext, source: WatchSource): Promise<Snapshot> {
+  try {
+    const reading = await readSource(source, ctx.cwd, { env: ctx.env });
+    return compareReading(undefined, reading).snapshot;
+  } catch (error) {
+    throw new CliError(
+      `Error: the first poll failed, so no watch was added: ${errorMessage(error)}`,
+    );
+  }
+}
+
+function listCommand(ctx: CommandContext, args: string[]): number {
+  const usage = watchUsage(ctx.form);
+  const { values } = parseCommandArgs(usage, () =>
+    parseArgs({
+      args,
+      options: {
+        all: { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+        owner: { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      strict: true,
+    }),
+  );
+  if (values.help) {
+    ctx.stdout.write(usage);
+    return 0;
+  }
+  if (values.all && values.owner !== undefined) {
+    throw new CliError("Error: --all lists every owner: it takes no --owner.");
+  }
+  const owners = values.all ? listOwners(ctx.home) : [resolveOwner(ctx, values.owner)];
+  const records = owners.flatMap((owner) => listWatches(ctx.home, owner));
+  if (values.json) {
+    const printed = records.map(({ snapshot: _snapshot, ...record }) => record);
+    ctx.stdout.write(`${JSON.stringify(printed, undefined, 2)}\n`);
+    return 0;
+  }
+  ctx.stdout.write(values.all ? renderOwners(ctx, owners) : renderWatches(records, ""));
+  return 0;
+}
+
+function renderOwners(ctx: CommandContext, owners: string[]): string {
+  if (owners.length === 0) return "No watch.\n";
+  return owners
+    .map((owner) => `${owner}:\n${renderWatches(listWatches(ctx.home, owner), "  ")}`)
+    .join("");
+}
+
+function renderWatches(records: WatchRecord[], indent: string): string {
+  if (records.length === 0) return `${indent}No watch.\n`;
+  return records.map((record) => `${indent}${describeWatch(record)}\n`).join("");
+}
+
+function describeWatch(record: WatchRecord): string {
+  const parts = [
+    record.name,
+    describeSource(record.source),
+    `every ${formatDuration(record.intervalMs)}`,
+    `polled ${record.polledAt}`,
+  ];
+  if (record.failures > 0) parts.push(`${record.failures} failed polls`);
+  return parts.join("  ");
+}
+
+function describeSource(source: WatchSource): string {
+  if (source.kind === "command") return `command --run ${JSON.stringify(source.run)}`;
+  const { target } = source;
+  const words: string[] = [source.kind];
+  if (target.type === "issues") {
+    words.push("issues");
+    if (target.filters.length > 0) words.push("--", ...target.filters);
+  } else {
+    words.push(target.type, target.id);
+  }
+  if (source.kind === "linear" && source.cli !== DEFAULT_LINEAR_CLI)
+    words.push("--cli", source.cli);
+  if (source.kind !== "linear" && source.repo !== undefined) words.push("--repo", source.repo);
+  return words.join(" ");
+}
+
+function formatDuration(ms: number): string {
+  if (ms % DURATION_UNITS_MS.h === 0) return `${ms / DURATION_UNITS_MS.h}h`;
+  if (ms % DURATION_UNITS_MS.m === 0) return `${ms / DURATION_UNITS_MS.m}m`;
+  return `${ms / DURATION_UNITS_MS.s}s`;
+}
+
+function removeCommand(ctx: CommandContext, args: string[]): number {
+  const usage = watchUsage(ctx.form);
+  const { values, positionals } = parseCommandArgs(usage, () =>
+    parseArgs({
+      args,
+      options: {
+        all: { type: "boolean", default: false },
+        owner: { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      strict: true,
+      allowPositionals: true,
+    }),
+  );
+  if (values.help) {
+    ctx.stdout.write(usage);
+    return 0;
+  }
+  if (values.all === positionals.length > 0) {
+    throw new CliError("Error: name the watches to remove, or pass --all.");
+  }
+  const owner = resolveOwner(ctx, values.owner);
+  const names = values.all
+    ? listWatches(ctx.home, owner).map((record) => record.name)
+    : positionals;
+  const missing = names.filter((name) => !isWatchName(name) || !watchExists(ctx.home, owner, name));
+  if (missing.length > 0) {
+    throw new CliError(`Error: no watch ${missing.join(", ")} for ${owner}. Nothing was removed.`);
+  }
+  for (const name of names) removeWatch(ctx.home, owner, name);
+  ctx.stdout.write(names.length === 0 ? "No watch.\n" : `Removed: ${names.join(", ")}.\n`);
+  return 0;
+}
+
+async function nextCommand(ctx: CommandContext, args: string[]): Promise<number> {
+  const usage = watchUsage(ctx.form);
+  const { values } = parseCommandArgs(usage, () =>
+    parseArgs({
+      args,
+      options: {
+        timeout: { type: "string" },
+        json: { type: "boolean", default: false },
+        owner: { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      strict: true,
+    }),
+  );
+  if (values.help) {
+    ctx.stdout.write(usage);
+    return 0;
+  }
+  return runWatchNext(ctx, {
+    owner: resolveOwner(ctx, values.owner),
+    timeoutMs:
+      values.timeout === undefined ? undefined : parseDuration(values.timeout, "--timeout"),
+    json: values.json,
+  });
+}

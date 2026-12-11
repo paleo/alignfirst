@@ -1,0 +1,69 @@
+# AlignFirst Watches
+
+A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watch next` waits until a poll yields events, prints them and exits: launch it in the background, and its exit wakes you.
+
+## Commands
+
+```
+{{CMD}} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>]) [--repo <owner/name>]
+{{CMD}} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>]) [--repo <group/project>]
+{{CMD}} watch add linear (issue <id> | issues [-- <linearis issues list filters>]) [--cli <executable>]
+{{CMD}} watch add command --run "<shell command>"
+{{CMD}} watch list [--all] [--json]
+{{CMD}} watch remove (<name>... | --all)
+{{CMD}} watch next [--timeout <duration>] [--json]
+```
+
+- `add` polls once and stores the result as the baseline. It fails when the platform CLI is missing, unauthenticated or rejects the target. Run it from the project: the platform CLI runs from that directory at every poll.
+- `--name <name>` names the watch; the default derives from the source, such as `github-pr-17`. `--interval` sets the time between polls: `30s`, `5m`, `1h`; minimum `10s`, default `1m`.
+- A list watch passes everything after `--` to the list command, so its own options come first. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
+- `--cli` names the Linearis executable, `linearis` by default, or a project launcher that selects the workspace.
+- A command watch reports a change of its standard output. A nonzero exit is a failed poll.
+- `watch next` exits `0`. Without an event before `--timeout`, or when no watch is left, it prints `No event.` (`[]` with `--json`). One `watch next` runs per owner.
+
+{{#codingAgent}}
+A watch belongs to the session that adds it. A command run without a session identity fails: pass `--owner <key>` then, the same key on every command.
+{{/codingAgent}}
+{{#oc}}
+A watch belongs to your session key, `<KEY>`: the `Session:` line of the `session_status` tool. Pass `--owner <KEY>` to every `{{CMD}} watch` command.
+{{/oc}}
+
+## Events
+
+One line per event: `[<watch>] <type>: <summary>`.
+
+| Watched | Event types |
+| --- | --- |
+| An issue | `state`, `edited` (title or description), `labels`, `assignees`, `comment` (one per comment, with its author) |
+| A PR/MR | `state` (merged, closed, reopened, draft, ready), `commits` (new head), `review` (author and verdict), `comment`, `checks` (all settled, or a first failure, with counts), `mergeability` |
+| An issue list | `entered`, `left` |
+| A command | `changed`, with an excerpt of the added and removed lines |
+| Any watch | `failing`, after 5 consecutive failed polls |
+
+An event names what changed, without the content: read the details with the platform CLI. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.
+
+## Waiting
+
+Launch `{{CMD}} watch next` in the background. On each wake, handle the events, remove the watches whose wait is over, then launch `watch next` again while watches remain. Polling runs only while `watch next` runs; the next call catches a change made meanwhile.
+
+{{#codingAgent}}
+{{#claude}}
+In Claude Code, launch with `run_in_background` and `timeout` set to the maximum your Bash tool states. With sandboxing enabled, disable the sandbox for it: the platform CLIs need the network. Claude Code wakes you when it exits; read its output then.
+{{/claude}}
+{{#codex}}
+In Codex, an interactive session uses its established background facility, with no time limit and escalated permissions. A `codex exec` session, such as an agent run, loses its background commands when its turn ends: it runs `{{CMD}} watch next --timeout <duration>` in the foreground instead, within its command time limit, and repeats it until the wait is over.
+{{/codex}}
+{{#pi}}
+In Pi, launch through the `background` tool, `{"action":"start","command":"{{CMD}} watch next","cwd":"<project>"}`, which needs `@alignfirst/pi-jobs` in your Pi installation. On the completion notice, read the events with `action: "output"` on the returned job ID.
+{{/pi}}
+{{#agy}}
+In Antigravity, run every `{{CMD}}` command with `run_command` and `BypassSandbox: true`. Launch `watch next` as a background task: `IsDaemon: false` and the shortest `WaitMsBeforeAsync`. Antigravity wakes you with a system message that carries its output.
+{{/agy}}
+{{/codingAgent}}
+{{#oc}}
+Launch through the `exec` tool with `background: true`, `timeoutSeconds: 0` and an absolute `workdir`. Write the events to a file and chain the completion wake on the same line, with `;`:
+
+`{{CMD}} watch next --owner <KEY> > /tmp/alignfirst-watch-<KEY>.txt 2>&1 ; openclaw system event --text "alignfirst watch next finished — read its events file" --mode now --session-key <KEY>`
+
+The wake may reach you as a bare heartbeat without its text. On a heartbeat while a `watch next` is pending, read the file and handle its events. Call no `process` action on the `watch next` session.
+{{/oc}}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveAssistantHarness } from "../../src/assistant/harness.js";
+import { resolveCallerIdentity } from "../../src/caller-identity.js";
 import {
   CODING_AGENTS,
   type CodingAgent,
@@ -142,5 +143,27 @@ describe("harness session isolation", () => {
     expect(childEnv.ALIGNFIRST_ASSISTANT_HARNESS).toBeUndefined();
     expect(childEnv.ALIGNDEV_ASSISTANT_HARNESS).toBeUndefined();
     expect(resolveAssistantHarness(childEnv).harness).toBe("codex");
+  });
+});
+
+// A wrong order would give a sub-assistant's watches to another owner.
+describe("caller identity", () => {
+  it.each([
+    [
+      "a sub-assistant over its harness session",
+      { ALIGNFIRST_ASSISTANT_ID: "a1", ...EXPORTS.claude },
+      "assistant:a1",
+    ],
+    ["the session of the single harness", EXPORTS.pi, "pi:pi-session"],
+    ["the Codex thread, also its marker", EXPORTS.codex, "codex:codex-thread"],
+    [
+      "an empty assistant ID as unset",
+      { ALIGNFIRST_ASSISTANT_ID: "", ...EXPORTS.agy },
+      "agy:agy-conversation",
+    ],
+    ["no identity under several harnesses", { ...EXPORTS.claude, ...EXPORTS.codex }, undefined],
+    ["no identity without a session ID", { CLAUDECODE: "1" }, undefined],
+  ])("resolves %s", (_name, env, key) => {
+    expect(resolveCallerIdentity(env)?.key).toBe(key);
   });
 });

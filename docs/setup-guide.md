@@ -7,6 +7,7 @@ read_when:
   - changing the canonical bootstrap section or its diagnosis
   - changing a template of `alignfirst assistant guide`
   - changing the skill `alignfirst-openclaw-setup`
+  - changing the template of `alignfirst watch --guide`
 ---
 
 # Setup Guide
@@ -90,6 +91,8 @@ Changing the snippet's wording turns every existing section into `differs`. This
 | `{{PROJECTS_ROOT}}` | The `project.root` setting, as written |
 
 The `code` guide adds the values of the selected profile, such as `{{PROFILE}}` and `{{DEFAULT_MODEL}}`.
+
+`alignfirst watch --guide` renders `templates/watch/guide.md` with the same block renderer, through `renderTemplate`: the platform and harness blocks, and `{{CMD}}`, without `{{GUIDE}}` or a surface. See [Watch Architecture](watch-architecture.md#the-guide).
 
 ## The OpenClaw Skill
 

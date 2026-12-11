@@ -1,0 +1,185 @@
+import { mkdirSync } from "node:fs";
+import { constants } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { openActivity } from "../activity.js";
+import { CliError } from "../cli-error.js";
+import type { CommandContext } from "../context.js";
+import { errorMessage } from "../errors.js";
+import { acquirePidLock, type PidLock } from "../pid-lock.js";
+import { compareReading, type EventDraft, failureEvents, type Snapshot } from "./events.js";
+import { readSource } from "./sources/read-source.js";
+import {
+  listWatches,
+  ownerDirectory,
+  updateWatch,
+  type WatchEvent,
+  type WatchRecord,
+} from "./watch-store.js";
+
+// The longest sleep between two reads of the records: a watch added or removed meanwhile counts
+// from the next read.
+const MAX_SLEEP_MS = 10_000;
+const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+
+export interface NextOptions {
+  owner: string;
+  timeoutMs?: number;
+  json: boolean;
+}
+
+// Polls the owner's watches until a round yields events, prints them, and exits.
+export async function runWatchNext(ctx: CommandContext, options: NextOptions): Promise<number> {
+  const { owner } = options;
+  if (listWatches(ctx.home, owner).length === 0) {
+    throw new CliError(`Error: ${owner} has no watch. Add one with \`${ctx.form} watch add\`.`);
+  }
+  const lock = lockOwner(ctx.home, owner);
+  const activity = openActivity(ctx.home, {
+    kind: "watch",
+    owner,
+    assistantId: null,
+    cwd: ctx.cwd,
+    ticket: null,
+    sessionFile: null,
+  });
+  const release = () => {
+    lock.release();
+    activity.close();
+  };
+  const controller = new AbortController();
+  const stopGuard = guardSignals(controller, release);
+  try {
+    await pollUntilEvents(ctx, options, controller.signal);
+    return 0;
+  } finally {
+    stopGuard();
+    release();
+  }
+}
+
+function lockOwner(home: string, owner: string): PidLock {
+  const directory = ownerDirectory(home, owner);
+  mkdirSync(directory, { recursive: true });
+  const lock = acquirePidLock(join(directory, ".next.lock"));
+  if (lock.kind === "acquired") return lock;
+  throw new CliError(
+    `Error: another \`watch next\` of ${owner} runs (pid ${lock.pid ?? "unknown"}).`,
+  );
+}
+
+// A signal aborts the running polls, releases the lock and the activity record, and exits.
+function guardSignals(controller: AbortController, release: () => void): () => void {
+  const onSignal = (signal: NodeJS.Signals) => {
+    controller.abort();
+    release();
+    process.exit(128 + constants.signals[signal]);
+  };
+  for (const signal of TERMINATION_SIGNALS) process.on(signal, onSignal);
+  return () => {
+    for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
+  };
+}
+
+// The first round polls every watch; a later one, each watch whose interval has passed. Pending
+// events left by an earlier call print with the first round.
+async function pollUntilEvents(
+  ctx: CommandContext,
+  options: NextOptions,
+  signal: AbortSignal,
+): Promise<void> {
+  const deadline = options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs;
+  for (let round = 0; ; ++round) {
+    const records = listWatches(ctx.home, options.owner);
+    if (records.length === 0) break;
+    const now = Date.now();
+    const polled = await Promise.all(
+      records.map((record) =>
+        round === 0 || dueTime(record) <= now ? pollRecord(ctx, record, signal) : record,
+      ),
+    );
+    const current = polled.filter((record) => record !== undefined);
+    if (printPending(ctx, current, options.json)) return;
+    const wake = nextWake(current, deadline);
+    if (wake === undefined) break;
+    await sleep(Math.max(0, wake - Date.now()), undefined, { signal });
+  }
+  ctx.stdout.write(options.json ? "[]\n" : "No event.\n");
+}
+
+function dueTime(record: WatchRecord): number {
+  return Date.parse(record.polledAt) + record.intervalMs;
+}
+
+// Writes the new snapshot with its events as pending, or the failure count, in one write. A watch
+// removed meanwhile stays removed and reads as undefined.
+async function pollRecord(
+  ctx: CommandContext,
+  record: WatchRecord,
+  signal: AbortSignal,
+): Promise<WatchRecord | undefined> {
+  const polledAt = new Date().toISOString();
+  const { events, snapshot, failures } = await poll(ctx, record, signal);
+  const updated: WatchRecord = {
+    ...record,
+    snapshot,
+    failures,
+    polledAt,
+    pending: [...record.pending, ...events.map((event) => toEvent(record, event, polledAt))],
+  };
+  return updateWatch(ctx.home, updated) ? updated : undefined;
+}
+
+interface PollOutcome {
+  events: EventDraft[];
+  snapshot: Snapshot;
+  failures: number;
+}
+
+// A failed poll keeps the snapshot.
+async function poll(
+  ctx: CommandContext,
+  record: WatchRecord,
+  signal: AbortSignal,
+): Promise<PollOutcome> {
+  try {
+    const reading = await readSource(record.source, record.dir, { env: ctx.env, signal });
+    return { ...compareReading(record.snapshot, reading), failures: 0 };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const failures = record.failures + 1;
+    const events = failureEvents(failures, errorMessage(error));
+    return { events, snapshot: record.snapshot, failures };
+  }
+}
+
+function toEvent(record: WatchRecord, event: EventDraft, at: string): WatchEvent {
+  return { watch: record.name, type: event.type, summary: event.summary, at };
+}
+
+// Prints the pending events, then clears them. Returns whether it printed any.
+function printPending(ctx: CommandContext, records: WatchRecord[], json: boolean): boolean {
+  const events = records.flatMap((record) => record.pending);
+  if (events.length === 0) return false;
+  ctx.stdout.write(
+    json
+      ? `${JSON.stringify(events, undefined, 2)}\n`
+      : events.map((event) => `[${event.watch}] ${event.type}: ${event.summary}\n`).join(""),
+  );
+  for (const record of records) {
+    if (record.pending.length > 0) updateWatch(ctx.home, { ...record, pending: [] });
+  }
+  return true;
+}
+
+// The next due time, bounded by the deadline and by the longest sleep. Undefined at the deadline.
+function nextWake(records: WatchRecord[], deadline: number | undefined): number | undefined {
+  const now = Date.now();
+  if (deadline !== undefined && now >= deadline) return;
+  return Math.min(
+    now + MAX_SLEEP_MS,
+    deadline ?? Number.POSITIVE_INFINITY,
+    ...records.map(dueTime),
+  );
+}

@@ -24,13 +24,13 @@ import {
   listSessionRecords,
   parseFrontmatter,
   readCompletion,
-  readPidStartTime,
   reconcileSessionFile,
   resolveSessionFilePath,
   RESULT_MARKER,
   serializeFrontmatter,
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
+import { readPidStartTime } from "../../src/process-probe.js";
 
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof FileSystem>();

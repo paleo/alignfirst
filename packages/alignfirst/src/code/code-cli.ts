@@ -16,6 +16,7 @@ import { createMemory, type Memory } from "../memory/memory.js";
 import { assertPlansGate } from "../plans/layout.js";
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { reserveSideTicket as reserveSideTicketDir } from "../plans/ticket.js";
+import { readPidStartTime } from "../process-probe.js";
 import { resolveProjectConfig } from "../project-config.js";
 import { type ItemName, layoutOf } from "../project-layout.js";
 import { assistantSettingsOf } from "../settings.js";
@@ -47,7 +48,6 @@ import {
   createSessionFile,
   findNewestSessionFile,
   listSessionRecords,
-  readPidStartTime,
   reconcileSessionFile,
   RESULT_MARKER,
   type SessionFrontmatter,

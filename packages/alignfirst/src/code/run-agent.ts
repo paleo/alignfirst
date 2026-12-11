@@ -27,10 +27,13 @@ const FORCE_QUIT_NOTE = `Waiting up to ${TERMINATION_GRACE_MS / 1000} s for the 
 // Every harness's session identity, and the assistant's harness request: the agent starts its own
 // session, so it inherits none of them.
 const SESSION_IDENTITY_VARIABLES = [
-  ...Object.values(HARNESS_ENVIRONMENTS).flatMap(({ markers, sessionVariables }) => [
-    ...markers.map((marker) => marker.name),
-    ...sessionVariables,
-  ]),
+  ...Object.values(HARNESS_ENVIRONMENTS).flatMap(
+    ({ markers, sessionIdVariable, sessionVariables }) => [
+      ...markers.map((marker) => marker.name),
+      sessionIdVariable,
+      ...sessionVariables,
+    ],
+  ),
   ASSISTANT_HARNESS_VARIABLE,
   LEGACY_ASSISTANT_HARNESS_VARIABLE, // compat(aligndev): remove in v1
 ];

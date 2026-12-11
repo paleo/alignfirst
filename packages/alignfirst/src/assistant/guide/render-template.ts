@@ -47,26 +47,21 @@ type BlockName =
 type PlatformBlock = keyof typeof PLATFORM_BLOCKS;
 type SurfaceBlock = keyof typeof SURFACE_BLOCKS;
 
-// Renders `templates/assistant/<name>`: the blocks first, then the placeholders — the guide
-// command of the render, the background command, every key of `values`, and `{{CMD}}` last.
+// Renders `templates/assistant/<name>`, with the guide command of the render and the background
+// command among the placeholders.
 export function renderGuideTemplate(
   name: string,
   active: ActiveBlocks,
   form: string,
   values: Readonly<Record<string, string>> = {},
 ): string {
-  const placeholders: Record<string, string> = {
+  return renderTemplate(readTemplate(`assistant/${name}`), name, active, form, {
     ...guidePlaceholder(active, form),
     BACKGROUND_COMMAND_JSON: JSON.stringify(
       `${form} code new --message-file '/tmp/alignfirst-request.txt' --quiet --meta 'a20bc7c1-c056-4d07-8cc2-90fe491a6df6'`,
     ),
     ...values,
-  };
-  let text = renderBlocks(readTemplate(`assistant/${name}`), active, name);
-  for (const [key, value] of Object.entries(placeholders)) {
-    text = text.replaceAll(`{{${key}}}`, () => value);
-  }
-  return renderCommandForm(text, form).trimEnd();
+  });
 }
 
 // `{{GUIDE}}` carries the surface into every later guide call. An OpenClaw render without a surface
@@ -76,6 +71,21 @@ function guidePlaceholder(active: ActiveBlocks, form: string): Record<string, st
     return { GUIDE: `${form} assistant guide --channel ${active.surface}` };
   }
   return active.platform === "codingAgent" ? { GUIDE: `${form} assistant guide` } : {};
+}
+
+// Renders a template text: the blocks first, then every key of `values`, and `{{CMD}}` last.
+export function renderTemplate(
+  text: string,
+  name: string,
+  active: ActiveBlocks,
+  form: string,
+  values: Readonly<Record<string, string>> = {},
+): string {
+  let rendered = renderBlocks(text, active, name);
+  for (const [key, value] of Object.entries(values)) {
+    rendered = rendered.replaceAll(`{{${key}}}`, () => value);
+  }
+  return renderCommandForm(rendered, form).trimEnd();
 }
 
 // A block is `{{#<name>}}` … `{{/<name>}}`, each marker alone on its line, and names a fact. A

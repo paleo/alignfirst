@@ -12,6 +12,7 @@ read_when:
   - adding a coding agent
   - changing the model memory or the remembered model lists
   - changing the compatibility layer of the former `aligndev` names
+  - changing the caller identity or the live registry
 ---
 
 # AlignFirst Assistant Architecture
@@ -34,6 +35,10 @@ Paths are relative to `packages/alignfirst`.
 | `src/code/code-config.ts` | Reference validation, effective selection and child environment. |
 | `src/code/harness-environment.ts` | Each coding agent's markers, session variables and native directory variable, read by detection and by the child environment. |
 | `src/delegated-agent.ts` | The guard against delegated agents. |
+| `src/caller-identity.ts` | The session that calls the CLI, which owns watches. |
+| `src/activity.ts` | The live registry: one record per long command running on the machine. |
+| `src/process-probe.ts` | Whether a recorded process is conclusively gone, for session files and the registry. |
+| `src/watch/` | `alignfirst watch`; see [Watch Architecture](watch-architecture.md). |
 | `src/memory/` | The model memory: the SQLite adapter and the `store` table. |
 | `src/project/` | `alignfirst project` (`project-cli.ts`): discovery, status, port claims and free-port lookup. |
 | `src/legacy-names.ts` | The detector of the former names, for `doctor` and the `setup status` report. |
@@ -136,7 +141,7 @@ Unknown keys at the root, in each section, in each profile and in each quota obj
 
 The prompt reaches the agent through stdin. An adapter may wrap it (`formatInput`), as `agy` does with one `user` event line. A new Codex session's prompt opens with a run context. It tells the agent that ending its turn kills its subagents and background commands, so it must wait for them first. The other agents get none: their harness waits for that work and wakes them (see [Background work](#coding-agents)). The effective profile starts with a copy of the caller environment and removes what a package launcher injected: `NODE` when it equals `npm_node_execpath`, verified forced-Bun shim directories from PATH with their matching runtime metadata, every lowercase `npm_*` variable, `INIT_CWD`, and the leading run of PATH entries that end in `node_modules/.bin` or `node-gyp-bin`. Uppercase variables such as `NPM_TOKEN` stay. It then removes its `unset`, then applies literal `env` values and the directory selection (set a resolved string or remove the native variable for null), strips every harness's session identity, then applies the required values: the adapter's, and `ALIGNFIRST_DELEGATED_AGENT`. `buildAgentEnv` owns this order; Claude's background-wait ceiling always wins. Ordinary Bun installations and explicit profile PATH overrides remain intact. This external-process baseline also applies to explicit quota sources. The finalized `CodeConfig.childEnv` reaches model discovery, adapter state, spawn and Codex rollout lookup. Caller environments are immutable; run metadata contains no environment snapshot.
 
-`HARNESS_ENVIRONMENTS` (`src/code/harness-environment.ts`) lists each coding agent's markers and the session variables it gives the commands it runs. Stripping removes every name of every harness, whatever the value, and both assistant harness variables. Harness session variables go because the child starts its own session of its harness, with its own identity. `AI_AGENT` therefore always goes: it names the agent that runs the command. The Claude Code row is a bounded set, so user settings such as `CLAUDE_CODE_USE_BEDROCK` stay. Some variables pass through on purpose:
+`HARNESS_ENVIRONMENTS` (`src/code/harness-environment.ts`) lists each coding agent's markers, its session ID variable (see [Caller Identity](#caller-identity)) and the other session variables it gives the commands it runs. Stripping removes every name of every harness, whatever the value, and both assistant harness variables. Harness session variables go because the child starts its own session of its harness, with its own identity. `AI_AGENT` therefore always goes: it names the agent that runs the command. The Claude Code row is a bounded set, so user settings such as `CLAUDE_CODE_USE_BEDROCK` stay. Some variables pass through on purpose:
 
 - `TRACEPARENT` and `TRACESTATE` nest the child's trace under the assistant's tool call that launched it.
 - Host-app identity variables, such as Paseo's `PASEO_AGENT_ID`, `PASEO_WORKSPACE_ID` and `PASEO_AGENT_CWD`, stay because the child gets no identity in the host app: it acts there as the assistant's hands. Under Paseo, `paseo run` from the child runs in the assistant's workspace, `paseo send` is signed as the assistant, and `schedule --target self` reaches the assistant, which outlives the child.
@@ -284,6 +289,22 @@ After the walk, `reportDirectory` reads the configuration report of each main-wo
 Only a main worktree's range counts; a range declared in a linked worktree counts once it reaches the main worktree. `doctor` compares every project range with every other across the whole inventory.
 
 `alignfirst project ports` prints the claimed ranges sorted by first port, with paths relative to the root. `alignfirst project free-ports --size <n> --within <first>..<last>` returns the lowest block of that size inside the caller's bounds that overlaps no project range of the scan. The bounds come from the deployment's or the team's instructions; the settings hold no machine range. The size is the project's port range: port names × expected concurrent workspaces. Unreadable projects never fail either command: the text form warns on stderr, and the JSON form lists their relative paths under `unknown`. This lookup does not reserve ports. The preparation that `alignfirst setup guide assistant-project` describes writes the block in the selected configuration's `devServer.ports`. The inventory reads nested `config.conventions`, accepts full authored recipes and inventories `workspace.portRange` without evaluating scripts.
+
+## Caller Identity
+
+`resolveCallerIdentity` (`src/caller-identity.ts`) names the session that calls the CLI. Watches belong to it. It reads the environment in this order, an empty value counting as unset:
+
+1. `ALIGNFIRST_ASSISTANT_ID`: the key is `assistant:<id>`, for a sub-assistant.
+2. The session ID variable of the single detected harness: `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` (also Codex's marker), `PI_SESSION_ID` or `ANTIGRAVITY_CONVERSATION_ID`. The key is `<harness>:<value>`.
+3. Otherwise there is no identity: a plain terminal, OpenClaw, or several detected harnesses. A command that needs an owner then takes `--owner <key>`.
+
+The session ID variables are stripped from every child environment with the other session variables, so a delegated agent gets its own identity from its own harness session.
+
+## Live Registry
+
+`src/activity.ts` lists the long commands running on the machine. A command writes `<home>/.alignfirst/activity/<uuid>.json` when it starts (`openActivity`), and removes it on `close` or on the exit of its process. The record holds `kind` (`agent`, `assistant` or `watch`), `owner` (the caller identity key of the launcher, or null), `assistantId`, `pid` and `pidStartTime` of the CLI process, `cwd`, `ticket`, the absolute `sessionFile` and `startedAt`.
+
+`listActivity` returns the live records. It deletes a record whose process is conclusively gone, with the probe that seals stale session files (`isProcessGone`, `src/process-probe.ts`): probing the pid returns `ESRCH`, or its Linux start time differs from the recorded one. A file that does not parse is skipped, not deleted. `watch next` writes records of kind `watch`.
 
 ## Former Names
 
