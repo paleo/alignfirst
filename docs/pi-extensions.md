@@ -113,4 +113,12 @@ node scripts/pi-live-acceptance.mjs --run
 
 The runner packs and installs disposable artifacts, the `pi-jobs` tarball included, resolves the required `PI_ACCEPTANCE_MODEL` selector from Pi's catalog and checks existing authentication. The selector comes from the environment or, failing that, from the git-ignored `scripts/.env`. A missing selector, an unavailable model or a missing credential fails the command. The disposable Pi home links `auth.json` to the user's real file, so a token refresh during the run updates the user's login under Pi's lock; a copy would refresh on its own and invalidate that login. The runner strips the variables of the harness that launched it, such as `CLAUDECODE`, and removes the isolated installation in `finally`. Sanitized evidence is retained in the printed directory. The terminal lifecycle probe requires Linux and Python 3. The `subagents` group makes one call, then two concurrent calls, both directly and from a headless parent that issues the two calls in one message. To repeat one group, set `PI_ACCEPTANCE_CASE` to `subagents`, `ordinaryCompletion`, `assistant`, `failureCancellation` or `cliLifecycle`.
 
+A second live script checks a sub-assistant of any supported harness, a Pi one included. Opt in the same way, after builds:
+
+```sh
+node scripts/sub-assistant-live-acceptance.mjs --run --profile <name> [--long-wait <duration>]
+```
+
+It runs `alignfirst assistant new` with a profile of `~/.alignfirst/settings.json`, in a disposable Git project, through a shim of this repository's build. The real `HOME` stays, with the installed harness, its login and, for Pi, the installed `@alignfirst/pi-jobs`. The script strips the role variables and the variables of every harness. The sub-assistant makes two coding runs and waits on a command watch between them; the script changes the watched file once the long wait, `2h` by default, has passed. The run costs the sub-assistant's turns and two short coding runs on the profile's account. The session files stay in the printed evidence directory; the project, the watches and the activity records are removed.
+
 Use disposable HOME and Pi settings/session directories and explicitly loaded extensions. Do not modify installed extensions, global trust/settings or expose credentials to test discovery. For a manual check, link `auth.json` the same way; never copy it. Follow [Releasing](releasing.md#adding-a-package-name) for the owner's new-name bootstrap and trusted-publisher prerequisites; documentation does not authorize publication.

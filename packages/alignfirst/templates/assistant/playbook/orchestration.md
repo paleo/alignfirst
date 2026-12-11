@@ -7,7 +7,7 @@ Read this runbook when the user asks you to orchestrate a project, or when the m
 A sub-assistant is an AlignFirst Assistant that runs non-interactively, with its own coding runs and watches. Its final message is its report, and opens with its `Outcome:` line.
 
 - **Start** — `{{CMD}} assistant new --ticket <TICKET_ID> --message-file <path> --quiet --meta <key>`, from PROJECT_PATH, in the background, as `{{GUIDE}} code` launches a coding run. Generate a fresh unique `--meta` key for every launch, and retain it with the ticket.
-- **Read the outcome** — on its wake, run `{{CMD}} assistant status --meta <key> --result` from PROJECT_PATH. The Result block holds the report, and the metadata the `sessionId`.
+- **Read the outcome** — on its wake, run `{{CMD}} assistant status --meta <key> --result` from PROJECT_PATH. The Result block ends with the report, which starts at its last `Outcome:` line. The messages of earlier turns may precede it. The metadata holds the `sessionId`.
 - **Continue** — `{{CMD}} assistant resume <sessionId> --message-file <path> --quiet --meta <fresh key>`, from PROJECT_PATH, in the background the same way.
 - **Orchestrate in turn** — add `--allow-sub-assistants` to `new` only for a sub-assistant that orchestrates a project itself.
 - **See what runs** — `{{CMD}} assistant tree` shows the sub-assistants you started, with their coding runs and watches.

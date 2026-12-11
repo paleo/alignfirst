@@ -363,6 +363,12 @@ Each group reads the records of its own role. `runCodeCommand` filters them befo
 
 A new assistant session receives a `## Run context` section, then its message under `## Current instruction`. The run context tells it that it is an AlignFirst Assistant started by `<form> assistant new`, that it runs non-interactively and its final message is its report, and to run `<form> assistant guide` and follow it. For `agy`, a line before the guide command asks for `BypassSandbox: true` on every `<form>` command, because the sandbox hides the CLI. A resumed session receives its message alone.
 
+### Live Evidence
+
+`scripts/sub-assistant-live-acceptance.mjs` runs a real sub-assistant through two coding runs and a command watch between them, which wakes the session after a long wait. [Pi Extensions](pi-extensions.md#checks) describes its use.
+
+- **`agy` 1.5.29, 2026-12-11, before the script.** A headless session ran as a sub-assistant with the adapter's arguments, without the delegated-agent flag, once with `--dangerously-skip-permissions` and once in the sandboxed mode. Both runs read the assistant guides, launched `alignfirst code new --quiet` as a background task, ended the turn, were woken by Antigravity's system message, read `code status --result` and closed with one `result`. In the sandboxed mode, the first `alignfirst` command failed with "command not found" until the session read the sandbox rule of the guide. The agent runs lasted 15 seconds, so a long wait and a sequence of wakes stayed unverified.
+
 ## Live Registry
 
 `src/activity.ts` lists the long commands running on the machine. A command writes `<home>/.alignfirst/activity/<uuid>.json` when it starts (`openActivity`), and removes it on `close` or on the exit of its process. The record holds `kind` (`agent`, `assistant` or `watch`), `owner` (the caller identity key of the launcher, or null), `assistantId`, `pid` and `pidStartTime` of the CLI process, `cwd`, `ticket`, the absolute `sessionFile` and `startedAt`.

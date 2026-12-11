@@ -81,7 +81,7 @@ AlignFirst stores the work files of a ticket, such as specifications, plans and 
 
 Autonomous software development. You say what you want; the assistant drives the coding agents and brings you the decisions. See the [product page](https://alignfirst.paroi.tech/aligndev) for an overview.
 
-The `assistant`, `code` and `project` commands of the CLI serve the assistant: it runs them, you never do. The model memory of `code models` needs Node.js 22.13 or later, or Bun.
+The `assistant`, `code`, `project` and `watch` commands of the CLI serve the assistant: it runs them, you never do. The model memory of `code models` needs Node.js 22.13 or later, or Bun.
 
 ### In a Coding Agent
 
@@ -110,6 +110,8 @@ On OpenClaw, write to the bot in its channel: each task gets its own thread.
 Say what you want, the way you would to a developer on your team. The assistant isolates each task in its own workspace and hands the coding to an AI coding agent, which follows the AlignFirst protocols: specify, plan, implement. It reads the agent's work, tests it, asks you what only you can decide, and opens the pull request.
 
 A session started on a ticket branch works on that ticket in place. Started on `main`, it drives several tasks, each in its own worktree.
+
+The assistant waits on a ticket, a pull request or its CI through a watch, which wakes it when something changes. In a coding agent, it can also start sub-assistants: each one carries a ticket to a pull request without a user, then reports to the session that started it.
 
 ## Set up a project (with your agent)
 
@@ -162,8 +164,13 @@ alignfirst doctor
 - `doctor` — Diagnose an AlignFirst setup.
 - `workspace` — Create/adopt, list, inspect, wait for, teardown, remove or prune workspaces. `workspace --guide` describes effective capabilities.
 - `dev` — Prepare declared ports/run files/infrastructure and start, stop or inspect managed services.
+- `watch` — Wait for a change on an issue, an issue list, a PR/MR or the output of a command. `watch --guide` describes the workflow.
 - `assistant guide` — Print the AlignFirst Assistant's playbook, or one of its runbooks.
-- `assistant context` — Print the project conventions, the workspace guidance and the project's assistant instructions.
+- `assistant context` — Print the project conventions, the workspace guidance, the assistant settings and the project's assistant instructions.
+- `assistant new` — Start a sub-assistant: an assistant that runs without a user and reports in its final message.
+- `assistant resume` — Continue a sub-assistant with a new message.
+- `assistant status` — Read the durable record of a sub-assistant's run.
+- `assistant tree` — Show the running sub-assistants, with their agents, watches and approximate memory.
 - `code` — Start, resume and track the coding-agent sessions the assistant delegates to; report quotas and models.
 - `project` — List the host's projects and report their status, issues and ports.
 
