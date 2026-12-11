@@ -53,8 +53,10 @@ export interface RunConfig {
   executableModel: string | undefined;
   effort: string | undefined;
   skipPermissions: boolean;
-  // Every tool, MCP server and extension disabled. Only the Claude and Pi adapters honor it.
+  // Every tool, MCP server, extension and hook disabled. Only the Claude and Pi adapters honor it.
   withoutTools?: boolean;
+  // Aborting kills the agent's process group; the run then fails.
+  signal?: AbortSignal;
   // Writable directories besides the working directory, e.g. the project's companion.
   additionalDirectories: readonly string[];
   // Finalized by profile resolution; discovery, state and spawn share this exact object.
@@ -288,9 +290,12 @@ function spawnAgent(
       if (settled || guard.isTerminating()) return;
       settled = true;
       clearTimeout(identityStopTimer);
+      config.signal?.removeEventListener("abort", agent.killGroup);
       guard.release();
       resolve(outcome);
     };
+    config.signal?.addEventListener("abort", agent.killGroup, { once: true });
+    if (config.signal?.aborted === true) agent.killGroup();
     child.on("close", (code) => {
       if (buffer.trim() !== "") emitLine(config, adapter, buffer, state, out);
       finish({

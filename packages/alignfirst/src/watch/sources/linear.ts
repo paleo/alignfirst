@@ -64,6 +64,7 @@ interface LinearIssue {
 }
 
 interface LinearComment {
+  id: string;
   createdAt: string;
   user: { displayName: string } | null;
 }
@@ -91,6 +92,7 @@ async function readIssue(
             nodes: arrayOf(
               object<LinearComment>(
                 {
+                  id: string,
                   createdAt: string,
                   user: nullable(object({ displayName: string }, ignoreOtherKeys)),
                 },
@@ -112,6 +114,7 @@ async function readIssue(
     labels: issue.labels.nodes.map((label) => label.name),
     assignees: issue.assignee === null ? [] : [issue.assignee.name],
     comments: issue.comments.nodes.map((comment) => ({
+      id: comment.id,
       at: comment.createdAt,
       author: comment.user?.displayName ?? "unknown",
     })),

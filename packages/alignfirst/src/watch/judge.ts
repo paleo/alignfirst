@@ -22,10 +22,12 @@ export interface JudgeRequest {
 export async function judgeChange(
   ctx: CommandContext,
   request: JudgeRequest,
+  signal: AbortSignal,
 ): Promise<EventDraft[]> {
   let response: string;
   try {
-    response = await runOneShot(ctx, { cwd: request.dir, prompt: buildJudgePrompt(request) });
+    const prompt = buildJudgePrompt(request);
+    response = await runOneShot(ctx, { cwd: request.dir, prompt, signal });
   } catch (error) {
     throw new Error(`the judge failed: ${firstLine(errorMessage(error))}`);
   }

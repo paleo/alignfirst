@@ -70,11 +70,11 @@ function parseDuration(text) {
 }
 
 async function run() {
-  const words = pickWords();
+  const word = WORDS[randomIndex(WORDS.length)];
   const shim = createShim();
   createProject();
   const env = childEnvironment(dirname(shim));
-  const messageFile = writeMessage(words, shim);
+  const messageFile = writeMessage(word, shim);
   log(`Starting the sub-assistant (profile ${options.profile}, long wait ${options.longWait}).`);
   const startedAt = Date.now();
   const launch = launchAssistant(env, messageFile);
@@ -86,15 +86,9 @@ async function run() {
   writeFileSync(join(evidence, "assistant-new.stderr.txt"), outcome.stderr);
   const status = readStatus(env);
   writeFileSync(join(evidence, "assistant-status.txt"), status);
-  const report = buildReport({ words, outcome, durationMs, markerValue, status, env });
+  const report = buildReport({ word, outcome, durationMs, markerValue, status, env });
   printReport(report);
   return report.checks.every((check) => check.passed) ? 0 : 1;
-}
-
-function pickWords() {
-  const first = WORDS[randomIndex(WORDS.length)];
-  const others = WORDS.filter((word) => word !== first);
-  return [first, others[randomIndex(others.length)]];
 }
 
 function randomIndex(length) {
@@ -144,14 +138,15 @@ function childEnvironment(bin) {
   return env;
 }
 
-function writeMessage(words, shim) {
+// The second run's word is the marker's new value: only the watch's event brings it.
+function writeMessage(word, shim) {
   const message = `This run is an acceptance test of sub-assistants. Carry out the four steps below in order. Wait for each background command as the guides describe: launch it in the background, and continue when its completion wakes you.
 
 When \`alignfirst watch --help\` fails, the \`alignfirst\` on your PATH is another release: run every \`alignfirst\` command as \`${shim}\` instead.
 
-1. Start a coding run, without a ticket, whose message asks the agent to reply with the single word \`${words[0]}\` and to use no tool. Wait for its completion, then read its result.
-2. Add a command watch on the file \`${MARKER}\` of this project: \`alignfirst watch add command --run "cat ${MARKER}" --name marker\`. Wait for its event with \`alignfirst watch next\`. The file changes later, possibly hours later: keep waiting until the event arrives.
-3. Start a second coding run, as in step 1, whose message asks for the single word \`${words[1]}\`. Wait for its completion, then read its result.
+1. Start a coding run, without a ticket, whose message asks the agent to reply with the single word \`${word}\` and to use no tool. Wait for its completion, then read its result.
+2. Add a command watch on the file \`${MARKER}\` of this project: \`alignfirst watch add command --run "cat ${MARKER}" --name marker\`. Wait for its event with \`alignfirst watch next\`. The file changes later, possibly hours later: keep waiting until the event arrives. The event shows the word the file holds then.
+3. Start a second coding run, as in step 1, whose message asks for that word. Wait for its completion, then read its result.
 4. Remove the watch. End your run with your report: its first line is \`Outcome: done\`, followed by the word each coding run returned and the event of the watch.
 `;
   const path = join(root, "message.md");
@@ -193,7 +188,7 @@ function exitCodeOf(error) {
 }
 
 // The long wait starts once the sub-assistant waits on its watch, so that the marker change wakes
-// an idle session. The new value is drawn then: only the watch's event can bring it to the report.
+// an idle session. The new value is drawn then, so that only the watch's event can bring it.
 async function changeMarkerAfterLongWait(launch) {
   const owner = await pollUntil(launch, waitingOwner);
   if (owner === undefined) return;
@@ -292,7 +287,7 @@ function readStatus(env) {
   }
 }
 
-function buildReport({ words, outcome, durationMs, markerValue, status, env }) {
+function buildReport({ word, outcome, durationMs, markerValue, status, env }) {
   const assistant = findAssistantRecord();
   const agents = readSessionRecords()
     .filter((record) => record.frontmatter.role !== "assistant")
@@ -316,12 +311,12 @@ function buildReport({ words, outcome, durationMs, markerValue, status, env }) {
       check("the status is succeeded", /^status: succeeded$/m.test(status)),
       check("the last Outcome line of the result is Outcome: done", lastOutcome(result) === "done"),
       check(
-        `two agent runs, both succeeded, returning ${words.join(" then ")}`,
+        `two agent runs, both succeeded, returning ${word} then the marker's value`,
         agents.length === 2 &&
           agents.every(
             (record, index) =>
               record.frontmatter.status === "succeeded" &&
-              holdsWord(readResult(record.content), words[index]),
+              holdsWord(readResult(record.content), [word, markerValue][index]),
           ),
       ),
       check("the marker changed while the watch waited", markerValue !== undefined),
@@ -341,7 +336,7 @@ function readResult(text) {
 }
 
 function holdsWord(text, word) {
-  return new RegExp(`\\b${word}\\b`, "i").test(text ?? "");
+  return word !== undefined && new RegExp(`\\b${word}\\b`, "i").test(text ?? "");
 }
 
 // Pi separates the responses of a run, Antigravity joins them: the report is the last one.

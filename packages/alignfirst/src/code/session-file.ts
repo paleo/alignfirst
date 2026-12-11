@@ -68,6 +68,10 @@ const LATER_RESULT_SEPARATOR = "\n\n---- Later result ----\n\n";
 // work-files sync can leave running logs out by name. Records written before this convention keep
 // their name and their `running` status until their run ends.
 const RUNNING_SUFFIX = ".running.md";
+// The name of an assistant run, `<stamp>.assistant.md`, keeps it out of the newest-run lookup of
+// older releases, which read every `<stamp>.md` as an agent run.
+const ASSISTANT_INFIX = ".assistant";
+const SESSION_FILE_NAME = /^(\d{8}-\d{6})(?:-(\d+))?(\.assistant)?(?:\.running)?\.md$/;
 
 export function createSessionFile(
   sessionsDir: string,
@@ -79,7 +83,7 @@ export function createSessionFile(
   mkdirSync(dir, { recursive: true });
   const stamp = formatStamp(now);
   for (let suffix = 1; ; ++suffix) {
-    const path = sessionFileCandidate(dir, stamp, suffix);
+    const path = sessionFileCandidate(dir, stamp, suffix, frontmatter.role);
     if (existsSync(completedSessionPath(path))) continue;
     try {
       claimSessionFile(path, frontmatter);
@@ -90,8 +94,10 @@ export function createSessionFile(
   }
 }
 
-function sessionFileCandidate(dir: string, stamp: string, suffix: number): string {
-  return join(dir, `${stamp}${suffix === 1 ? "" : `-${suffix}`}${RUNNING_SUFFIX}`);
+function sessionFileCandidate(dir: string, stamp: string, suffix: number, role: RunRole): string {
+  const counter = suffix === 1 ? "" : `-${suffix}`;
+  const infix = role === "assistant" ? ASSISTANT_INFIX : "";
+  return join(dir, `${stamp}${counter}${infix}${RUNNING_SUFFIX}`);
 }
 
 export function completedSessionPath(sessionFilePath: string): string {
@@ -115,11 +121,11 @@ export function resolveSessionFilePath(
   const stamp = formatStamp(now);
   let suffix = 1;
   while (
-    fileExists(sessionFileCandidate(dir, stamp, suffix)) ||
-    fileExists(completedSessionPath(sessionFileCandidate(dir, stamp, suffix)))
+    fileExists(sessionFileCandidate(dir, stamp, suffix, "agent")) ||
+    fileExists(completedSessionPath(sessionFileCandidate(dir, stamp, suffix, "agent")))
   )
     ++suffix;
-  return sessionFileCandidate(dir, stamp, suffix);
+  return sessionFileCandidate(dir, stamp, suffix, "agent");
 }
 
 // Writes the initial `running` header. Present before the run starts so an interrupted run still
@@ -276,42 +282,29 @@ export function sessionDirsOf(parent: string): string[] {
   return SESSION_DIR_NAMES.map((name) => join(parent, name));
 }
 
-/**
- * The newest session file of `role` across `dirs`, by the stamp and suffix of its name. A file
- * without a readable frontmatter has no role.
- */
+/** The newest session file of `role` across `dirs`, by the stamp and suffix of its name. */
 export function findNewestSessionFile(dirs: readonly string[], role: RunRole): string | undefined {
   const candidates: SessionFileName[] = [];
   for (const dir of dirs) {
     for (const entry of readEntries(dir)) {
       if (!entry.isFile()) continue;
-      const match = /^(\d{8}-\d{6})(?:-(\d+))?(?:\.running)?\.md$/.exec(entry.name);
-      if (match)
-        candidates.push({
-          path: join(dir, entry.name),
-          stamp: match[1],
-          suffix: Number(match[2] ?? 0),
-        });
+      const match = SESSION_FILE_NAME.exec(entry.name);
+      if (match === null || (match[3] === undefined) !== (role === "agent")) continue;
+      candidates.push({
+        path: join(dir, entry.name),
+        stamp: match[1],
+        suffix: Number(match[2] ?? 0),
+      });
     }
   }
   candidates.sort((a, b) => b.stamp.localeCompare(a.stamp) || b.suffix - a.suffix);
-  return candidates.find(({ path }) => readRole(path) === role)?.path;
+  return candidates[0]?.path;
 }
 
 interface SessionFileName {
   path: string;
   stamp: string;
   suffix: number;
-}
-
-// A listed running file may have been renamed by the end of its run.
-function readRole(path: string): RunRole | undefined {
-  try {
-    return readCompletion(path).frontmatter.role;
-  } catch {
-    const completed = completedSessionPath(path);
-    return completed === path ? undefined : readRole(completed);
-  }
 }
 
 function readEntries(dir: string): Dirent[] {

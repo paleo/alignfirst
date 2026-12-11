@@ -17,11 +17,12 @@ export interface IssueReading {
   description: string;
   labels: string[];
   assignees: string[];
-  comments: AuthoredItem[];
+  comments: Comment[];
 }
 
-// A comment, identified by its creation time.
-export interface AuthoredItem {
+export interface Comment {
+  // Stable on the platform.
+  id: string;
   // ISO time, compared as text.
   at: string;
   author: string;
@@ -36,7 +37,7 @@ export interface PullRequestReading {
   checks: CheckCounts;
   // The latest verdict of each reviewer.
   reviews: Review[];
-  comments: AuthoredItem[];
+  comments: Comment[];
 }
 
 export type PullRequestState = "open" | "draft" | "merged" | "closed";
@@ -82,12 +83,10 @@ export interface IssueSnapshot extends CommentCursor {
   assignees: string[];
 }
 
-// Comment times have a whole-second precision: a comment first read at the newest time is new
-// when that time counts more comments than before.
+// The newest comment time, and the comments at that time: times have a whole-second precision.
 export interface CommentCursor {
   lastCommentAt: string | null;
-  // The comments at `lastCommentAt`.
-  commentsAtLast: number;
+  lastCommentIds: string[];
 }
 
 export interface PullRequestSnapshot extends CommentCursor {
@@ -166,25 +165,27 @@ function setEvents(type: string, previous: string[], current: string[]): EventDr
   return parts.length > 0 ? [{ type, summary: parts.join("; ") }] : [];
 }
 
-function commentEvents(comments: AuthoredItem[], previous: CommentCursor): EventDraft[] {
-  const { lastCommentAt, commentsAtLast } = previous;
-  const atLast = comments.filter((comment) => comment.at === lastCommentAt);
-  const later = comments.filter((comment) => lastCommentAt === null || comment.at > lastCommentAt);
-  return [...atLast.slice(commentsAtLast), ...later]
+// A comment is new after the cursor's time, or at that time under an ID the cursor lacks.
+function commentEvents(comments: Comment[], previous: CommentCursor): EventDraft[] {
+  const { lastCommentAt, lastCommentIds } = previous;
+  return comments
+    .filter(
+      (comment) =>
+        lastCommentAt === null ||
+        comment.at > lastCommentAt ||
+        (comment.at === lastCommentAt && !lastCommentIds.includes(comment.id)),
+    )
     .sort((a, b) => a.at.localeCompare(b.at))
     .map((comment) => ({ type: "comment", summary: `by ${comment.author}` }));
 }
 
-function commentCursor(
-  comments: AuthoredItem[],
-  previous: CommentCursor | undefined,
-): CommentCursor {
+function commentCursor(comments: Comment[], previous: CommentCursor | undefined): CommentCursor {
   const lastCommentAt = newestTime(comments, previous?.lastCommentAt ?? null);
-  const commentsAtLast = comments.filter((comment) => comment.at === lastCommentAt).length;
-  return { lastCommentAt, commentsAtLast };
+  const atLast = comments.filter((comment) => comment.at === lastCommentAt);
+  return { lastCommentAt, lastCommentIds: atLast.map((comment) => comment.id) };
 }
 
-function newestTime(items: AuthoredItem[], fallback: string | null): string | null {
+function newestTime(items: Comment[], fallback: string | null): string | null {
   return items.reduce<string | null>(
     (newest, item) => (newest === null || item.at > newest ? item.at : newest),
     fallback,

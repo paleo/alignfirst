@@ -22,6 +22,8 @@ export interface OneShotRequest {
   // The directory the agent runs from, and whose project selects the profile.
   cwd: string;
   prompt: string;
+  // Aborting stops the run, which then throws.
+  signal?: AbortSignal;
 }
 
 // Runs one prompt with the smallest model of the effective agent profile, without any tool, a
@@ -42,6 +44,7 @@ export async function runOneShot(ctx: CommandContext, request: OneShotRequest): 
       effort: code.defaultEffort,
       skipPermissions: false,
       withoutTools: true,
+      signal: request.signal,
       additionalDirectories: [],
       env: code.childEnv,
     };

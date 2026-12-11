@@ -8,7 +8,7 @@ import {
   string,
 } from "../../json-shape.js";
 import type {
-  AuthoredItem,
+  Comment,
   CheckCounts,
   IssueReading,
   ListReading,
@@ -43,7 +43,10 @@ const REVIEW_VERDICTS = ["requested_changes", "reviewed"];
 const positiveInteger = integerBetween(1, Number.MAX_SAFE_INTEGER);
 const user = object<GlUser>({ username: string }, ignoreOtherKeys);
 const notesShape = arrayOf(
-  object<GlNote>({ system: boolean, created_at: string, author: user }, ignoreOtherKeys),
+  object<GlNote>(
+    { id: positiveInteger, system: boolean, created_at: string, author: user },
+    ignoreOtherKeys,
+  ),
 );
 
 interface GlUser {
@@ -51,6 +54,7 @@ interface GlUser {
 }
 
 interface GlNote {
+  id: number;
   system: boolean;
   created_at: string;
   author: GlUser;
@@ -74,12 +78,15 @@ export function readGitLab(
 }
 
 interface GlListEntry {
-  iid: number;
   title: string;
-  references: { full: string };
+  references: GlReferences;
 }
 
-// The issues of a group share IIDs across projects: their full reference tells them apart.
+interface GlReferences {
+  full: string;
+}
+
+// The full reference, `group/project#12`, identifies an issue across the projects of a group.
 async function readList(args: string[], dir: string, context: PollContext): Promise<ListReading> {
   const entries = await runJsonCli(
     "glab",
@@ -89,9 +96,8 @@ async function readList(args: string[], dir: string, context: PollContext): Prom
     arrayOf(
       object<GlListEntry>(
         {
-          iid: positiveInteger,
           title: string,
-          references: object<GlListEntry["references"]>({ full: string }, ignoreOtherKeys),
+          references: object<GlReferences>({ full: string }, ignoreOtherKeys),
         },
         ignoreOtherKeys,
       ),
@@ -99,13 +105,9 @@ async function readList(args: string[], dir: string, context: PollContext): Prom
   );
   // A full page may hide more entries.
   if (entries.length >= LIST_LIMIT) throw fullListError();
-  const group = args.some((arg) => arg === "-g" || arg === "--group" || arg.startsWith("--group="));
   return {
     kind: "list",
-    entries: entries.map((entry) => ({
-      id: group ? entry.references.full : `#${entry.iid}`,
-      title: entry.title,
-    })),
+    entries: entries.map((entry) => ({ id: entry.references.full, title: entry.title })),
   };
 }
 
@@ -158,11 +160,11 @@ function readApi<T>(api: ApiTarget, path: string, check: Check<T>): Promise<T> {
 }
 
 // The newest hundred notes. A system note records an action, not a comment.
-async function readNotes(api: ApiTarget, path: string): Promise<AuthoredItem[]> {
+async function readNotes(api: ApiTarget, path: string): Promise<Comment[]> {
   const notes = await readApi(api, `${path}/notes?sort=desc&per_page=100`, notesShape);
   return notes
     .filter((note) => !note.system)
-    .map((note) => ({ at: note.created_at, author: note.author.username }));
+    .map((note) => ({ id: String(note.id), at: note.created_at, author: note.author.username }));
 }
 
 interface GlMergeRequest {

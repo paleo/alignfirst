@@ -8,7 +8,7 @@ import {
   string,
 } from "../../json-shape.js";
 import type {
-  AuthoredItem,
+  Comment,
   CheckCounts,
   IssueReading,
   ListReading,
@@ -43,7 +43,9 @@ const FAILED_CONCLUSIONS = [
 
 const positiveInteger = integerBetween(1, Number.MAX_SAFE_INTEGER);
 const author = nullable(object<GhAuthor>({ login: string }, ignoreOtherKeys));
-const comments = arrayOf(object<GhComment>({ createdAt: string, author }, ignoreOtherKeys));
+const comments = arrayOf(
+  object<GhComment>({ id: string, createdAt: string, author }, ignoreOtherKeys),
+);
 const pullRequestShape: Check<GhPullRequest> = object<GhPullRequest>(
   {
     state: string,
@@ -74,6 +76,7 @@ interface GhAuthor {
 }
 
 interface GhComment {
+  id: string;
   createdAt: string;
   author: GhAuthor | null;
 }
@@ -155,7 +158,7 @@ async function readIssue(
     description: issue.body,
     labels: issue.labels.map((label) => label.name),
     assignees: issue.assignees.map((assignee) => assignee.login),
-    comments: issue.comments.map(authoredItem),
+    comments: issue.comments.map(toComment),
   };
 }
 
@@ -166,8 +169,8 @@ function issueState({ state, stateReason }: GhIssue): string {
   return `${display} (${stateReason.toLowerCase().replaceAll("_", " ")})`;
 }
 
-function authoredItem(comment: GhComment): AuthoredItem {
-  return { at: comment.createdAt, author: comment.author?.login ?? "unknown" };
+function toComment(comment: GhComment): Comment {
+  return { id: comment.id, at: comment.createdAt, author: comment.author?.login ?? "unknown" };
 }
 
 interface GhPullRequest {
@@ -215,7 +218,7 @@ async function readPullRequest(
     conflict: pr.mergeable === "UNKNOWN" ? undefined : pr.mergeable === "CONFLICTING",
     checks: countChecks(pr.statusCheckRollup),
     reviews: latestReviews(pr.reviews),
-    comments: pr.comments.map(authoredItem),
+    comments: pr.comments.map(toComment),
   };
 }
 

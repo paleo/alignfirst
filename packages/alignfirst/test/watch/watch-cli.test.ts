@@ -1,16 +1,17 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { main } from "../../src/cli.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
-import { listWatches, ownerDirectory } from "../../src/watch/watch-store.js";
+import { listWatches, ownerDirectory, prepareOwnerLock } from "../../src/watch/watch-store.js";
 import { makeTempDir, runMain } from "../helpers.js";
 import { installFakeCli } from "./fake-cli.js";
 
+const PENDING = { watch: "command", type: "changed", summary: "+ y", at: "2026-12-01T10:00:00Z" };
 const GH_ISSUE = "issue view 12 --json state,stateReason,title,body,labels,assignees,comments";
 const ISSUE = {
   state: "OPEN",
@@ -92,6 +93,16 @@ describe("watch add", () => {
     expect(listed.map((record: { owner: string }) => record.owner).sort()).toEqual(["..", "a/b"]);
   });
 
+  it.each([
+    ["1 MiB of standard output in bytes", "process.stdout.write('é'.repeat(600000))"],
+    ["1 MiB of standard error", "process.stderr.write('x'.repeat(1100000))"],
+  ])("fails a first poll that prints more than %s", async (_name, script) => {
+    const command = `${JSON.stringify(process.execPath)} -e "${script}"`;
+    const result = await run(["add", "command", "--run", command, "--owner", "o"]);
+    expect(result.code).toBe(1);
+    expect(listWatches(home, "o")).toEqual([]);
+  });
+
   it("keeps the records private to their owner", async () => {
     await run(["add", "command", "--run", "echo x", "--owner", "o"]);
     const directory = ownerDirectory(home, "o");
@@ -101,11 +112,16 @@ describe("watch add", () => {
 });
 
 describe("watch remove", () => {
-  it("removes the owner's directory with its last watch", async () => {
+  it("removes the owner's directory with its last watch, while a watch next runs", async () => {
     await run(["add", "command", "--run", "echo x", "--owner", "o"]);
     await run(["add", "command", "--run", "echo y", "--name", "other", "--owner", "o"]);
-    expect((await run(["remove", "--all", "--owner", "o"])).code).toBe(0);
-    expect(existsSync(ownerDirectory(home, "o"))).toBe(false);
+    const lock = acquirePidLock(prepareOwnerLock(home, "o"));
+    try {
+      expect((await run(["remove", "--all", "--owner", "o"])).code).toBe(0);
+      expect(existsSync(ownerDirectory(home, "o"))).toBe(false);
+    } finally {
+      if (lock.kind === "acquired") lock.release();
+    }
   });
 });
 
@@ -148,20 +164,27 @@ describe("watch next", () => {
     expect(await processEnds(Number(readFileSync(pidFile, "utf8")))).toBe(true);
   });
 
-  it("keeps the pending events when the output fails to take them", async () => {
+  it.each(["720h", "1200h"])(
+    "polls under a deadline of %s, beyond the longest timer",
+    async (timeout) => {
+      const state = join(base, "state");
+      writeFileSync(state, "a\n");
+      await run(["add", "command", "--run", `cat ${state}`, "--owner", "o"]);
+      writeFileSync(state, "b\n");
+      const result = await run(["next", "--owner", "o", "--json", "--timeout", timeout]);
+      expect(result.code, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual([expect.objectContaining({ type: "changed" })]);
+    },
+  );
+
+  it("fails and keeps the pending events when the output closes", async () => {
     await run(["add", "command", "--run", "echo x", "--owner", "o"]);
-    const pending = {
-      watch: "command",
-      type: "changed",
-      summary: "+ y",
-      at: "2026-12-01T10:00:00Z",
-    };
-    editRecord("o", "command", (record) => ({ ...record, pending: [pending] }));
-    const closedPipe = {
-      write: (_text: string, done?: (error?: Error | null) => void) => {
-        setImmediate(() => done?.(new Error("write EPIPE")));
-      },
-    };
+    editRecord("o", "command", (record) => ({ ...record, pending: [PENDING] }));
+    const closedPipe = new Writable({
+      write: (_chunk, _encoding, done) => done(new Error("write EPIPE")),
+    });
+    // As `main` does for the process's own streams.
+    closedPipe.on("error", () => {});
     const code = await main({
       argv: ["node", "alignfirst", "watch", "next", "--owner", "o", "--timeout", "1s"],
       cwd: base,
@@ -171,29 +194,31 @@ describe("watch next", () => {
       stdout: closedPipe,
       stderr: { write: () => {} },
     });
-    expect(code).not.toBe(0);
-    expect(listWatches(home, "o")[0].pending).toEqual([pending]);
+    expect(code).toBe(1);
+    expect(listWatches(home, "o")[0].pending).toEqual([PENDING]);
   });
 
   it("leaves a watch replaced during its poll as the replacement", async () => {
-    const flag = join(base, "slow");
-    const started = join(base, "started");
-    const slow = `if [ -e ${flag} ]; then touch ${started}; sleep 2; fi; echo x`;
-    await run(["add", "command", "--run", slow, "--owner", "o"]);
-    writeFileSync(flag, "");
-    const next = run(["next", "--owner", "o", "--timeout", "1s"]);
-    while (!existsSync(started)) await delay(20);
-    await run(["remove", "command", "--owner", "o"]);
-    await run(["add", "command", "--run", "echo z", "--owner", "o"]);
+    const { started } = await addSlowWatch(1);
+    const next = run(["next", "--owner", "o", "--timeout", "2s"]);
+    await replaceWhenStarted(started);
     await next;
     expect(listWatches(home, "o").map((record) => record.source)).toEqual([
       { kind: "command", run: "echo z" },
     ]);
   });
 
+  it("prints nothing of a watch replaced during a poll that the deadline stops", async () => {
+    const { started } = await addSlowWatch(30);
+    editRecord("o", "command", (record) => ({ ...record, pending: [PENDING] }));
+    const next = run(["next", "--owner", "o", "--timeout", "1s"]);
+    await replaceWhenStarted(started);
+    expect(await next).toEqual({ code: 0, stdout: "No event.\n", stderr: "" });
+  });
+
   it("refuses a second call of the same owner while the first one runs", async () => {
     await run(["add", "command", "--run", "echo x", "--owner", "o"]);
-    const lock = acquirePidLock(join(ownerDirectory(home, "o"), ".next.lock"));
+    const lock = acquirePidLock(prepareOwnerLock(home, "o"));
     try {
       const result = await run(["next", "--owner", "o", "--timeout", "1s"]);
       expect(result).toMatchObject({ code: 1, stdout: "" });
@@ -238,6 +263,23 @@ describe("watch --guide", () => {
     expect(result.stdout.length).toBeLessThan(6_000);
   });
 });
+
+// A watch named `command` whose polls, once `watch add` has taken its baseline, touch the returned
+// file, then sleep.
+async function addSlowWatch(seconds: number): Promise<{ started: string }> {
+  const flag = join(base, "slow");
+  const started = join(base, "started");
+  const slow = `if [ -e ${flag} ]; then touch ${started}; sleep ${seconds}; fi; echo x`;
+  await run(["add", "command", "--run", slow, "--owner", "o"]);
+  writeFileSync(flag, "");
+  return { started };
+}
+
+async function replaceWhenStarted(started: string): Promise<void> {
+  while (!existsSync(started)) await delay(20);
+  await run(["remove", "command", "--owner", "o"]);
+  await run(["add", "command", "--run", "echo z", "--owner", "o"]);
+}
 
 async function processEnds(pid: number): Promise<boolean> {
   for (let attempt = 0; attempt < 50; ++attempt) {

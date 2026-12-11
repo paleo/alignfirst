@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CODING_AGENTS } from "../../src/code/coding-agent.js";
@@ -540,6 +540,18 @@ describe("findNewestSessionFile", () => {
     expect(findNewestSessionFile([current, legacy], "agent")).toBe(
       join(legacy, "20260829-115529.md"),
     );
+  });
+
+  it("names an assistant run outside the newest-run pattern of older releases", () => {
+    const path = createSessionFile(
+      dir,
+      undefined,
+      FIXED_DATE,
+      makeFrontmatter({ role: "assistant" }),
+    );
+    expect(basename(path)).not.toMatch(/^\d{8}-\d{6}(?:-\d+)?(?:\.running)?\.md$/);
+    expect(findNewestSessionFile([join(dir, "_sessions")], "assistant")).toBe(path);
+    expect(findNewestSessionFile([join(dir, "_sessions")], "agent")).toBeUndefined();
   });
 
   it("finds nothing in an empty or missing directory", () => {

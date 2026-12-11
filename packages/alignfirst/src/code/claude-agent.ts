@@ -4,6 +4,7 @@ import type { AgentAdapter, AgentProtocolState, RunConfig } from "./run-agent.js
 // After the agent's turn, `claude -p` waits for its background work, but stops it after 10 minutes
 // of idle waiting by default. `0` waits until the work ends.
 const CLAUDE_ENV = { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "0" };
+const WITHOUT_HOOKS = JSON.stringify({ disableAllHooks: true });
 
 export function createClaudeAdapter(): AgentAdapter {
   return {
@@ -24,8 +25,11 @@ export function buildClaudeArgs(config: RunConfig): string[] {
   } else {
     args.push("--permission-mode", "auto");
   }
-  // `--tools` is variadic: an option must follow it.
-  if (config.withoutTools === true) args.push("--tools", "", "--strict-mcp-config");
+  // `--tools` is variadic: an option must follow it. `disableAllHooks` there stops the hooks of the
+  // user, the project and the plugins, and keeps the login and provider settings.
+  if (config.withoutTools === true) {
+    args.push("--tools", "", "--strict-mcp-config", "--settings", WITHOUT_HOOKS);
+  }
   // `--add-dir` is variadic: only options may follow it. The prompt goes through stdin.
   for (const dir of config.additionalDirectories) args.push("--add-dir", dir);
   if (config.resume !== undefined) args.push("--resume", config.resume);

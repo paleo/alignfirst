@@ -77,7 +77,7 @@ Handle what the wake reports, then return to Step 2.
 
 1. Record the head commit SHA of the PR/MR. Require green CI on that SHA and a mergeable PR/MR. Resume the sub-assistant when either is missing.
 2. Check that the ticket's workspace is at that SHA (`{{CMD}} workspace list --json` from PROJECT_PATH gives its path; compare with `git rev-parse HEAD`). Otherwise, resume the sub-assistant to push or sync its branch, then restart the gate.
-3. Launch one agent run with `{{CMD}} code new`, without a protocol, from that workspace. Its message asks the agent to assess every orange flag on the branch against its base, in one pass, with evidence, and to change nothing. Pass the default flags and the project's own criteria:
+3. Launch one agent run with `{{CMD}} code new`, without a protocol, from that workspace. Its message gives the recorded SHA and asks the agent to assess every orange flag of that commit against its base, in one pass, with evidence, and to change nothing. Pass the default flags and the project's own criteria:
    - complexity increases: a new dependency, a new layer or abstraction, new coupling between modules, or a departure from the existing patterns;
    - a non-trivial change of the database schema;
    - a non-trivial change of a public API or interface. A backend for frontend and an internal interface are private.

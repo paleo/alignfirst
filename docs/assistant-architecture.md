@@ -348,7 +348,7 @@ A `codex` profile fails after the selection: `codex exec` exits when its turn en
 
 ### Session File of an Assistant
 
-An assistant run writes its session file at the same location as an agent run. Four keys tell the roles apart:
+An assistant run writes its session file at the same location as an agent run, named `<stamp>.assistant.md` (`.assistant.running.md` while it runs). Older releases take the newest `<stamp>.md` as the latest agent run; the infix keeps an assistant run out of that lookup, on a machine that shares the work files too. Four keys tell the roles apart:
 
 | Key | Value |
 | --- | --- |
@@ -357,7 +357,7 @@ An assistant run writes its session file at the same location as an agent run. F
 | `parent` | The caller identity key of the launcher, or null. Recorded for agent runs too. |
 | `allowSubAssistants` | The permission; false for an agent. |
 
-Each group reads the records of its own role. `runCodeCommand` filters them before the resume lookup and the launch guards. A session ID or a session file of the other role fails and names the command that serves it. `status --ticket` and `--no-ticket` select the newest file of the role: `findNewestSessionFile` reads the frontmatter of the candidates, newest name first. `--meta` selects the newest matching record of the role. `assistant status` adds `assistantId` and `parent` to the metadata. An assistant run has no protocol, so the protocol guard ignores it.
+Each group reads the records of its own role. `runCodeCommand` filters them before the resume lookup and the launch guards. A session ID or a session file of the other role fails and names the command that serves it. `status --ticket` and `--no-ticket` select the newest file of the role: `findNewestSessionFile` reads the role from the name. `--meta` selects the newest matching record of the role. `assistant status` adds `assistantId` and `parent` to the metadata. An assistant run has no protocol, so the protocol guard ignores it.
 
 ### Prompt of an Assistant
 

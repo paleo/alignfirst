@@ -16,7 +16,7 @@ const ISSUE: IssueReading = {
   description: "Body",
   labels: ["bug"],
   assignees: ["ann"],
-  comments: [{ at: "2026-01-01T10:00:00Z", author: "ann" }],
+  comments: [{ id: "c1", at: "2026-01-01T10:00:00Z", author: "ann" }],
 };
 
 const PR: PullRequestReading = {
@@ -30,6 +30,8 @@ const PR: PullRequestReading = {
 };
 
 const SETTLED = { passed: 2, failed: 0, pending: 0 };
+// Another comment at the time of the comment of ISSUE.
+const SAME_SECOND = { id: "c9", at: "2026-01-01T10:00:00Z" };
 
 // The events of the last reading, each reading compared with the snapshot of the previous ones.
 function eventsOf(...readings: Reading[]): EventDraft[] {
@@ -73,8 +75,8 @@ describe("event rules", () => {
           ...ISSUE,
           comments: [
             ...ISSUE.comments,
-            { at: "2026-01-02T10:00:00Z", author: "bob" },
-            { at: "2026-01-03T10:00:00Z", author: "cid" },
+            { id: "c2", at: "2026-01-02T10:00:00Z", author: "bob" },
+            { id: "c3", at: "2026-01-03T10:00:00Z", author: "cid" },
           ],
         },
       ],
@@ -84,11 +86,13 @@ describe("event rules", () => {
       ],
     ],
     [
-      "a new comment in the same second as the newest one seen",
-      [
-        ISSUE,
-        { ...ISSUE, comments: [...ISSUE.comments, { at: "2026-01-01T10:00:00Z", author: "bob" }] },
-      ],
+      "a new comment in the same second as the newest one seen, listed first",
+      [ISSUE, { ...ISSUE, comments: [{ ...SAME_SECOND, author: "bob" }, ...ISSUE.comments] }],
+      [{ type: "comment", summary: expect.stringContaining("bob") }],
+    ],
+    [
+      "a comment replacing another in the same second",
+      [ISSUE, { ...ISSUE, comments: [{ ...SAME_SECOND, author: "bob" }] }],
       [{ type: "comment", summary: expect.stringContaining("bob") }],
     ],
     ["a merged PR", [PR, { ...PR, state: "merged" }], [{ type: "state", summary: "merged" }]],

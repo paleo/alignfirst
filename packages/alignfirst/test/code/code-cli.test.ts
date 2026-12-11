@@ -1457,7 +1457,7 @@ ${CLAUDE_RESULT}`,
       statusFrontmatter({ ticket: "7", sessionId: "agent-session" }),
     );
     writeInitialSessionFile(
-      join(sessions, "20260829-120000.md"),
+      join(sessions, "20260829-120000.assistant.md"),
       statusFrontmatter({ ticket: "7", sessionId: "assistant-session", role: "assistant" }),
     );
     const result = await run("code", ["status", "--ticket", "7"]);
@@ -1475,7 +1475,7 @@ ${CLAUDE_RESULT}`,
       statusFrontmatter({ sessionId: "agent-session", protocol: null }),
     );
     writeInitialSessionFile(
-      join(sessions, "20260829-120000.md"),
+      join(sessions, "20260829-120000.assistant.md"),
       statusFrontmatter({
         sessionId: "assistant-session",
         protocol: null,

@@ -121,7 +121,7 @@ describe("the judge of a command watch", () => {
     expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
   });
 
-  it("runs Claude without tools or skipped permissions, even when the profile skips them", async () => {
+  it("runs Claude without tools, hooks or skipped permissions, even when the profile skips them", async () => {
     writeConfig(home, { code: { harness: "claude", skipPermissions: true } });
     await addJudgedWatch();
     writeFileSync(stateFile, "build: passed\n");
@@ -130,7 +130,20 @@ describe("the judge of a command watch", () => {
     const { args } = claude.received();
     expect(args[args.indexOf("--tools") + 1]).toBe("");
     expect(args).toContain("--strict-mcp-config");
+    expect(JSON.parse(args[args.indexOf("--settings") + 1])).toEqual({ disableAllHooks: true });
     expect(args).not.toContain("--dangerously-skip-permissions");
+  });
+
+  it("stops a judge still running at the deadline", async () => {
+    const pidFile = join(base, "judge.pid");
+    const slow = installFakeAgent(base, "claude", `echo $$ > ${quote(pidFile)}\nsleep 30`);
+    await addJudgedWatch(slow.path);
+    writeFileSync(stateFile, "build: passed\n");
+    const startedAt = Date.now();
+    expect(await next(slow.path)).toEqual([]);
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    expect(isAlive(Number(readFileSync(pidFile, "utf8")))).toBe(false);
+    expect(listWatches(home, "o")[0].failures).toBe(0);
   });
 
   it("passes no model when the profile declares none and has no default", async () => {
@@ -192,3 +205,12 @@ describe("the judge of a command watch", () => {
     expect((await run(add, gh.path)).code).toBe(0);
   });
 });
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -90,34 +90,53 @@ export function listWatches(home: string, owner: string): WatchRecord[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// The owners that hold a watch.
+// The owners that hold a watch. No owner directory starts with a `.`.
 export function listOwners(home: string): string[] {
-  return readNames(join(home, ".alignfirst", "watches"))
+  return readNames(watchesDirectory(home))
+    .filter((name) => !name.startsWith("."))
     .map((name) => decodeURIComponent(name))
     .filter((owner) => listWatches(home, owner).length > 0)
     .sort();
 }
 
-// The owner key is percent-encoded, with a leading `.` too, so that no key leaves the directory.
 export function ownerDirectory(home: string, owner: string): string {
+  return join(watchesDirectory(home), encodeOwner(owner));
+}
+
+// The lock path of the owner's `watch next`, its parent created. It lies outside the owner
+// directory, which holds only records, so the removal of the last record removes the directory.
+export function prepareOwnerLock(home: string, owner: string): string {
+  const locks = join(watchesDirectory(home), ".locks");
+  mkdirSync(locks, { recursive: true, mode: DIRECTORY_MODE });
+  return join(locks, encodeOwner(owner));
+}
+
+function watchesDirectory(home: string): string {
+  return join(home, ".alignfirst", "watches");
+}
+
+// Percent-encoded, with a leading `.` too, so that no key leaves the directory or names `.locks`.
+function encodeOwner(owner: string): string {
   const encoded = encodeURIComponent(owner);
-  const safe = encoded.startsWith(".") ? `%2E${encoded.slice(1)}` : encoded;
-  return join(home, ".alignfirst", "watches", safe);
+  return encoded.startsWith(".") ? `%2E${encoded.slice(1)}` : encoded;
 }
 
 export function watchExists(home: string, owner: string, name: string): boolean {
   return existsSync(recordPath(home, owner, name));
 }
 
-export function createOwnerDirectory(home: string, owner: string): string {
-  const directory = ownerDirectory(home, owner);
-  mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE });
-  return directory;
-}
-
+// A `watch remove` of the owner's last record may remove the directory between its creation and
+// the write: the write then creates it again.
 export function createWatch(home: string, record: WatchRecord): void {
-  createOwnerDirectory(home, record.owner);
-  writeRecord(home, record);
+  const directory = ownerDirectory(home, record.owner);
+  mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE });
+  try {
+    writeRecord(home, record);
+  } catch (error) {
+    if (!isNodeError(error) || error.code !== "ENOENT") throw error;
+    mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE });
+    writeRecord(home, record);
+  }
 }
 
 // Writes the record unless it was removed or replaced meanwhile. Returns whether it wrote.
@@ -128,7 +147,7 @@ export function updateWatch(home: string, record: WatchRecord): boolean {
   return true;
 }
 
-// Removes the owner's directory with its last record, unless a `watch next` holds its lock.
+// Removes the owner's directory with its last record.
 export function removeWatch(home: string, owner: string, name: string): void {
   rmSync(recordPath(home, owner, name), { force: true });
   try {

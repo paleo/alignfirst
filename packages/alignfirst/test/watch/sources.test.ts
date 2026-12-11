@@ -43,7 +43,9 @@ describe("source mapping", () => {
       body: "Steps",
       labels: [{ id: "L1", name: "bug" }],
       assignees: [],
-      comments: [{ author: { login: "ann" }, body: "x", createdAt: "2026-12-01T10:00:00Z" }],
+      comments: [
+        { id: "IC_1", author: { login: "ann" }, body: "x", createdAt: "2026-12-01T10:00:00Z" },
+      ],
     };
     const events = await addThenNext(
       "gh",
@@ -56,7 +58,7 @@ describe("source mapping", () => {
           assignees: [{ login: "bob" }],
           comments: [
             ...issue.comments,
-            { author: { login: "cid" }, body: "y", createdAt: "2026-12-02T10:00:00Z" },
+            { id: "IC_2", author: { login: "cid" }, body: "y", createdAt: "2026-12-02T10:00:00Z" },
           ],
         },
       },
@@ -148,8 +150,8 @@ describe("source mapping", () => {
         ...before,
         [GL_MR]: { ...mr, draft: false },
         [`${GL_MR}${NOTES}`]: [
-          { system: true, created_at: "2026-12-02T10:00:00Z", author: { username: "ann" } },
-          { system: false, created_at: "2026-12-02T11:00:00Z", author: { username: "bob" } },
+          { id: 7, system: true, created_at: "2026-12-02T10:00:00Z", author: { username: "ann" } },
+          { id: 8, system: false, created_at: "2026-12-02T11:00:00Z", author: { username: "bob" } },
         ],
         [`${GL_MR}/approvals`]: { approved: true, approved_by: [{ user: { username: "ann" } }] },
         [`${GL_MR}/reviewers`]: [{ user: { username: "cid" }, state: "requested_changes" }],
@@ -199,7 +201,7 @@ describe("source mapping", () => {
       { [GL_LIST]: [glIssue("group/a", 1, "One"), glIssue("group/a", 2, "Two")] },
       ["gitlab", "issues", "--", "--assignee", "@me"],
     );
-    expect(events).toEqual([event("gitlab-issues", "entered", "#2")]);
+    expect(events).toEqual([event("gitlab-issues", "entered", "group/a#2")]);
   });
 
   it("tells apart the issues of a GitLab group that share an IID", async () => {
@@ -235,7 +237,7 @@ describe("source mapping", () => {
           state: { id: "s2", name: "In Progress" },
           assignee: { id: "u1", name: "Ann" },
           comments: {
-            nodes: [{ createdAt: "2026-12-02T10:00:00Z", user: { displayName: "Bob" } }],
+            nodes: [{ id: "cm1", createdAt: "2026-12-02T10:00:00Z", user: { displayName: "Bob" } }],
           },
         },
       },

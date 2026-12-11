@@ -1,5 +1,5 @@
 import { constants } from "node:os";
-import { join } from "node:path";
+import { Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { openActivity } from "../activity.js";
@@ -18,8 +18,8 @@ import {
 import { judgeChange } from "./judge.js";
 import { readSource } from "./sources/read-source.js";
 import {
-  createOwnerDirectory,
   listWatches,
+  prepareOwnerLock,
   updateWatch,
   type WatchEvent,
   type WatchRecord,
@@ -28,6 +28,8 @@ import {
 // The longest sleep between two reads of the records: a watch added or removed meanwhile counts
 // from the next read.
 const MAX_SLEEP_MS = 10_000;
+// The longest delay of a timer: a later deadline re-arms it.
+const MAX_TIMER_MS = 2 ** 31 - 1;
 const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 export interface NextOptions {
@@ -67,8 +69,7 @@ export async function runWatchNext(ctx: CommandContext, options: NextOptions): P
 }
 
 function lockOwner(home: string, owner: string): PidLock {
-  const directory = createOwnerDirectory(home, owner);
-  const lock = acquirePidLock(join(directory, ".next.lock"));
+  const lock = acquirePidLock(prepareOwnerLock(home, owner));
   if (lock.kind === "acquired") return lock;
   throw new CliError(
     `Error: another \`watch next\` of ${owner} runs (pid ${lock.pid ?? "unknown"}).`,
@@ -95,55 +96,74 @@ async function pollUntilEvents(
   options: NextOptions,
   signal: AbortSignal,
 ): Promise<void> {
-  const deadline = options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs;
-  for (let round = 0; ; ++round) {
-    const records = listWatches(ctx.home, options.owner);
-    if (records.length === 0) break;
-    const now = Date.now();
-    const pollSignal = boundedSignal(signal, deadline, now);
-    const polled = await Promise.all(
-      records.map((record) =>
-        round === 0 || dueTime(record) <= now ? pollRecord(ctx, record, pollSignal) : record,
-      ),
-    );
-    const current = polled.filter((record) => record !== undefined);
-    if (await printPending(ctx, current, options.json)) return;
-    const wake = nextWake(current, deadline);
-    if (wake === undefined) break;
-    await sleep(Math.max(0, wake - Date.now()), undefined, { signal });
+  const deadline = startDeadline(options.timeoutMs, signal);
+  try {
+    for (let round = 0; ; ++round) {
+      const records = listWatches(ctx.home, options.owner);
+      if (records.length === 0) break;
+      const now = Date.now();
+      const due = records.filter((record) => round === 0 || dueTime(record) <= now);
+      await Promise.all(due.map((record) => pollRecord(ctx, record, deadline.signal)));
+      // Read again: a watch removed or replaced during its poll is printed as the disk holds it.
+      const current = listWatches(ctx.home, options.owner);
+      if (await printPending(ctx, current, options.json)) return;
+      const wake = nextWake(current, deadline.at);
+      if (wake === undefined) break;
+      await sleep(Math.max(0, wake - Date.now()), undefined, { signal });
+    }
+    await writeOrFail(ctx, options.json ? "[]\n" : "No event.\n");
+  } finally {
+    deadline.clear();
   }
-  ctx.stdout.write(options.json ? "[]\n" : "No event.\n");
 }
 
-// The deadline aborts the polls still running, as a signal of `watch next` does.
-function boundedSignal(signal: AbortSignal, deadline: number | undefined, now: number) {
-  if (deadline === undefined) return signal;
-  return AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, deadline - now))]);
+interface Deadline {
+  at: number | undefined;
+  // Aborted by the deadline as by a termination signal.
+  signal: AbortSignal;
+  clear(): void;
+}
+
+function startDeadline(timeoutMs: number | undefined, signal: AbortSignal): Deadline {
+  if (timeoutMs === undefined) return { at: undefined, signal, clear: () => {} };
+  const at = Date.now() + timeoutMs;
+  const controller = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const arm = () => {
+    const remaining = at - Date.now();
+    if (remaining <= 0) controller.abort();
+    else timer = setTimeout(arm, Math.min(remaining, MAX_TIMER_MS));
+  };
+  arm();
+  return {
+    at,
+    signal: AbortSignal.any([signal, controller.signal]),
+    clear: () => clearTimeout(timer),
+  };
 }
 
 function dueTime(record: WatchRecord): number {
   return Date.parse(record.polledAt) + record.intervalMs;
 }
 
-// Writes the new snapshot with its events as pending, or the failure count, in one write. A watch
-// removed or replaced meanwhile reads as undefined. An aborted poll leaves the record unchanged.
+// Writes the new snapshot with its events as pending, or the failure count, in one write, unless
+// the watch was removed or replaced meanwhile. An aborted poll writes nothing.
 async function pollRecord(
   ctx: CommandContext,
   record: WatchRecord,
   signal: AbortSignal,
-): Promise<WatchRecord | undefined> {
+): Promise<void> {
   const polledAt = new Date().toISOString();
   const outcome = await poll(ctx, record, signal);
-  if (outcome === undefined) return record;
+  if (outcome === undefined) return;
   const { events, snapshot, failures } = outcome;
-  const updated: WatchRecord = {
+  updateWatch(ctx.home, {
     ...record,
     snapshot,
     failures,
     polledAt,
     pending: [...record.pending, ...events.map((event) => toEvent(record, event, polledAt))],
-  };
-  return updateWatch(ctx.home, updated) ? updated : undefined;
+  });
 }
 
 interface PollOutcome {
@@ -169,8 +189,7 @@ async function poll(
   }
 }
 
-// The judge of a watch decides whether a changed output makes an event. An abort stops the wait:
-// the exit of `watch next` then kills the judge's process group.
+// The judge of a watch decides whether a changed output makes an event.
 async function compare(
   ctx: CommandContext,
   record: WatchRecord,
@@ -181,22 +200,13 @@ async function compare(
   const { judge, snapshot } = record;
   if (judge === null || snapshot.kind !== "output" || reading.kind !== "output") return comparison;
   if (snapshot.text === reading.text) return comparison;
-  const judged = judgeChange(ctx, {
+  const request = {
     condition: judge,
     dir: record.dir,
     previous: snapshot.text,
     current: reading.text,
-  });
-  return { events: await untilAborted(judged, signal), snapshot: comparison.snapshot };
-}
-
-function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const onAbort = () => reject(signal.reason);
-    if (signal.aborted) onAbort();
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
-  });
+  };
+  return { events: await judgeChange(ctx, request, signal), snapshot: comparison.snapshot };
 }
 
 function toEvent(record: WatchRecord, event: EventDraft, at: string): WatchEvent {
@@ -212,8 +222,8 @@ async function printPending(
 ): Promise<boolean> {
   const events = records.flatMap((record) => record.pending);
   if (events.length === 0) return false;
-  await writeOutput(
-    ctx.stdout,
+  await writeOrFail(
+    ctx,
     json
       ? `${JSON.stringify(events, undefined, 2)}\n`
       : events.map((event) => `[${event.watch}] ${event.type}: ${event.summary}\n`).join(""),
@@ -224,7 +234,24 @@ async function printPending(
   return true;
 }
 
-function writeOutput(output: Output, text: string): Promise<void> {
+// A closed reader fails the call, before the events are cleared.
+async function writeOrFail(ctx: CommandContext, text: string): Promise<void> {
+  try {
+    await writeFlushed(ctx.stdout, text);
+  } catch (error) {
+    throw new CliError(
+      `Error: cannot write to the output (${errorMessage(error)}); the events stay pending.`,
+    );
+  }
+}
+
+// Settles once a stream has flushed the text, or with its error. Any other output writes
+// synchronously, so the wait cannot hang on an output that never reports.
+function writeFlushed(output: Output, text: string): Promise<void> {
+  if (!(output instanceof Writable)) {
+    output.write(text);
+    return Promise.resolve();
+  }
   return new Promise((resolve, reject) => {
     output.write(text, (error) => (error ? reject(error) : resolve()));
   });

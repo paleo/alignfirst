@@ -1,10 +1,12 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import type { Readable } from "node:stream";
 
 import { type Check, parseShape } from "../../json-shape.js";
 
 const TIMEOUT_MS = 60_000;
-const MAX_OUTPUT = 1024 * 1024;
+// Per stream, as `maxBuffer` of `execFile`.
+const MAX_OUTPUT_BYTES = 1024 * 1024;
 
 export interface PollContext {
   env: NodeJS.ProcessEnv;
@@ -29,8 +31,6 @@ export function runCli(
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    let stdout = "";
-    let stderr = "";
     let failure: Error | undefined;
     const stop = (error: Error) => {
       failure ??= error;
@@ -43,13 +43,12 @@ export function runCli(
     );
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted === true) onAbort();
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-      stdout += chunk;
-      if (stdout.length > MAX_OUTPUT) stop(new Error(`${file} printed more than 1 MiB.`));
-    });
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-      if (stderr.length < MAX_OUTPUT) stderr += chunk;
-    });
+    const stdout = collectOutput(child.stdout, () =>
+      stop(new Error(`${file} printed more than 1 MiB.`)),
+    );
+    const stderr = collectOutput(child.stderr, () =>
+      stop(new Error(`${file} printed more than 1 MiB on stderr.`)),
+    );
     let settled = false;
     const settle = (exitFailure: Error | undefined) => {
       if (settled) return;
@@ -58,14 +57,27 @@ export function runCli(
       signal?.removeEventListener("abort", onAbort);
       killGroup(child);
       const error = failure ?? exitFailure;
-      if (error === undefined) resolve(stdout);
+      if (error === undefined) resolve(stdout());
       else reject(error);
     };
     child.on("error", (error) => settle(describeSpawnFailure(file, dir, error)));
     child.on("close", (code) => {
-      settle(code === 0 ? undefined : describeExit(file, code, stderr));
+      settle(code === 0 ? undefined : describeExit(file, code, stderr()));
     });
   });
+}
+
+// The stream's bytes, decoded once complete. Past the limit, it calls `onOverflow` and keeps
+// nothing more.
+function collectOutput(stream: Readable, onOverflow: () => void): () => string {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  stream.on("data", (chunk: Buffer) => {
+    size += chunk.length;
+    if (size > MAX_OUTPUT_BYTES) onOverflow();
+    else chunks.push(chunk);
+  });
+  return () => Buffer.concat(chunks).toString("utf8");
 }
 
 function killGroup(child: ChildProcess): void {
