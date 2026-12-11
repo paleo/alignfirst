@@ -6,11 +6,21 @@ A code review is the review workflow below: a fresh agent session (`review` prot
 
 - **Wrapping up your own work** — `{{GUIDE}} change-wrap-up` decides whether the review runs. When it does, run the review and fix steps automatically: decide the fixes with the agent in the AAD discussion, then recheck when the workflow calls for it. This review stays internal: the fix step consumes it, nothing is posted anywhere; your report just mentions that the review-and-fix ran.
 - **The user asks to review a PR/MR** (e.g. a teammate's branch) — follow the PR/MR review sequence below.
+{{#interactive}}
 - **The user asks to review a branch or workspace** — check for an open PR/MR on that branch first; if one exists, follow the PR/MR review sequence. Otherwise: on a branch you developed yourself, run the fix step directly; on someone else's branch, summarize the review file to the user — no fixes, no comments. Take the TICKET_ID from the branch name; ask the user when it carries none.
+{{/interactive}}
+{{#nonInteractive}}
+- **The user asks to review a branch or workspace** — check for an open PR/MR on that branch first; if one exists, follow the PR/MR review sequence. Otherwise: on a branch you developed yourself, run the fix step directly; on someone else's branch, summarize the review file in your report — no fixes, no comments. Take the TICKET_ID from the branch name; ask through the question channel when it carries none.
+{{/nonInteractive}}
 
 The PR/MR review sequence:
 
+{{#interactive}}
 1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description); ask the user for the ticket only when none carries it.
+{{/interactive}}
+{{#nonInteractive}}
+1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description); ask for the ticket through the question channel only when none carries it.
+{{/nonInteractive}}
 2. Set up or reuse a workspace on the source branch (`{{GUIDE}} project-workspace-setup`).
 3. Run the `review` protocol with the target branch as base. Do not fix anything unless the user explicitly asks.
 4. Post the review file's findings on the PR/MR — a review request on a PR/MR implies the comments; no confirmation needed. One comment per finding, anchored at the file and line where the diff shows the related code — take the time to locate each one. One general comment for findings with no precise spot. Post yourself via the platform CLI, or delegate to the agent when navigating a huge PR would flood your context.

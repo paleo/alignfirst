@@ -40,6 +40,34 @@
       "deprecated": true,
       "description": "Deprecated alias for assistantInstructionsFile, which takes precedence. Rename the guide to ASSISTANTS.md and remove this property."
     },
+    "assistant": {
+      "description": "Settings of the AlignFirst Assistant in this project. The assistant is an AI session that talks with a developer and delegates the coding work to coding agents. Policies, such as when a ticket is ready, stay in ASSISTANTS.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "questionChannel": {
+          "description": "How an assistant that runs without a user asks a question it must not guess, such as \"Ask in a comment on the ticket and add the label NEEDS_ANSWER.\" After asking, it ends its run. Without this property, it ends its run with the questions in its report.",
+          "type": "string",
+          "minLength": 1
+        },
+        "orchestration": {
+          "description": "Limits of an orchestrator: an assistant that picks ready tickets and hands each one to a sub-assistant, which carries it to a pull or merge request.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxParallelTickets": {
+              "description": "The number of tickets an orchestrator handles at the same time. Default: 2.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "autoMerge": {
+              "description": "True lets an orchestrator merge a finished pull or merge request that raises no orange flag, such as a new dependency or a schema change. Default: false, which sends every finished pull or merge request to human review.",
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,

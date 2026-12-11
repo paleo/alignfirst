@@ -1,3 +1,4 @@
+import { resolveAssistantProjectSettings } from "../assistant/project-settings.js";
 import type { CommandContext } from "../context.js";
 import { renderConventionsSection } from "../conventions.js";
 import { readInstructions } from "../instructions.js";
@@ -20,8 +21,22 @@ export function runAssistantContext(ctx: CommandContext, args: string[]): number
   const content = readGuide(layout);
   ctx.stdout.write(renderConventionsSection(ctx));
   ctx.stdout.write(`\n${renderWorkspaceGuidance(ctx)}`);
+  ctx.stdout.write(`\n${renderAssistantSettings(ctx)}`);
   if (content !== undefined) ctx.stdout.write(`\n${renderGuideBlock(location, content)}`);
   return 0;
+}
+
+// A sub-assistant reads its question channel from the first line: keep the labels fixed.
+function renderAssistantSettings(ctx: CommandContext): string {
+  const settings = resolveAssistantProjectSettings(ctx.projectConfig?.config);
+  const autoMerge = settings.autoMerge ? "enabled" : "disabled";
+  return [
+    "# Assistant Settings",
+    "",
+    `Question channel: ${settings.questionChannel ?? "none."}`,
+    `Orchestration: at most ${settings.maxParallelTickets} tickets in parallel; auto-merge ${autoMerge}.`,
+    "",
+  ].join("\n");
 }
 
 /** The trimmed guide, or `undefined` when the file is missing or blank. */

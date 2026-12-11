@@ -81,7 +81,7 @@ Changing the snippet's wording turns every existing section into `differs`. This
 
 ## The Assistant Guide
 
-`alignfirst assistant guide` renders a second family of templates, `packages/alignfirst/templates/assistant/`: the playbook under `playbook/`, and the `code` and `project` guides. The renderer is `src/assistant/guide/`; [AlignFirst Assistant Architecture](assistant-architecture.md) describes its topics and variant blocks. Its placeholders:
+`alignfirst assistant guide` renders a second family of templates, `packages/alignfirst/templates/assistant/`: the playbook under `playbook/`, and the `code` and `project` guides. The renderer is `src/assistant/guide/`; [AlignFirst Assistant Architecture](assistant-architecture.md) describes its topics and variant blocks. Besides the platform, the surface and the harness, a render carries three session facts: `interactive` or `nonInteractive` (a sub-assistant), and `subAssistants` (the session may start sub-assistants). The `orchestration` topic exists only for a `subAssistants` render. Its placeholders:
 
 | Placeholder | Rendered as |
 | --- | --- |

@@ -1,8 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Platform } from "../../src/assistant/harness.js";
-import { isSurface, SURFACES, type Surface } from "../../src/assistant/guide/render-template.js";
-import { guideContextOf, PLAYBOOK_TOPICS } from "../../src/assistant/guide/topics.js";
+import {
+  type ActiveBlocks,
+  isSurface,
+  SURFACES,
+  type Surface,
+  sessionFactsOf,
+} from "../../src/assistant/guide/render-template.js";
+import { servedPlaybookTopics } from "../../src/assistant/guide/topics.js";
 import { NPX_ENV, writeSettings } from "../helpers.js";
 import {
   type Fixture,
@@ -16,6 +22,20 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
   { platform: "codingAgent", label: "codingAgent codex", env: { CODEX_THREAD_ID: "thread" } },
   { platform: "codingAgent", label: "codingAgent pi", env: { PI_CODING_AGENT: "true" } },
   { platform: "codingAgent", label: "codingAgent agy", env: { ANTIGRAVITY_AGENT: "1" } },
+  {
+    platform: "codingAgent",
+    label: "codingAgent claude sub-assistant",
+    env: { CLAUDECODE: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent claude sub-assistant allowed sub-assistants",
+    env: {
+      CLAUDECODE: "1",
+      ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4",
+      ALIGNFIRST_ALLOW_SUB_ASSISTANTS: "1",
+    },
+  },
 ];
 export const OPENCLAW_VARIANTS: Variant[] = [
   { platform: "openclaw", label: "openclaw", env: { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" } },
@@ -51,6 +71,8 @@ const SETTINGS = {
 const GUIDE_CALL = /`npx -y alignfirst assistant guide(?: --channel (\w+))?(?: ([a-z-]+))?`/g;
 // A link to a README, or the words "package README".
 const README_POINTER = /README\.md[#)]|package READMEs?/i;
+// What only a session that may start sub-assistants reads.
+const SUB_ASSISTANT_POINTER = /assistant (?:new|resume)\b|assistant guide orchestration/;
 
 interface Render {
   variant: Variant;
@@ -104,6 +126,14 @@ export function describeRenderedGuides(variants: Variant[]): void {
       expect(offenders).toEqual([]);
     });
 
+    it("name the sub-assistant commands only where sub-assistants may start", () => {
+      const offenders = renders
+        .filter(({ variant }) => activeOf(variant).subAssistants !== true)
+        .filter(({ stdout }) => SUB_ASSISTANT_POINTER.test(stdout))
+        .map(nameOf);
+      expect(offenders).toEqual([]);
+    });
+
     it("name only the guide topics served in their context", () => {
       const offenders = renders.flatMap((render) =>
         [...render.stdout.matchAll(GUIDE_CALL)]
@@ -115,10 +145,11 @@ export function describeRenderedGuides(variants: Variant[]): void {
   });
 }
 
-function guideArgsOf({ platform, surface }: Variant): string[][] {
+function guideArgsOf(variant: Variant): string[][] {
+  const { platform, surface } = variant;
   if (platform === "openclaw" && surface === undefined) return [[], ["project"]];
   const channel = surface === undefined ? [] : ["--channel", surface];
-  const topics = PLAYBOOK_TOPICS[guideContextOf({ platform, surface })];
+  const topics = servedPlaybookTopics(activeOf(variant));
   return [
     channel,
     ...(surface === undefined ? [["project"]] : []),
@@ -144,10 +175,15 @@ function nameOf({ variant, args }: Render): string {
 function isServed(
   topic: string | undefined,
   channel: string | undefined,
-  { platform, surface }: Variant,
+  variant: Variant,
 ): boolean {
   if (topic === undefined || topic === "code") return true;
   if (topic === "project") return channel === undefined;
   if (channel !== undefined && !isSurface(channel)) return false;
-  return PLAYBOOK_TOPICS[guideContextOf({ platform, surface: channel ?? surface })].includes(topic);
+  const active = activeOf(variant);
+  return servedPlaybookTopics({ ...active, surface: channel ?? active.surface }).includes(topic);
+}
+
+function activeOf({ platform, surface, env }: Variant): ActiveBlocks {
+  return { platform, surface, ...sessionFactsOf(env, platform) };
 }

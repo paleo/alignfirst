@@ -69,14 +69,24 @@ Prepare the literal delegated prompt in a UTF-8 file, then launch the ordinary q
 
 For resume, use `{{CMD}} code resume <sessionId> --message-file <path> --quiet --meta <fresh-run-key>` from the original worktree. A Pi agent must resume from its recorded directory. Use safe shell quoting for paths and options; never interpolate raw user text into a command. A quoted heredoc with `--message-file -` is another literal-input route.
 
+{{#interactive}}
 Retain the handle, key and cwd as soon as start returns; **do not wait for the `Session file:` control line**. End the launch turn with an acknowledgement in the user's language, then call no tool and do not poll while waiting. A completion notice is only a wake hint.
+{{/interactive}}
+{{#nonInteractive}}
+Retain the handle, key and cwd as soon as start returns; **do not wait for the `Session file:` control line**. End the launch turn, then call no tool and do not poll while waiting. A completion notice is only a wake hint.
+{{/nonInteractive}}
 
 On a notice:
 
 1. Query `background` with `{"action":"status","id":"<returned-job-id>"}` first. This event-triggered ownership check is not a waiting or polling loop. Disregard an inactive origin or an unknown, retired or cleared handle: it can be a stale native notice after clear, navigation or reload, and it authorizes no workflow action. A still-running job authorizes no completion report.
 2. For a current-owner terminal job, run `{{CMD}} code status <exact-file> --result` from its original worktree. If the path is not yet known, use `{{CMD}} code status --meta <unique-run-key> --result` there. Resolve the returned `sessionFile:` relative to that worktree when necessary, retain its exact path, and use that path thereafter. Never fall back to the newest workspace or ticket run when identity is unknown. A launch can fail before creating a run file; report that failure instead of choosing another run.
 3. This response is authoritative. Inspect the background output with `action: "output"`, or the durable transcript, only for a specific diagnostic need.
+{{#interactive}}
 4. Continue authorized verification and dependent work, or ask genuine user questions and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate reporting or launch successor work twice. Never rerun coding merely to retry reporting.
+{{/interactive}}
+{{#nonInteractive}}
+4. Continue authorized verification and dependent work, or ask genuine questions through the question channel and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate handling or launch successor work twice. Never rerun coding merely to retry reporting.
+{{/nonInteractive}}
 
 A notice can arrive late, twice or not at all: validate ownership as above.
 
@@ -88,15 +98,30 @@ Cancel through `background` with `{"action":"stop","id":"<returned-job-id>"}`.
 
 Launch with `run_in_background`, and pass `timeout` set to the maximum your Bash tool description states. When sandboxing is enabled, run `{{CMD}} code` with the sandbox disabled: the agent needs network and writes outside the project.
 
+{{#interactive}}
 Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling. When Claude Code wakes the session as the command exits, run `{{CMD}} code status <session-file> --result` and report here.
+{{/interactive}}
+{{#nonInteractive}}
+Retain the initial `Session file: <path>` control line. End the launch turn without polling. When Claude Code wakes the session as the command exits, run `{{CMD}} code status <session-file> --result` and continue.
+{{/nonInteractive}}
 {{/claude}}
 
 {{#codex}}
 ### Your harness: Codex
 
+{{#interactive}}
 Use your established background-execution facility with no time limit, and request escalated permissions for `{{CMD}} code`. Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling.
+{{/interactive}}
+{{#nonInteractive}}
+Use your established background-execution facility with no time limit, and request escalated permissions for `{{CMD}} code`. Retain the initial `Session file: <path>` control line. End the launch turn without polling.
+{{/nonInteractive}}
 
+{{#interactive}}
 When a completion bridge wakes the session, run `{{CMD}} code status <session-file> --result` and report here. Where none is configured, the report waits for the user's next message: at the start of each later user turn, before anything else, run that command for every pending run, and report the ones that finished.
+{{/interactive}}
+{{#nonInteractive}}
+When a completion bridge wakes the session, run `{{CMD}} code status <session-file> --result` and continue.
+{{/nonInteractive}}
 {{/codex}}
 
 {{#agy}}
@@ -106,7 +131,12 @@ Run every `{{CMD}}` command with `run_command` and `BypassSandbox: true`. The sa
 
 Launch `{{CMD}} code … --quiet` as a background task: `IsDaemon: false` and the shortest `WaitMsBeforeAsync`. `--quiet` keeps the transcript out of the completion message, which carries the command's full output. A background task has no time limit.
 
+{{#interactive}}
 Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling. Antigravity wakes the session with a system message when the command exits: run `{{CMD}} code status <session-file> --result` then, and report here.
+{{/interactive}}
+{{#nonInteractive}}
+Retain the initial `Session file: <path>` control line. End the launch turn without polling. Antigravity wakes the session with a system message when the command exits: run `{{CMD}} code status <session-file> --result` then, and continue.
+{{/nonInteractive}}
 {{/agy}}
 {{/codingAgent}}
 
@@ -216,7 +246,7 @@ When asking a question (not executing a plan) with `new` and no protocol, the ag
 
 ## What the message carries
 
-The agent reads the project's instructions, documentation and work files on its own. The message carries what it cannot read: the task, the user's requirements and decisions, and the globally installed tools the task needs, each named as **globally installed**. Point at a review, a spec or a plan by its path instead of restating it. Your playbook stays with you, except where it says to pass a rule to the agent. A task you would have kept because it needs a global tool is one more thing to delegate.
+The agent reads the project's instructions, documentation and work files on its own. The message carries what it cannot read: the task, the user's requirements and decisions, and the globally installed tools the task needs, each named as **globally installed**. An agent that must wait on a ticket or a PR/MR is told about `{{CMD}} watch --guide`. Point at a review, a spec or a plan by its path instead of restating it. Your playbook stays with you, except where it says to pass a rule to the agent. A task you would have kept because it needs a global tool is one more thing to delegate.
 
 A protocol launch trusts the protocol and the work files. Its message carries the protocol's input, as the examples below show, and nothing about how to apply the protocol. Without a request file, the input of `spec` or `aad` is the user's request, complete and faithful. Relay only what the user explicitly asked for that step, or what your instructions say about it, when the work files do not hold it.
 
@@ -240,7 +270,12 @@ For large work, do not rush. Decompose it yourself only when the concerns are tr
    For a main plan, end the message with *"Commit at each step."* This sentence belongs to the launch of the implementing session, never to a plan launch.
 4. **Commit** — use the suggested commit message from the spec file. After a main plan, the commits already exist; only commit what the run left uncommitted.
 
+{{#interactive}}
 Run the chain end to end. The plan is a step of the implementation, not a checkpoint for your user to clear: the moment it's written, launch the execution and tell your user in one line that it started.
+{{/interactive}}
+{{#nonInteractive}}
+Run the chain end to end. The plan is a step of the implementation, not a checkpoint: the moment it's written, launch the execution.
+{{/nonInteractive}}
 
 ### Where the plan runs
 
@@ -322,6 +357,11 @@ A question your reply skips or answers partially stays open under its topic. Acc
 
 **Technical questions** — architecture, patterns, existing behavior, anything answerable by reading the code. Never escalate these to the user. Push the agent to investigate: *"Explore the codebase to find out, and give me your opinion."*, *"Do not rush. Take the time to fully understand the situation first."*, *"What would be the elegant, proper, simple yet robust solution?"*, *"Check if a similar pattern is already implemented elsewhere in the codebase."*
 
+{{#interactive}}
 **Functional or UX questions** — product behavior, user-facing decisions, business rules. These need human judgement: escalate to your user under the agent's topic number, as "Questions for the user" in your working-session guide describes, then relay the answer.
+{{/interactive}}
+{{#nonInteractive}}
+**Functional or UX questions** — product behavior, user-facing decisions, business rules. Decide those where a wrong guess is cheap to correct. Ask the others through the question channel under the agent's topic number, as "Questions for the user" in your working-session guide describes.
+{{/nonInteractive}}
 
 When in doubt, ask the agent to explore first. Escalate only when the question truly cannot be answered from the codebase.

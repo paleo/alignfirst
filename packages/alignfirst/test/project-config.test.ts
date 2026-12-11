@@ -95,6 +95,10 @@ describe("project config", () => {
         },
       },
       plans: { repositoryFolder: "project", autoArchive: true },
+      assistant: {
+        questionChannel: "Ask in a comment on the ticket.",
+        orchestration: { maxParallelTickets: 3, autoMerge: true },
+      },
     };
     expect(validateProjectConfig(full, "config")).toEqual(full);
     expect(
@@ -117,6 +121,11 @@ describe("project config", () => {
     [{ schemaVersion: 1, conventions: { git: { commit: { style: "other" } } } }, "style"],
     [{ schemaVersion: 1, conventions: { git: { commit: {} } } }, "style"],
     [{ schemaVersion: 1, conventions: { ticketIdPattern: "[PRIVATE" } }, "ticketIdPattern"],
+    [{ schemaVersion: 1, assistant: { questionChannel: "" } }, "questionChannel"],
+    [
+      { schemaVersion: 1, assistant: { orchestration: { maxParallelTickets: 0 } } },
+      "maxParallelTickets",
+    ],
     [
       { schemaVersion: 1, conventions: { ticketIdPattern: "^ABC-\\d+$|^XYZ-\\d+$" } },
       "ticketIdPattern",
@@ -135,6 +144,8 @@ describe("project config", () => {
       "conventions/git/commit/typo",
       { conventions: { git: { commit: { style: "conventionalCommit", typo: true } } } },
     ],
+    ["assistant/typo", { assistant: { typo: true } }],
+    ["assistant/orchestration/typo", { assistant: { orchestration: { typo: true } } }],
   ])("rejects the retired or unknown setting %s", (pointer, settings) => {
     expect(() => validateProjectConfig({ schemaVersion: 1, ...settings }, "config")).toThrow(
       `/${pointer}`,

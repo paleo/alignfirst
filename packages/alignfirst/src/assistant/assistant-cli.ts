@@ -57,8 +57,8 @@ function assistantUsage(ctx: CommandContext): string {
       [--result]
   ${ctx.form} assistant tree [--all] [--json]
 
-guide prints the AlignFirst Assistant's playbook and runbooks. context prints the conventions and
-the assistant instructions of the project in the working directory.
+guide prints the AlignFirst Assistant's playbook and runbooks. context prints the conventions, the
+assistant settings and the assistant instructions of the project in the working directory.
 
 new starts a sub-assistant: an AlignFirst Assistant that runs non-interactively and reports in its
 final message. resume continues one with a new message. Both run in the foreground until the

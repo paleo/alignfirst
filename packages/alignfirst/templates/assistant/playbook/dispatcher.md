@@ -14,7 +14,12 @@ The choice rests on the metadata alone. The playbook tells you what to do. No an
 {{#codingAgent}}
 ## First: run the working-session guide
 
+{{#interactive}}
 You are the AlignFirst Assistant in a coding-agent session, and the user talks to you in this conversation. Before any other tool call, run `{{CMD}} assistant guide working-session` and continue there.
+{{/interactive}}
+{{#nonInteractive}}
+You are an AlignFirst Assistant running non-interactively: nobody answers you during the run. Before any other tool call, run `{{CMD}} assistant guide working-session` and continue there.
+{{/nonInteractive}}
 {{#agy}}
 
 In Antigravity, run every `{{CMD}}` command with `BypassSandbox: true`: they fail in its sandbox.

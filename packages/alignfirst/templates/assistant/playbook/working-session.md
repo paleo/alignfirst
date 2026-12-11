@@ -28,6 +28,9 @@ Claim first, then recover context.
 - `{{GUIDE}} code-review` — a requested review of a PR/MR or a branch, a review received from outside, or fixes pushed to a branch you reviewed. It holds the review workflow.
 - `{{GUIDE}} workspace-cleanup` — a teardown or cleanup request, and every PR/MR you observe merged.
 - `{{GUIDE}} project-rules` — a rule the user asks to retain, or something you learned about the project worth writing down.
+{{#subAssistants}}
+- `{{GUIDE}} orchestration` — a request to orchestrate a project: hand its ready tickets to sub-assistants and merge the results.
+{{/subAssistants}}
 
 ## Work on a request
 
@@ -133,7 +136,12 @@ Everything else is unchanged: the same runbooks, the same ticket rules, the same
 {{#conversation}}
 ### Step 2 — Recover the request
 
+{{#interactive}}
 The request comes from this conversation; later messages supply missing values or correct it. TICKET_ID comes from the user, a resource URL, the session's branch name when it carries one, or the ticket directory of a `.plans/` path the user names, such as a plan to execute. Branch, worktree, and dev-server URL live in the conversation under `[WORKSPACE]`.
+{{/interactive}}
+{{#nonInteractive}}
+The request is the message that started your run; a message that resumes it supplies an answer or a correction. TICKET_ID comes from the request, a resource URL, the session's branch name when it carries one, or the ticket directory of a `.plans/` path the request names, such as a plan to execute. Branch, worktree, and dev-server URL live in the conversation under `[WORKSPACE]`.
+{{/nonInteractive}}
 {{/conversation}}
 
 ### Step 3 — Resolve deferred context
@@ -215,7 +223,12 @@ Read every user message as being about the project: something to do, investigate
 
 This procedure preserves a request before delegation. It applies to a detailed change request owned by one project, to a side ticket, and wherever a runbook asks for it. A side ticket reserved in Step 5 went through it: its request is already captured.
 
+{{#interactive}}
 1. Establish TICKET_ID when it is not known yet. For a detailed change request, create a ticket with a very short description in the user's language when the project's or deployment's instructions provide ticket-system access; otherwise ask the user for the ticket ID.
+{{/interactive}}
+{{#nonInteractive}}
+1. Establish TICKET_ID when it is not known yet. For a detailed change request, create a ticket with a very short description in the request's language when the project's or deployment's instructions provide ticket-system access; otherwise ask for the ticket ID through the question channel.
+{{/nonInteractive}}
 2. When this procedure established TICKET_ID, complete the known-ticket preflight of Step 3.
 3. Run `{{CMD}} ticket {TICKET_ID} --next request.md` and append FILE_NAME to TICKET_DIR, exactly as printed, to get the request-file path.
 4. Write the complete request to that path, later corrections included, in its language. You may fix typos; preserve every detail.
@@ -245,13 +258,26 @@ Feel free to do the rest yourself (except coding) when it's more practical.
 
 ### A background run moves the report
 
+{{#interactive}}
 A coding run launches in the background, as the delegation guide describes, and the launch ends the turn on its acknowledgement: each report moves to its run's completion. Runs in different worktrees can overlap, and one turn can launch several. The agent's completed turn does not complete the whole request.
+{{/interactive}}
+{{#nonInteractive}}
+A coding run launches in the background, as the delegation guide describes, and the launch ends the turn: the work continues on its run's completion. Runs in different worktrees can overlap, and one turn can launch several. The agent's completed turn does not complete the whole request.
+{{/nonInteractive}}
 
-A wait on something external, such as a CI run, a deployment or a review, never blocks the session. Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back, or check again on a later turn. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
+A wait on something external, such as a CI run, a deployment or a review, never blocks the session. Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back, or check again on a later turn. On a ticket, a ticket list or a PR/MR, that task is a watch: run `{{CMD}} watch --guide` and follow it. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
+{{#oc}}
+Every `{{CMD}} watch` command takes `--owner <KEY>`, with this session's key, and `watch next` chains the completion wake as a coding run does in `{{GUIDE}} code`.
+{{/oc}}
 
 ### Questions for the user
 
+{{#interactive}}
 A decision on the work itself — behavior, scope, design — reaches the user as a numbered topic, whether the agent raised it or you did. A value or an approval that a procedure asks for keeps that procedure's wording: a ticket ID, a project path, a work-files approval, a lifecycle confirmation, the consultation's ticket question.
+{{/interactive}}
+{{#nonInteractive}}
+A decision on the work itself — behavior, scope, design — that you must not guess goes through the question channel as a numbered topic, whether the agent raised it or you did ("Running without a user" in the playbook). A value or an approval that a procedure asks for keeps that procedure's wording: a ticket ID, a project path, a work-files approval, a lifecycle confirmation, the consultation's ticket question.
+{{/nonInteractive}}
 
 Avoid walls of text. Preserve the user's attention for what matters. Assume the user has read neither the ticket, the code, nor the agent's messages. Each question carries the context needed to answer it. Technical language is welcome.
 
@@ -272,8 +298,10 @@ Topic identifiers:
 - Identifiers stay stable across rounds. A follow-up within a topic is `T1.1` or `A1.1`. A question the user leaves unanswered stays open under its topic.
 - When several agent sessions have open topics, head each session's blocks with a line naming it, such as "Questions on the review fixes". Ask back when an answer fits more than one open topic.
 {{#codingAgent}}
+{{#interactive}}
 
 Do not use your question tool. Ask in plain text: your questions open a real discussion, a multiple-choice widget closes it.
+{{/interactive}}
 {{/codingAgent}}
 
 ### Plan files are the agent's material

@@ -1,4 +1,5 @@
 import type { Platform } from "../harness.js";
+import { ALLOW_SUB_ASSISTANTS_VARIABLE, ASSISTANT_ID_VARIABLE } from "../harness-variables.js";
 import { CODING_AGENTS, type CodingAgent } from "../../code/coding-agent.js";
 import { renderCommandForm } from "../../command-form.js";
 import { readTemplate } from "../../templates.js";
@@ -17,16 +18,25 @@ const SURFACE_BLOCKS = {
 } as const satisfies Record<string, Surface>;
 
 // Derived facts: `ocThread` holds on Slack and Discord; `conversation` in an app conversation and
-// under codingAgent.
+// under codingAgent; `interactive` unless `nonInteractive` holds.
 const OC_THREAD = "ocThread";
 const CONVERSATION = "conversation";
+const SESSION_BLOCKS = ["interactive", "nonInteractive", "subAssistants"] as const;
 
 const MARKER = /^\{\{([#/])([A-Za-z]+)\}\}$/;
 
 // The OpenClaw surface a guide is rendered for.
 export type Surface = (typeof SURFACES)[number];
 
-export interface ActiveBlocks {
+// codingAgent only.
+export interface SessionFacts {
+  // A sub-assistant: nobody answers during the run.
+  nonInteractive?: boolean;
+  // The session may start sub-assistants.
+  subAssistants?: boolean;
+}
+
+export interface ActiveBlocks extends SessionFacts {
   platform: Platform;
   surface?: Surface; // openclaw only
   // codingAgent only. Absent when the harness is unrecognized: every harness block then holds.
@@ -43,9 +53,23 @@ type BlockName =
   | SurfaceBlock
   | CodingAgent
   | typeof OC_THREAD
-  | typeof CONVERSATION;
+  | typeof CONVERSATION
+  | SessionBlock;
 type PlatformBlock = keyof typeof PLATFORM_BLOCKS;
 type SurfaceBlock = keyof typeof SURFACE_BLOCKS;
+type SessionBlock = (typeof SESSION_BLOCKS)[number];
+
+// A sub-assistant carries its assistant ID. It may start sub-assistants only with the permission;
+// an interactive coding-agent session always may.
+export function sessionFactsOf(env: NodeJS.ProcessEnv, platform: Platform): SessionFacts {
+  if (platform !== "codingAgent") return {};
+  const assistantId = env[ASSISTANT_ID_VARIABLE];
+  const nonInteractive = assistantId !== undefined && assistantId !== "";
+  return {
+    nonInteractive,
+    subAssistants: !nonInteractive || env[ALLOW_SUB_ASSISTANTS_VARIABLE] === "1",
+  };
+}
 
 // Renders `templates/assistant/<name>`, with the guide command of the render and the background
 // command among the placeholders.
@@ -91,7 +115,7 @@ export function renderTemplate(
 // A block is `{{#<name>}}` … `{{/<name>}}`, each marker alone on its line, and names a fact. A
 // platform block sits at the top level. A surface block and `ocThread` never sit inside a
 // `codingAgent` block. A harness block sits inside a `codingAgent` block, never inside another
-// harness block. `conversation` sits anywhere.
+// harness block. `conversation`, `interactive`, `nonInteractive` and `subAssistants` sit anywhere.
 // A line is kept when every block around it holds. The runs of empty lines that removed blocks
 // leave collapse to one.
 export function renderBlocks(text: string, active: ActiveBlocks, templateName: string): string {
@@ -118,6 +142,9 @@ export function renderBlocks(text: string, active: ActiveBlocks, templateName: s
 function isActive(name: BlockName, active: ActiveBlocks): boolean {
   if (name === OC_THREAD) return active.surface === "slack" || active.surface === "discord";
   if (name === CONVERSATION) return active.surface === "app" || active.platform === "codingAgent";
+  if (name === "interactive") return active.nonInteractive !== true;
+  if (name === "nonInteractive") return active.nonInteractive === true;
+  if (name === "subAssistants") return active.subAssistants === true;
   if (isCodingAgent(name)) return active.harness === undefined || active.harness === name;
   if (isPlatformBlock(name)) return active.platform === PLATFORM_BLOCKS[name];
   return active.surface === SURFACE_BLOCKS[name];
@@ -154,7 +181,7 @@ function openBlock(
     }
     return { name, line };
   }
-  if (name === CONVERSATION) return { name, line };
+  if (name === CONVERSATION || isSessionBlock(name)) return { name, line };
   throw blockError(templateName, line, `unknown block "${name}"`);
 }
 
@@ -172,8 +199,13 @@ function isBlockName(name: string): name is BlockName {
     isSurfaceBlock(name) ||
     isCodingAgent(name) ||
     name === OC_THREAD ||
-    name === CONVERSATION
+    name === CONVERSATION ||
+    isSessionBlock(name)
   );
+}
+
+function isSessionBlock(name: string): name is SessionBlock {
+  return (SESSION_BLOCKS as readonly string[]).includes(name);
 }
 
 function isPlatformBlock(name: string): name is PlatformBlock {

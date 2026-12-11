@@ -53,15 +53,29 @@ export const PLAYBOOK_TOPICS: Record<GuideContext, readonly string[]> = {
   ],
 };
 
+// The playbook topics served, in the codingAgent context, only to a session that may start
+// sub-assistants.
+export const SUB_ASSISTANT_TOPICS: readonly string[] = ["orchestration"];
+
 // The topics outside the playbook: the manuals of `code` and `project`.
 export const SPECIAL_TOPICS: readonly string[] = ["code", "project"];
 
-// Every topic of `alignfirst assistant guide`, whatever the surface.
+// Every topic of `alignfirst assistant guide`, whatever the surface and the session.
 export const RUNBOOKS: readonly string[] = [
-  ...new Set([...SPECIAL_TOPICS, ...Object.values(PLAYBOOK_TOPICS).flat()]),
+  ...new Set([
+    ...SPECIAL_TOPICS,
+    ...Object.values(PLAYBOOK_TOPICS).flat(),
+    ...SUB_ASSISTANT_TOPICS,
+  ]),
 ];
 
 export type GuideContext = "thread" | "app" | "codingAgent";
+
+// The playbook topics a render serves.
+export function servedPlaybookTopics(active: ActiveBlocks): readonly string[] {
+  const topics = PLAYBOOK_TOPICS[guideContextOf(active)];
+  return active.subAssistants === true ? [...topics, ...SUB_ASSISTANT_TOPICS] : topics;
+}
 
 export function guideContextOf(active: ActiveBlocks): GuideContext {
   if (active.platform === "codingAgent") return "codingAgent";
@@ -70,6 +84,6 @@ export function guideContextOf(active: ActiveBlocks): GuideContext {
 
 export function surfacesServing(topic: string): Surface[] {
   return SURFACES.filter((surface) =>
-    PLAYBOOK_TOPICS[guideContextOf({ platform: "openclaw", surface })].includes(topic),
+    servedPlaybookTopics({ platform: "openclaw", surface }).includes(topic),
   );
 }
