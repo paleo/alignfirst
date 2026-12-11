@@ -152,6 +152,8 @@ The prompt reaches the agent through stdin. An adapter may wrap it (`formatInput
 
 A profile's `unset` removes any of them.
 
+A run without `RunConfig.sessionFilePath` keeps no transcript and seals nothing, at completion or on termination. Its only caller is the judge of a command watch, through `runOneShot` (`src/code/one-shot.ts`): see [The Judge](watch-architecture.md#the-judge).
+
 ### Session File
 
 The session file is the durable handoff of a run. Its frontmatter holds `role` and the keys of an assistant run (see [Sub-Assistants](#sub-assistants)), `profile` (named selection or null), `agent`, the user-facing `model`, the `effort` (null for the native default; an absent key reads as null), `sessionId`, `status` (`running`, then `succeeded` or `failed`) and an optional `exitReason` (`completed`, `error`, `terminated`, `auth_required` or `wake_cap`); a `---- Result ----` block closes it. The block lists every completed response oldest first, separated by `---- Later result ----`. Each non-empty Claude `result`, each Pi assistant message ending with `stop` and Antigravity's successful `result` count as a response. Earlier responses also precede failure or termination text. The completion turn reads it with `alignfirst code status --result`. A response containing `---- Result ----` on its own line can be truncated by status because the legacy format also uses that line as its boundary. Fixing this ambiguity requires unambiguous payload framing with legacy-file support; it remains a follow-up limitation. String metadata containing control characters is JSON-quoted on one physical line, preserving embedded newlines in exact profile/model names through completion and resume.

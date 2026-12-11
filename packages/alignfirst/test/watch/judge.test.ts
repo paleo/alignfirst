@@ -1,0 +1,172 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { SESSION_DIR_NAMES } from "../../src/plans/session-dirs.js";
+import { listWatches } from "../../src/watch/watch-store.js";
+import { makeTempDir, runMain, writeConfig } from "../helpers.js";
+import { type FakeAgent, installFakeAgent, installFakePi, quote } from "../code/stand-ins.js";
+import { installFakeCli } from "./fake-cli.js";
+
+let base: string;
+let home: string;
+let project: string;
+let stateFile: string;
+let responseFile: string;
+let runsFile: string;
+let claude: FakeAgent;
+
+beforeEach(() => {
+  base = makeTempDir("alignfirst-judge-");
+  home = join(base, "home");
+  project = join(base, "project");
+  mkdirSync(join(project, ".plans"), { recursive: true });
+  stateFile = join(base, "state.txt");
+  responseFile = join(base, "response.json");
+  runsFile = join(base, "runs.txt");
+  writeConfig(home, { code: { harness: "claude" } });
+  // Counts its runs, then prints the final response in Claude's stream format.
+  claude = installFakeAgent(
+    base,
+    "claude",
+    `printf 'run\\n' >> ${quote(runsFile)}\ncat ${quote(responseFile)}`,
+  );
+});
+
+afterEach(() => {
+  rmSync(base, { recursive: true, force: true });
+});
+
+function run(args: string[], path = claude.path) {
+  return runMain(["watch", ...args], { cwd: project, home, env: { PATH: path, HOME: home } });
+}
+
+function respond(text: string): void {
+  writeFileSync(responseFile, JSON.stringify({ type: "result", result: text, session_id: "j1" }));
+}
+
+async function addJudgedWatch(path?: string): Promise<void> {
+  writeFileSync(stateFile, "build: running\n");
+  const add = ["add", "command", "--run", `cat ${quote(stateFile)}`, "--owner", "o"];
+  const result = await run([...add, "--judge", "the build finished"], path);
+  expect(result.code, result.stderr).toBe(0);
+}
+
+async function next(path?: string): Promise<{ type: string; summary: string }[]> {
+  const result = await run(["next", "--owner", "o", "--json", "--timeout", "1s"], path);
+  expect(result.code, result.stderr).toBe(0);
+  return JSON.parse(result.stdout);
+}
+
+function judgeRuns(): number {
+  return existsSync(runsFile) ? readFileSync(runsFile, "utf8").split("\n").length - 1 : 0;
+}
+
+describe("the judge of a command watch", () => {
+  it("turns a positive verdict into one event with the judge's summary", async () => {
+    await addJudgedWatch();
+    writeFileSync(stateFile, "build: passed\n");
+    respond("VERDICT: yes\nSUMMARY: the build passed");
+    const events = await next();
+    expect(events).toEqual([
+      expect.objectContaining({ type: "changed", summary: "the build passed" }),
+    ]);
+  });
+
+  it("drops a negative verdict and judges the same output only once", async () => {
+    await addJudgedWatch();
+    writeFileSync(stateFile, "build: still running\n");
+    respond("VERDICT: no\nSUMMARY: the build still runs");
+    expect(await next()).toEqual([]);
+    expect(await next()).toEqual([]);
+    expect(judgeRuns()).toBe(1);
+  });
+
+  it("counts a malformed response as a failed poll and judges the change again", async () => {
+    await addJudgedWatch();
+    writeFileSync(stateFile, "build: passed\n");
+    respond("Yes, the build finished.");
+    expect(await next()).toEqual([]);
+    expect(listWatches(home, "o")[0].failures).toBe(1);
+    respond("VERDICT: yes\nSUMMARY: the build passed");
+    expect(await next()).toEqual([expect.objectContaining({ summary: "the build passed" })]);
+  });
+
+  it("starts no agent while the output is unchanged", async () => {
+    await addJudgedWatch();
+    expect(await next()).toEqual([]);
+    expect(judgeRuns()).toBe(0);
+  });
+
+  it("leaves no session file", async () => {
+    await addJudgedWatch();
+    writeFileSync(stateFile, "build: passed\n");
+    respond("VERDICT: yes\nSUMMARY: the build passed");
+    expect(await next()).toHaveLength(1);
+    const entries = readdirSync(base, { recursive: true, encoding: "utf8" });
+    const sessionDirs: readonly string[] = SESSION_DIR_NAMES;
+    expect(entries.filter((entry) => sessionDirs.includes(basename(entry)))).toEqual([]);
+  });
+
+  it("runs the last accepted model of the profile, over its default model", async () => {
+    writeConfig(home, {
+      code: { harness: "claude", models: ["opus", "sonnet"], defaultModel: "opus" },
+    });
+    await addJudgedWatch();
+    writeFileSync(stateFile, "build: passed\n");
+    respond("VERDICT: yes\nSUMMARY: the build passed");
+    await next();
+    const { args } = claude.received();
+    expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
+  });
+
+  it("passes no model when the profile declares none and has no default", async () => {
+    writeConfig(home, { code: { harness: "pi" } });
+    const pi = installFakePi(base, "pi-judge", [
+      [
+        {
+          type: "message_end",
+          message: {
+            role: "assistant",
+            stopReason: "stop",
+            content: [{ type: "text", text: "VERDICT: yes\nSUMMARY: the build passed" }],
+            usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+          },
+        },
+        { type: "agent_settled", aborted: false },
+      ],
+    ]);
+    await addJudgedWatch(pi.path);
+    writeFileSync(stateFile, "build: passed\n");
+    expect(await next(pi.path)).toHaveLength(1);
+    expect(pi.received().args).not.toContain("--model");
+  });
+
+  it("adds no judged watch when no coding profile resolves", async () => {
+    rmSync(join(home, ".alignfirst", "settings.json"));
+    writeFileSync(stateFile, "build: running\n");
+    const add = ["add", "command", "--run", `cat ${quote(stateFile)}`, "--owner", "o"];
+    expect((await run([...add, "--judge", "the build finished"])).code).toBe(1);
+    expect(listWatches(home, "o")).toEqual([]);
+    expect((await run(add)).code).toBe(0);
+  });
+
+  it("rejects --judge on a platform source", async () => {
+    const gh = installFakeCli(base, "gh", {
+      "issue view 12 --json state,stateReason,title,body,labels,assignees,comments": {
+        state: "OPEN",
+        stateReason: "",
+        title: "Crash",
+        body: "Steps",
+        labels: [],
+        assignees: [],
+        comments: [],
+      },
+    });
+    const add = ["add", "github", "issue", "12", "--owner", "o"];
+    expect((await run([...add, "--judge", "closed"], gh.path)).code).toBe(1);
+    expect(listWatches(home, "o")).toEqual([]);
+    expect((await run(add, gh.path)).code).toBe(0);
+  });
+});

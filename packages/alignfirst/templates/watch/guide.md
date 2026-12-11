@@ -8,17 +8,18 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 {{CMD}} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>]) [--repo <owner/name>]
 {{CMD}} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>]) [--repo <group/project>]
 {{CMD}} watch add linear (issue <id> | issues [-- <linearis issues list filters>]) [--cli <executable>]
-{{CMD}} watch add command --run "<shell command>"
+{{CMD}} watch add command --run "<shell command>" [--judge "<condition>"]
 {{CMD}} watch list [--all] [--json]
 {{CMD}} watch remove (<name>... | --all)
 {{CMD}} watch next [--timeout <duration>] [--json]
 ```
 
 - `add` polls once and stores the result as the baseline. It fails when the platform CLI is missing, unauthenticated or rejects the target. Run it from the project: the platform CLI runs from that directory at every poll.
-- `--name <name>` names the watch; the default derives from the source, such as `github-pr-17`. `--interval` sets the time between polls: `30s`, `5m`, `1h`; minimum `10s`, default `1m`.
+- `--name <name>` names the watch; the default derives from the source, such as `github-pr-17`. `--interval` sets the time between polls: `30s`, `5m`, `1h`; minimum `10s`, default `1m`, or `5m` with `--judge`.
 - A list watch passes everything after `--` to the list command, so its own options come first. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
 - `--cli` names the Linearis executable, `linearis` by default, or a project launcher that selects the workspace.
 - A command watch reports a change of its standard output. A nonzero exit is a failed poll.
+- `--judge "<condition>"` makes a command watch report a change only when it meets the condition, with a one-line summary. Each change costs one small coding-agent run, which decides from the previous and the new output.
 - `watch next` exits `0`. Without an event before `--timeout`, or when no watch is left, it prints `No event.` (`[]` with `--json`). One `watch next` runs per owner.
 
 {{#codingAgent}}
@@ -37,7 +38,7 @@ One line per event: `[<watch>] <type>: <summary>`.
 | An issue | `state`, `edited` (title or description), `labels`, `assignees`, `comment` (one per comment, with its author) |
 | A PR/MR | `state` (merged, closed, reopened, draft, ready), `commits` (new head), `review` (author and verdict), `comment`, `checks` (all settled, or a first failure, with counts), `mergeability` |
 | An issue list | `entered`, `left` |
-| A command | `changed`, with an excerpt of the added and removed lines |
+| A command | `changed`, with an excerpt of the added and removed lines, or the judge's summary |
 | Any watch | `failing`, after 5 consecutive failed polls |
 
 An event names what changed, without the content: read the details with the platform CLI. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.

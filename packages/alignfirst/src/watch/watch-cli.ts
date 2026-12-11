@@ -4,6 +4,7 @@ import { type ActiveBlocks, renderTemplate } from "../assistant/guide/render-tem
 import { platformOf, resolveAssistantHarness } from "../assistant/harness.js";
 import { resolveCallerIdentity } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
+import { resolveOneShotProfile } from "../code/one-shot.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { parseCommandArgs } from "../parse-args.js";
@@ -28,6 +29,8 @@ const DURATION_PATTERN = /^([1-9]\d*)(s|m|h)$/;
 const DURATION_UNITS_MS: Readonly<Record<string, number>> = { s: 1_000, m: 60_000, h: 3_600_000 };
 const MIN_INTERVAL_MS = 10_000;
 const DEFAULT_INTERVAL_MS = 60_000;
+// A judged change costs an agent run.
+const DEFAULT_JUDGED_INTERVAL_MS = 300_000;
 const DEFAULT_LINEAR_CLI = "linearis";
 const PLATFORM_TARGETS = {
   github: ["issue", "pr", "issues"],
@@ -72,14 +75,17 @@ function watchUsage(form: string): string {
   ${form} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>]) [--repo <owner/name>]
   ${form} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>]) [--repo <group/project>]
   ${form} watch add linear (issue <id> | issues [-- <linearis issues list filters>]) [--cli <executable>]
-  ${form} watch add command --run "<shell command>"
+  ${form} watch add command --run "<shell command>" [--judge "<condition>"]
   ${form} watch list [--all] [--json]
   ${form} watch remove (<name>... | --all)
   ${form} watch next [--timeout <duration>] [--json]
   ${form} watch --guide
 
 add options: --name <name> (default: derived from the source, such as github-pr-17) and
---interval <duration> (such as 30s, 5m, 1h; minimum 10s, default 1m).
+--interval <duration> (such as 30s, 5m, 1h; minimum 10s, default 1m, or 5m with --judge).
+
+--judge reports a changed command output only when a one-shot coding agent finds that the change
+meets the condition. Each change costs one run of the smallest model of the project's profile.
 
 Every command takes --owner <key>. A watch belongs to its owner, by default the caller identity:
 ALIGNFIRST_ASSISTANT_ID for a sub-assistant, else the session ID of the detected coding agent.
@@ -116,6 +122,7 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
         repo: { type: "string" },
         cli: { type: "string" },
         run: { type: "string" },
+        judge: { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
       strict: true,
@@ -127,6 +134,7 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
     return 0;
   }
   const source = buildSource(positionals, values, filters);
+  const judge = nonBlank(values.judge, "--judge") ?? null;
   const owner = resolveOwner(ctx, values.owner);
   const name = values.name ?? defaultName(source);
   if (!isWatchName(name)) {
@@ -134,7 +142,8 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
       `Error: invalid watch name "${name}": use letters, digits, ".", "_" and "-". Pass --name.`,
     );
   }
-  const intervalMs = parseInterval(values.interval);
+  const intervalMs = parseInterval(values.interval, judge !== null);
+  if (judge !== null) assertJudgeProfile(ctx);
   assertAvailable(ctx, owner, name);
   const snapshot = await pollBaseline(ctx, source);
   assertAvailable(ctx, owner, name);
@@ -145,7 +154,7 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
     source,
     dir: ctx.cwd,
     intervalMs,
-    judge: null,
+    judge,
     snapshot,
     pending: [],
     failures: 0,
@@ -168,10 +177,12 @@ function splitFilters(args: string[]): SplitArgs {
   return { own: args.slice(0, end), filters: args.slice(end + 1) };
 }
 
+// The options that apply to some sources only.
 interface SourceOptions {
   repo?: string;
   cli?: string;
   run?: string;
+  judge?: string;
 }
 
 function buildSource(
@@ -181,7 +192,7 @@ function buildSource(
 ): WatchSource {
   const [kind, ...rest] = positionals;
   if (kind === "command") {
-    assertOptionsOf("command", options, ["run"]);
+    assertOptionsOf("command", options, ["run", "judge"]);
     if (rest.length > 0) throw new CliError(`Error: unexpected argument "${rest[0]}".`);
     if (filters !== undefined) throw new CliError("Error: a command watch takes no filters.");
     if (options.run === undefined || options.run.trim() === "") {
@@ -207,7 +218,7 @@ function assertOptionsOf(
   options: SourceOptions,
   accepted: (keyof SourceOptions)[],
 ): void {
-  for (const option of ["repo", "cli", "run"] as const) {
+  for (const option of ["repo", "cli", "run", "judge"] as const) {
     if (options[option] !== undefined && !accepted.includes(option)) {
       throw new CliError(`Error: --${option} does not apply to a ${kind} watch.`);
     }
@@ -271,8 +282,8 @@ function defaultName(source: WatchSource): string {
   return `${source.kind}-${target.type}-${target.id}`;
 }
 
-function parseInterval(value: string | undefined): number {
-  if (value === undefined) return DEFAULT_INTERVAL_MS;
+function parseInterval(value: string | undefined, judged: boolean): number {
+  if (value === undefined) return judged ? DEFAULT_JUDGED_INTERVAL_MS : DEFAULT_INTERVAL_MS;
   const intervalMs = parseDuration(value, "--interval");
   if (intervalMs < MIN_INTERVAL_MS) throw new CliError("Error: --interval is at least 10s.");
   return intervalMs;
@@ -297,6 +308,18 @@ function resolveOwner(ctx: CommandContext, owner: string | undefined): string {
   throw new CliError(
     "Error: no caller identity in this environment. Pass --owner <key>: the same key on every watch command.",
   );
+}
+
+// A judge whose profile does not resolve would fail at every change.
+function assertJudgeProfile(ctx: CommandContext): void {
+  try {
+    resolveOneShotProfile(ctx, ctx.cwd);
+  } catch (error) {
+    throw new CliError(
+      "Error: the judge has no coding-agent profile in this directory, so no watch was added: " +
+        errorMessage(error).replace(/^Error: /, ""),
+    );
+  }
 }
 
 function assertAvailable(ctx: CommandContext, owner: string, name: string): void {
@@ -361,9 +384,10 @@ function renderWatches(records: WatchRecord[], indent: string): string {
 }
 
 function describeWatch(record: WatchRecord): string {
+  const judge = record.judge === null ? "" : ` --judge ${JSON.stringify(record.judge)}`;
   const parts = [
     record.name,
-    describeSource(record.source),
+    `${describeSource(record.source)}${judge}`,
     `every ${formatDuration(record.intervalMs)}`,
     `polled ${record.polledAt}`,
   ];

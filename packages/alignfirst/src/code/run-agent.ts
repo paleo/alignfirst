@@ -43,7 +43,8 @@ const SESSION_IDENTITY_VARIABLES = [
 export interface RunConfig {
   role: RunRole;
   prompt: string;
-  sessionFilePath: string;
+  // Absent: the run keeps no transcript and seals nothing.
+  sessionFilePath?: string;
   nativeContext?: string;
   authenticationFailure: AuthenticationFailure;
   cwd: string;
@@ -176,22 +177,24 @@ export async function runAgent(
     : selectResult(config, adapter, state, assessment, outcome, failed);
   // Durable identity belongs to the requested conversation, even when native validation fails.
   const sessionId = config.resume ?? assessment.sessionId ?? null;
-  applyCompletion(config.sessionFilePath, {
-    status: failed ? "failed" : "succeeded",
-    endedAt: new Date().toISOString(),
-    exitReason: authRequired
-      ? "auth_required"
-      : failed
-        ? "error"
-        : assessment.wakeCapped === true
-          ? "wake_cap"
-          : "completed",
-    sessionId,
-    result: formatResults(state.earlierResults, result),
-    contextTokens: assessment.contextTokens ?? null,
-    contextCompacted: assessment.contextCompacted ?? false,
-    contextTokensError: assessment.contextTokensError ?? null,
-  });
+  if (config.sessionFilePath !== undefined) {
+    applyCompletion(config.sessionFilePath, {
+      status: failed ? "failed" : "succeeded",
+      endedAt: new Date().toISOString(),
+      exitReason: authRequired
+        ? "auth_required"
+        : failed
+          ? "error"
+          : assessment.wakeCapped === true
+            ? "wake_cap"
+            : "completed",
+      sessionId,
+      result: formatResults(state.earlierResults, result),
+      contextTokens: assessment.contextTokens ?? null,
+      contextCompacted: assessment.contextCompacted ?? false,
+      contextTokensError: assessment.contextTokensError ?? null,
+    });
+  }
   return {
     status: failed ? "failed" : "succeeded",
     authRequired,
@@ -323,7 +326,9 @@ function emitLine(
 ): void {
   const rendered = adapter.interpretLine(line, state);
   if (rendered === undefined) return;
-  appendTranscript(config.sessionFilePath, `${rendered}\n`);
+  if (config.sessionFilePath !== undefined) {
+    appendTranscript(config.sessionFilePath, `${rendered}\n`);
+  }
   if (config.quiet !== true) out.write(`${rendered}\n`);
 }
 
@@ -401,7 +406,7 @@ interface TerminationGuard {
 function guardChildLifecycle(
   child: ChildProcess,
   agent: AgentControl,
-  sessionFilePath: string,
+  sessionFilePath: string | undefined,
   state: AgentProtocolState,
 ): TerminationGuard {
   // Set by the first signal.
@@ -414,11 +419,7 @@ function guardChildLifecycle(
     sealAndExit = () => {
       release();
       agent.killGroup();
-      try {
-        applyCompletion(sessionFilePath, buildTerminationUpdate(signal, state, new Date()));
-      } catch {
-        // Session sealing is best-effort when the file is missing or malformed.
-      }
+      if (sessionFilePath !== undefined) sealTerminated(sessionFilePath, signal, state);
       process.exit(128 + constants.signals[signal]);
     };
     ignoreOutputErrors();
@@ -436,6 +437,18 @@ function guardChildLifecycle(
   // Covers an exit that bypasses the signal handler.
   process.on("exit", agent.killGroup);
   return { isTerminating: () => sealAndExit !== undefined, release };
+}
+
+function sealTerminated(
+  sessionFilePath: string,
+  signal: NodeJS.Signals,
+  state: AgentProtocolState,
+): void {
+  try {
+    applyCompletion(sessionFilePath, buildTerminationUpdate(signal, state, new Date()));
+  } catch {
+    // Session sealing is best-effort when the file is missing or malformed.
+  }
 }
 
 // A closed reader or a hung-up terminal must not interrupt the cleanup and the sealing.

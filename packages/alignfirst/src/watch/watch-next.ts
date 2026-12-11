@@ -8,7 +8,15 @@ import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { acquirePidLock, type PidLock } from "../pid-lock.js";
-import { compareReading, type EventDraft, failureEvents, type Snapshot } from "./events.js";
+import {
+  type Comparison,
+  compareReading,
+  type EventDraft,
+  failureEvents,
+  type Reading,
+  type Snapshot,
+} from "./events.js";
+import { judgeChange } from "./judge.js";
 import { readSource } from "./sources/read-source.js";
 import {
   listWatches,
@@ -145,13 +153,32 @@ async function poll(
 ): Promise<PollOutcome> {
   try {
     const reading = await readSource(record.source, record.dir, { env: ctx.env, signal });
-    return { ...compareReading(record.snapshot, reading), failures: 0 };
+    return { ...(await compare(ctx, record, reading)), failures: 0 };
   } catch (error) {
     if (signal.aborted) throw error;
     const failures = record.failures + 1;
     const events = failureEvents(failures, errorMessage(error));
     return { events, snapshot: record.snapshot, failures };
   }
+}
+
+// The judge of a watch decides whether a changed output makes an event.
+async function compare(
+  ctx: CommandContext,
+  record: WatchRecord,
+  reading: Reading,
+): Promise<Comparison> {
+  const comparison = compareReading(record.snapshot, reading);
+  const { judge, snapshot } = record;
+  if (judge === null || snapshot.kind !== "output" || reading.kind !== "output") return comparison;
+  if (snapshot.text === reading.text) return comparison;
+  const events = await judgeChange(ctx, {
+    condition: judge,
+    dir: record.dir,
+    previous: snapshot.text,
+    current: reading.text,
+  });
+  return { events, snapshot: comparison.snapshot };
 }
 
 function toEvent(record: WatchRecord, event: EventDraft, at: string): WatchEvent {
