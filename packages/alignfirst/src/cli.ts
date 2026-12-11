@@ -103,8 +103,8 @@ export async function main(options?: MainOptions): Promise<number> {
     env,
     home: options?.home ?? env.HOME ?? env.USERPROFILE ?? homedir(),
     stdin: options?.stdin ?? process.stdin,
-    stdout: options?.stdout ?? tolerateClosedReader(process.stdout),
-    stderr: options?.stderr ?? tolerateClosedReader(process.stderr),
+    stdout: options?.stdout ?? process.stdout,
+    stderr: options?.stderr ?? process.stderr,
     form: invocationForm.withArgs,
     runnerForm: runnerForm.base,
     invocation,
@@ -158,15 +158,6 @@ export async function main(options?: MainOptions): Promise<number> {
     ctx.stderr.write(`${error.message}\n`);
     return 1;
   }
-}
-
-// A reader that closes early raises `EPIPE` on the stream. Unhandled, it would crash the CLI: the
-// command that must know reads the failure from its write.
-function tolerateClosedReader(stream: NodeJS.WriteStream): NodeJS.WriteStream {
-  stream.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") throw error;
-  });
-  return stream;
 }
 
 function isSettingsExempt(command: string, args: string[]): boolean {

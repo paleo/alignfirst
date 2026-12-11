@@ -15,9 +15,11 @@ import { RESERVED_FILTER_FLAGS, readSource } from "./sources/read-source.js";
 import { runWatchNext } from "./watch-next.js";
 import {
   createWatch,
+  isOwnerKey,
   isWatchName,
   listOwners,
   listWatches,
+  MAX_ENCODED_OWNER_LENGTH,
   removeWatch,
   type WatchRecord,
   type WatchSource,
@@ -301,7 +303,16 @@ function parseDuration(value: string, option: string): number {
   return Number(amount) * DURATION_UNITS_MS[unit];
 }
 
+// Every watch command resolves its owner here, so that all of them accept the same keys.
 function resolveOwner(ctx: CommandContext, owner: string | undefined): string {
+  const key = ownerKey(ctx, owner);
+  if (isOwnerKey(key)) return key;
+  throw new CliError(
+    `Error: the owner key is too long: at most ${MAX_ENCODED_OWNER_LENGTH} characters once percent-encoded.`,
+  );
+}
+
+function ownerKey(ctx: CommandContext, owner: string | undefined): string {
   if (owner !== undefined) {
     if (owner.trim() === "") throw new CliError("Error: --owner is blank.");
     return owner;

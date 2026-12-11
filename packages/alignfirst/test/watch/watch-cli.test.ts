@@ -103,6 +103,12 @@ describe("watch add", () => {
     expect(listWatches(home, "o")).toEqual([]);
   });
 
+  it("refuses an owner key whose directory name would exceed a file name", async () => {
+    const result = await run(["add", "command", "--run", "echo x", "--owner", "o".repeat(230)]);
+    expect(result.code).toBe(1);
+    expect(existsSync(join(home, ".alignfirst", "watches"))).toBe(false);
+  });
+
   it("keeps the records private to their owner", async () => {
     await run(["add", "command", "--run", "echo x", "--owner", "o"]);
     const directory = ownerDirectory(home, "o");

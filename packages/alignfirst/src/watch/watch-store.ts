@@ -6,6 +6,9 @@ import { errorMessage, isNodeError } from "../errors.js";
 import type { Snapshot } from "./events.js";
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// The owner directory and the lock's staging name, `<owner>.<uuid>.tmp`, fit the 255-byte limit of
+// a file name.
+export const MAX_ENCODED_OWNER_LENGTH = 200;
 const RECORD_EXTENSION = ".json";
 // The records hold command outputs: only their owner reads them.
 const DIRECTORY_MODE = 0o700;
@@ -78,6 +81,10 @@ export interface WatchEvent {
 
 export function isWatchName(name: string): boolean {
   return NAME_PATTERN.test(name);
+}
+
+export function isOwnerKey(owner: string): boolean {
+  return encodeOwner(owner).length <= MAX_ENCODED_OWNER_LENGTH;
 }
 
 // The records of the owner, by name.
