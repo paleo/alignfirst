@@ -60,6 +60,7 @@ describe("Codex rollout child HOME isolation", () => {
       error: expect.any(String),
     });
     const state = createCodexState({
+      role: "agent",
       prompt: "fixture",
       sessionFilePath: join(root, "unused.md"),
       authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },

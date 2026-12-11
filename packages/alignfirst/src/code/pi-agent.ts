@@ -7,6 +7,7 @@ import type {
   RunConfig,
 } from "./run-agent.js";
 
+// An agent's cap. An assistant has none: it may wait on its background runs for hours.
 const WAKE_TURNS = 10;
 const WAKE_PROMPT = "Background jobs ended; their notices are attached. Continue the task.";
 const WRAP_UP_PROMPT =
@@ -32,6 +33,7 @@ interface PiState extends AgentProtocolState {
   // RPC commands waiting to be written, one JSON line each.
   pending?: string;
   endInput: boolean;
+  wakeTurns: number;
   wakeTurn: number;
   wakeCapped: boolean;
   stopReason?: string;
@@ -61,11 +63,13 @@ function buildPiArgs(config: RunConfig): string[] {
 }
 
 function createPiState(config: RunConfig): PiState {
+  const wakeTurns = config.role === "assistant" ? Number.POSITIVE_INFINITY : WAKE_TURNS;
   return {
     expectedSessionId: config.resume,
     prompt: config.prompt,
-    loop: createHarnessLoop({ wakeTurns: WAKE_TURNS, atCap: "finish" }),
+    loop: createHarnessLoop({ wakeTurns, atCap: "finish" }),
     endInput: false,
+    wakeTurns,
     wakeTurn: 0,
     wakeCapped: false,
     earlierResults: [],
@@ -310,7 +314,8 @@ function wake(last: boolean, state: PiState): string {
     message: last ? WRAP_UP_PROMPT : WAKE_PROMPT,
     streamingBehavior: "steer",
   });
-  return `[wake] turn ${state.wakeTurn} of ${WAKE_TURNS}: background jobs ended`;
+  const cap = Number.isFinite(state.wakeTurns) ? ` of ${state.wakeTurns}` : "";
+  return `[wake] turn ${state.wakeTurn}${cap}: background jobs ended`;
 }
 
 function assessPiState(state: PiState): AgentAssessment {

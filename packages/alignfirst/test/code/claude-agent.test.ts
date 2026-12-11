@@ -9,6 +9,7 @@ import {
 import type { RunConfig } from "../../src/code/run-agent.js";
 
 const BASE: RunConfig = {
+  role: "agent",
   prompt: "do the thing",
   sessionFilePath: "/tmp/x.md",
   authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },

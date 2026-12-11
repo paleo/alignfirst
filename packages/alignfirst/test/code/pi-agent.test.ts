@@ -4,6 +4,7 @@ import { createPiAdapter } from "../../src/code/pi-agent.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
 
 const BASE: RunConfig = {
+  role: "agent",
   prompt: "literal prompt",
   sessionFilePath: "/tmp/run.md",
   authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },
@@ -239,6 +240,24 @@ describe("pi adapter", () => {
     }
     expect(wakes).toBe(10);
     expect(f.assess()).toMatchObject({ succeeded: true, wakeCapped });
+  });
+
+  // An assistant waits on its background runs for hours: a cap would end it mid-task.
+  it("takes an eleventh wake turn for an assistant and ends without a cap", () => {
+    const f = fixture({ ...BASE, role: "assistant" });
+    f.emit(STATE);
+    let wakes = 0;
+    for (let run = 0; run <= 11; ++run) {
+      f.emit({ type: "agent_start" });
+      f.emit(status(0, run < 11 ? 1 : 0));
+      f.message();
+      f.settle();
+      const { commands, end } = f.input();
+      wakes += commands.filter((command) => command.id !== "prompt").length;
+      expect(end).toBe(run === 11);
+    }
+    expect(wakes).toBe(11);
+    expect(f.assess()).toMatchObject({ succeeded: true, wakeCapped: false });
   });
 
   it("ends stdin on an invalid JSON record", () => {

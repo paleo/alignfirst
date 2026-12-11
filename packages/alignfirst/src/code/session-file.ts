@@ -12,9 +12,12 @@ import { dirname, join } from "node:path";
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { isProcessGone } from "../process-probe.js";
 import { CODING_AGENTS, type CodingAgent } from "./coding-agent.js";
+import type { RunRole } from "./run-role.js";
 
 export interface SessionFrontmatter {
   status: "running" | "succeeded" | "failed";
+  // `alignfirst code` writes `agent` runs, `alignfirst assistant` writes `assistant` runs.
+  role: RunRole;
   agent: CodingAgent | null;
   profile: string | null;
   protocol: string | null;
@@ -27,6 +30,12 @@ export interface SessionFrontmatter {
   // exists so the caller can stash context a later reader needs — e.g. an OpenClaw agent stashing the
   // originating thread target so the exec-completion wake can report back in the right thread.
   meta: string | null;
+  // The identity of an assistant run, kept across its resumes: its watches belong to it.
+  assistantId: string | null;
+  // The caller identity key of the launcher.
+  parent: string | null;
+  // The assistant run may start sub-assistants. False for an agent run.
+  allowSubAssistants: boolean;
   // The CLI's own pid — lets a later scan tell a live `running` session from a stale record left by
   // an interrupted run.
   pid: number | null;
@@ -267,26 +276,40 @@ export function sessionDirsOf(parent: string): string[] {
   return SESSION_DIR_NAMES.map((name) => join(parent, name));
 }
 
-/** The newest session file across `dirs`, by the stamp and suffix of its name. */
-export function findNewestSessionFile(dirs: readonly string[]): string | undefined {
-  let newestPath: string | undefined;
-  let newestStamp: string | undefined;
-  let newestSuffix = -1;
+/**
+ * The newest session file of `role` across `dirs`, by the stamp and suffix of its name. A file
+ * without a readable frontmatter has no role.
+ */
+export function findNewestSessionFile(dirs: readonly string[], role: RunRole): string | undefined {
+  const candidates: SessionFileName[] = [];
   for (const dir of dirs) {
     for (const entry of readEntries(dir)) {
       if (!entry.isFile()) continue;
       const match = /^(\d{8}-\d{6})(?:-(\d+))?(?:\.running)?\.md$/.exec(entry.name);
-      if (!match) continue;
-      const stamp = match[1];
-      const suffix = Number(match[2] ?? 0);
-      if (newestStamp !== undefined && stamp < newestStamp) continue;
-      if (stamp === newestStamp && suffix <= newestSuffix) continue;
-      newestPath = join(dir, entry.name);
-      newestStamp = stamp;
-      newestSuffix = suffix;
+      if (match)
+        candidates.push({
+          path: join(dir, entry.name),
+          stamp: match[1],
+          suffix: Number(match[2] ?? 0),
+        });
     }
   }
-  return newestPath;
+  candidates.sort((a, b) => b.stamp.localeCompare(a.stamp) || b.suffix - a.suffix);
+  return candidates.find(({ path }) => readRole(path) === role)?.path;
+}
+
+interface SessionFileName {
+  path: string;
+  stamp: string;
+  suffix: number;
+}
+
+function readRole(path: string): RunRole | undefined {
+  try {
+    return readCompletion(path).frontmatter.role;
+  } catch {
+    return;
+  }
 }
 
 function readEntries(dir: string): Dirent[] {
@@ -349,6 +372,7 @@ export function parseFrontmatter(block: string): SessionFrontmatter {
   }
   return {
     status: (map.status as SessionFrontmatter["status"]) ?? "running",
+    role: map.role === "assistant" ? "assistant" : "agent",
     agent: parseAgent(map.agent),
     profile: map.profile ?? null,
     protocol: map.protocol ?? null,
@@ -358,6 +382,9 @@ export function parseFrontmatter(block: string): SessionFrontmatter {
     sessionId: map.sessionId ?? null,
     command: map.command ?? "",
     meta: map.meta ?? null,
+    assistantId: map.assistantId ?? null,
+    parent: map.parent ?? null,
+    allowSubAssistants: map.allowSubAssistants === "true",
     pid: parsePid(map.pid),
     pidStartTime: map.pidStartTime ?? null,
     machineId: map.machineId ?? null,

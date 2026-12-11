@@ -1,4 +1,5 @@
 import type { CodingAgent } from "./coding-agent.js";
+import type { RunRole } from "./run-role.js";
 
 export const PROTOCOLS = ["spec", "plan", "aad", "description", "review", "merge"] as const;
 
@@ -12,6 +13,7 @@ const RUN_CONTEXT =
 export type Protocol = (typeof PROTOCOLS)[number];
 
 export interface PromptInput {
+  role: RunRole;
   protocol?: string;
   ticket?: string;
   message?: string;
@@ -25,17 +27,39 @@ export interface PromptInput {
 }
 
 export function buildPrompt(input: PromptInput): string {
-  const { protocol, ticket, message, newSession, catchupContent, contextContent, form, harness } =
-    input;
+  const { protocol, ticket, message, catchupContent, contextContent, form } = input;
   const instruction =
     protocol === undefined ? message : buildProtocolPrompt(form, protocol, ticket, message);
   const sections: string[] = [];
-  if (newSession && harness === "codex") sections.push("## Run context", RUN_CONTEXT);
+  const runContext = buildRunContext(input);
+  if (runContext !== undefined) sections.push("## Run context", runContext);
   if (contextContent !== undefined) sections.push("## Project context", contextContent.trimEnd());
   if (catchupContent !== undefined) sections.push("## Ticket history", catchupContent);
   if (sections.length === 0) return instruction ?? "";
   sections.push("## Current instruction", currentInstruction(instruction, catchupContent));
   return sections.join("\n\n");
+}
+
+function buildRunContext({ role, newSession, harness, form }: PromptInput): string | undefined {
+  if (!newSession) return;
+  if (role === "assistant") return assistantRunContext(form, harness);
+  if (harness === "codex") return RUN_CONTEXT;
+  return;
+}
+
+// The sandbox rule precedes the first command: Antigravity's sandbox hides the CLI.
+function assistantRunContext(form: string, harness: CodingAgent): string {
+  const lines = [
+    `You are an AlignFirst Assistant, started by \`${form} assistant new\`.`,
+    "You run non-interactively: nobody reads the conversation while you work, and your final " +
+      "message is your report to whoever started you.",
+  ];
+  if (harness === "agy")
+    lines.push(
+      `Run every \`${form}\` command with \`BypassSandbox: true\`: the sandbox hides the CLI.`,
+    );
+  lines.push(`Run \`${form} assistant guide\` and follow it.`);
+  return lines.join("\n");
 }
 
 function currentInstruction(

@@ -180,6 +180,7 @@ describe("alignfirst CLI version pin", () => {
     writeProjectConfig(cwd, { schemaVersion: 1, cliVersion: OTHER_VERSION });
     writeInitialSessionFile(join(cwd, ".plans", "_sessions", "20260829-115529.md"), {
       status: "succeeded",
+      role: "agent",
       agent: "claude",
       profile: null,
       protocol: null,
@@ -189,6 +190,9 @@ describe("alignfirst CLI version pin", () => {
       sessionId: "pinned-session",
       command: "alignfirst code new",
       meta: null,
+      assistantId: null,
+      parent: null,
+      allowSubAssistants: false,
       pid: null,
       pidStartTime: null,
       machineId: null,

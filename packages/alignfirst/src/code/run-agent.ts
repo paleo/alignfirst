@@ -5,10 +5,12 @@ import type { Writable } from "node:stream";
 import {
   ASSISTANT_HARNESS_VARIABLE,
   LEGACY_ASSISTANT_HARNESS_VARIABLE,
+  ROLE_VARIABLES,
 } from "../assistant/harness-variables.js";
 import type { Output } from "../context.js";
 import { externalProcessBaseline } from "../launcher-env.js";
 import { HARNESS_ENVIRONMENTS } from "./harness-environment.js";
+import type { RunRole } from "./run-role.js";
 import {
   appendTranscript,
   applyCompletion,
@@ -39,6 +41,7 @@ const SESSION_IDENTITY_VARIABLES = [
 ];
 
 export interface RunConfig {
+  role: RunRole;
   prompt: string;
   sessionFilePath: string;
   nativeContext?: string;
@@ -356,6 +359,8 @@ export function buildAgentEnv(
   for (const name of unset) delete inherited[name];
   const env = { ...inherited, ...overrides };
   for (const name of SESSION_IDENTITY_VARIABLES) delete env[name];
+  // Only the required layer gives the child its role.
+  for (const name of ROLE_VARIABLES) delete env[name];
   return { ...env, ...required };
 }
 

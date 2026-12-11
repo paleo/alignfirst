@@ -1,7 +1,11 @@
 import { resolve } from "node:path";
 
 import { type AssistantHarness, resolveAssistantHarness } from "../assistant/harness.js";
-import { ALIGNFIRST_DELEGATED_AGENT } from "../delegated-agent.js";
+import {
+  ALLOW_SUB_ASSISTANTS_VARIABLE,
+  ASSISTANT_ID_VARIABLE,
+  DELEGATED_AGENT_VARIABLE,
+} from "../assistant/harness-variables.js";
 import type { AssistantProjectSettings } from "../project-layout.js";
 import {
   type AssistantSettings,
@@ -65,6 +69,14 @@ export interface ProfileSelection {
   project?: AssistantProjectSettings | null;
   explicit?: string;
   recorded?: string | null;
+  // Set for an AlignFirst Assistant run; absent for a coding agent.
+  assistant?: AssistantLaunch;
+}
+
+// What the environment of an AlignFirst Assistant run carries.
+export interface AssistantLaunch {
+  id: string;
+  allowSubAssistants: boolean;
 }
 
 export interface NamedProfile<T extends Profile = Profile> {
@@ -79,7 +91,11 @@ export function resolveCodeConfig(
 ): CodeConfig {
   const assistant = resolveAssistantHarness(env);
   validateReferences(settings);
-  const { name, profile } = selectProfile(settings, env, assistant, selection);
+  const { name, profile } =
+    selection.assistant === undefined
+      ? selectProfile(settings, env, assistant, selection)
+      : selectAssistantProfile(settings, env, assistant, selection);
+  if (selection.assistant !== undefined) checkAssistantHarness(profile, name);
   checkDefaultModel(profile, settings.path, name);
   return {
     ...profile,
@@ -87,10 +103,26 @@ export function resolveCodeConfig(
     settingsPath: settings.path,
     skipPermissions: profile.skipPermissions ?? false,
     unset: profile.unset ?? [],
-    childEnv: buildNativeEnv(env, profile, profile.harness, {
-      ...createAgentAdapter(profile.harness).env,
-      [ALIGNFIRST_DELEGATED_AGENT]: "1",
-    }),
+    childEnv: buildNativeEnv(
+      env,
+      profile,
+      profile.harness,
+      requiredVariables(profile.harness, selection.assistant),
+    ),
+  };
+}
+
+// The adapter's values and the role of the child, over everything else.
+function requiredVariables(
+  harness: CodingAgent,
+  assistant: AssistantLaunch | undefined,
+): Record<string, string> {
+  const adapter = createAgentAdapter(harness).env;
+  if (assistant === undefined) return { ...adapter, [DELEGATED_AGENT_VARIABLE]: "1" };
+  return {
+    ...adapter,
+    [ASSISTANT_ID_VARIABLE]: assistant.id,
+    ...(assistant.allowSubAssistants ? { [ALLOW_SUB_ASSISTANTS_VARIABLE]: "1" } : {}),
   };
 }
 
@@ -168,6 +200,45 @@ function selectProfile(
   if (typeof recorded === "string") return namedProfile(settings, recorded, "the recorded profile");
   if (recorded === null) return { profile: { harness: historicalHarness(assistant) } };
   return automaticProfile(settings, env, assistant);
+}
+
+// An assistant runs under its caller's own profile, not the agent profile it delegates to. The
+// project registry selection applies to coding agents only.
+function selectAssistantProfile(
+  settings: AssistantSettings,
+  env: NodeJS.ProcessEnv,
+  assistant: AssistantHarness,
+  selection: ProfileSelection,
+): SelectedProfile {
+  const { explicit, recorded } = selection;
+  if (explicit !== undefined) return namedProfile(settings, explicit, "--profile");
+  if (typeof recorded === "string") return namedProfile(settings, recorded, "the recorded profile");
+  const harness = callerHarness(assistant);
+  if (recorded === null) return { profile: { harness } };
+  assertSectionValid(settings, "code.profiles");
+  return codingAssistantProfile(settings, env, harness) ?? { profile: { harness } };
+}
+
+function callerHarness(assistant: AssistantHarness): CodingAgent {
+  const { harness } = assistant;
+  if (harness !== undefined && harness !== "openclaw") return harness;
+  const reason =
+    harness === "openclaw" ? "the caller's harness is openclaw" : unrecognizedHarness(assistant);
+  throw new Error(
+    `Error: an AlignFirst Assistant runs under its caller's profile, but ${reason}: pass --profile.`,
+  );
+}
+
+// `codex exec` exits when its turn ends, which kills the background runs a sub-assistant awaits.
+function checkAssistantHarness(profile: CodingProfile, name: string | undefined): void {
+  if (profile.harness !== "codex") return;
+  const label =
+    name === undefined ? "the built-in codex profile" : `profile ${JSON.stringify(name)}`;
+  throw new Error(
+    `Error: an AlignFirst Assistant cannot run under ${label}: \`codex exec\` exits when its ` +
+      "turn ends, which kills the background runs a sub-assistant depends on. Select a claude, " +
+      "pi or agy profile with --profile.",
+  );
 }
 
 // A named reference never falls through to another profile, nor to an ignored one.

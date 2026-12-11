@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { buildPrompt } from "../../src/code/prompt.js";
 
-const RESUMED = { form: "alignfirst", newSession: false, harness: "claude" } as const;
+const RESUMED = {
+  role: "agent",
+  form: "alignfirst",
+  newSession: false,
+  harness: "claude",
+} as const;
 
 describe("buildPrompt", () => {
   it("preserves the raw message when no protocol or context is supplied", () => {
@@ -34,6 +39,26 @@ describe("buildPrompt", () => {
       expect(buildPrompt({ ...RESUMED, newSession: true, harness, message })).toBe(message);
     },
   );
+
+  // Antigravity's sandbox hides the CLI: a guide command run before the rule fails.
+  it("states the sandbox rule of a new agy assistant before its guide command", () => {
+    const prompt = buildPrompt({
+      ...RESUMED,
+      role: "assistant",
+      newSession: true,
+      harness: "agy",
+      message: "Go.",
+    });
+    const rule = prompt.indexOf("BypassSandbox: true");
+    expect(rule).toBeGreaterThan(-1);
+    expect(rule).toBeLessThan(prompt.indexOf("alignfirst assistant guide"));
+    expect(prompt).toMatch(/Go\.$/);
+  });
+
+  it("resumes an assistant session with the message alone", () => {
+    const message = "Here is the answer.";
+    expect(buildPrompt({ ...RESUMED, role: "assistant", harness: "agy", message })).toBe(message);
+  });
 
   it("tells a new Codex session to wait for its jobs before ending its turn", () => {
     const prompt = buildPrompt({ ...RESUMED, newSession: true, harness: "codex", message: "Go." });

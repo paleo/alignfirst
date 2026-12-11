@@ -781,6 +781,67 @@ describe("profile resolution", () => {
   });
 });
 
+// A leaked role variable turns an agent into a sub-assistant, or a sub-assistant into an agent.
+describe("role variables of the child environment", () => {
+  const ROLE_VARIABLES = {
+    ALIGNFIRST_DELEGATED_AGENT: "1",
+    ALIGNFIRST_ASSISTANT_ID: "caller",
+    ALIGNFIRST_ALLOW_SUB_ASSISTANTS: "1",
+  };
+
+  function roleVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    return Object.fromEntries(Object.entries(env).filter(([name]) => name in ROLE_VARIABLES));
+  }
+
+  it.each([
+    [false, { ALIGNFIRST_ASSISTANT_ID: "1a2b3c4d" }],
+    [true, { ALIGNFIRST_ASSISTANT_ID: "1a2b3c4d", ALIGNFIRST_ALLOW_SUB_ASSISTANTS: "1" }],
+  ])(
+    "gives an assistant its identity, the permission only when allowed (%s)",
+    (allowed, expected) => {
+      const home = makeHome(profileConfig({ harness: "claude", env: ROLE_VARIABLES }));
+      const code = resolveCodeConfig(load(home), ROLE_VARIABLES, {
+        explicit: "test",
+        assistant: { id: "1a2b3c4d", allowSubAssistants: allowed },
+      });
+      expect(roleVariables(code.childEnv)).toEqual(expected);
+    },
+  );
+
+  it("gives an agent neither assistant variable when the caller and the profile set them", () => {
+    const home = makeHome(profileConfig({ harness: "claude", env: ROLE_VARIABLES }));
+    const code = resolveCodeConfig(load(home), ROLE_VARIABLES, { explicit: "test" });
+    expect(roleVariables(code.childEnv)).toEqual({ ALIGNFIRST_DELEGATED_AGENT: "1" });
+  });
+});
+
+describe("assistant profile", () => {
+  const ASSISTANT = { id: "1a2b3c4d", allowSubAssistants: false };
+
+  // Following the delegation would start the sub-assistant under the agent's account.
+  it("takes the caller's own profile without following its defaultAgentProfile", () => {
+    const home = makeHome({
+      code: {
+        profiles: {
+          own: { harness: "claude", defaultAgentProfile: "worker" },
+          worker: { harness: "claude", configDir: "~/worker" },
+        },
+      },
+    });
+    const env = { CLAUDECODE: "1" };
+    expect(resolveCodeConfig(load(home), env, { assistant: ASSISTANT }).profile).toBe("own");
+    expect(resolveCodeConfig(load(home), env).profile).toBe("worker");
+  });
+
+  it("refuses a codex profile", () => {
+    const home = makeHome(profileConfig({ harness: "codex" }));
+    expect(resolveCodeConfig(load(home), {}, { explicit: "test" }).harness).toBe("codex");
+    expect(() =>
+      resolveCodeConfig(load(home), {}, { explicit: "test", assistant: ASSISTANT }),
+    ).toThrow();
+  });
+});
+
 describe("command boundaries outside Git", () => {
   it("shares the assistant's profile across commands", async () => {
     const home = makeHome({
