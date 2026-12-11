@@ -83,6 +83,14 @@ describe("event rules", () => {
         { type: "comment", summary: expect.stringContaining("cid") },
       ],
     ],
+    [
+      "a new comment in the same second as the newest one seen",
+      [
+        ISSUE,
+        { ...ISSUE, comments: [...ISSUE.comments, { at: "2026-01-01T10:00:00Z", author: "bob" }] },
+      ],
+      [{ type: "comment", summary: expect.stringContaining("bob") }],
+    ],
     ["a merged PR", [PR, { ...PR, state: "merged" }], [{ type: "state", summary: "merged" }]],
     [
       "a draft marked ready",

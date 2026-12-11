@@ -53,6 +53,8 @@ export interface RunConfig {
   executableModel: string | undefined;
   effort: string | undefined;
   skipPermissions: boolean;
+  // Every tool, MCP server and extension disabled. Only the Claude and Pi adapters honor it.
+  withoutTools?: boolean;
   // Writable directories besides the working directory, e.g. the project's companion.
   additionalDirectories: readonly string[];
   // Finalized by profile resolution; discovery, state and spawn share this exact object.

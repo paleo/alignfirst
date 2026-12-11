@@ -76,21 +76,36 @@ export function readGitLab(
 interface GlListEntry {
   iid: number;
   title: string;
+  references: { full: string };
 }
 
+// The issues of a group share IIDs across projects: their full reference tells them apart.
 async function readList(args: string[], dir: string, context: PollContext): Promise<ListReading> {
   const entries = await runJsonCli(
     "glab",
     ["issue", "list", ...args, "--output", "json", "--per-page", String(LIST_LIMIT)],
     dir,
     context,
-    arrayOf(object<GlListEntry>({ iid: positiveInteger, title: string }, ignoreOtherKeys)),
+    arrayOf(
+      object<GlListEntry>(
+        {
+          iid: positiveInteger,
+          title: string,
+          references: object<GlListEntry["references"]>({ full: string }, ignoreOtherKeys),
+        },
+        ignoreOtherKeys,
+      ),
+    ),
   );
   // A full page may hide more entries.
   if (entries.length >= LIST_LIMIT) throw fullListError();
+  const group = args.some((arg) => arg === "-g" || arg === "--group" || arg.startsWith("--group="));
   return {
     kind: "list",
-    entries: entries.map((entry) => ({ id: `#${entry.iid}`, title: entry.title })),
+    entries: entries.map((entry) => ({
+      id: group ? entry.references.full : `#${entry.iid}`,
+      title: entry.title,
+    })),
   };
 }
 

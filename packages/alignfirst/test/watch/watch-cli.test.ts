@@ -1,8 +1,11 @@
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { main } from "../../src/cli.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
 import { listWatches, ownerDirectory } from "../../src/watch/watch-store.js";
 import { makeTempDir, runMain } from "../helpers.js";
@@ -88,6 +91,22 @@ describe("watch add", () => {
     const listed = JSON.parse((await run(["list", "--all", "--json"])).stdout);
     expect(listed.map((record: { owner: string }) => record.owner).sort()).toEqual(["..", "a/b"]);
   });
+
+  it("keeps the records private to their owner", async () => {
+    await run(["add", "command", "--run", "echo x", "--owner", "o"]);
+    const directory = ownerDirectory(home, "o");
+    expect(statSync(directory).mode & 0o777).toBe(0o700);
+    expect(statSync(join(directory, "command.json")).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe("watch remove", () => {
+  it("removes the owner's directory with its last watch", async () => {
+    await run(["add", "command", "--run", "echo x", "--owner", "o"]);
+    await run(["add", "command", "--run", "echo y", "--name", "other", "--owner", "o"]);
+    expect((await run(["remove", "--all", "--owner", "o"])).code).toBe(0);
+    expect(existsSync(ownerDirectory(home, "o"))).toBe(false);
+  });
 });
 
 describe("watch next", () => {
@@ -112,6 +131,64 @@ describe("watch next", () => {
     const result = await run(["next", "--owner", "o", "--json", "--timeout", "1s"]);
     expect(JSON.parse(result.stdout)).toEqual([pending]);
     expect(listWatches(home, "o")[0].pending).toEqual([]);
+  });
+
+  it("stops a poll still running at the deadline, with its subprocesses", async () => {
+    const flag = join(base, "slow");
+    const pidFile = join(base, "pid");
+    const slow = `if [ -e ${flag} ]; then sleep 30 & echo $! > ${pidFile}; wait; fi; echo x`;
+    await run(["add", "command", "--run", slow, "--owner", "o"]);
+    const [before] = listWatches(home, "o");
+    writeFileSync(flag, "");
+    const startedAt = Date.now();
+    const result = await run(["next", "--owner", "o", "--timeout", "1s"]);
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    expect(result).toEqual({ code: 0, stdout: "No event.\n", stderr: "" });
+    expect(listWatches(home, "o")).toEqual([before]);
+    expect(await processEnds(Number(readFileSync(pidFile, "utf8")))).toBe(true);
+  });
+
+  it("keeps the pending events when the output fails to take them", async () => {
+    await run(["add", "command", "--run", "echo x", "--owner", "o"]);
+    const pending = {
+      watch: "command",
+      type: "changed",
+      summary: "+ y",
+      at: "2026-12-01T10:00:00Z",
+    };
+    editRecord("o", "command", (record) => ({ ...record, pending: [pending] }));
+    const closedPipe = {
+      write: (_text: string, done?: (error?: Error | null) => void) => {
+        setImmediate(() => done?.(new Error("write EPIPE")));
+      },
+    };
+    const code = await main({
+      argv: ["node", "alignfirst", "watch", "next", "--owner", "o", "--timeout", "1s"],
+      cwd: base,
+      env: { PATH: process.env.PATH },
+      home,
+      stdin: Readable.from([]),
+      stdout: closedPipe,
+      stderr: { write: () => {} },
+    });
+    expect(code).not.toBe(0);
+    expect(listWatches(home, "o")[0].pending).toEqual([pending]);
+  });
+
+  it("leaves a watch replaced during its poll as the replacement", async () => {
+    const flag = join(base, "slow");
+    const started = join(base, "started");
+    const slow = `if [ -e ${flag} ]; then touch ${started}; sleep 2; fi; echo x`;
+    await run(["add", "command", "--run", slow, "--owner", "o"]);
+    writeFileSync(flag, "");
+    const next = run(["next", "--owner", "o", "--timeout", "1s"]);
+    while (!existsSync(started)) await delay(20);
+    await run(["remove", "command", "--owner", "o"]);
+    await run(["add", "command", "--run", "echo z", "--owner", "o"]);
+    await next;
+    expect(listWatches(home, "o").map((record) => record.source)).toEqual([
+      { kind: "command", run: "echo z" },
+    ]);
   });
 
   it("refuses a second call of the same owner while the first one runs", async () => {
@@ -161,6 +238,18 @@ describe("watch --guide", () => {
     expect(result.stdout.length).toBeLessThan(6_000);
   });
 });
+
+async function processEnds(pid: number): Promise<boolean> {
+  for (let attempt = 0; attempt < 50; ++attempt) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    await delay(20);
+  }
+  return false;
+}
 
 function editRecord(
   owner: string,

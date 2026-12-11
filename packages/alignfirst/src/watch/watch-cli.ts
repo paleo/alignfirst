@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 
 import { type ActiveBlocks, renderTemplate } from "../assistant/guide/render-template.js";
@@ -85,7 +86,8 @@ add options: --name <name> (default: derived from the source, such as github-pr-
 --interval <duration> (such as 30s, 5m, 1h; minimum 10s, default 1m, or 5m with --judge).
 
 --judge reports a changed command output only when a one-shot coding agent finds that the change
-meets the condition. Each change costs one run of the smallest model of the project's profile.
+meets the condition. Each change costs one run, without tools, of the smallest model of the
+project's profile, which must be a Claude Code or Pi profile.
 
 Every command takes --owner <key>. A watch belongs to its owner, by default the caller identity:
 ALIGNFIRST_ASSISTANT_ID for a sub-assistant, else the session ID of the detected coding agent.
@@ -149,6 +151,7 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
   assertAvailable(ctx, owner, name);
   const now = new Date().toISOString();
   createWatch(ctx.home, {
+    id: randomUUID(),
     owner,
     name,
     source,
@@ -310,13 +313,14 @@ function resolveOwner(ctx: CommandContext, owner: string | undefined): string {
   );
 }
 
-// A judge whose profile does not resolve would fail at every change.
+// A judge whose profile does not resolve, or runs another harness than Claude Code or Pi, would fail
+// at every change.
 function assertJudgeProfile(ctx: CommandContext): void {
   try {
     resolveOneShotProfile(ctx, ctx.cwd);
   } catch (error) {
     throw new CliError(
-      "Error: the judge has no coding-agent profile in this directory, so no watch was added: " +
+      "Error: the judge has no usable coding-agent profile in this directory, so no watch was added: " +
         errorMessage(error).replace(/^Error: /, ""),
     );
   }

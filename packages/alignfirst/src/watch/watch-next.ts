@@ -1,11 +1,10 @@
-import { mkdirSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { openActivity } from "../activity.js";
 import { CliError } from "../cli-error.js";
-import type { CommandContext } from "../context.js";
+import type { CommandContext, Output } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { acquirePidLock, type PidLock } from "../pid-lock.js";
 import {
@@ -19,8 +18,8 @@ import {
 import { judgeChange } from "./judge.js";
 import { readSource } from "./sources/read-source.js";
 import {
+  createOwnerDirectory,
   listWatches,
-  ownerDirectory,
   updateWatch,
   type WatchEvent,
   type WatchRecord,
@@ -68,8 +67,7 @@ export async function runWatchNext(ctx: CommandContext, options: NextOptions): P
 }
 
 function lockOwner(home: string, owner: string): PidLock {
-  const directory = ownerDirectory(home, owner);
-  mkdirSync(directory, { recursive: true });
+  const directory = createOwnerDirectory(home, owner);
   const lock = acquirePidLock(join(directory, ".next.lock"));
   if (lock.kind === "acquired") return lock;
   throw new CliError(
@@ -102,13 +100,14 @@ async function pollUntilEvents(
     const records = listWatches(ctx.home, options.owner);
     if (records.length === 0) break;
     const now = Date.now();
+    const pollSignal = boundedSignal(signal, deadline, now);
     const polled = await Promise.all(
       records.map((record) =>
-        round === 0 || dueTime(record) <= now ? pollRecord(ctx, record, signal) : record,
+        round === 0 || dueTime(record) <= now ? pollRecord(ctx, record, pollSignal) : record,
       ),
     );
     const current = polled.filter((record) => record !== undefined);
-    if (printPending(ctx, current, options.json)) return;
+    if (await printPending(ctx, current, options.json)) return;
     const wake = nextWake(current, deadline);
     if (wake === undefined) break;
     await sleep(Math.max(0, wake - Date.now()), undefined, { signal });
@@ -116,19 +115,27 @@ async function pollUntilEvents(
   ctx.stdout.write(options.json ? "[]\n" : "No event.\n");
 }
 
+// The deadline aborts the polls still running, as a signal of `watch next` does.
+function boundedSignal(signal: AbortSignal, deadline: number | undefined, now: number) {
+  if (deadline === undefined) return signal;
+  return AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, deadline - now))]);
+}
+
 function dueTime(record: WatchRecord): number {
   return Date.parse(record.polledAt) + record.intervalMs;
 }
 
 // Writes the new snapshot with its events as pending, or the failure count, in one write. A watch
-// removed meanwhile stays removed and reads as undefined.
+// removed or replaced meanwhile reads as undefined. An aborted poll leaves the record unchanged.
 async function pollRecord(
   ctx: CommandContext,
   record: WatchRecord,
   signal: AbortSignal,
 ): Promise<WatchRecord | undefined> {
   const polledAt = new Date().toISOString();
-  const { events, snapshot, failures } = await poll(ctx, record, signal);
+  const outcome = await poll(ctx, record, signal);
+  if (outcome === undefined) return record;
+  const { events, snapshot, failures } = outcome;
   const updated: WatchRecord = {
     ...record,
     snapshot,
@@ -145,51 +152,68 @@ interface PollOutcome {
   failures: number;
 }
 
-// A failed poll keeps the snapshot.
+// A failed poll keeps the snapshot. An aborted one has no outcome.
 async function poll(
   ctx: CommandContext,
   record: WatchRecord,
   signal: AbortSignal,
-): Promise<PollOutcome> {
+): Promise<PollOutcome | undefined> {
   try {
     const reading = await readSource(record.source, record.dir, { env: ctx.env, signal });
-    return { ...(await compare(ctx, record, reading)), failures: 0 };
+    return { ...(await compare(ctx, record, reading, signal)), failures: 0 };
   } catch (error) {
-    if (signal.aborted) throw error;
+    if (signal.aborted) return;
     const failures = record.failures + 1;
     const events = failureEvents(failures, errorMessage(error));
     return { events, snapshot: record.snapshot, failures };
   }
 }
 
-// The judge of a watch decides whether a changed output makes an event.
+// The judge of a watch decides whether a changed output makes an event. An abort stops the wait:
+// the exit of `watch next` then kills the judge's process group.
 async function compare(
   ctx: CommandContext,
   record: WatchRecord,
   reading: Reading,
+  signal: AbortSignal,
 ): Promise<Comparison> {
   const comparison = compareReading(record.snapshot, reading);
   const { judge, snapshot } = record;
   if (judge === null || snapshot.kind !== "output" || reading.kind !== "output") return comparison;
   if (snapshot.text === reading.text) return comparison;
-  const events = await judgeChange(ctx, {
+  const judged = judgeChange(ctx, {
     condition: judge,
     dir: record.dir,
     previous: snapshot.text,
     current: reading.text,
   });
-  return { events, snapshot: comparison.snapshot };
+  return { events: await untilAborted(judged, signal), snapshot: comparison.snapshot };
+}
+
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
 }
 
 function toEvent(record: WatchRecord, event: EventDraft, at: string): WatchEvent {
   return { watch: record.name, type: event.type, summary: event.summary, at };
 }
 
-// Prints the pending events, then clears them. Returns whether it printed any.
-function printPending(ctx: CommandContext, records: WatchRecord[], json: boolean): boolean {
+// Prints the pending events, then clears them once the write has succeeded. Returns whether it
+// printed any.
+async function printPending(
+  ctx: CommandContext,
+  records: WatchRecord[],
+  json: boolean,
+): Promise<boolean> {
   const events = records.flatMap((record) => record.pending);
   if (events.length === 0) return false;
-  ctx.stdout.write(
+  await writeOutput(
+    ctx.stdout,
     json
       ? `${JSON.stringify(events, undefined, 2)}\n`
       : events.map((event) => `[${event.watch}] ${event.type}: ${event.summary}\n`).join(""),
@@ -198,6 +222,12 @@ function printPending(ctx: CommandContext, records: WatchRecord[], json: boolean
     if (record.pending.length > 0) updateWatch(ctx.home, { ...record, pending: [] });
   }
   return true;
+}
+
+function writeOutput(output: Output, text: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    output.write(text, (error) => (error ? reject(error) : resolve()));
+  });
 }
 
 // The next due time, bounded by the deadline and by the longest sleep. Undefined at the deadline.

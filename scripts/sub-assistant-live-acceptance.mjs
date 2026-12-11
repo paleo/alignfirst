@@ -78,7 +78,7 @@ async function run() {
   log(`Starting the sub-assistant (profile ${options.profile}, long wait ${options.longWait}).`);
   const startedAt = Date.now();
   const launch = launchAssistant(env, messageFile);
-  const markerChanged = await changeMarkerAfterLongWait(launch);
+  const markerValue = await changeMarkerAfterLongWait(launch);
   const outcome = await launch.done;
   const durationMs = outcome.endedAt - startedAt;
   log(`The sub-assistant exited with code ${outcome.code}.`);
@@ -86,7 +86,7 @@ async function run() {
   writeFileSync(join(evidence, "assistant-new.stderr.txt"), outcome.stderr);
   const status = readStatus(env);
   writeFileSync(join(evidence, "assistant-status.txt"), status);
-  const report = buildReport({ words, outcome, durationMs, markerChanged, status, env });
+  const report = buildReport({ words, outcome, durationMs, markerValue, status, env });
   printReport(report);
   return report.checks.every((check) => check.passed) ? 0 : 1;
 }
@@ -193,17 +193,18 @@ function exitCodeOf(error) {
 }
 
 // The long wait starts once the sub-assistant waits on its watch, so that the marker change wakes
-// an idle session.
+// an idle session. The new value is drawn then: only the watch's event can bring it to the report.
 async function changeMarkerAfterLongWait(launch) {
   const owner = await pollUntil(launch, waitingOwner);
-  if (owner === undefined) return false;
+  if (owner === undefined) return;
   log(`${owner} waits on its watch; the marker changes in ${options.longWait}.`);
   const deadline = Date.now() + options.longWaitMs;
   const due = await pollUntil(launch, () => (Date.now() >= deadline ? true : undefined));
-  if (due === undefined) return false;
-  writeFileSync(join(project, MARKER), `changed at ${new Date().toISOString()}\n`);
-  log("The marker changed.");
-  return true;
+  if (due === undefined) return;
+  const value = `marker-${randomBytes(4).toString("hex")}`;
+  writeFileSync(join(project, MARKER), `${value}\n`);
+  log(`The marker changed to ${value}.`);
+  return value;
 }
 
 async function pollUntil(launch, probe) {
@@ -291,12 +292,15 @@ function readStatus(env) {
   }
 }
 
-function buildReport({ words, outcome, durationMs, markerChanged, status, env }) {
+function buildReport({ words, outcome, durationMs, markerValue, status, env }) {
   const assistant = findAssistantRecord();
-  const agents = readSessionRecords().filter((record) => record.frontmatter.role !== "assistant");
+  const agents = readSessionRecords()
+    .filter((record) => record.frontmatter.role !== "assistant")
+    .sort((a, b) => a.path.localeCompare(b.path));
   const result = readResult(status);
   const harness = assistant?.frontmatter.agent;
   const owner = assistantOwner();
+  const leftoverWatches = owner === undefined ? 0 : countWatches(owner);
   return {
     harness,
     harnessVersion: harness === undefined || harness === "" ? "unknown" : versionOf(harness, env),
@@ -305,29 +309,39 @@ function buildReport({ words, outcome, durationMs, markerChanged, status, env })
     durationMs,
     wakeLines: assistant?.content.match(/^\[wake\] /gm)?.length ?? 0,
     results: result === undefined ? 0 : result.split(LATER_RESULT_SEPARATOR).length,
-    leftoverWatches: owner === undefined ? 0 : countWatches(owner),
+    leftoverWatches,
     leftoverActivity: owner === undefined ? 0 : countLiveActivity(owner),
     checks: [
       check("assistant new exited 0", outcome.code === 0),
       check("the status is succeeded", /^status: succeeded$/m.test(status)),
       check("the last Outcome line of the result is Outcome: done", lastOutcome(result) === "done"),
       check(
-        `the result holds ${words.join(" and ")}`,
-        words.every((word) => new RegExp(`\\b${word}\\b`, "i").test(result ?? "")),
+        `two agent runs, both succeeded, returning ${words.join(" then ")}`,
+        agents.length === 2 &&
+          agents.every(
+            (record, index) =>
+              record.frontmatter.status === "succeeded" &&
+              holdsWord(readResult(record.content), words[index]),
+          ),
       ),
+      check("the marker changed while the watch waited", markerValue !== undefined),
       check(
-        "two agent session files, both succeeded",
-        agents.length === 2 && agents.every((record) => record.frontmatter.status === "succeeded"),
+        `the result holds the marker's new value ${markerValue ?? ""}`,
+        markerValue !== undefined && (result ?? "").includes(markerValue),
       ),
-      check("the marker changed while the watch waited", markerChanged),
+      check("the watch was removed", owner !== undefined && leftoverWatches === 0),
       check(`the run lasted longer than ${options.longWait}`, durationMs > options.longWaitMs),
     ],
   };
 }
 
-function readResult(status) {
-  const index = status.lastIndexOf(RESULT_MARKER);
-  return index === -1 ? undefined : status.slice(index + RESULT_MARKER.length).trim();
+function readResult(text) {
+  const index = text.lastIndexOf(RESULT_MARKER);
+  return index === -1 ? undefined : text.slice(index + RESULT_MARKER.length).trim();
+}
+
+function holdsWord(text, word) {
+  return new RegExp(`\\b${word}\\b`, "i").test(text ?? "");
 }
 
 // Pi separates the responses of a run, Antigravity joins them: the report is the last one.

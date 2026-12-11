@@ -304,11 +304,13 @@ interface SessionFileName {
   suffix: number;
 }
 
+// A listed running file may have been renamed by the end of its run.
 function readRole(path: string): RunRole | undefined {
   try {
     return readCompletion(path).frontmatter.role;
   } catch {
-    return;
+    const completed = completedSessionPath(path);
+    return completed === path ? undefined : readRole(completed);
   }
 }
 

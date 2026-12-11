@@ -121,6 +121,18 @@ describe("the judge of a command watch", () => {
     expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
   });
 
+  it("runs Claude without tools or skipped permissions, even when the profile skips them", async () => {
+    writeConfig(home, { code: { harness: "claude", skipPermissions: true } });
+    await addJudgedWatch();
+    writeFileSync(stateFile, "build: passed\n");
+    respond("VERDICT: yes\nSUMMARY: the build passed");
+    await next();
+    const { args } = claude.received();
+    expect(args[args.indexOf("--tools") + 1]).toBe("");
+    expect(args).toContain("--strict-mcp-config");
+    expect(args).not.toContain("--dangerously-skip-permissions");
+  });
+
   it("passes no model when the profile declares none and has no default", async () => {
     writeConfig(home, { code: { harness: "pi" } });
     const pi = installFakePi(base, "pi-judge", [
@@ -140,7 +152,17 @@ describe("the judge of a command watch", () => {
     await addJudgedWatch(pi.path);
     writeFileSync(stateFile, "build: passed\n");
     expect(await next(pi.path)).toHaveLength(1);
-    expect(pi.received().args).not.toContain("--model");
+    const { args } = pi.received();
+    expect(args).not.toContain("--model");
+    expect(args).toContain("--no-tools");
+  });
+
+  it("adds no judged watch on a profile of a harness that cannot run without tools", async () => {
+    writeConfig(home, { code: { harness: "codex" } });
+    writeFileSync(stateFile, "build: running\n");
+    const add = ["add", "command", "--run", `cat ${quote(stateFile)}`, "--owner", "o"];
+    expect((await run([...add, "--judge", "the build finished"])).code).toBe(1);
+    expect(listWatches(home, "o")).toEqual([]);
   });
 
   it("adds no judged watch when no coding profile resolves", async () => {

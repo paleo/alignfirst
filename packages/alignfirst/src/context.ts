@@ -27,7 +27,8 @@ export interface Input extends NodeJS.ReadableStream {
 }
 
 export interface Output {
-  write(text: string): void;
+  // `done`, when given, runs once the text is written, with the error of a failed write.
+  write(text: string, done?: (error?: Error | null) => void): void;
 }
 
 export interface Streams {

@@ -18,6 +18,7 @@ const GL_ISSUE = "api projects/group%2Fproject/issues/3";
 const NOTES = "/notes?sort=desc&per_page=100";
 const GL_JOBS = "api projects/:fullpath/pipelines/90/jobs?per_page=100";
 const GL_LIST = "issue list --assignee @me --output json --per-page 100";
+const GL_GROUP_LIST = "issue list --group group --output json --per-page 100";
 const LINEAR_ISSUE = "issues read ABC-12 --with-comments";
 const LINEAR_LIST = "issues list --team ABC --limit 100";
 
@@ -194,16 +195,24 @@ describe("source mapping", () => {
   it("maps a GitLab issue list", async () => {
     const events = await addThenNext(
       "glab",
-      { [GL_LIST]: [{ iid: 1, title: "One" }] },
-      {
-        [GL_LIST]: [
-          { iid: 1, title: "One" },
-          { iid: 2, title: "Two" },
-        ],
-      },
+      { [GL_LIST]: [glIssue("group/a", 1, "One")] },
+      { [GL_LIST]: [glIssue("group/a", 1, "One"), glIssue("group/a", 2, "Two")] },
       ["gitlab", "issues", "--", "--assignee", "@me"],
     );
     expect(events).toEqual([event("gitlab-issues", "entered", "#2")]);
+  });
+
+  it("tells apart the issues of a GitLab group that share an IID", async () => {
+    const events = await addThenNext(
+      "glab",
+      { [GL_GROUP_LIST]: [glIssue("group/a", 12, "Crash")] },
+      { [GL_GROUP_LIST]: [glIssue("group/b", 12, "Crash")] },
+      ["gitlab", "issues", "--", "--group", "group"],
+    );
+    expect(events).toEqual([
+      event("gitlab-issues", "entered", "group/b#12"),
+      event("gitlab-issues", "left", "group/a#12"),
+    ]);
   });
 
   it("maps a Linear issue through a named launcher", async () => {
@@ -269,4 +278,9 @@ async function addThenNext(
 
 function event(watch: string, type: string, summaryPart: string) {
   return { watch, type, summary: expect.stringContaining(summaryPart), at: expect.any(String) };
+}
+
+// An entry of `glab issue list --output json`, reduced to what the list reads.
+function glIssue(project: string, iid: number, title: string) {
+  return { iid, title, references: { short: `#${iid}`, full: `${project}#${iid}` } };
 }

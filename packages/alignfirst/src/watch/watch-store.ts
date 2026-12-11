@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomically } from "../atomic-write.js";
@@ -7,8 +7,13 @@ import type { Snapshot } from "./events.js";
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const RECORD_EXTENSION = ".json";
+// The records hold command outputs: only their owner reads them.
+const DIRECTORY_MODE = 0o700;
+const RECORD_MODE = 0o600;
 
 export interface WatchRecord {
+  // Unique to the creation: a watch removed, then added again under its name, gets another.
+  id: string;
   owner: string;
   name: string;
   source: WatchSource;
@@ -104,25 +109,38 @@ export function watchExists(home: string, owner: string, name: string): boolean 
   return existsSync(recordPath(home, owner, name));
 }
 
+export function createOwnerDirectory(home: string, owner: string): string {
+  const directory = ownerDirectory(home, owner);
+  mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE });
+  return directory;
+}
+
 export function createWatch(home: string, record: WatchRecord): void {
-  mkdirSync(ownerDirectory(home, record.owner), { recursive: true });
+  createOwnerDirectory(home, record.owner);
   writeRecord(home, record);
 }
 
-// Writes the record unless it was removed meanwhile. Returns whether it wrote.
+// Writes the record unless it was removed or replaced meanwhile. Returns whether it wrote.
 export function updateWatch(home: string, record: WatchRecord): boolean {
-  if (!watchExists(home, record.owner, record.name)) return false;
+  const path = recordPath(home, record.owner, record.name);
+  if (readRecord(path)?.id !== record.id) return false;
   writeRecord(home, record);
   return true;
 }
 
+// Removes the owner's directory with its last record, unless a `watch next` holds its lock.
 export function removeWatch(home: string, owner: string, name: string): void {
   rmSync(recordPath(home, owner, name), { force: true });
+  try {
+    rmdirSync(ownerDirectory(home, owner));
+  } catch (error) {
+    if (!isNodeError(error) || (error.code !== "ENOTEMPTY" && error.code !== "ENOENT")) throw error;
+  }
 }
 
 function writeRecord(home: string, record: WatchRecord): void {
   const path = recordPath(home, record.owner, record.name);
-  writeFileAtomically(path, `${JSON.stringify(record, undefined, 2)}\n`);
+  writeFileAtomically(path, `${JSON.stringify(record, undefined, 2)}\n`, RECORD_MODE);
 }
 
 function recordPath(home: string, owner: string, name: string): string {

@@ -42,8 +42,9 @@ export interface RunResult {
 export function makeSink(): Sink {
   let buffer = "";
   return {
-    write(text: string) {
+    write(text: string, done?: () => void) {
       buffer += text;
+      done?.();
     },
     text: () => buffer,
   };

@@ -73,17 +73,24 @@ export interface OutputReading {
 // What the next comparison needs, never the full content of an issue or a PR/MR.
 export type Snapshot = IssueSnapshot | PullRequestSnapshot | ListSnapshot | OutputReading;
 
-export interface IssueSnapshot {
+export interface IssueSnapshot extends CommentCursor {
   kind: "issue";
   state: string;
   title: string;
   descriptionHash: string;
   labels: string[];
   assignees: string[];
-  lastCommentAt: string | null;
 }
 
-export interface PullRequestSnapshot {
+// Comment times have a whole-second precision: a comment first read at the newest time is new
+// when that time counts more comments than before.
+export interface CommentCursor {
+  lastCommentAt: string | null;
+  // The comments at `lastCommentAt`.
+  commentsAtLast: number;
+}
+
+export interface PullRequestSnapshot extends CommentCursor {
   kind: "pullRequest";
   state: PullRequestState;
   head: string;
@@ -92,7 +99,6 @@ export interface PullRequestSnapshot {
   // The checks of `head`.
   checks: CheckCounts;
   reviews: Review[];
-  lastCommentAt: string | null;
 }
 
 export interface ListSnapshot {
@@ -133,7 +139,7 @@ function compareIssue(previous: IssueSnapshot | undefined, reading: IssueReading
     descriptionHash: hash(reading.description),
     labels: [...reading.labels].sort(),
     assignees: [...reading.assignees].sort(),
-    lastCommentAt: newestTime(reading.comments, previous?.lastCommentAt ?? null),
+    ...commentCursor(reading.comments, previous),
   };
   if (previous === undefined) return { events: [], snapshot };
   const events: EventDraft[] = [];
@@ -146,7 +152,7 @@ function compareIssue(previous: IssueSnapshot | undefined, reading: IssueReading
   }
   events.push(...setEvents("labels", previous.labels, snapshot.labels));
   events.push(...setEvents("assignees", previous.assignees, snapshot.assignees));
-  events.push(...commentEvents(reading.comments, previous.lastCommentAt));
+  events.push(...commentEvents(reading.comments, previous));
   return { events, snapshot };
 }
 
@@ -160,11 +166,22 @@ function setEvents(type: string, previous: string[], current: string[]): EventDr
   return parts.length > 0 ? [{ type, summary: parts.join("; ") }] : [];
 }
 
-function commentEvents(comments: AuthoredItem[], lastCommentAt: string | null): EventDraft[] {
-  return comments
-    .filter((comment) => lastCommentAt === null || comment.at > lastCommentAt)
+function commentEvents(comments: AuthoredItem[], previous: CommentCursor): EventDraft[] {
+  const { lastCommentAt, commentsAtLast } = previous;
+  const atLast = comments.filter((comment) => comment.at === lastCommentAt);
+  const later = comments.filter((comment) => lastCommentAt === null || comment.at > lastCommentAt);
+  return [...atLast.slice(commentsAtLast), ...later]
     .sort((a, b) => a.at.localeCompare(b.at))
     .map((comment) => ({ type: "comment", summary: `by ${comment.author}` }));
+}
+
+function commentCursor(
+  comments: AuthoredItem[],
+  previous: CommentCursor | undefined,
+): CommentCursor {
+  const lastCommentAt = newestTime(comments, previous?.lastCommentAt ?? null);
+  const commentsAtLast = comments.filter((comment) => comment.at === lastCommentAt).length;
+  return { lastCommentAt, commentsAtLast };
 }
 
 function newestTime(items: AuthoredItem[], fallback: string | null): string | null {
@@ -185,7 +202,7 @@ function comparePullRequest(
     conflict: reading.conflict ?? previous?.conflict ?? null,
     checks: reading.checks,
     reviews: reading.reviews,
-    lastCommentAt: newestTime(reading.comments, previous?.lastCommentAt ?? null),
+    ...commentCursor(reading.comments, previous),
   };
   if (previous === undefined) return { events: [], snapshot };
   const events: EventDraft[] = [];
@@ -194,7 +211,7 @@ function comparePullRequest(
   const newHead = snapshot.head !== previous.head;
   if (newHead) events.push({ type: "commits", summary: `new head ${snapshot.head.slice(0, 12)}` });
   events.push(...reviewEvents(previous.reviews, snapshot.reviews));
-  events.push(...commentEvents(reading.comments, previous.lastCommentAt));
+  events.push(...commentEvents(reading.comments, previous));
   events.push(...checkEvents(newHead ? NO_CHECKS : previous.checks, snapshot.checks));
   if (previous.conflict !== null && snapshot.conflict !== previous.conflict) {
     const summary = snapshot.conflict ? "a conflict appeared" : "the conflict cleared";

@@ -32,7 +32,7 @@ Paths are relative to `packages/alignfirst`.
 
 ## Sources and Readings
 
-Every poll runs the platform CLI with `execFile`, from the directory where `watch add` ran, with the caller's environment, a 60-second timeout, a 1 MiB output limit and the abort signal of `watch next`. Stdin is closed. A nonzero exit, a timeout, an overflow, an output that does not parse or a field of the wrong type is a failed poll; its message keeps the first line of the CLI's stderr. A missing executable names the CLI.
+Every poll runs the platform CLI with `spawn`, from the directory where `watch add` ran, with the caller's environment, a 60-second timeout, a 1 MiB output limit and the abort signal of `watch next`. Stdin is closed. The CLI leads its own process group, which receives `SIGKILL` when the CLI ends, times out or is aborted, so no subprocess outlives the poll. A nonzero exit, a timeout, an overflow, an output that does not parse or a field of the wrong type is a failed poll; its message keeps the first line of the CLI's stderr. A missing executable names the CLI.
 
 | Watched | Command |
 | --- | --- |
@@ -54,7 +54,7 @@ Each source maps its JSON to one of four readings (`src/watch/events.ts`):
 
 - **Issue** — a display state, the title, the description, labels, assignees and comments. GitHub's state reads `closed (completed)`; Linear's is its status name. A GitLab system note is not a comment.
 - **PR/MR** — `open`, `draft`, `merged` or `closed`, the head commit, the conflict, the check counts, the latest verdict of each reviewer, and comments.
-- **List** — identifier and title per entry: `#12` or `ABC-12`.
+- **List** — identifier and title per entry: `#12` or `ABC-12`. A GitLab list with `--group` identifies an entry by its full reference, `group/project#12`, since IIDs repeat across projects.
 - **Output** — the command's standard output.
 
 A PR/MR's check counts follow these rules:
@@ -66,11 +66,11 @@ The conflict is absent while the platform computes it: GitHub's `UNKNOWN`, GitLa
 
 ## Snapshots and Events
 
-A snapshot holds what the next comparison needs: the state, title, a hash of the description, labels and assignees, the newest comment time, the latest review of each author, the head, the last known conflict, the check counts of the head, the list entries, or the command output. `watch add` stores the snapshot of a first reading, its events dropped.
+A snapshot holds what the next comparison needs: the state, title, a hash of the description, labels and assignees, the newest comment time and the count of comments at that time, the latest review of each author, the head, the last known conflict, the check counts of the head, the list entries, or the command output. `watch add` stores the snapshot of a first reading, its events dropped.
 
 `compareReading` returns the events and the next snapshot. Beyond the event table of the guide:
 
-- A comment is new when its creation time, an ISO string compared as text, is later than the snapshot's newest.
+- A comment is new when its creation time, an ISO string compared as text, is later than the snapshot's newest. Times have a whole-second precision: when that newest time counts more comments than the snapshot recorded, the extra ones are new too.
 - A review event fires when an author's verdict or time differs from the snapshot's.
 - A new head resets the check counts: the new head's checks count from zero.
 - `checks` fires once when the checks settle: nothing pending, at least one check. Otherwise it fires when `failed` leaves zero.
@@ -82,11 +82,12 @@ A summary names what changed, never the content: a comment event names its autho
 
 ## The Judge
 
-A command watch added with `--judge "<condition>"` stores the condition in `judge`, and its default interval is `5m`. `watch add` first resolves the judge's profile, as `runOneShot` does, and adds nothing when none resolves. In `watch next`, the judge runs only when the output differs from the snapshot; `watch add` stores its baseline unjudged.
+A command watch added with `--judge "<condition>"` stores the condition in `judge`, and its default interval is `5m`. `watch add` first resolves the judge's profile, as `runOneShot` does, and adds nothing when none resolves or when it runs another harness than Claude Code or Pi. In `watch next`, the judge runs only when the output differs from the snapshot; `watch add` stores its baseline unjudged.
 
 `runOneShot` (`src/code/one-shot.ts`) runs the judge as a coding-agent session of the `agent` role:
 
-- **Profile** — the effective profile of a new session without `--profile`, for the project of the watch's directory, which is also the agent's working directory.
+- **Profile** — the effective profile of a new session without `--profile`, for the project of the watch's directory, which is also the agent's working directory. Its harness is Claude Code or Pi, the two that run without tools.
+- **Tools** — none: the prompt carries untrusted command output. Claude runs with `--tools "" --strict-mcp-config`, Pi with `--no-tools --no-extensions --no-skills --no-mcp`. The profile's `skipPermissions` is ignored.
 - **Model** — the last name of `resolveModels`, the smallest. Without a list, the profile's `defaultModel`; without one, the agent's native default. Aliases and `{latest}` selectors resolve as for `code new`.
 - **Effort** — the profile's default.
 - **Run** — quiet, its transcript discarded, without a session file, a ticket, additional directories or an activity record. The `watch next` record covers it.
@@ -109,16 +110,18 @@ The verdict reads with one anchored match per line, anywhere in the final respon
 1. It fails when the owner has no watch, then takes a pid lock, `<owner directory>/.next.lock`. A second call of the owner fails with the holder's pid.
 2. It opens an activity record of kind `watch` (see [the live registry](assistant-architecture.md#live-registry)).
 3. Each round reads the owner's records from the disk, so a watch added or removed meanwhile counts. The first round polls every watch; a later one, each watch whose `polledAt + intervalMs` has passed. Polls of one round run concurrently.
-4. Each polled watch gets one write: the new snapshot with its events appended to `pending`, or the incremented failure count. The round then prints every pending event, those an earlier call left included, and clears them with a second write. A call killed between the two writes leaves the events pending; the next call prints them with its first round.
+4. Each polled watch gets one write: the new snapshot with its events appended to `pending`, or the incremented failure count. The round then prints every pending event, those an earlier call left included, and clears them with a second write once the output has accepted them. A call killed between the two writes, or whose output fails, leaves the events pending; the next call prints them with its first round.
 5. It exits `0` after the first round that printed an event. Otherwise it sleeps until the next due time, at most 10 seconds, so that a new watch counts without waiting for a long interval. At the `--timeout` deadline, or when no watch is left, it prints `No event.` or `[]`.
+
+The `--timeout` deadline aborts the polls still running, through the signal that a termination uses. An aborted poll leaves its record unchanged, and the round prints the events of the polls that finished. A running judge is no longer awaited: the exit of `watch next` kills its process group.
 
 The lock and the activity record are released on every exit path. `SIGINT`, `SIGTERM` and `SIGHUP` abort the running polls, release them, and exit with `128` plus the signal number. A running judge stops with them: the handler of `watch next` runs before the one of `runAgent`, and the `exit` listener of `runAgent` kills the agent's process group.
 
 ## Storage
 
-A record is `<home>/.alignfirst/watches/<owner>/<name>.json`, written through `writeFileAtomically`. The owner directory is the owner key percent-encoded with `encodeURIComponent`, a leading `.` written `%2E`, so no key leaves `watches/`; `list --all` decodes it. A name matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`.
+A record is `<home>/.alignfirst/watches/<owner>/<name>.json`, written through `writeFileAtomically` with mode `0600`; the directories are created `0700`, since records hold command outputs. `watch remove` removes the owner directory with its last record, unless the lock of a running `watch next` keeps it. The owner directory is the owner key percent-encoded with `encodeURIComponent`, a leading `.` written `%2E`, so no key leaves `watches/`; `list --all` decodes it. A name matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`.
 
-The record holds the owner, the name, the source (a union on `kind`: the target and filters, `repo`, `cli` or `run`), the directory, the interval, the judge condition (null without `--judge`), the snapshot, the pending events, the consecutive failure count, and the creation and last-poll times. A write that follows a poll first checks that the record still exists, so a `watch remove` during `watch next` stays effective. `listWatches(home, owner)` reads an owner's records; the assistant tree counts them.
+The record holds an `id` drawn at creation, the owner, the name, the source (a union on `kind`: the target and filters, `repo`, `cli` or `run`), the directory, the interval, the judge condition (null without `--judge`), the snapshot, the pending events, the consecutive failure count, and the creation and last-poll times. A write that follows a poll first checks that the record on disk still has its `id`, so a watch removed, or removed and added again under its name, during `watch next` stays as the user left it. `listWatches(home, owner)` reads an owner's records; the assistant tree counts them.
 
 ## The Guide
 

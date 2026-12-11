@@ -15,6 +15,8 @@ import { modelDiscoveryContext, nativeContext } from "./native-context.js";
 import { type RunConfig, runAgent } from "./run-agent.js";
 
 const DISCARDED_OUTPUT: Output = { write: () => {} };
+// The harnesses that can run without any tool.
+const TOOLLESS_HARNESSES: readonly string[] = ["claude", "pi"];
 
 export interface OneShotRequest {
   // The directory the agent runs from, and whose project selects the profile.
@@ -22,8 +24,9 @@ export interface OneShotRequest {
   prompt: string;
 }
 
-// Runs one prompt with the smallest model of the effective agent profile, without a session file
-// or an activity record. Returns the agent's final response. Throws when the run fails.
+// Runs one prompt with the smallest model of the effective agent profile, without any tool, a
+// session file or an activity record. Returns the agent's final response. Throws when the run
+// fails.
 export async function runOneShot(ctx: CommandContext, request: OneShotRequest): Promise<string> {
   const memory = createMemory(ctx.home);
   try {
@@ -37,7 +40,8 @@ export async function runOneShot(ctx: CommandContext, request: OneShotRequest): 
       quiet: true,
       executableModel: await resolveSmallestModel(ctx, memory, code, request.cwd),
       effort: code.defaultEffort,
-      skipPermissions: code.skipPermissions,
+      skipPermissions: false,
+      withoutTools: true,
       additionalDirectories: [],
       env: code.childEnv,
     };
@@ -50,11 +54,17 @@ export async function runOneShot(ctx: CommandContext, request: OneShotRequest): 
 }
 
 // The profile of a new session without `--profile`, for the project of `cwd`. Throws when none
-// resolves.
+// resolves, or when its harness cannot run without tools.
 export function resolveOneShotProfile(ctx: CommandContext, cwd: string): CodeConfig {
   const { report, error } = reportDirectory(ctx, cwd);
   if (report === undefined) throw new Error(error ?? `no configuration report for ${cwd}`);
-  return resolveCodeConfig(assistantSettingsOf(ctx), ctx.env, { project: report.assistant });
+  const code = resolveCodeConfig(assistantSettingsOf(ctx), ctx.env, { project: report.assistant });
+  if (!TOOLLESS_HARNESSES.includes(code.harness)) {
+    throw new Error(
+      `the effective profile runs ${code.harness}, and a one-shot run requires a Claude Code or Pi profile, the harnesses that run without tools.`,
+    );
+  }
+  return code;
 }
 
 // The last accepted name is the smallest. Without a list, the profile's default model, or none.

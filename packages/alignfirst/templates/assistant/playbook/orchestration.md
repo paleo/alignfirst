@@ -50,6 +50,8 @@ Keep these watches, as `{{CMD}} watch --guide` describes, and a single `{{CMD}} 
 - one issue watch per ticket waiting for an answer;
 - one PR/MR watch per PR/MR in human review.
 
+A watch reports only what changes after it is added. After adding an issue or PR/MR watch, read the ticket's conversation or the PR/MR's reviews once: an answer or a review posted before the watch was added gets no event, so handle it now.
+
 ### Step 6 — Handle each wake
 
 Handle what the wake reports, then return to Step 2.
@@ -73,13 +75,14 @@ Handle what the wake reports, then return to Step 2.
 
 **Auto-merge enabled:**
 
-1. Require green CI and a mergeable PR/MR. Resume the sub-assistant when either is missing.
-2. Launch one agent run with `{{CMD}} code new`, without a protocol, from the ticket's workspace (`{{CMD}} workspace list --json` from PROJECT_PATH gives its path). Its message asks the agent to assess every orange flag on the branch against its base, in one pass, with evidence, and to change nothing. Pass the default flags and the project's own criteria:
+1. Record the head commit SHA of the PR/MR. Require green CI on that SHA and a mergeable PR/MR. Resume the sub-assistant when either is missing.
+2. Check that the ticket's workspace is at that SHA (`{{CMD}} workspace list --json` from PROJECT_PATH gives its path; compare with `git rev-parse HEAD`). Otherwise, resume the sub-assistant to push or sync its branch, then restart the gate.
+3. Launch one agent run with `{{CMD}} code new`, without a protocol, from that workspace. Its message asks the agent to assess every orange flag on the branch against its base, in one pass, with evidence, and to change nothing. Pass the default flags and the project's own criteria:
    - complexity increases: a new dependency, a new layer or abstraction, new coupling between modules, or a departure from the existing patterns;
    - a non-trivial change of the database schema;
    - a non-trivial change of a public API or interface. A backend for frontend and an internal interface are private.
-3. Without a raised flag, merge the PR/MR, then clean up as for a PR/MR observed merged.
-4. With a raised flag, post the flags on the PR/MR and send it to human review, as with auto-merge disabled.
+4. Without a raised flag, merge the PR/MR on the recorded SHA only: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`, with the project's merge method. When the head has moved, the merge fails: restart the gate. After the merge, clean up as for a PR/MR observed merged.
+5. With a raised flag, post the flags on the PR/MR and send it to human review, as with auto-merge disabled.
 
 ## State of the loop
 

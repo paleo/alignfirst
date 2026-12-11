@@ -59,6 +59,9 @@ function buildPiArgs(config: RunConfig): string[] {
   if (config.executableModel !== undefined) args.push("--model", config.executableModel);
   if (config.effort !== undefined) args.push("--thinking", config.effort);
   if (config.resume !== undefined) args.push("--session", config.resume);
+  if (config.withoutTools === true) {
+    args.push("--no-tools", "--no-extensions", "--no-skills", "--no-mcp");
+  }
   return args;
 }
 
