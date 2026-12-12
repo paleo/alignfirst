@@ -18,6 +18,8 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 - `sync.retryMs` — how long `{{CMD}} sync` retries a busy or changing synchronization, in milliseconds, 0 or more. Default 30000.
 - `watch.judge` — the judge of the command watches added without `--judge-profile`: `profile`, the name of an enabled coding-agent profile, and an optional `model` that this profile accepts. Without `model`, the judge runs the profile's smallest model. Without `watch.judge`, it runs the profile of a new session in the watch's directory. See `{{CMD}} watch --guide`.
 
+  The recommended judge is a Claude Code or Pi profile with a small model. The judge reads the output of the watched command, which is untrusted text. Claude Code and Pi judge without any tool, so that text can trigger nothing. Codex and Antigravity are accepted, but keep some tools, MCP servers and hooks that the text can reach. A small model keeps each judgment cheap, since the judge runs at each change of the output. This recommendation sets no default and refuses no harness.
+
 ```json
 {
   "cliVersion": "<version>",
