@@ -5,10 +5,12 @@ import type { Writable } from "node:stream";
 import {
   ASSISTANT_HARNESS_VARIABLE,
   LEGACY_ASSISTANT_HARNESS_VARIABLE,
+  ROLE_VARIABLES,
 } from "../assistant/harness-variables.js";
 import type { Output } from "../context.js";
 import { externalProcessBaseline } from "../launcher-env.js";
 import { HARNESS_ENVIRONMENTS } from "./harness-environment.js";
+import type { RunRole } from "./run-role.js";
 import {
   appendTranscript,
   applyCompletion,
@@ -27,17 +29,22 @@ const FORCE_QUIT_NOTE = `Waiting up to ${TERMINATION_GRACE_MS / 1000} s for the 
 // Every harness's session identity, and the assistant's harness request: the agent starts its own
 // session, so it inherits none of them.
 const SESSION_IDENTITY_VARIABLES = [
-  ...Object.values(HARNESS_ENVIRONMENTS).flatMap(({ markers, sessionVariables }) => [
-    ...markers.map((marker) => marker.name),
-    ...sessionVariables,
-  ]),
+  ...Object.values(HARNESS_ENVIRONMENTS).flatMap(
+    ({ markers, sessionIdVariable, sessionVariables }) => [
+      ...markers.map((marker) => marker.name),
+      sessionIdVariable,
+      ...sessionVariables,
+    ],
+  ),
   ASSISTANT_HARNESS_VARIABLE,
   LEGACY_ASSISTANT_HARNESS_VARIABLE, // compat(aligndev): remove in v1
 ];
 
 export interface RunConfig {
+  role: RunRole;
   prompt: string;
-  sessionFilePath: string;
+  // Absent: the run keeps no transcript and seals nothing.
+  sessionFilePath?: string;
   nativeContext?: string;
   authenticationFailure: AuthenticationFailure;
   cwd: string;
@@ -46,6 +53,11 @@ export interface RunConfig {
   executableModel: string | undefined;
   effort: string | undefined;
   skipPermissions: boolean;
+  // As few tools as the harness reliably allows. Claude Code and Pi run without any tool, MCP
+  // server, extension or hook; Codex and Antigravity keep some.
+  restrictTools?: boolean;
+  // Aborting kills the agent's process group; the run then fails.
+  signal?: AbortSignal;
   // Writable directories besides the working directory, e.g. the project's companion.
   additionalDirectories: readonly string[];
   // Finalized by profile resolution; discovery, state and spawn share this exact object.
@@ -170,22 +182,24 @@ export async function runAgent(
     : selectResult(config, adapter, state, assessment, outcome, failed);
   // Durable identity belongs to the requested conversation, even when native validation fails.
   const sessionId = config.resume ?? assessment.sessionId ?? null;
-  applyCompletion(config.sessionFilePath, {
-    status: failed ? "failed" : "succeeded",
-    endedAt: new Date().toISOString(),
-    exitReason: authRequired
-      ? "auth_required"
-      : failed
-        ? "error"
-        : assessment.wakeCapped === true
-          ? "wake_cap"
-          : "completed",
-    sessionId,
-    result: formatResults(state.earlierResults, result),
-    contextTokens: assessment.contextTokens ?? null,
-    contextCompacted: assessment.contextCompacted ?? false,
-    contextTokensError: assessment.contextTokensError ?? null,
-  });
+  if (config.sessionFilePath !== undefined) {
+    applyCompletion(config.sessionFilePath, {
+      status: failed ? "failed" : "succeeded",
+      endedAt: new Date().toISOString(),
+      exitReason: authRequired
+        ? "auth_required"
+        : failed
+          ? "error"
+          : assessment.wakeCapped === true
+            ? "wake_cap"
+            : "completed",
+      sessionId,
+      result: formatResults(state.earlierResults, result),
+      contextTokens: assessment.contextTokens ?? null,
+      contextCompacted: assessment.contextCompacted ?? false,
+      contextTokensError: assessment.contextTokensError ?? null,
+    });
+  }
   return {
     status: failed ? "failed" : "succeeded",
     authRequired,
@@ -277,9 +291,12 @@ function spawnAgent(
       if (settled || guard.isTerminating()) return;
       settled = true;
       clearTimeout(identityStopTimer);
+      config.signal?.removeEventListener("abort", agent.killGroup);
       guard.release();
       resolve(outcome);
     };
+    config.signal?.addEventListener("abort", agent.killGroup, { once: true });
+    if (config.signal?.aborted === true) agent.killGroup();
     child.on("close", (code) => {
       if (buffer.trim() !== "") emitLine(config, adapter, buffer, state, out);
       finish({
@@ -317,7 +334,9 @@ function emitLine(
 ): void {
   const rendered = adapter.interpretLine(line, state);
   if (rendered === undefined) return;
-  appendTranscript(config.sessionFilePath, `${rendered}\n`);
+  if (config.sessionFilePath !== undefined) {
+    appendTranscript(config.sessionFilePath, `${rendered}\n`);
+  }
   if (config.quiet !== true) out.write(`${rendered}\n`);
 }
 
@@ -353,6 +372,8 @@ export function buildAgentEnv(
   for (const name of unset) delete inherited[name];
   const env = { ...inherited, ...overrides };
   for (const name of SESSION_IDENTITY_VARIABLES) delete env[name];
+  // Only the required layer gives the child its role.
+  for (const name of ROLE_VARIABLES) delete env[name];
   return { ...env, ...required };
 }
 
@@ -393,7 +414,7 @@ interface TerminationGuard {
 function guardChildLifecycle(
   child: ChildProcess,
   agent: AgentControl,
-  sessionFilePath: string,
+  sessionFilePath: string | undefined,
   state: AgentProtocolState,
 ): TerminationGuard {
   // Set by the first signal.
@@ -406,11 +427,7 @@ function guardChildLifecycle(
     sealAndExit = () => {
       release();
       agent.killGroup();
-      try {
-        applyCompletion(sessionFilePath, buildTerminationUpdate(signal, state, new Date()));
-      } catch {
-        // Session sealing is best-effort when the file is missing or malformed.
-      }
+      if (sessionFilePath !== undefined) sealTerminated(sessionFilePath, signal, state);
       process.exit(128 + constants.signals[signal]);
     };
     ignoreOutputErrors();
@@ -428,6 +445,18 @@ function guardChildLifecycle(
   // Covers an exit that bypasses the signal handler.
   process.on("exit", agent.killGroup);
   return { isTerminating: () => sealAndExit !== undefined, release };
+}
+
+function sealTerminated(
+  sessionFilePath: string,
+  signal: NodeJS.Signals,
+  state: AgentProtocolState,
+): void {
+  try {
+    applyCompletion(sessionFilePath, buildTerminationUpdate(signal, state, new Date()));
+  } catch {
+    // Session sealing is best-effort when the file is missing or malformed.
+  }
 }
 
 // A closed reader or a hung-up terminal must not interrupt the cleanup and the sealing.

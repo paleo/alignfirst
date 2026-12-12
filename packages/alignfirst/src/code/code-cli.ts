@@ -1,10 +1,13 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import type { GitContext } from "@alignfirst/workspace/git";
 
+import { openActivity } from "../activity.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
+import { resolveCallerIdentity } from "../caller-identity.js";
 import { toCliError } from "../cli-error.js";
 import { type ConfigReport, readConfigReport } from "../commands/config.js";
 import { runContext } from "../commands/context.js";
@@ -16,10 +19,16 @@ import { createMemory, type Memory } from "../memory/memory.js";
 import { assertPlansGate } from "../plans/layout.js";
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { reserveSideTicket as reserveSideTicketDir } from "../plans/ticket.js";
+import { readPidStartTime } from "../process-probe.js";
 import { resolveProjectConfig } from "../project-config.js";
 import { type ItemName, layoutOf } from "../project-layout.js";
 import { assistantSettingsOf } from "../settings.js";
-import { type CodeConfig, resolveCodeConfig, resolveQuotaConfig } from "./code-config.js";
+import {
+  type AssistantLaunch,
+  type CodeConfig,
+  resolveCodeConfig,
+  resolveQuotaConfig,
+} from "./code-config.js";
 import { type CodingAgent, createAgentAdapter } from "./coding-agent.js";
 import { readLinkedGitCommonDir } from "./linked-worktree.js";
 import { readMachineId } from "./machine-id.js";
@@ -41,13 +50,13 @@ import { describeNativeStorage, modelDiscoveryContext, nativeContext } from "./n
 import { buildPrompt, PROTOCOLS } from "./prompt.js";
 import { type QuotaReader, readQuota } from "./quota.js";
 import { runAgent, type RunConfig } from "./run-agent.js";
+import { type RunRole, roleGroup } from "./run-role.js";
 import {
   applyCompletion,
   completedSessionPath,
   createSessionFile,
   findNewestSessionFile,
   listSessionRecords,
-  readPidStartTime,
   reconcileSessionFile,
   RESULT_MARKER,
   type SessionFrontmatter,
@@ -79,6 +88,18 @@ const SESSION_OPTIONS = {
   help: { type: "boolean", short: "h", default: false },
 } as const;
 
+// `alignfirst assistant new|resume` take no protocol, catch-up or side ticket. `runAssistant`
+// answers their help.
+const ASSISTANT_SESSION_OPTIONS = {
+  "message-file": { type: "string" },
+  message: { type: "string", short: "m" },
+  model: { type: "string" },
+  effort: { type: "string" },
+  profile: { type: "string" },
+  meta: { type: "string" },
+  quiet: { type: "boolean" },
+} as const;
+
 // Items the agent would not find in the repository: a new session gets `alignfirst context`.
 const CONTEXT_COMPANION_ITEMS: readonly ItemName[] = [
   "alignfirst",
@@ -99,6 +120,8 @@ export interface CodeOverrides {
 }
 
 interface CodeContext extends CommandContext {
+  // The group's role: `code` reads and writes agent runs, `assistant` assistant runs.
+  role: RunRole;
   modelResolver: ExecutableModelResolver;
   modelLists: ModelLists;
   quotaReader: QuotaReader;
@@ -140,12 +163,17 @@ export interface SessionArgs {
   effort?: string;
   meta?: string;
   quiet?: boolean;
+  allowSubAssistants?: boolean;
 }
 
-export async function runCode(ctx: CommandContext, args: string[]): Promise<number> {
+export async function runCode(
+  ctx: CommandContext,
+  args: string[],
+  role: RunRole = "agent",
+): Promise<number> {
   const memory = createMemory(ctx.home);
   try {
-    return await runCodeCommand(codeContextOf(ctx, memory), args);
+    return await runCodeCommand(codeContextOf(ctx, memory, role), args);
   } catch (error) {
     throw toCliError(error);
   } finally {
@@ -153,10 +181,11 @@ export async function runCode(ctx: CommandContext, args: string[]): Promise<numb
   }
 }
 
-function codeContextOf(ctx: CommandContext, memory: Memory): CodeContext {
+function codeContextOf(ctx: CommandContext, memory: Memory, role: RunRole): CodeContext {
   const overrides = ctx.codeOverrides;
   return {
     ...ctx,
+    role,
     modelResolver: overrides?.modelResolver ?? createExecutableModelResolver({}, { memory }),
     modelLists: overrides?.modelLists ?? createModelLists(memory),
     quotaReader: overrides?.quotaReader ?? readQuota,
@@ -164,7 +193,7 @@ function codeContextOf(ctx: CommandContext, memory: Memory): CodeContext {
 }
 
 async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<number> {
-  const command = parseCodeArgs(tokens, ctx.form);
+  const command = parseCodeArgs(tokens, ctx.form, ctx.role);
   if (command.kind === "status") return showStatus(ctx, command.target, command.includeResult);
   if (command.kind === "help" && command.subcommand !== undefined) {
     ctx.stdout.write(renderSubcommandHelp(command.subcommand, ctx.form));
@@ -179,19 +208,18 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   const report = readReport(ctx);
   if (command.kind === "session") validateEffectivePlans(ctx);
   const tree = command.kind === "session" ? sessionTreeOf(report, ctx) : undefined;
-  const records = tree === undefined ? [] : listSessionRecords(tree.sessionsDir, tree.machineId);
+  const allRecords = tree === undefined ? [] : listSessionRecords(tree.sessionsDir, tree.machineId);
+  const records = allRecords.filter((record) => record.frontmatter.role === ctx.role);
   const args = command.kind === "session" ? command.args : undefined;
   const previous =
-    args?.resume === undefined
-      ? undefined
-      : latestRecord(records.filter((record) => record.frontmatter.sessionId === args.resume));
-  if (args?.resume !== undefined && previous === undefined) {
-    throw new Error(unknownResumeError(args.resume, records));
-  }
+    args?.resume === undefined ? undefined : resumedRecord(args.resume, allRecords, ctx.role);
+  const assistant =
+    args === undefined || ctx.role === "agent" ? undefined : assistantLaunch(args, previous);
   const code = resolveCodeConfig(settings, ctx.env, {
     project: report.assistant,
     explicit: args?.profile ?? (command.kind === "session" ? undefined : command.profile),
     recorded: previous?.frontmatter.profile,
+    assistant,
   });
   if (command.kind === "quota") return await showQuota(ctx, code);
   const models = resolveModels(code);
@@ -201,18 +229,65 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
     return 0;
   }
   loadMessage(command.args, ctx.cwd);
-  const validationError = validateSessionArgs(command.args, models, efforts);
+  const validationError = validateSessionArgs(command.args, models, efforts, ctx.role);
   if (validationError) {
     ctx.stderr.write(`${validationError}\n`);
     return 1;
   }
   if (tree === undefined) throw new Error("Missing session tree.");
-  return await runSession(command.args, code, ctx, report, tree, records, previous);
+  return await runSession(command.args, code, ctx, report, tree, records, previous, assistant);
+}
+
+// The latest record of the resumed session among the records of the role. A session of the other
+// role names the command that resumes it.
+function resumedRecord(resume: string, records: SessionRecord[], role: RunRole): SessionRecord {
+  const matches = records.filter((record) => record.frontmatter.sessionId === resume);
+  const own = matches.filter((record) => record.frontmatter.role === role);
+  if (own.length > 0) return latestRecord(own);
+  if (matches.length > 0) {
+    const other = otherRole(role);
+    throw new Error(
+      `Error: session ${resume} is ${describeRole(other)}; resume it with ` +
+        `\`alignfirst ${roleGroup(other)} resume\`.`,
+    );
+  }
+  throw new Error(
+    unknownResumeError(
+      resume,
+      records.filter((record) => record.frontmatter.role === role),
+    ),
+  );
+}
+
+function otherRole(role: RunRole): RunRole {
+  return role === "agent" ? "assistant" : "agent";
+}
+
+function describeRole(role: RunRole): string {
+  return role === "agent" ? "a coding-agent run" : "an AlignFirst Assistant run";
+}
+
+// A new assistant gets a fresh identity. A resumed one keeps its own, so it keeps its watches.
+function assistantLaunch(args: SessionArgs, previous: SessionRecord | undefined): AssistantLaunch {
+  if (previous === undefined) {
+    return {
+      id: randomBytes(4).toString("hex"),
+      allowSubAssistants: args.allowSubAssistants === true,
+    };
+  }
+  const { assistantId, allowSubAssistants } = previous.frontmatter;
+  if (assistantId === null) {
+    throw new Error(
+      `Error: session ${args.resume} has no recorded assistant ID; start a new session with ` +
+        "`alignfirst assistant new`.",
+    );
+  }
+  return { id: assistantId, allowSubAssistants };
 }
 
 function renderSubcommandHelp(subcommand: "status" | "models", form: string): string {
   if (subcommand === "status") {
-    return `${form} code status (<session-file> | --ticket <id> | --no-ticket | --meta <key>) [--result]\nRead durable metadata without reading settings.\n`;
+    return `${form} code status (<session-file> | --ticket <id> | --no-ticket | --meta <key>) [--result]\nRead the durable metadata of a coding-agent run without reading settings. \`${form} assistant status\` reads an assistant run.\n`;
   }
   return `${form} code models [--profile <name>] [--refresh]
 Show the accepted model names of each enabled coding profile, or of --profile, and the model each
@@ -225,9 +300,16 @@ fixed selector is shown as written: the first launch checks it.
 function showStatus(ctx: CodeContext, target: StatusTarget, includeResult: boolean): number {
   const tree = sessionTreeOf(readReport(ctx), ctx);
   const completion = reconcileSessionFile(
-    resolveStatusTargetSessionFile(tree, target),
+    resolveStatusTargetSessionFile(tree, target, ctx.role),
     tree.machineId,
   );
+  const { role } = completion.frontmatter;
+  if (role !== ctx.role) {
+    throw new Error(
+      `Error: ${displayPath(tree.cwd, completion.path)} records ${describeRole(role)}; read it ` +
+        `with \`alignfirst ${roleGroup(role)} status\`.`,
+    );
+  }
   ctx.stdout.write(renderSessionStatus(tree.cwd, completion.path, completion.frontmatter));
   if (
     includeResult &&
@@ -286,25 +368,33 @@ async function showQuota(ctx: CodeContext, code: CodeConfig): Promise<number> {
   return 0;
 }
 
-function resolveStatusTargetSessionFile(tree: SessionTree, target: StatusTarget): string {
+// A scope or key selects among the runs of the role.
+function resolveStatusTargetSessionFile(
+  tree: SessionTree,
+  target: StatusTarget,
+  role: RunRole,
+): string {
   if (target.kind === "file") return resolveStatusSessionFile(tree, target.sessionFile);
-  if (target.kind === "meta") return resolveMetaSessionFile(tree, target.meta);
+  if (target.kind === "meta") return resolveMetaSessionFile(tree, target.meta, role);
   const parent = join(tree.sessionsDir, ...(target.kind === "ticket" ? [target.ticket] : []));
-  const sessionFilePath = findNewestSessionFile(sessionDirsOf(parent));
+  const sessionFilePath = findNewestSessionFile(sessionDirsOf(parent), role);
   if (sessionFilePath === undefined) {
     const dir = join(parent, SESSIONS_DIR);
-    throw new Error(`Error: no session file under ${displayPath(tree.cwd, dir)}/.`);
+    throw new Error(
+      `Error: no session file of ${describeRole(role)} under ${displayPath(tree.cwd, dir)}/.`,
+    );
   }
   return resolveStatusSessionFile(tree, sessionFilePath);
 }
 
 // A run tagged with `--meta <key>` is found by that key alone: the session tree is shared across
 // worktrees, so its newest run may belong to another thread.
-function resolveMetaSessionFile(tree: SessionTree, meta: string): string {
+function resolveMetaSessionFile(tree: SessionTree, meta: string, role: RunRole): string {
   const matches = listSessionRecords(tree.sessionsDir, tree.machineId).filter(
-    (record) => record.frontmatter.meta === meta,
+    ({ frontmatter }) => frontmatter.meta === meta && frontmatter.role === role,
   );
-  if (matches.length === 0) throw new Error(`Error: no session file with meta "${meta}".`);
+  if (matches.length === 0)
+    throw new Error(`Error: no session file of ${describeRole(role)} with meta "${meta}".`);
   const newest = matches.reduce((a, b) =>
     a.frontmatter.startedAt >= b.frontmatter.startedAt ? a : b,
   );
@@ -379,8 +469,13 @@ function renderSessionStatus(
   sessionFilePath: string,
   frontmatter: SessionFrontmatter,
 ): string {
+  const assistantLines =
+    frontmatter.role === "assistant"
+      ? [`assistantId: ${frontmatter.assistantId ?? ""}`, `parent: ${frontmatter.parent ?? ""}`]
+      : [];
   return [
     `sessionFile: ${displayPath(cwd, sessionFilePath)}`,
+    ...assistantLines,
     `sessionId: ${frontmatter.sessionId ?? ""}`,
     `agent: ${frontmatter.agent ?? ""}`,
     `profile: ${frontmatter.profile ?? ""}`,
@@ -400,8 +495,13 @@ function renderSessionStatus(
   ].join("\n");
 }
 
-export function parseCodeArgs(tokens: string[], form: string): CodeCommand {
+export function parseCodeArgs(
+  tokens: string[],
+  form: string,
+  role: RunRole = "agent",
+): CodeCommand {
   const [command, ...rest] = tokens;
+  if (role === "assistant") return parseAssistantCommand(command, rest, form);
   switch (command) {
     case undefined:
       throw new Error(`Error: no command given. Run \`${form} code --help\`.`);
@@ -415,7 +515,7 @@ export function parseCodeArgs(tokens: string[], form: string): CodeCommand {
     case "resume":
       return parseResumeCommand(rest);
     case "status":
-      return parseStatusCommand(rest);
+      return parseStatusCommand(rest, "agent");
     case "quota":
       return parseBareCommand(rest, "quota");
     case "models":
@@ -425,7 +525,24 @@ export function parseCodeArgs(tokens: string[], form: string): CodeCommand {
   }
 }
 
-function parseStatusCommand(tokens: string[]): CodeCommand {
+function parseAssistantCommand(
+  command: string | undefined,
+  tokens: string[],
+  form: string,
+): CodeCommand {
+  switch (command) {
+    case "new":
+      return parseAssistantNewCommand(tokens);
+    case "resume":
+      return parseAssistantResumeCommand(tokens);
+    case "status":
+      return parseStatusCommand(tokens, "assistant");
+    default:
+      throw new Error(`Error: unknown command "${command}". Run \`${form} assistant --help\`.`);
+  }
+}
+
+function parseStatusCommand(tokens: string[], role: RunRole): CodeCommand {
   const { values, positionals } = parseArgs({
     args: tokens,
     options: {
@@ -446,8 +563,8 @@ function parseStatusCommand(tokens: string[]): CodeCommand {
     Number(values.meta !== undefined);
   if (targetCount !== 1) {
     throw new Error(
-      "Error: `alignfirst code status` takes exactly one of <session-file>, --ticket <id>, --no-ticket " +
-        "or --meta <key>.",
+      `Error: \`alignfirst ${roleGroup(role)} status\` takes exactly one of <session-file>, ` +
+        "--ticket <id>, --no-ticket or --meta <key>.",
     );
   }
   const includeResult = values.result;
@@ -518,6 +635,62 @@ function parseResumeCommand(tokens: string[]): CodeCommand {
   };
 }
 
+function parseAssistantNewCommand(tokens: string[]): CodeCommand {
+  const { values } = parseArgs({
+    args: tokens,
+    options: {
+      ...ASSISTANT_SESSION_OPTIONS,
+      ticket: { type: "string" },
+      "allow-sub-assistants": { type: "boolean", default: false },
+    },
+    strict: true,
+  });
+  return {
+    kind: "session",
+    args: {
+      ...assistantSessionArgs(values),
+      ticket: values.ticket,
+      allowSubAssistants: values["allow-sub-assistants"],
+    },
+  };
+}
+
+function parseAssistantResumeCommand(tokens: string[]): CodeCommand {
+  const { values, positionals } = parseArgs({
+    args: tokens,
+    options: ASSISTANT_SESSION_OPTIONS,
+    strict: true,
+    allowPositionals: true,
+  });
+  if (positionals.length !== 1) {
+    throw new Error("Error: `alignfirst assistant resume` takes exactly one <sessionId>.");
+  }
+  return { kind: "session", args: { ...assistantSessionArgs(values), resume: positionals[0] } };
+}
+
+interface AssistantOptionValues {
+  "message-file"?: string;
+  message?: string;
+  model?: string;
+  effort?: string;
+  profile?: string;
+  meta?: string;
+  quiet?: boolean;
+}
+
+function assistantSessionArgs(values: AssistantOptionValues): SessionArgs {
+  return {
+    profile: values.profile,
+    noTicket: false,
+    quiet: values.quiet,
+    messageFile: values["message-file"],
+    message: values.message,
+    model: values.model,
+    effort: values.effort,
+    meta: values.meta,
+  };
+}
+
 function parseModelsCommand(tokens: string[]): CodeCommand {
   const { values } = parseArgs({
     args: tokens,
@@ -552,6 +725,7 @@ export function validateSessionArgs(
   args: SessionArgs,
   models: readonly string[],
   efforts: readonly string[],
+  role: RunRole = "agent",
 ): string | undefined {
   const isNew = args.resume === undefined;
   const hasMessage = args.message !== undefined && args.message.trim() !== "";
@@ -573,7 +747,9 @@ export function validateSessionArgs(
     return `Error: --effort must be one of: ${efforts.join(", ")}.`;
   }
   if (args.protocol === undefined && !hasMessage && args.catchup !== true) {
-    return "Error: --message is required when --protocol is not specified.";
+    return role === "assistant"
+      ? "Error: --message or --message-file is required."
+      : "Error: --message is required when --protocol is not specified.";
   }
   if (!isNew && args.catchup === true) {
     return "Error: --catchup is for `new` only; a resumed session already holds the history.";
@@ -604,10 +780,11 @@ function isPathSafeTicket(ticket: string): boolean {
 }
 
 // `alignfirst code` always runs the selected coding agent in the foreground and blocks until it
-// exits. The assistant backgrounds it with its own harness's facility (OpenClaw's `exec` tool, a
-// coding agent's background task): the CLI owns no backgrounding or callback. The per-run session
-// file is the durable result handoff: on completion the frontmatter carries the session id and
-// status, and the `---- Result ----` block carries the outcome for a waking caller (or a human).
+// exits, as `alignfirst assistant` does with an assistant. The caller backgrounds it with its own
+// harness's facility (OpenClaw's `exec` tool, a coding agent's background task): the CLI owns no
+// backgrounding or callback. The per-run session file is the durable result handoff: on completion
+// the frontmatter carries the session id and status, and the `---- Result ----` block carries the
+// outcome for a waking caller (or a human).
 async function runSession(
   args: SessionArgs,
   code: CodeConfig,
@@ -616,16 +793,10 @@ async function runSession(
   tree: SessionTree,
   records: SessionRecord[],
   previous: SessionRecord | undefined,
+  assistant: AssistantLaunch | undefined,
 ): Promise<number> {
-  const { cwd, env, stdout, stderr, modelResolver } = ctx;
   const { harness: agent } = code;
-
-  const resolvedTicket = args.noTicket
-    ? undefined
-    : (args.ticket ??
-      (args.resume === undefined
-        ? inferTicketFromMessage(args.message ?? "")
-        : (previous?.frontmatter.ticket ?? undefined)));
+  const resolvedTicket = launchTicket(args, previous, ctx.role);
   const guardError = checkLaunchGuards(
     args,
     agent,
@@ -636,7 +807,7 @@ async function runSession(
     previous,
   );
   if (guardError) {
-    stderr.write(`${guardError}\n`);
+    ctx.stderr.write(`${guardError}\n`);
     return 1;
   }
 
@@ -653,15 +824,19 @@ async function runSession(
     catchupContent = renderTicketCatchup(ctx, ticket);
   }
   const contextContent =
-    args.resume === undefined && companionInUse(report, CONTEXT_COMPANION_ITEMS)
+    args.resume === undefined &&
+    ctx.role === "agent" &&
+    companionInUse(report, CONTEXT_COMPANION_ITEMS)
       ? loadContext(ctx)
       : undefined;
+  const parent = resolveCallerIdentity(ctx.env)?.key ?? null;
   const sessionFilePath = createSessionFile(
     tree.sessionsDir,
     ticket,
     now,
     buildFrontmatter({
       args,
+      role: ctx.role,
       agent,
       profile: code.profile,
       model,
@@ -670,38 +845,102 @@ async function runSession(
       realCwd: tree.cwd,
       ticket,
       machineId: tree.machineId,
+      assistant,
+      parent,
     }),
   );
-  stdout.write(`Session file: ${displayPath(tree.cwd, sessionFilePath)}\n\n`);
+  ctx.stdout.write(`Session file: ${displayPath(tree.cwd, sessionFilePath)}\n\n`);
+  // The termination path ends with `process.exit`, which removes the record too.
+  const activity = openActivity(ctx.home, {
+    kind: ctx.role,
+    owner: parent,
+    assistantId: assistant?.id ?? null,
+    cwd: tree.cwd,
+    ticket: ticket ?? null,
+    sessionFile: resolve(sessionFilePath),
+  });
+  try {
+    return await runRecordedSession({
+      args,
+      code,
+      ctx,
+      report,
+      ticket,
+      sessionFilePath,
+      model,
+      effort,
+      catchupContent,
+      contextContent,
+    });
+  } finally {
+    activity.close();
+  }
+}
 
-  const selector = expandBuiltInAlias(code, expandModelAlias(model, code.modelAliases));
+// An assistant's ticket is `--ticket`, or the recorded one on resume. An agent's may also come from
+// its message.
+function launchTicket(
+  args: SessionArgs,
+  previous: SessionRecord | undefined,
+  role: RunRole,
+): string | undefined {
+  if (args.noTicket) return;
+  if (args.ticket !== undefined) return args.ticket;
+  if (args.resume !== undefined) return previous?.frontmatter.ticket ?? undefined;
+  if (role === "agent") return inferTicketFromMessage(args.message ?? "");
+  return;
+}
+
+interface RecordedRun {
+  args: SessionArgs;
+  code: CodeConfig;
+  ctx: CodeContext;
+  report: ConfigReport;
+  ticket: string | undefined;
+  sessionFilePath: string;
+  model: string | undefined;
+  effort: string | undefined;
+  catchupContent: string | undefined;
+  contextContent: string | undefined;
+}
+
+// Runs the agent of a session whose file is written, and reports its outcome.
+async function runRecordedSession(run: RecordedRun): Promise<number> {
+  const { args, code, ctx, sessionFilePath } = run;
+  const { harness: agent } = code;
+  const selector = expandBuiltInAlias(code, expandModelAlias(run.model, code.modelAliases));
   let executableModel: string | undefined;
   try {
-    executableModel = await modelResolver(agent, selector, modelDiscoveryContext(code, cwd));
+    executableModel = await ctx.modelResolver(
+      agent,
+      selector,
+      modelDiscoveryContext(code, ctx.cwd),
+    );
   } catch (error) {
     return failModelResolution(ctx, code, args, sessionFilePath, selector, error);
   }
 
   const runConfig = buildRunConfig({
+    role: ctx.role,
     args,
     code,
-    report,
-    ticket,
-    cwd,
+    report: run.report,
+    ticket: run.ticket,
+    cwd: ctx.cwd,
     sessionFilePath,
     executableModel,
-    effort,
-    catchupContent,
-    contextContent,
+    effort: run.effort,
+    catchupContent: run.catchupContent,
+    contextContent: run.contextContent,
     form: ctx.form,
-    env,
+    env: ctx.env,
   });
-  createMissingCompanion(report);
-  const result = await runAgent(runConfig, createAgentAdapter(agent), stdout);
+  createMissingCompanion(run.report);
+  const result = await runAgent(runConfig, createAgentAdapter(agent), ctx.stdout);
   const completedPath = completedSessionPath(sessionFilePath);
 
   if (args.resume === undefined && result.sessionId) {
-    stdout.write(`\nSession ID: ${result.sessionId}\n`);
+    ctx.stdout.write(`\nSession ID: ${result.sessionId}\n`);
   }
   if (result.authRequired) {
     writeFailureDiagnostic(ctx, completedPath, runConfig.authenticationFailure.instructions);
@@ -775,7 +1014,7 @@ function failModelResolution(
 
 function writeFailureDiagnostic(ctx: CodeContext, sessionFilePath: string, message: string): void {
   ctx.stderr.write(
-    `alignfirst code: ${message}\nSession file: ${displayPath(ctx.cwd, sessionFilePath)}\n`,
+    `alignfirst ${roleGroup(ctx.role)}: ${message}\nSession file: ${displayPath(ctx.cwd, sessionFilePath)}\n`,
   );
 }
 
@@ -964,6 +1203,7 @@ function selectEffort(
 
 interface FrontmatterInput {
   args: SessionArgs;
+  role: RunRole;
   agent: CodingAgent;
   profile: string | null;
   // The model name chosen by `selectModel`, before alias resolution.
@@ -973,12 +1213,16 @@ interface FrontmatterInput {
   realCwd: string;
   ticket: string | undefined;
   machineId: string;
+  assistant: AssistantLaunch | undefined;
+  // The caller identity key of the launcher.
+  parent: string | null;
 }
 
 function buildFrontmatter(input: FrontmatterInput): SessionFrontmatter {
-  const { args, now, ticket } = input;
+  const { args, now, ticket, assistant } = input;
   return {
     status: "running",
+    role: input.role,
     agent: input.agent,
     profile: input.profile,
     protocol: args.protocol ?? null,
@@ -986,8 +1230,11 @@ function buildFrontmatter(input: FrontmatterInput): SessionFrontmatter {
     model: input.model ?? null,
     effort: input.effort ?? null,
     sessionId: args.resume ?? null,
-    command: formatCommand(args),
+    command: formatCommand(args, input.role),
     meta: args.meta ?? null,
+    assistantId: assistant?.id ?? null,
+    parent: input.parent,
+    allowSubAssistants: assistant?.allowSubAssistants ?? false,
     pid: process.pid,
     pidStartTime: readPidStartTime(process.pid),
     machineId: input.machineId,
@@ -1001,16 +1248,17 @@ function buildFrontmatter(input: FrontmatterInput): SessionFrontmatter {
   };
 }
 
-function formatCommand(args: SessionArgs): string {
+function formatCommand(args: SessionArgs, role: RunRole): string {
   const parts = [
     "alignfirst",
-    "code",
+    roleGroup(role),
     ...(args.resume === undefined ? ["new"] : ["resume", args.resume]),
   ];
   if (args.protocol !== undefined) parts.push("--protocol", args.protocol);
   if (args.ticket !== undefined) parts.push("--ticket", args.ticket);
   if (args.noTicket) parts.push("--no-ticket");
   if (args.catchup === true) parts.push("--catchup");
+  if (args.allowSubAssistants === true) parts.push("--allow-sub-assistants");
   if (args.model !== undefined) parts.push("--model", args.model);
   if (args.effort !== undefined) parts.push("--effort", args.effort);
   if (args.profile !== undefined) parts.push("--profile", JSON.stringify(args.profile));
@@ -1025,6 +1273,7 @@ function formatCommand(args: SessionArgs): string {
 }
 
 export interface RunInput {
+  role: RunRole;
   args: SessionArgs;
   code: CodeConfig;
   report: ConfigReport;
@@ -1042,9 +1291,11 @@ export interface RunInput {
 }
 
 export function buildRunConfig(input: RunInput): RunConfig {
-  const { args, code, report } = input;
+  const { role, args, code, report } = input;
   return {
+    role,
     prompt: buildPrompt({
+      role,
       protocol: args.protocol,
       ticket: input.ticket,
       message: args.message,
@@ -1104,10 +1355,11 @@ function renderCodeUsage(form: string): string {
 Commands:
   new                   Start a new session; prints its Session ID at the end.
   resume <sessionId>    Continue an existing session.
-  status                Reconcile and show one run's durable status: the given file, or the newest
-                        run of the ticket, of no-ticket work, or of the --meta key. Includes
-                        contextTokens, the context-window occupancy the run ended on, and
-                        contextCompacted. Does not start an agent.
+  status                Reconcile and show one agent run's durable status: the given file, or the
+                        newest agent run of the ticket, of no-ticket work, or of the --meta key.
+                        Includes contextTokens, the context-window occupancy the run ended on, and
+                        contextCompacted. Does not start an agent. \`${form} assistant status\`
+                        reads an assistant run.
   quota                 Show native account limits via the profile's quota source.
   models                Show the accepted model names of each enabled profile, or of --profile,
                         and the model each name selects in the remembered model list. --refresh
@@ -1130,9 +1382,9 @@ function renderHelp(
   return `${HELP_TITLE}
 
 ${renderCodeUsage(form)}Options (status):
-  --ticket <id>         Newest run of that ticket.
-  --no-ticket           Newest run of no-ticket work.
-  --meta <key>          Newest run tagged with \`--meta <key>\`, wherever it sits.
+  --ticket <id>         Newest agent run of that ticket.
+  --no-ticket           Newest agent run of no-ticket work.
+  --meta <key>          Newest agent run tagged with \`--meta <key>\`, wherever it sits.
   --result              Append the terminal run's final Result block, when present, without the
                         transcript. Running sessions show status only; default is metadata only.
 

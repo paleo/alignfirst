@@ -10,10 +10,14 @@ import {
 import { dirname, join } from "node:path";
 
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
+import { isProcessGone } from "../process-probe.js";
 import { CODING_AGENTS, type CodingAgent } from "./coding-agent.js";
+import type { RunRole } from "./run-role.js";
 
 export interface SessionFrontmatter {
   status: "running" | "succeeded" | "failed";
+  // `alignfirst code` writes `agent` runs, `alignfirst assistant` writes `assistant` runs.
+  role: RunRole;
   agent: CodingAgent | null;
   profile: string | null;
   protocol: string | null;
@@ -26,6 +30,12 @@ export interface SessionFrontmatter {
   // exists so the caller can stash context a later reader needs — e.g. an OpenClaw agent stashing the
   // originating thread target so the exec-completion wake can report back in the right thread.
   meta: string | null;
+  // The identity of an assistant run, kept across its resumes: its watches belong to it.
+  assistantId: string | null;
+  // The caller identity key of the launcher.
+  parent: string | null;
+  // The assistant run may start sub-assistants. False for an agent run.
+  allowSubAssistants: boolean;
   // The CLI's own pid — lets a later scan tell a live `running` session from a stale record left by
   // an interrupted run.
   pid: number | null;
@@ -58,6 +68,10 @@ const LATER_RESULT_SEPARATOR = "\n\n---- Later result ----\n\n";
 // work-files sync can leave running logs out by name. Records written before this convention keep
 // their name and their `running` status until their run ends.
 const RUNNING_SUFFIX = ".running.md";
+// The name of an assistant run, `<stamp>.assistant.md`, keeps it out of the newest-run lookup of
+// older releases, which read every `<stamp>.md` as an agent run.
+const ASSISTANT_INFIX = ".assistant";
+const SESSION_FILE_NAME = /^(\d{8}-\d{6})(?:-(\d+))?(\.assistant)?(?:\.running)?\.md$/;
 
 export function createSessionFile(
   sessionsDir: string,
@@ -69,7 +83,7 @@ export function createSessionFile(
   mkdirSync(dir, { recursive: true });
   const stamp = formatStamp(now);
   for (let suffix = 1; ; ++suffix) {
-    const path = sessionFileCandidate(dir, stamp, suffix);
+    const path = sessionFileCandidate(dir, stamp, suffix, frontmatter.role);
     if (existsSync(completedSessionPath(path))) continue;
     try {
       claimSessionFile(path, frontmatter);
@@ -80,8 +94,10 @@ export function createSessionFile(
   }
 }
 
-function sessionFileCandidate(dir: string, stamp: string, suffix: number): string {
-  return join(dir, `${stamp}${suffix === 1 ? "" : `-${suffix}`}${RUNNING_SUFFIX}`);
+function sessionFileCandidate(dir: string, stamp: string, suffix: number, role: RunRole): string {
+  const counter = suffix === 1 ? "" : `-${suffix}`;
+  const infix = role === "assistant" ? ASSISTANT_INFIX : "";
+  return join(dir, `${stamp}${counter}${infix}${RUNNING_SUFFIX}`);
 }
 
 export function completedSessionPath(sessionFilePath: string): string {
@@ -105,11 +121,11 @@ export function resolveSessionFilePath(
   const stamp = formatStamp(now);
   let suffix = 1;
   while (
-    fileExists(sessionFileCandidate(dir, stamp, suffix)) ||
-    fileExists(completedSessionPath(sessionFileCandidate(dir, stamp, suffix)))
+    fileExists(sessionFileCandidate(dir, stamp, suffix, "agent")) ||
+    fileExists(completedSessionPath(sessionFileCandidate(dir, stamp, suffix, "agent")))
   )
     ++suffix;
-  return sessionFileCandidate(dir, stamp, suffix);
+  return sessionFileCandidate(dir, stamp, suffix, "agent");
 }
 
 // Writes the initial `running` header. Present before the run starts so an interrupted run still
@@ -229,26 +245,7 @@ function interruptedCompletion(
 }
 
 function isRecordedProcessGone(frontmatter: SessionFrontmatter): boolean {
-  if (frontmatter.pid === null) return false;
-  try {
-    process.kill(frontmatter.pid, 0);
-  } catch (error) {
-    return error instanceof Error && "code" in error && error.code === "ESRCH";
-  }
-  if (frontmatter.pidStartTime === null) return false;
-  const currentStartTime = readPidStartTime(frontmatter.pid);
-  return currentStartTime !== null && currentStartTime !== frontmatter.pidStartTime;
-}
-
-export function readPidStartTime(pid: number): string | null {
-  if (process.platform !== "linux") return null;
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
-    const fieldsAfterCommand = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    return fieldsAfterCommand[19] ?? null;
-  } catch {
-    return null;
-  }
+  return frontmatter.pid !== null && isProcessGone(frontmatter.pid, frontmatter.pidStartTime);
 }
 
 export interface SessionRecord {
@@ -285,26 +282,29 @@ export function sessionDirsOf(parent: string): string[] {
   return SESSION_DIR_NAMES.map((name) => join(parent, name));
 }
 
-/** The newest session file across `dirs`, by the stamp and suffix of its name. */
-export function findNewestSessionFile(dirs: readonly string[]): string | undefined {
-  let newestPath: string | undefined;
-  let newestStamp: string | undefined;
-  let newestSuffix = -1;
+/** The newest session file of `role` across `dirs`, by the stamp and suffix of its name. */
+export function findNewestSessionFile(dirs: readonly string[], role: RunRole): string | undefined {
+  const candidates: SessionFileName[] = [];
   for (const dir of dirs) {
     for (const entry of readEntries(dir)) {
       if (!entry.isFile()) continue;
-      const match = /^(\d{8}-\d{6})(?:-(\d+))?(?:\.running)?\.md$/.exec(entry.name);
-      if (!match) continue;
-      const stamp = match[1];
-      const suffix = Number(match[2] ?? 0);
-      if (newestStamp !== undefined && stamp < newestStamp) continue;
-      if (stamp === newestStamp && suffix <= newestSuffix) continue;
-      newestPath = join(dir, entry.name);
-      newestStamp = stamp;
-      newestSuffix = suffix;
+      const match = SESSION_FILE_NAME.exec(entry.name);
+      if (match === null || (match[3] === undefined) !== (role === "agent")) continue;
+      candidates.push({
+        path: join(dir, entry.name),
+        stamp: match[1],
+        suffix: Number(match[2] ?? 0),
+      });
     }
   }
-  return newestPath;
+  candidates.sort((a, b) => b.stamp.localeCompare(a.stamp) || b.suffix - a.suffix);
+  return candidates[0]?.path;
+}
+
+interface SessionFileName {
+  path: string;
+  stamp: string;
+  suffix: number;
 }
 
 function readEntries(dir: string): Dirent[] {
@@ -367,6 +367,7 @@ export function parseFrontmatter(block: string): SessionFrontmatter {
   }
   return {
     status: (map.status as SessionFrontmatter["status"]) ?? "running",
+    role: map.role === "assistant" ? "assistant" : "agent",
     agent: parseAgent(map.agent),
     profile: map.profile ?? null,
     protocol: map.protocol ?? null,
@@ -376,6 +377,9 @@ export function parseFrontmatter(block: string): SessionFrontmatter {
     sessionId: map.sessionId ?? null,
     command: map.command ?? "",
     meta: map.meta ?? null,
+    assistantId: map.assistantId ?? null,
+    parent: map.parent ?? null,
+    allowSubAssistants: map.allowSubAssistants === "true",
     pid: parsePid(map.pid),
     pidStartTime: map.pidStartTime ?? null,
     machineId: map.machineId ?? null,

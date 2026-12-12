@@ -52,6 +52,10 @@ To add a native name to a `codex` or `agy` profile, target it from `modelAliases
 
 Check a declaration with `{{CMD}} code models --refresh --profile <name>`: it looks the model list up, shows the model each name selects, and fails when a pattern has no single match. It shows a fixed selector as written: the first launch checks it. For a project that holds `.pi`, run the check from the project directory: Pi's extensions there can add models.
 
+### The judge of command watches
+
+Propose `watch.judge` to the developer, with a Claude Code or Pi profile and a small model, such as `"watch": { "judge": { "profile": "claude-personal", "model": "haiku" } }`. The judge reads untrusted command output: Claude Code and Pi judge without any tool, while Codex and Antigravity keep some that the output can reach. It is a recommendation, and the developer decides; `watch.judge` in `{{CMD}} setup guide settings` gives the reason in full.
+
 ### Credentials
 
 Check whether the developer's shell exports `ANTHROPIC_API_KEY` (Claude Code) or `CODEX_API_KEY` (Codex). Check the names only; never print the values. The agent runs non-interactively (`claude -p`, `codex exec`), where such a key overrides the subscription login, even when the developer's own session declined it. When the developer wants the agent on their subscription, list the key in the profile's `unset`:
@@ -145,6 +149,20 @@ The instructions select among the profiles of `~/.alignfirst/settings.json` by n
 `{{CMD}} assistant guide` prints the file at the start of every session, and on every activation under OpenClaw. Keep it short: past about 20,000 characters, a harness may truncate it.
 
 Rules for the coding agents stay in each harness's own global files.
+
+### Accounts of watched platforms
+
+A watch polls GitHub, GitLab or Linear later, from the session that runs `watch next`, with the account that is active then. When the developer uses several accounts or workspaces, write one launcher per account, and name it in the assistant instructions, such as "For the repositories of `acme`, pass `--cli gh-acme` to `watch add`." Every poll of that watch runs the launcher. A launcher is an executable on the `PATH` of every session that runs `watch next`, or an absolute path, and takes no arguments of its own.
+
+A `gh` launcher for a stored account that is not the active one, which `gh auth switch` leaves untouched:
+
+```sh
+#!/bin/sh
+GH_TOKEN="$(gh auth token --user <login>)" exec gh "$@"
+```
+
+- `glab` keeps one account per host: the launcher sets `GLAB_CONFIG_DIR` to a directory logged in with the other account, or `GITLAB_TOKEN`.
+- Linearis takes its workspace from its token: the launcher sets `LINEAR_API_TOKEN`.
 
 ## 3. Install the skill globally
 

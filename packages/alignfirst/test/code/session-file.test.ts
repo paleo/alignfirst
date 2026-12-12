@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CODING_AGENTS } from "../../src/code/coding-agent.js";
@@ -24,13 +24,13 @@ import {
   listSessionRecords,
   parseFrontmatter,
   readCompletion,
-  readPidStartTime,
   reconcileSessionFile,
   resolveSessionFilePath,
   RESULT_MARKER,
   serializeFrontmatter,
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
+import { readPidStartTime } from "../../src/process-probe.js";
 
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof FileSystem>();
@@ -57,6 +57,7 @@ describe("formatResults", () => {
 function makeFrontmatter(overrides?: Partial<SessionFrontmatter>): SessionFrontmatter {
   return {
     status: "running",
+    role: "agent",
     agent: "claude",
     profile: null,
     protocol: "spec",
@@ -66,6 +67,9 @@ function makeFrontmatter(overrides?: Partial<SessionFrontmatter>): SessionFrontm
     sessionId: null,
     command: "alignfirst code new --protocol spec --ticket 29",
     meta: null,
+    assistantId: null,
+    parent: null,
+    allowSubAssistants: false,
     pid: null,
     pidStartTime: null,
     machineId: MACHINE_ID,
@@ -104,6 +108,10 @@ describe("frontmatter serialization", () => {
   const frontmatter = makeFrontmatter({
     command: 'alignfirst code new --protocol spec --ticket 29 --message "do: it"',
     meta: "thread:room-1/abc.def",
+    role: "assistant",
+    assistantId: "1a2b3c4d",
+    parent: "claude:session-1",
+    allowSubAssistants: true,
     pid: 12345,
     pidStartTime: "98765",
     cwd: "/home/user/proj",
@@ -139,6 +147,16 @@ describe("frontmatter serialization", () => {
   it.each(CODING_AGENTS)("round-trips %s identity", (agent) => {
     const block = serializeFrontmatter({ ...frontmatter, agent });
     expect(parseFrontmatter(block).agent).toBe(agent);
+  });
+
+  // A record written before the assistant role is an agent run of `code status`.
+  it("reads a record without a role as an agent record", () => {
+    expect(parseFrontmatter("status: succeeded")).toMatchObject({
+      role: "agent",
+      assistantId: null,
+      parent: null,
+      allowSubAssistants: false,
+    });
   });
 
   it("reads omitted historical profile/agent/machine/effort fields as null", () => {
@@ -501,11 +519,15 @@ describe("findNewestSessionFile", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+  function writeRun(path: string): void {
+    writeFileSync(path, serializeFrontmatter(makeFrontmatter()));
+  }
+
   it("orders same-second runs by their numeric suffix", () => {
     for (const name of ["20260829-115529.md", "20260829-115529-10.md", "20260829-115529-9.md"])
-      writeFileSync(join(dir, name), "");
-    writeFileSync(join(dir, "20260829-115528-99.running.md"), "");
-    expect(findNewestSessionFile([dir])).toBe(join(dir, "20260829-115529-10.md"));
+      writeRun(join(dir, name));
+    writeRun(join(dir, "20260829-115528-99.running.md"));
+    expect(findNewestSessionFile([dir], "agent")).toBe(join(dir, "20260829-115529-10.md"));
   });
 
   it("compares the runs across several directories", () => {
@@ -513,13 +535,27 @@ describe("findNewestSessionFile", () => {
     const legacy = join(dir, "_aligndev");
     mkdirSync(current);
     mkdirSync(legacy);
-    writeFileSync(join(current, "20260829-115528.md"), "");
-    writeFileSync(join(legacy, "20260829-115529.md"), "");
-    expect(findNewestSessionFile([current, legacy])).toBe(join(legacy, "20260829-115529.md"));
+    writeRun(join(current, "20260829-115528.md"));
+    writeRun(join(legacy, "20260829-115529.md"));
+    expect(findNewestSessionFile([current, legacy], "agent")).toBe(
+      join(legacy, "20260829-115529.md"),
+    );
+  });
+
+  it("names an assistant run outside the newest-run pattern of older releases", () => {
+    const path = createSessionFile(
+      dir,
+      undefined,
+      FIXED_DATE,
+      makeFrontmatter({ role: "assistant" }),
+    );
+    expect(basename(path)).not.toMatch(/^\d{8}-\d{6}(?:-\d+)?(?:\.running)?\.md$/);
+    expect(findNewestSessionFile([join(dir, "_sessions")], "assistant")).toBe(path);
+    expect(findNewestSessionFile([join(dir, "_sessions")], "agent")).toBeUndefined();
   });
 
   it("finds nothing in an empty or missing directory", () => {
-    expect(findNewestSessionFile([dir])).toBeUndefined();
-    expect(findNewestSessionFile([join(dir, "missing")])).toBeUndefined();
+    expect(findNewestSessionFile([dir], "agent")).toBeUndefined();
+    expect(findNewestSessionFile([join(dir, "missing")], "agent")).toBeUndefined();
   });
 });

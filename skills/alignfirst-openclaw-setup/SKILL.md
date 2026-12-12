@@ -6,7 +6,7 @@ license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.6.0"
+  version: "0.7.0"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -126,6 +126,8 @@ The surface overlay connects one Slack or Discord channel, where a request for p
 ### Coding agent and profiles
 
 `alignfirst code` delegates to Claude Code, Codex or Pi through named profiles. The `openclaw` profile's `defaultAgentProfile` names the deployment default. `deployment-profiles.mjs` inventories the native store of every enabled profile, so hardening, backup and recovery cover each provisioned account.
+
+The judge of command watches runs the deployment default unless `watch.judge` in the settings names a profile and a model. Read `watch.judge` in `npx -y alignfirst setup guide settings`, then propose the choice to the operator. A profile of another agent than the overlay's needs its own reviewed installation and authentication.
 
 - `variants/coding-agents/<agent>/infra/openclaw/alignfirst.settings.json`, `variants/coding-agents/<agent>/infra/openclaw/seed/coding-agent.sh`, `variants/coding-agents/<agent>/docs/installations/08-coding-agent.md`
 - `variants/coding-agents/claude-code/infra/openclaw/coding-agent/CLAUDE.md`, `variants/coding-agents/codex/infra/openclaw/coding-agent/AGENTS.md`, `variants/coding-agents/pi/infra/openclaw/coding-agent/AGENTS.md`

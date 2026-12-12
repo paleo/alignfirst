@@ -30,10 +30,15 @@ Either way, the report states the error and your decision.
 
 ## Acceptance testing
 
+{{#interactive}}
 When the user brings up acceptance testing, first be sure who runs it — ask when the request leaves a doubt:
 
 - **You run it.** You need to know what to test: the scenarios may already be in your context — the ticket, what was said here, the spec artifacts (`{{CMD}} code new --ticket <id> --catchup`). If you can't find them, ask the user rather than inventing them. Once known, test as in "Always test the work manually".
 - **The user runs it.** They only need the dev-server up with its URL.
+{{/interactive}}
+{{#nonInteractive}}
+When the request brings up acceptance testing, you run it. You need to know what to test: the scenarios may already be in your context — the ticket, the request, the spec artifacts (`{{CMD}} code new --ticket <id> --catchup`). If you can't find them, ask through the question channel rather than inventing them. Once known, test as in "Always test the work manually".
+{{/nonInteractive}}
 
 ## Reviewing your own work
 
@@ -57,7 +62,12 @@ Pushed commits are also how you show code. The user is a developer with the repo
 ## Versioning
 
 - A new package starts at version `0.0.0`; if the project uses changesets, write one along with it.
+{{#interactive}}
 - A major version bump always requires the user's confirmation.
+{{/interactive}}
+{{#nonInteractive}}
+- A major version bump always requires a confirmation, asked through the question channel.
+{{/nonInteractive}}
 
 ## Merge/Pull requests
 
@@ -68,7 +78,7 @@ Before creating it: the applicable checks pass ("Tests, lint, build" in `{{GUIDE
 After creating the MR/PR (via `{{CMD}} code`):
 
 - Post the MR/PR link.
-- Watch the CI in the background, as "A background run moves the report" in your working-session guide describes: report its result, and fix a failure.
+- Watch the CI through a PR/MR watch, as "A background run moves the report" in your working-session guide describes: report its result, and fix a failure.
 
 ## Protected directories
 

@@ -26,6 +26,7 @@ export interface Input extends NodeJS.ReadableStream {
   isTTY?: boolean;
 }
 
+// Writes synchronously; a stream reports a failure later, through `writeFlushed`.
 export interface Output {
   write(text: string): void;
 }

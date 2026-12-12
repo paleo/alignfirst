@@ -30,32 +30,37 @@ import { runTicket } from "./commands/ticket.js";
 import { runUninstall } from "./commands/uninstall.js";
 import { runUpdate } from "./commands/update.js";
 import type { CommandContext, MainOptions } from "./context.js";
-import { assertNotDelegatedAgent } from "./delegated-agent.js";
+import { assertMayStartSubAssistant, assertNotDelegatedAgent } from "./delegated-agent.js";
 import { runResolvedRelease, STORE_COMMANDS } from "./install/release-resolution.js";
 import { readPackageVersion } from "./package-version.js";
 import { runProject } from "./project/project-cli.js";
 import { resolveProjectConfig } from "./project-config.js";
 import { layoutOf } from "./project-layout.js";
 import { assertSettingsFilesValid } from "./settings.js";
+import { runWatch } from "./watch/watch-cli.js";
 
 // They stay available under any version, to diagnose and repair a pin, or manage the store.
 const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", ...STORE_COMMANDS];
 
-// Read-only, they diagnose an invalid settings file, or watch the running agents during its repair;
-// any other command refuses to run on it. The help of every command is exempt too.
+// Read-only, they diagnose an invalid settings file, or watch the running agents and assistants
+// during its repair; any other command refuses to run on it. The help of every command is exempt
+// too.
 const SETTINGS_EXEMPT_COMMANDS = ["config", "doctor"];
 const SETTINGS_EXEMPT_SUBCOMMANDS = new Map<string, (string | undefined)[]>([
   ["setup", [undefined, "guide", "status"]],
   ["code", ["status"]],
+  ["assistant", ["status", "tree"]],
 ]);
 
 // Workspace and dev subcommands prepare a worktree before its dependencies are installed, or stop
 // the services of another worktree: workspace setup and cross-worktree stops launch them with the
-// caller's CLI. `code status` reads durable records and stays available while a pin is repaired.
+// caller's CLI. `code status` and `assistant status` read durable records and stay available while
+// a pin is repaired.
 const PIN_EXEMPT_SUBCOMMANDS = new Map([
   ["workspace", ["setup", "wait", "__finalize"]],
   ["dev", ["setup", "down", "__expire"]],
   ["code", ["status"]],
+  ["assistant", ["status"]],
 ]);
 
 // They resolve the project configuration where they need it, or work without a project.
@@ -68,6 +73,7 @@ const LAZY_CONFIG_COMMANDS = [
   "assistant",
   "code",
   "project",
+  "watch",
   ...STORE_COMMANDS,
 ];
 
@@ -138,6 +144,7 @@ export async function main(options?: MainOptions): Promise<number> {
       return 0;
     }
     assertNotDelegatedAgent(env, command, args);
+    assertMayStartSubAssistant(env, command, args);
     if (!isSettingsExempt(command, args)) assertSettingsFilesValid(ctx);
     // A respawn runs in the parent's release, which passed its own pin check.
     if (!respawned && !isPinExempt(command, args)) assertPinnedVersion(ctx);
@@ -192,10 +199,12 @@ Coding agent:
   ${ctx.form} workspace <command> [--json]
   ${ctx.form} dev [<command>]
   ${ctx.form} plans <command>
+  ${ctx.form} watch <command> [<options>]
 
 Assistant:
   ${ctx.form} assistant guide [<runbook>] [--channel <surface>] [--profile <name>]
   ${ctx.form} assistant context
+  ${ctx.form} assistant new | resume | status | tree [<options>]
   ${ctx.form} code <command> [<options>]
   ${ctx.form} project <command> [<options>]
 
@@ -244,6 +253,8 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
       return runCode(ctx, args);
     case "project":
       return runProject(ctx, args);
+    case "watch":
+      return runWatch(ctx, args);
     case "assistant-instructions":
       return runAssistantContext(ctx, args);
     case "developer-instructions":

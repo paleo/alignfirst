@@ -158,7 +158,7 @@ function readSettings(settingsFile) {
   }
   const settings = settingsObject(
     value,
-    ["cliVersion", "autoUpdate", "preferInstalled", "project", "code", "sync"],
+    ["cliVersion", "autoUpdate", "preferInstalled", "project", "code", "sync", "watch"],
     "",
   );
   if (settings.project !== undefined) {

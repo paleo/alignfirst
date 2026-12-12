@@ -107,6 +107,43 @@ describe("assistant guide validation", () => {
   });
 });
 
+describe("the orchestration topic", () => {
+  const SUB_ASSISTANT = { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" };
+
+  it.each([
+    ["an interactive coding-agent session", {}],
+    [
+      "a sub-assistant with the permission",
+      { ...SUB_ASSISTANT, ALIGNFIRST_ALLOW_SUB_ASSISTANTS: "1" },
+    ],
+  ])("is served to %s", async (_name, env) => {
+    const fixture = makeFixture();
+    writeConfig(fixture.home, CODING_AGENT_CONFIG);
+    const result = await runGuide(fixture, ["orchestration"], {
+      env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude", ...env },
+    });
+    expect(result.code, result.stderr).toBe(0);
+  });
+
+  it.each([
+    [
+      "a sub-assistant without the permission",
+      ["orchestration"],
+      { harness: "claude", ...SUB_ASSISTANT },
+    ],
+    ["an OpenClaw session", ["--channel", "app", "orchestration"], { harness: "openclaw" }],
+  ])("is an unknown topic for %s", async (_name, args, { harness, ...env }) => {
+    const fixture = makeFixture();
+    writeConfig(fixture.home, { project: { root: "~/projects" } });
+    const result = await runGuide(fixture, args, {
+      env: { ALIGNFIRST_ASSISTANT_HARNESS: harness, ...env },
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('unknown guide topic "orchestration"');
+    expect(result.stderr).not.toMatch(/Topics: .*orchestration/);
+  });
+});
+
 describe("guide project boundaries", () => {
   it("prints the static project guide without project.root or a project report", async () => {
     const fixture = makeFixture();
@@ -308,6 +345,44 @@ describe("renderBlocks", () => {
       "Pi.",
       "Antigravity.",
     ]);
+  });
+
+  it("keeps exactly one of interactive and nonInteractive, and subAssistants anywhere", () => {
+    const text = [
+      "{{#interactive}}",
+      "Interactive.",
+      "{{/interactive}}",
+      "{{#nonInteractive}}",
+      "Non-interactive.",
+      "{{/nonInteractive}}",
+      "{{#subAssistants}}",
+      "Top-level sub-assistants.",
+      "{{/subAssistants}}",
+      "{{#codingAgent}}",
+      "{{#claude}}",
+      "{{#nonInteractive}}",
+      "{{#subAssistants}}",
+      "Nested sub-assistants.",
+      "{{/subAssistants}}",
+      "{{/nonInteractive}}",
+      "{{/claude}}",
+      "{{/codingAgent}}",
+    ].join("\n");
+    const render = (active: ActiveBlocks) => renderBlocks(text, active, "t.md").split("\n");
+    expect(render({ platform: "openclaw", surface: "app" })).toEqual(["Interactive."]);
+    expect(render({ platform: "codingAgent", subAssistants: true })).toEqual([
+      "Interactive.",
+      "Top-level sub-assistants.",
+    ]);
+    expect(render({ platform: "codingAgent", nonInteractive: true })).toEqual(["Non-interactive."]);
+    expect(
+      render({
+        platform: "codingAgent",
+        harness: "claude",
+        nonInteractive: true,
+        subAssistants: true,
+      }),
+    ).toEqual(["Non-interactive.", "Top-level sub-assistants.", "Nested sub-assistants."]);
   });
 
   it.each([

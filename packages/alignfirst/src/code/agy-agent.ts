@@ -1,6 +1,22 @@
 import { captureNativeSession, isCompacted } from "./run-agent.js";
 import type { AgentAdapter, AgentAssessment, AgentProtocolState, RunConfig } from "./run-agent.js";
 
+// Antigravity has no switch that removes every tool. These session-only rules deny its shell, file,
+// web-fetch and MCP actions; its other tools and its hooks remain.
+const RESTRICTED_TOOLS = JSON.stringify({
+  permissions: {
+    deny: [
+      "command(*)",
+      "read_file(*)",
+      "write_file(*)",
+      "read_url(*)",
+      "execute_url(*)",
+      "download_url(*)",
+      "mcp(*)",
+    ],
+  },
+});
+
 interface AgyState extends AgentProtocolState {
   // Text fragments of the main conversation's `agent_response` steps, by `step_index`.
   responseSteps: Map<number, string>;
@@ -29,6 +45,7 @@ function buildAgyArgs(config: RunConfig): string[] {
     "--disable-slash-commands",
   ];
   if (config.skipPermissions) args.push("--dangerously-skip-permissions");
+  if (config.restrictTools === true) args.push("--settings", RESTRICTED_TOOLS);
   for (const dir of config.additionalDirectories) args.push("--add-dir", dir);
   if (config.resume !== undefined) args.push("--conversation", config.resume);
   if (config.executableModel !== undefined) args.push("--model", config.executableModel);

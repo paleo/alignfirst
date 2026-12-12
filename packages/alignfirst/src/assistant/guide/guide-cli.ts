@@ -24,14 +24,16 @@ import {
   renderGuideTemplate,
   SURFACES,
   type Surface,
+  sessionFactsOf,
 } from "./render-template.js";
 import {
   ENTRY_TOPICS,
-  guideContextOf,
   PLAYBOOK,
   PLAYBOOK_DISPATCHER,
   PLAYBOOK_TOPICS,
   SPECIAL_TOPICS,
+  SUB_ASSISTANT_TOPICS,
+  servedPlaybookTopics,
   surfacesServing,
 } from "./topics.js";
 
@@ -110,6 +112,8 @@ Playbook topics, by context:
   thread (openclaw, --channel slack|discord): ${PLAYBOOK_TOPICS.thread.join(", ")}
   app (openclaw, --channel app): ${PLAYBOOK_TOPICS.app.join(", ")}
   codingAgent: ${PLAYBOOK_TOPICS.codingAgent.join(", ")}
+  codingAgent, for a session that may start sub-assistants: ${SUB_ASSISTANT_TOPICS.join(", ")}
+    (an interactive session, or a sub-assistant started with --allow-sub-assistants)
 `;
 }
 
@@ -127,6 +131,7 @@ function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: Command
     platform,
     surface: channel,
     harness: harness === "openclaw" ? undefined : harness,
+    ...sessionFactsOf(ctx.env, platform),
   };
   if (topic === "project") return renderGuideTemplate("project.md", active, ctx.form);
   if (topic === undefined) {
@@ -198,7 +203,7 @@ function renderPlaybookTopic(topic: string, active: ActiveBlocks, ctx: CommandCo
 }
 
 function assertPlaybookTopic(topic: string, active: ActiveBlocks): void {
-  const topics = PLAYBOOK_TOPICS[guideContextOf(active)];
+  const topics = servedPlaybookTopics(active);
   if (topics.includes(topic)) return;
   const surfaces = surfacesServing(topic);
   if (active.surface !== undefined && surfaces.length > 0) {

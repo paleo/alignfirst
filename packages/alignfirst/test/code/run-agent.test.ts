@@ -704,6 +704,7 @@ function makeRun(resume?: string): { config: RunConfig; sessionFilePath: string 
   const sessionFilePath = join(dir, "session.md");
   writeInitialSessionFile(sessionFilePath, {
     status: "running",
+    role: "agent",
     agent: "codex",
     profile: null,
     protocol: null,
@@ -713,6 +714,9 @@ function makeRun(resume?: string): { config: RunConfig; sessionFilePath: string 
     sessionId: resume ?? null,
     command: `alignfirst code ${resume === undefined ? "new" : `resume ${resume}`} --message go`,
     meta: null,
+    assistantId: null,
+    parent: null,
+    allowSubAssistants: false,
     pid: process.pid,
     pidStartTime: null,
     machineId: "test-machine",
@@ -727,6 +731,7 @@ function makeRun(resume?: string): { config: RunConfig; sessionFilePath: string 
   return {
     sessionFilePath,
     config: {
+      role: "agent",
       prompt: "go",
       sessionFilePath,
       authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },
