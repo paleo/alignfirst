@@ -164,9 +164,9 @@ alignfirst doctor
 - `doctor` — Diagnose an AlignFirst setup.
 - `workspace` — Create/adopt, list, inspect, wait for, teardown, remove or prune workspaces. `workspace --guide` describes effective capabilities.
 - `dev` — Prepare declared ports/run files/infrastructure and start, stop or inspect managed services.
-- `watch` — Wait for a change on an issue, an issue list, a PR/MR or the output of a command. A coding agent can judge whether a command's change meets a condition: `watch.judge` in `~/.alignfirst/settings.json` chooses its profile and model. A Claude Code or Pi profile with a small model is recommended: these two judge the untrusted output without tools. `watch --guide` describes the workflow.
+- `watch` — Wait for a change on an issue, an issue list, a PR/MR or the output of a command.
 - `assistant guide` — Print the AlignFirst Assistant's playbook, or one of its runbooks.
-- `assistant context` — Print the project conventions, the workspace guidance, the assistant settings and the project's assistant instructions.
+- `assistant context` — Print the project conventions, the workspace guidance and the project's assistant instructions.
 - `assistant new` — Start a sub-assistant: an assistant that runs without a user and reports in its final message.
 - `assistant resume` — Continue a sub-assistant with a new message.
 - `assistant status` — Read the durable record of a sub-assistant's run.
