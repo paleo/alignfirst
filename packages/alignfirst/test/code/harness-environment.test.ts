@@ -146,11 +146,11 @@ describe("harness session isolation", () => {
   });
 });
 
-// A wrong order would give a sub-assistant's watches to another owner.
+// A wrong order would give the watches of a non-interactive assistant to another owner.
 describe("caller identity", () => {
   it.each([
     [
-      "a sub-assistant over its harness session",
+      "a non-interactive assistant over its harness session",
       { ALIGNFIRST_ASSISTANT_ID: "a1", ...EXPORTS.claude },
       "assistant:a1",
     ],

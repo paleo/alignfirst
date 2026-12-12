@@ -1376,7 +1376,7 @@ describe("assistant runs", () => {
     fake = installFakeAgent(
       base,
       "claude",
-      `printf '%s\\n' "id=\${ALIGNFIRST_ASSISTANT_ID-}" "allow=\${ALIGNFIRST_ALLOW_SUB_ASSISTANTS-}" "delegated=\${ALIGNFIRST_DELEGATED_AGENT-}" > ${quote(join(bin, "role.txt"))}
+      `printf '%s\\n' "id=\${ALIGNFIRST_ASSISTANT_ID-}" "dispatcher=\${ALIGNFIRST_DISPATCHER-}" "delegated=\${ALIGNFIRST_DELEGATED_AGENT-}" > ${quote(join(bin, "role.txt"))}
 cat "$HOME"/.alignfirst/activity/*.json > ${quote(join(bin, "activity.json"))}
 ${CLAUDE_RESULT}`,
     );
@@ -1417,11 +1417,11 @@ ${CLAUDE_RESULT}`,
 
   const REFUSED: [string, NodeJS.ProcessEnv][] = [
     ["a delegated agent", { ALIGNFIRST_DELEGATED_AGENT: "1" }],
-    ["a sub-assistant without the permission", { ALIGNFIRST_ASSISTANT_ID: "parent" }],
+    ["an assistant started without --dispatcher", { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" }],
     ["an OpenClaw assistant", { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" }],
   ];
 
-  // A missing guard lets a sub-assistant start sub-assistants without limit.
+  // A missing guard lets any assistant start assistants, without limit.
   it.each(REFUSED)("refuses new and resume to %s", async (_caller, env) => {
     await startAssistant();
     const before = records().length;
@@ -1434,12 +1434,9 @@ ${CLAUDE_RESULT}`,
     expect(records()).toHaveLength(before);
   });
 
-  it("lets a sub-assistant with the permission start one", async () => {
-    await startAssistant([], {
-      ALIGNFIRST_ASSISTANT_ID: "parent",
-      ALIGNFIRST_ALLOW_SUB_ASSISTANTS: "1",
-    });
-    expect(newest().frontmatter.parent).toBe("assistant:parent");
+  it("lets a non-interactive dispatcher start an assistant, as its owner", async () => {
+    await startAssistant([], { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" });
+    expect(newest().frontmatter.owner).toBe("assistant:a1b2c3d4");
   });
 
   it.each(REFUSED)("keeps status and tree available to %s", async (_caller, env) => {
@@ -1489,21 +1486,21 @@ ${CLAUDE_RESULT}`,
     expect(records()).toHaveLength(2);
   });
 
-  // A new identity would orphan the sub-assistant's watches.
-  it("resumes with the recorded identity and permission, under the current caller", async () => {
-    const started = await startAssistant(["--allow-sub-assistants"]);
+  // A new identity would orphan the assistant's watches.
+  it("resumes with the recorded identity and role, under the current caller", async () => {
+    const started = await startAssistant(["--dispatcher"]);
     const { assistantId } = started.frontmatter;
     expect(assistantId).toMatch(/^[0-9a-f]{8}$/);
     const resumed = await run("assistant", ["resume", "session-1", "-m", "more"], {
       CLAUDE_CODE_SESSION_ID: "other-caller",
     });
     expect(resumed.code, resumed.stderr).toBe(0);
-    expect(received("role.txt")).toBe(`id=${assistantId}\nallow=1\ndelegated=\n`);
+    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=1\ndelegated=\n`);
     expect(newest().frontmatter).toMatchObject({
       role: "assistant",
       assistantId,
-      allowSubAssistants: true,
-      parent: "claude:other-caller",
+      dispatcher: true,
+      owner: "claude:other-caller",
     });
   });
 
@@ -1534,8 +1531,8 @@ function statusFrontmatter(overrides: Partial<SessionFrontmatter>): SessionFront
     command: "alignfirst code new --protocol review",
     meta: null,
     assistantId: null,
-    parent: null,
-    allowSubAssistants: false,
+    owner: null,
+    dispatcher: false,
     pid: null,
     pidStartTime: null,
     machineId: "test-machine",

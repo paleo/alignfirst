@@ -26,15 +26,15 @@ export function runAssistantContext(ctx: CommandContext, args: string[]): number
   return 0;
 }
 
-// A sub-assistant reads its question channel from the first line: keep the labels fixed.
+// A non-interactive assistant reads QUESTION_CHANNEL from the first line: keep the labels fixed.
 function renderAssistantSettings(ctx: CommandContext): string {
   const settings = resolveAssistantProjectSettings(ctx.projectConfig?.config);
   const autoMerge = settings.autoMerge ? "enabled" : "disabled";
   return [
     "# Assistant Settings",
     "",
-    `Question channel: ${settings.questionChannel ?? "none."}`,
-    `Orchestration: at most ${settings.maxParallelTickets} tickets in parallel; auto-merge ${autoMerge}.`,
+    `QUESTION_CHANNEL: ${settings.questionChannel ?? "none."}`,
+    `Dispatcher: at most ${settings.maxParallelTickets} tickets in parallel; auto-merge ${autoMerge}.`,
     "",
   ].join("\n");
 }

@@ -781,12 +781,12 @@ describe("profile resolution", () => {
   });
 });
 
-// A leaked role variable turns an agent into a sub-assistant, or a sub-assistant into an agent.
+// A leaked role variable turns an agent into an assistant, or an assistant into a dispatcher.
 describe("role variables of the child environment", () => {
   const ROLE_VARIABLES = {
     ALIGNFIRST_DELEGATED_AGENT: "1",
     ALIGNFIRST_ASSISTANT_ID: "caller",
-    ALIGNFIRST_ALLOW_SUB_ASSISTANTS: "1",
+    ALIGNFIRST_DISPATCHER: "1",
   };
 
   function roleVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -795,14 +795,14 @@ describe("role variables of the child environment", () => {
 
   it.each([
     [false, { ALIGNFIRST_ASSISTANT_ID: "1a2b3c4d" }],
-    [true, { ALIGNFIRST_ASSISTANT_ID: "1a2b3c4d", ALIGNFIRST_ALLOW_SUB_ASSISTANTS: "1" }],
+    [true, { ALIGNFIRST_ASSISTANT_ID: "1a2b3c4d", ALIGNFIRST_DISPATCHER: "1" }],
   ])(
-    "gives an assistant its identity, the permission only when allowed (%s)",
-    (allowed, expected) => {
+    "gives an assistant its identity, the dispatcher role only when started with it (%s)",
+    (dispatcher, expected) => {
       const home = makeHome(profileConfig({ harness: "claude", env: ROLE_VARIABLES }));
       const code = resolveCodeConfig(load(home), ROLE_VARIABLES, {
         explicit: "test",
-        assistant: { id: "1a2b3c4d", allowSubAssistants: allowed },
+        assistant: { id: "1a2b3c4d", dispatcher },
       });
       expect(roleVariables(code.childEnv)).toEqual(expected);
     },
@@ -816,9 +816,9 @@ describe("role variables of the child environment", () => {
 });
 
 describe("assistant profile", () => {
-  const ASSISTANT = { id: "1a2b3c4d", allowSubAssistants: false };
+  const ASSISTANT = { id: "1a2b3c4d", dispatcher: false };
 
-  // Following the delegation would start the sub-assistant under the agent's account.
+  // Following the delegation would start the assistant under the agent's account.
   it("takes the caller's own profile without following its defaultAgentProfile", () => {
     const home = makeHome({
       code: {

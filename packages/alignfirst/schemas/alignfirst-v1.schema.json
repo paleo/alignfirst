@@ -50,18 +50,18 @@
           "type": "string",
           "minLength": 1
         },
-        "orchestration": {
-          "description": "Limits of an orchestrator: an assistant that picks ready tickets and hands each one to a sub-assistant, which carries it to a pull or merge request.",
+        "dispatcher": {
+          "description": "Limits of a dispatcher: an assistant that hands tickets to other assistants, each on a ticket of its own, and tracks them. Each of these assistants carries its ticket to a pull or merge request.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "maxParallelTickets": {
-              "description": "The number of tickets an orchestrator handles at the same time. Default: 2.",
+              "description": "The number of tickets a dispatcher keeps in progress at the same time. Default: 2.",
               "type": "integer",
               "minimum": 1
             },
             "autoMerge": {
-              "description": "True lets an orchestrator merge a finished pull or merge request that raises no orange flag, such as a new dependency or a schema change. Default: false, which sends every finished pull or merge request to human review.",
+              "description": "True lets a dispatcher merge a finished pull or merge request that raises no orange flag, such as a new dependency or a schema change. Default: false, which sends every finished pull or merge request to human review.",
               "type": "boolean"
             }
           }

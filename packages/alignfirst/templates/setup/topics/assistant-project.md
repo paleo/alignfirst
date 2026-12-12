@@ -35,7 +35,7 @@ The `assistant` section of `alignfirst.json` holds the values an assistant reads
 ```json
 "assistant": {
   "questionChannel": "Ask in a comment on the relevant ticket. Tag the ticket writer. Set the label `NEEDS_ANSWER`.",
-  "orchestration": {
+  "dispatcher": {
     "maxParallelTickets": 2,
     "autoMerge": false
   }
@@ -45,8 +45,8 @@ The `assistant` section of `alignfirst.json` holds the values an assistant reads
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `assistant.questionChannel` | non-empty string | none | How a non-interactive assistant asks a question it must not guess. |
-| `assistant.orchestration.maxParallelTickets` | integer ≥ 1 | `2` | Tickets an orchestrator handles at the same time. |
-| `assistant.orchestration.autoMerge` | boolean | `false` | Whether an orchestrator merges a PR/MR that raises no orange flag. |
+| `assistant.dispatcher.maxParallelTickets` | integer ≥ 1 | `2` | Tickets an orchestrator handles at the same time. |
+| `assistant.dispatcher.autoMerge` | boolean | `false` | Whether an orchestrator merges a PR/MR that raises no orange flag. |
 
 A non-interactive assistant is a sub-assistant: another session started it, and nobody answers during its run. After asking on the question channel, it ends its run; without a channel, it reports its questions. An orchestrator is an assistant that hands a project's ready tickets to sub-assistants.
 

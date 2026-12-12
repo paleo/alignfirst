@@ -6,6 +6,7 @@ import {
   ASSISTANT_SKILL,
   COMMAND_SKILLS,
   callerInvocation,
+  DISPATCHER_SKILL,
   findInstalledSkill,
   type InstalledSkill,
   resolveSkillRoots,
@@ -27,7 +28,11 @@ export function inspectGlobalSkills(ctx: CommandContext): InspectionLine[] {
       ? { level: "ok", text: "alignfirst none" }
       : describeInstalledSkill("alignfirst", alignfirst, update);
   const assistant = findInstalledSkill(roots, ASSISTANT_SKILL);
-  const assistantLine = describeAssistantSkill(assistant);
+  const dispatcher = findInstalledSkill(roots, DISPATCHER_SKILL);
+  const optionalLines = [
+    describeOptionalSkill(ASSISTANT_SKILL, assistant),
+    describeOptionalSkill(DISPATCHER_SKILL, dispatcher),
+  ];
   const commands = COMMAND_SKILLS.map((name) => ({
     name,
     installed: findInstalledSkill(roots, name),
@@ -35,18 +40,19 @@ export function inspectGlobalSkills(ctx: CommandContext): InspectionLine[] {
   const install = inspectSkillsInstall(ctx, [
     alignfirst,
     assistant,
+    dispatcher,
     ...commands.map(({ installed }) => installed),
   ]);
   if (commands.every(({ installed }) => installed === undefined))
     return [
       alignfirstLine,
-      assistantLine,
+      ...optionalLines,
       { level: "ok", text: "no command skill installed" },
       ...install,
     ];
   return [
     alignfirstLine,
-    assistantLine,
+    ...optionalLines,
     ...commands.map((command) => describeCommandSkill(command, update)),
     ...install,
   ];
@@ -67,12 +73,13 @@ function inspectSkillsInstall(
   ];
 }
 
-function describeAssistantSkill(installed: InstalledSkill | undefined): InspectionLine {
-  if (installed === undefined) return { level: "info", text: `${ASSISTANT_SKILL} none` };
-  return {
-    level: "info",
-    text: `${ASSISTANT_SKILL} ${installed.version ?? "unknown"} (${installed.root})`,
-  };
+/** A skill that nothing expects: reported, absent or installed, without a judgement. */
+function describeOptionalSkill(
+  name: string,
+  installed: InstalledSkill | undefined,
+): InspectionLine {
+  if (installed === undefined) return { level: "info", text: `${name} none` };
+  return { level: "info", text: `${name} ${installed.version ?? "unknown"} (${installed.root})` };
 }
 
 interface CommandSkill {

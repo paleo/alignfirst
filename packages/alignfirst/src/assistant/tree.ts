@@ -6,7 +6,7 @@ import { resolveCallerIdentity } from "../caller-identity.js";
 import type { CommandContext } from "../context.js";
 import { listWatches } from "../watch/watch-store.js";
 
-// The caller, with the agents and watches it owns and the sub-assistants it started.
+// The caller, with the agents and watches it owns and the assistants it started.
 export interface TreeRoot {
   // The caller identity key; null for a caller without identity, such as a terminal.
   owner: string | null;
@@ -19,7 +19,7 @@ export interface TreeRoot {
 
 export interface AssistantNode {
   assistantId: string;
-  // Its caller identity key: the owner of its agents, watches and sub-assistants.
+  // Its caller identity key: the owner of its agents, its watches and the assistants it started.
   key: string;
   ticket: string | null;
   cwd: string;
@@ -217,8 +217,8 @@ function renderTrees(trees: TreeRoot[]): string {
   if (trees.some((tree) => hasMemory(tree.assistants))) {
     lines.push(
       "",
-      "Memory is approximate: the resident memory of each sub-assistant's process tree, its " +
-        "agents and sub-assistants included. Detached processes are missed.",
+      "Memory is approximate: the resident memory of each assistant's process tree, its agents " +
+        "and the assistants it started included. Detached processes are missed.",
     );
   }
   return `${lines.join("\n")}\n`;

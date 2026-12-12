@@ -28,9 +28,6 @@ Claim first, then recover context.
 - `{{GUIDE}} code-review` — a requested review of a PR/MR or a branch, a review received from outside, or fixes pushed to a branch you reviewed. It holds the review workflow.
 - `{{GUIDE}} workspace-cleanup` — a teardown or cleanup request, and every PR/MR you observe merged.
 - `{{GUIDE}} project-rules` — a rule the user asks to retain, or something you learned about the project worth writing down.
-{{#subAssistants}}
-- `{{GUIDE}} orchestration` — a request to orchestrate a project: hand its ready tickets to sub-assistants and merge the results.
-{{/subAssistants}}
 
 ## Work on a request
 

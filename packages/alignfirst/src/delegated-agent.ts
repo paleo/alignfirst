@@ -1,8 +1,8 @@
 import { resolveAssistantHarness } from "./assistant/harness.js";
 import {
-  ALLOW_SUB_ASSISTANTS_VARIABLE,
   ASSISTANT_ID_VARIABLE,
   DELEGATED_AGENT_VARIABLE,
+  DISPATCHER_VARIABLE,
 } from "./assistant/harness-variables.js";
 import { CliError, toCliError } from "./cli-error.js";
 
@@ -31,29 +31,24 @@ function reservedCommand(command: string, args: string[]): string | undefined {
 }
 
 /**
- * Refuses `assistant new` and `assistant resume` to a sub-assistant without the permission to
- * start sub-assistants, and under OpenClaw.
+ * Refuses `assistant new` and `assistant resume` to an assistant started without `--dispatcher`,
+ * and under OpenClaw.
  */
-export function assertMayStartSubAssistant(
+export function assertMayStartAssistant(
   env: NodeJS.ProcessEnv,
   command: string,
   args: string[],
 ): void {
   if (command !== "assistant" || !["new", "resume"].includes(args[0])) return;
-  const reserved = `alignfirst assistant ${args[0]}`;
   const assistantId = env[ASSISTANT_ID_VARIABLE];
-  if (
-    assistantId !== undefined &&
-    assistantId !== "" &&
-    env[ALLOW_SUB_ASSISTANTS_VARIABLE] !== "1"
-  ) {
+  if (assistantId !== undefined && assistantId !== "" && env[DISPATCHER_VARIABLE] !== "1") {
     throw new CliError(
-      `Error: this session is a sub-assistant started without --allow-sub-assistants. \`${reserved}\` is refused: it may not start sub-assistants.`,
+      "Error: this session is an assistant started without --dispatcher: only a dispatcher starts assistants.",
     );
   }
   if (callerHarness(env) === "openclaw") {
     throw new CliError(
-      `Error: \`${reserved}\` is unavailable under OpenClaw. Delegate the work with \`alignfirst code\`.`,
+      `Error: \`alignfirst assistant ${args[0]}\` is unavailable under OpenClaw. Delegate the work with \`alignfirst code\`.`,
     );
   }
 }

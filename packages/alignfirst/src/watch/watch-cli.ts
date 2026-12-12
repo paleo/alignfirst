@@ -106,8 +106,8 @@ new session. Its model is --judge-model or watch.judge.model, else the profile's
 Code and Pi judge without tools; Codex and Antigravity keep some.
 
 Every command takes --owner <key>. A watch belongs to its owner, by default the caller identity:
-ALIGNFIRST_ASSISTANT_ID for a sub-assistant, else the session ID of the detected coding agent.
-Without an identity, --owner is required.
+ALIGNFIRST_ASSISTANT_ID for a non-interactive assistant, else the session ID of the detected
+coding agent. Without an identity, --owner is required.
 
 watch next polls the owner's watches until a poll yields events, prints them and exits. Read
 \`${form} watch --guide\` before using watches.

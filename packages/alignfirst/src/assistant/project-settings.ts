@@ -13,7 +13,7 @@ export function resolveAssistantProjectSettings(
   const assistant = config?.assistant;
   return {
     questionChannel: assistant?.questionChannel,
-    maxParallelTickets: assistant?.orchestration?.maxParallelTickets ?? 2,
-    autoMerge: assistant?.orchestration?.autoMerge ?? false,
+    maxParallelTickets: assistant?.dispatcher?.maxParallelTickets ?? 2,
+    autoMerge: assistant?.dispatcher?.autoMerge ?? false,
   };
 }

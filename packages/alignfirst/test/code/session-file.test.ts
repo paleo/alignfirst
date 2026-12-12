@@ -68,8 +68,8 @@ function makeFrontmatter(overrides?: Partial<SessionFrontmatter>): SessionFrontm
     command: "alignfirst code new --protocol spec --ticket 29",
     meta: null,
     assistantId: null,
-    parent: null,
-    allowSubAssistants: false,
+    owner: null,
+    dispatcher: false,
     pid: null,
     pidStartTime: null,
     machineId: MACHINE_ID,
@@ -110,8 +110,8 @@ describe("frontmatter serialization", () => {
     meta: "thread:room-1/abc.def",
     role: "assistant",
     assistantId: "1a2b3c4d",
-    parent: "claude:session-1",
-    allowSubAssistants: true,
+    owner: "claude:session-1",
+    dispatcher: true,
     pid: 12345,
     pidStartTime: "98765",
     cwd: "/home/user/proj",
@@ -154,8 +154,8 @@ describe("frontmatter serialization", () => {
     expect(parseFrontmatter("status: succeeded")).toMatchObject({
       role: "agent",
       assistantId: null,
-      parent: null,
-      allowSubAssistants: false,
+      owner: null,
+      dispatcher: false,
     });
   });
 

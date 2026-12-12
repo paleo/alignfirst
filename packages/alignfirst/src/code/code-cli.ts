@@ -163,7 +163,7 @@ export interface SessionArgs {
   effort?: string;
   meta?: string;
   quiet?: boolean;
-  allowSubAssistants?: boolean;
+  dispatcher?: boolean;
 }
 
 export async function runCode(
@@ -267,22 +267,23 @@ function describeRole(role: RunRole): string {
   return role === "agent" ? "a coding-agent run" : "an AlignFirst Assistant run";
 }
 
-// A new assistant gets a fresh identity. A resumed one keeps its own, so it keeps its watches.
+// A new assistant gets a fresh identity. A resumed one keeps its own, so it keeps its watches,
+// and its role.
 function assistantLaunch(args: SessionArgs, previous: SessionRecord | undefined): AssistantLaunch {
   if (previous === undefined) {
     return {
       id: randomBytes(4).toString("hex"),
-      allowSubAssistants: args.allowSubAssistants === true,
+      dispatcher: args.dispatcher === true,
     };
   }
-  const { assistantId, allowSubAssistants } = previous.frontmatter;
+  const { assistantId, dispatcher } = previous.frontmatter;
   if (assistantId === null) {
     throw new Error(
       `Error: session ${args.resume} has no recorded assistant ID; start a new session with ` +
         "`alignfirst assistant new`.",
     );
   }
-  return { id: assistantId, allowSubAssistants };
+  return { id: assistantId, dispatcher };
 }
 
 function renderSubcommandHelp(subcommand: "status" | "models", form: string): string {
@@ -471,7 +472,7 @@ function renderSessionStatus(
 ): string {
   const assistantLines =
     frontmatter.role === "assistant"
-      ? [`assistantId: ${frontmatter.assistantId ?? ""}`, `parent: ${frontmatter.parent ?? ""}`]
+      ? [`assistantId: ${frontmatter.assistantId ?? ""}`, `owner: ${frontmatter.owner ?? ""}`]
       : [];
   return [
     `sessionFile: ${displayPath(cwd, sessionFilePath)}`,
@@ -641,7 +642,7 @@ function parseAssistantNewCommand(tokens: string[]): CodeCommand {
     options: {
       ...ASSISTANT_SESSION_OPTIONS,
       ticket: { type: "string" },
-      "allow-sub-assistants": { type: "boolean", default: false },
+      dispatcher: { type: "boolean", default: false },
     },
     strict: true,
   });
@@ -650,7 +651,7 @@ function parseAssistantNewCommand(tokens: string[]): CodeCommand {
     args: {
       ...assistantSessionArgs(values),
       ticket: values.ticket,
-      allowSubAssistants: values["allow-sub-assistants"],
+      dispatcher: values.dispatcher,
     },
   };
 }
@@ -829,7 +830,7 @@ async function runSession(
     companionInUse(report, CONTEXT_COMPANION_ITEMS)
       ? loadContext(ctx)
       : undefined;
-  const parent = resolveCallerIdentity(ctx.env)?.key ?? null;
+  const owner = resolveCallerIdentity(ctx.env)?.key ?? null;
   const sessionFilePath = createSessionFile(
     tree.sessionsDir,
     ticket,
@@ -846,14 +847,14 @@ async function runSession(
       ticket,
       machineId: tree.machineId,
       assistant,
-      parent,
+      owner,
     }),
   );
   ctx.stdout.write(`Session file: ${displayPath(tree.cwd, sessionFilePath)}\n\n`);
   // The termination path ends with `process.exit`, which removes the record too.
   const activity = openActivity(ctx.home, {
     kind: ctx.role,
-    owner: parent,
+    owner,
     assistantId: assistant?.id ?? null,
     cwd: tree.cwd,
     ticket: ticket ?? null,
@@ -1215,7 +1216,7 @@ interface FrontmatterInput {
   machineId: string;
   assistant: AssistantLaunch | undefined;
   // The caller identity key of the launcher.
-  parent: string | null;
+  owner: string | null;
 }
 
 function buildFrontmatter(input: FrontmatterInput): SessionFrontmatter {
@@ -1233,8 +1234,8 @@ function buildFrontmatter(input: FrontmatterInput): SessionFrontmatter {
     command: formatCommand(args, input.role),
     meta: args.meta ?? null,
     assistantId: assistant?.id ?? null,
-    parent: input.parent,
-    allowSubAssistants: assistant?.allowSubAssistants ?? false,
+    owner: input.owner,
+    dispatcher: assistant?.dispatcher ?? false,
     pid: process.pid,
     pidStartTime: readPidStartTime(process.pid),
     machineId: input.machineId,
@@ -1258,7 +1259,7 @@ function formatCommand(args: SessionArgs, role: RunRole): string {
   if (args.ticket !== undefined) parts.push("--ticket", args.ticket);
   if (args.noTicket) parts.push("--no-ticket");
   if (args.catchup === true) parts.push("--catchup");
-  if (args.allowSubAssistants === true) parts.push("--allow-sub-assistants");
+  if (args.dispatcher === true) parts.push("--dispatcher");
   if (args.model !== undefined) parts.push("--model", args.model);
   if (args.effort !== undefined) parts.push("--effort", args.effort);
   if (args.profile !== undefined) parts.push("--profile", JSON.stringify(args.profile));

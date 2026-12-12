@@ -2,9 +2,9 @@ import { resolve } from "node:path";
 
 import { type AssistantHarness, resolveAssistantHarness } from "../assistant/harness.js";
 import {
-  ALLOW_SUB_ASSISTANTS_VARIABLE,
   ASSISTANT_ID_VARIABLE,
   DELEGATED_AGENT_VARIABLE,
+  DISPATCHER_VARIABLE,
 } from "../assistant/harness-variables.js";
 import type { AssistantProjectSettings } from "../project-layout.js";
 import {
@@ -78,7 +78,7 @@ export interface ProfileSelection {
 // What the environment of an AlignFirst Assistant run carries.
 export interface AssistantLaunch {
   id: string;
-  allowSubAssistants: boolean;
+  dispatcher: boolean;
 }
 
 export interface NamedProfile<T extends Profile = Profile> {
@@ -124,7 +124,7 @@ function requiredVariables(
   return {
     ...adapter,
     [ASSISTANT_ID_VARIABLE]: assistant.id,
-    ...(assistant.allowSubAssistants ? { [ALLOW_SUB_ASSISTANTS_VARIABLE]: "1" } : {}),
+    ...(assistant.dispatcher ? { [DISPATCHER_VARIABLE]: "1" } : {}),
   };
 }
 
@@ -231,15 +231,15 @@ function callerHarness(assistant: AssistantHarness): CodingAgent {
   );
 }
 
-// `codex exec` exits when its turn ends, which kills the background runs a sub-assistant awaits.
+// `codex exec` exits when its turn ends, which kills the background runs an assistant depends on.
 function checkAssistantHarness(profile: CodingProfile, name: string | undefined): void {
   if (profile.harness !== "codex") return;
   const label =
     name === undefined ? "the built-in codex profile" : `profile ${JSON.stringify(name)}`;
   throw new Error(
     `Error: an AlignFirst Assistant cannot run under ${label}: \`codex exec\` exits when its ` +
-      "turn ends, which kills the background runs a sub-assistant depends on. Select a claude, " +
-      "pi or agy profile with --profile.",
+      "turn ends, which kills the background runs an assistant depends on. Select a claude, pi " +
+      "or agy profile with --profile.",
   );
 }
 

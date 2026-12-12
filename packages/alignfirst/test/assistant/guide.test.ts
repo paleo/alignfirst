@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { renderCodeGuide } from "../../src/assistant/guide/code-guide.js";
-import { type ActiveBlocks, renderBlocks } from "../../src/assistant/guide/render-template.js";
+import {
+  type ActiveBlocks,
+  renderBlocks,
+  renderGuideTemplate,
+} from "../../src/assistant/guide/render-template.js";
 import { PLAYBOOK_TOPICS } from "../../src/assistant/guide/topics.js";
 import { writeConfig, writeSettings } from "../helpers.js";
 import {
@@ -20,6 +24,9 @@ import {
 } from "../project/fixtures.js";
 
 const CODING_AGENT_CONFIG = { code: { harness: "claude" } };
+const NON_INTERACTIVE = { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" };
+const NON_INTERACTIVE_DISPATCHER = { ...NON_INTERACTIVE, ALIGNFIRST_DISPATCHER: "1" };
+const GUIDE_CALL = /`alignfirst assistant guide(?: ([a-z-]+))?`/g;
 
 useProjectFixtures();
 
@@ -107,19 +114,14 @@ describe("assistant guide validation", () => {
   });
 });
 
-describe("the orchestration topic", () => {
-  const SUB_ASSISTANT = { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" };
-
+describe("the dispatcher topic", () => {
   it.each([
     ["an interactive coding-agent session", {}],
-    [
-      "a sub-assistant with the permission",
-      { ...SUB_ASSISTANT, ALIGNFIRST_ALLOW_SUB_ASSISTANTS: "1" },
-    ],
+    ["a non-interactive assistant started with --dispatcher", NON_INTERACTIVE_DISPATCHER],
   ])("is served to %s", async (_name, env) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
-    const result = await runGuide(fixture, ["orchestration"], {
+    const result = await runGuide(fixture, ["dispatcher"], {
       env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude", ...env },
     });
     expect(result.code, result.stderr).toBe(0);
@@ -127,11 +129,11 @@ describe("the orchestration topic", () => {
 
   it.each([
     [
-      "a sub-assistant without the permission",
-      ["orchestration"],
-      { harness: "claude", ...SUB_ASSISTANT },
+      "a non-interactive assistant started without --dispatcher",
+      ["dispatcher"],
+      { harness: "claude", ...NON_INTERACTIVE },
     ],
-    ["an OpenClaw session", ["--channel", "app", "orchestration"], { harness: "openclaw" }],
+    ["an OpenClaw session", ["--channel", "app", "dispatcher"], { harness: "openclaw" }],
   ])("is an unknown topic for %s", async (_name, args, { harness, ...env }) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, { project: { root: "~/projects" } });
@@ -139,8 +141,40 @@ describe("the orchestration topic", () => {
       env: { ALIGNFIRST_ASSISTANT_HARNESS: harness, ...env },
     });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain('unknown guide topic "orchestration"');
-    expect(result.stderr).not.toMatch(/Topics: .*orchestration/);
+    expect(result.stderr).toContain('unknown guide topic "dispatcher"');
+    expect(result.stderr).not.toMatch(/Topics: .*dispatcher/);
+  });
+});
+
+describe("the entry topics", () => {
+  // A dispatcher reads the playbook in the render of its own guide: it never reads another entry.
+  it.each(["working-session", "dispatcher"])("print %s after the playbook", async (topic) => {
+    const fixture = makeFixture();
+    writeConfig(fixture.home, CODING_AGENT_CONFIG);
+    const result = await runGuide(fixture, [topic], {
+      env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude" },
+    });
+    expect(result.code, result.stderr).toBe(0);
+    const active: ActiveBlocks = { platform: "codingAgent", harness: "claude" };
+    const playbook = renderGuideTemplate("playbook/playbook.md", active, "alignfirst");
+    const guide = renderGuideTemplate(`playbook/${topic}.md`, active, "alignfirst");
+    expect(result.stdout).toBe(`${playbook}\n\n${guide}\n`);
+  });
+});
+
+describe("the entry guide of a non-interactive run", () => {
+  it.each([
+    ["dispatcher", "started with --dispatcher", NON_INTERACTIVE_DISPATCHER],
+    ["working-session", "started without --dispatcher", NON_INTERACTIVE],
+  ])("names the %s guide alone for an assistant %s", async (topic, _name, env) => {
+    const fixture = makeFixture();
+    writeConfig(fixture.home, CODING_AGENT_CONFIG);
+    const result = await runGuide(fixture, [], {
+      env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude", ...env },
+    });
+    expect(result.code, result.stderr).toBe(0);
+    const topics = [...result.stdout.matchAll(GUIDE_CALL)].map(([, named]) => named);
+    expect([...new Set(topics)]).toEqual([topic]);
   });
 });
 
@@ -206,7 +240,7 @@ describe("guide project boundaries", () => {
 });
 
 describe("global assistant instructions", () => {
-  it("prints the file verbatim in the dispatcher", async () => {
+  it("prints the file verbatim in the entry guide", async () => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
     const content = "Prefer the `pi` profile.\n{{#oc}}\nRun {{CMD}} assistant guide first.";
@@ -232,7 +266,7 @@ describe("global assistant instructions", () => {
     expect(codingAgent.stdout).not.toContain("<assistant-instructions");
   });
 
-  it("fails the dispatcher when the file cannot be read", async () => {
+  it("fails the entry guide when the file cannot be read", async () => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
     const path = join(fixture.home, ".alignfirst", "ASSISTANTS.md");
@@ -347,7 +381,7 @@ describe("renderBlocks", () => {
     ]);
   });
 
-  it("keeps exactly one of interactive and nonInteractive, and subAssistants anywhere", () => {
+  it("keeps exactly one of interactive and nonInteractive, anywhere", () => {
     const text = [
       "{{#interactive}}",
       "Interactive.",
@@ -355,34 +389,21 @@ describe("renderBlocks", () => {
       "{{#nonInteractive}}",
       "Non-interactive.",
       "{{/nonInteractive}}",
-      "{{#subAssistants}}",
-      "Top-level sub-assistants.",
-      "{{/subAssistants}}",
       "{{#codingAgent}}",
       "{{#claude}}",
       "{{#nonInteractive}}",
-      "{{#subAssistants}}",
-      "Nested sub-assistants.",
-      "{{/subAssistants}}",
+      "Nested non-interactive.",
       "{{/nonInteractive}}",
       "{{/claude}}",
       "{{/codingAgent}}",
     ].join("\n");
     const render = (active: ActiveBlocks) => renderBlocks(text, active, "t.md").split("\n");
     expect(render({ platform: "openclaw", surface: "app" })).toEqual(["Interactive."]);
-    expect(render({ platform: "codingAgent", subAssistants: true })).toEqual([
-      "Interactive.",
-      "Top-level sub-assistants.",
+    expect(render({ platform: "codingAgent", harness: "claude" })).toEqual(["Interactive."]);
+    expect(render({ platform: "codingAgent", harness: "claude", nonInteractive: true })).toEqual([
+      "Non-interactive.",
+      "Nested non-interactive.",
     ]);
-    expect(render({ platform: "codingAgent", nonInteractive: true })).toEqual(["Non-interactive."]);
-    expect(
-      render({
-        platform: "codingAgent",
-        harness: "claude",
-        nonInteractive: true,
-        subAssistants: true,
-      }),
-    ).toEqual(["Non-interactive.", "Top-level sub-assistants.", "Nested sub-assistants."]);
   });
 
   it.each([

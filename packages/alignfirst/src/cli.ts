@@ -30,7 +30,7 @@ import { runTicket } from "./commands/ticket.js";
 import { runUninstall } from "./commands/uninstall.js";
 import { runUpdate } from "./commands/update.js";
 import type { CommandContext, MainOptions } from "./context.js";
-import { assertMayStartSubAssistant, assertNotDelegatedAgent } from "./delegated-agent.js";
+import { assertMayStartAssistant, assertNotDelegatedAgent } from "./delegated-agent.js";
 import { runResolvedRelease, STORE_COMMANDS } from "./install/release-resolution.js";
 import { readPackageVersion } from "./package-version.js";
 import { runProject } from "./project/project-cli.js";
@@ -144,7 +144,7 @@ export async function main(options?: MainOptions): Promise<number> {
       return 0;
     }
     assertNotDelegatedAgent(env, command, args);
-    assertMayStartSubAssistant(env, command, args);
+    assertMayStartAssistant(env, command, args);
     if (!isSettingsExempt(command, args)) assertSettingsFilesValid(ctx);
     // A respawn runs in the parent's release, which passed its own pin check.
     if (!respawned && !isPinExempt(command, args)) assertPinnedVersion(ctx);

@@ -33,9 +33,9 @@ export interface SessionFrontmatter {
   // The identity of an assistant run, kept across its resumes: its watches belong to it.
   assistantId: string | null;
   // The caller identity key of the launcher.
-  parent: string | null;
-  // The assistant run may start sub-assistants. False for an agent run.
-  allowSubAssistants: boolean;
+  owner: string | null;
+  // The run is a dispatcher. False for an agent run.
+  dispatcher: boolean;
   // The CLI's own pid — lets a later scan tell a live `running` session from a stale record left by
   // an interrupted run.
   pid: number | null;
@@ -378,8 +378,8 @@ export function parseFrontmatter(block: string): SessionFrontmatter {
     command: map.command ?? "",
     meta: map.meta ?? null,
     assistantId: map.assistantId ?? null,
-    parent: map.parent ?? null,
-    allowSubAssistants: map.allowSubAssistants === "true",
+    owner: map.owner ?? null,
+    dispatcher: map.dispatcher === "true",
     pid: parsePid(map.pid),
     pidStartTime: map.pidStartTime ?? null,
     machineId: map.machineId ?? null,

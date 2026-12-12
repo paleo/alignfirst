@@ -74,8 +74,8 @@ export async function runAlignfirst(
   const home = overrides.home ?? fixture.home;
   // Under `npm test`, npm sets its user agent: the guides would print the npx forms. A coding agent
   // or an OpenClaw exec running the tests would set the assistant's harness, an agent that
-  // `alignfirst code` launched would be refused the assistant's commands, and a sub-assistant would
-  // get the non-interactive guides.
+  // `alignfirst code` launched would be refused the assistant's commands, and an assistant that
+  // `alignfirst assistant new` started would get the non-interactive guides.
   const {
     npm_config_user_agent: _userAgent,
     npm_execpath: _npmExecpath,
@@ -93,7 +93,7 @@ export async function runAlignfirst(
     ALIGNDEV_ASSISTANT_HARNESS: _legacyHarness,
     ALIGNFIRST_DELEGATED_AGENT: _delegated,
     ALIGNFIRST_ASSISTANT_ID: _assistantId,
-    ALIGNFIRST_ALLOW_SUB_ASSISTANTS: _allowSubAssistants,
+    ALIGNFIRST_DISPATCHER: _dispatcher,
     ...baseEnv
   } = process.env;
   const env = { ...baseEnv, HOME: home };

@@ -66,13 +66,13 @@ export interface PlansConfig {
 export interface AssistantConfig {
   /** How a non-interactive assistant asks a question it must not guess; omit for none. */
   questionChannel?: string;
-  /** Limits of an orchestrator; omitted fields retain their individual defaults. */
-  orchestration?: OrchestrationConfig;
+  /** Limits of a dispatcher; omitted fields retain their individual defaults. */
+  dispatcher?: DispatcherConfig;
 }
 
-/** Limits of an assistant that hands ready tickets to sub-assistants. */
-export interface OrchestrationConfig {
-  /** Tickets handled at the same time, at least 1; defaults to 2. */
+/** Limits of a dispatcher: an assistant that hands tickets to assistants and tracks them. */
+export interface DispatcherConfig {
+  /** Tickets in progress at the same time, at least 1; defaults to 2. */
   maxParallelTickets?: number;
   /** Merge a finished PR/MR that raises no orange flag; defaults to false (human review). */
   autoMerge?: boolean;

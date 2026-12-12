@@ -130,25 +130,25 @@ describe("assistant context command", () => {
     expect(result.stdout).not.toContain("<assistant-instructions");
   });
 
-  // A sub-assistant reads its question channel from these exact lines.
+  // The guides read QUESTION_CHANNEL and the limits of a dispatcher from these exact lines.
   it.each([
     {
       name: "the configured values",
       assistant: {
         questionChannel: "Comment on the ticket.",
-        orchestration: { maxParallelTickets: 4, autoMerge: true },
+        dispatcher: { maxParallelTickets: 4, autoMerge: true },
       },
       lines: [
-        "Question channel: Comment on the ticket.",
-        "Orchestration: at most 4 tickets in parallel; auto-merge enabled.",
+        "QUESTION_CHANNEL: Comment on the ticket.",
+        "Dispatcher: at most 4 tickets in parallel; auto-merge enabled.",
       ],
     },
     {
       name: "the defaults",
       assistant: undefined,
       lines: [
-        "Question channel: none.",
-        "Orchestration: at most 2 tickets in parallel; auto-merge disabled.",
+        "QUESTION_CHANNEL: none.",
+        "Dispatcher: at most 2 tickets in parallel; auto-merge disabled.",
       ],
     },
   ])("prints the assistant settings with $name", async ({ assistant, lines }) => {

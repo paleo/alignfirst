@@ -9,8 +9,8 @@ export interface CallerIdentity {
   kind: "assistant" | "session";
 }
 
-// A sub-assistant first, then the session of the single detected harness. A plain terminal, an
-// OpenClaw session or several detected harnesses have no identity.
+// A non-interactive assistant first, then the session of the single detected harness. A plain
+// terminal, an OpenClaw session or several detected harnesses have no identity.
 export function resolveCallerIdentity(env: NodeJS.ProcessEnv): CallerIdentity | undefined {
   const assistantId = nonEmpty(env[ASSISTANT_ID_VARIABLE]);
   if (assistantId !== undefined) return { key: `assistant:${assistantId}`, kind: "assistant" };

@@ -33,10 +33,10 @@ const withheldVariable =
 const keptVariables = new Set(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR"]);
 
 const options = parseOptions();
-const root = mkdtempSync(join(tmpdir(), "sub-assistant-acceptance-"));
+const root = mkdtempSync(join(tmpdir(), "assistant-acceptance-"));
 const project = join(root, "project");
-const evidence = mkdtempSync(join(tmpdir(), "sub-assistant-evidence-"));
-const meta = `sub-assistant-acceptance-${randomBytes(4).toString("hex")}`;
+const evidence = mkdtempSync(join(tmpdir(), "assistant-evidence-"));
+const meta = `assistant-acceptance-${randomBytes(4).toString("hex")}`;
 
 try {
   process.exitCode = await run();
@@ -75,13 +75,13 @@ async function run() {
   createProject();
   const env = childEnvironment(dirname(shim));
   const messageFile = writeMessage(word, shim);
-  log(`Starting the sub-assistant (profile ${options.profile}, long wait ${options.longWait}).`);
+  log(`Starting the assistant (profile ${options.profile}, long wait ${options.longWait}).`);
   const startedAt = Date.now();
   const launch = launchAssistant(env, messageFile);
   const markerValue = await changeMarkerAfterLongWait(launch);
   const outcome = await launch.done;
   const durationMs = outcome.endedAt - startedAt;
-  log(`The sub-assistant exited with code ${outcome.code}.`);
+  log(`The assistant exited with code ${outcome.code}.`);
   writeFileSync(join(evidence, "assistant-new.stdout.txt"), outcome.stdout);
   writeFileSync(join(evidence, "assistant-new.stderr.txt"), outcome.stderr);
   const status = readStatus(env);
@@ -140,7 +140,7 @@ function childEnvironment(bin) {
 
 // The second run's word is the marker's new value: only the watch's event brings it.
 function writeMessage(word, shim) {
-  const message = `This run is an acceptance test of sub-assistants. Carry out the four steps below in order. Wait for each background command as the guides describe: launch it in the background, and continue when its completion wakes you.
+  const message = `This run is an acceptance test of a non-interactive assistant. Carry out the four steps below in order. Wait for each background command as the guides describe: launch it in the background, and continue when its completion wakes you.
 
 When \`alignfirst watch --help\` fails, the \`alignfirst\` on your PATH is another release: run every \`alignfirst\` command as \`${shim}\` instead.
 
@@ -187,8 +187,8 @@ function exitCodeOf(error) {
   return typeof error.code === "number" ? error.code : 1;
 }
 
-// The long wait starts once the sub-assistant waits on its watch, so that the marker change wakes
-// an idle session. The new value is drawn then, so that only the watch's event can bring it.
+// The long wait starts once the assistant waits on its watch, so that the marker change wakes an
+// idle session. The new value is drawn then, so that only the watch's event can bring it.
 async function changeMarkerAfterLongWait(launch) {
   const owner = await pollUntil(launch, waitingOwner);
   if (owner === undefined) return;
@@ -410,8 +410,8 @@ function log(line) {
   console.log(`[${new Date().toISOString().slice(11, 19)}] ${line}`);
 }
 
-// Keeps the session files, then removes the project and what the sub-assistant left under the
-// state directory.
+// Keeps the session files, then removes the project and what the assistant left under the state
+// directory.
 function cleanUp() {
   const records = readSessionRecords();
   const sessions = join(evidence, "sessions");

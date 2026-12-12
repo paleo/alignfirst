@@ -5,9 +5,9 @@ import type { CommandContext } from "../context.js";
 import { runAssistantGuide } from "./guide/guide-cli.js";
 import { HARNESSES } from "./harness.js";
 import {
-  ALLOW_SUB_ASSISTANTS_VARIABLE,
   ASSISTANT_HARNESS_VARIABLE,
   ASSISTANT_ID_VARIABLE,
+  DISPATCHER_VARIABLE,
 } from "./harness-variables.js";
 import { runAssistantTree } from "./tree.js";
 
@@ -50,7 +50,7 @@ function assistantUsage(ctx: CommandContext): string {
   ${ctx.form} assistant guide [<runbook>] [--channel <slack|discord|app>] [--profile <name>]
   ${ctx.form} assistant context
   ${ctx.form} assistant new [--ticket <id>] (--message "..." | --message-file <path|->)
-      [--allow-sub-assistants] [<run options>]
+      [--dispatcher] [<run options>]
   ${ctx.form} assistant resume <sessionId> (--message "..." | --message-file <path|->)
       [<run options>]
   ${ctx.form} assistant status (<session-file> | --ticket <id> | --no-ticket | --meta <key>)
@@ -60,29 +60,33 @@ function assistantUsage(ctx: CommandContext): string {
 guide prints the AlignFirst Assistant's playbook and runbooks. context prints the conventions, the
 assistant settings and the assistant instructions of the project in the working directory.
 
-new starts a sub-assistant: an AlignFirst Assistant that runs non-interactively and reports in its
-final message. resume continues one with a new message. Both run in the foreground until the
-sub-assistant ends: launch them in the harness's background facility, with --quiet and a unique
+new starts a non-interactive assistant: nobody answers during its run, and its final message is
+its report. resume continues one with a new message. Both run in the foreground until the
+assistant ends: launch them in the harness's background facility, with --quiet and a unique
 --meta, as for \`${ctx.form} code\`. status reads the durable record of an assistant run, as
-\`${ctx.form} code status\` does for an agent run. tree shows the sub-assistants this session
-started, with their agents, watches and approximate memory; --all shows those of every session of
-the machine. The tree counts what the CLI launched: a harness's native subagents and background
+\`${ctx.form} code status\` does for an agent run. tree shows the assistants this session started,
+with their agents, watches and approximate memory; --all shows those of every session of the
+machine. The tree counts what the CLI launched: a harness's native subagents and background
 commands are invisible to it.
 
 Run options (new, resume), with their meaning in \`${ctx.form} code\`: --profile <name>,
---model <model>, --effort <level>, --quiet, --meta "...". --allow-sub-assistants lets the
-sub-assistant start sub-assistants of its own; resume keeps the permission and the identity of the
+--model <model>, --effort <level>, --quiet, --meta "...".
+
+--dispatcher starts the assistant as a dispatcher: an assistant that hands tickets to assistants,
+each on a ticket of its own, and tracks them. resume keeps the role and the identity of the
 session.
 
-The sub-assistant runs under --profile, else its caller's own profile (without following its
+The assistant runs under --profile, else its caller's own profile (without following its
 defaultAgentProfile), else the built-ins of the caller's harness. Supported harnesses: claude, pi
-and agy. A pi sub-assistant requires @alignfirst/pi-jobs in the Pi installation. codex is refused:
-\`codex exec\` exits when its turn ends, which kills the background runs a sub-assistant depends on.
+and agy. Under pi, it requires @alignfirst/pi-jobs in the Pi installation. codex is refused:
+\`codex exec\` exits when its turn ends, which kills the background runs an assistant depends on.
 
-The sub-assistant's environment carries ${ASSISTANT_ID_VARIABLE}, its identity, and
-${ALLOW_SUB_ASSISTANTS_VARIABLE}=1 with --allow-sub-assistants. new and resume are refused to a
-coding agent launched by \`${ctx.form} code\`, to a sub-assistant without the permission, and under
-OpenClaw.
+The environment of the assistant carries ${ASSISTANT_ID_VARIABLE}, its identity, and
+${DISPATCHER_VARIABLE}=1 for a dispatcher. new and resume are refused to a coding agent launched by
+\`${ctx.form} code\`, to an assistant started without --dispatcher, and under OpenClaw.
+
+The CLI knows the role of a non-interactive run from its environment. It cannot tell an
+interactive dispatcher from another interactive session: there, the role rests on the guides.
 
 The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.
@@ -93,6 +97,6 @@ defaultAgentProfile; code.fallbackProfile serves an assistant without a profile 
 defaults. See \`${ctx.form} code --help\` for the selection order.
 
 Global assistant instructions (optional): ~/.alignfirst/ASSISTANTS.md. \`${ctx.form} assistant guide\`
-prints them at the end of the dispatcher.
+prints them at the end of the entry guide.
 `;
 }

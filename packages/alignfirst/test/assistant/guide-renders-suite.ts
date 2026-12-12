@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Platform } from "../../src/assistant/harness.js";
@@ -24,17 +26,13 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
   { platform: "codingAgent", label: "codingAgent agy", env: { ANTIGRAVITY_AGENT: "1" } },
   {
     platform: "codingAgent",
-    label: "codingAgent claude sub-assistant",
+    label: "codingAgent claude non-interactive",
     env: { CLAUDECODE: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
   },
   {
     platform: "codingAgent",
-    label: "codingAgent claude sub-assistant allowed sub-assistants",
-    env: {
-      CLAUDECODE: "1",
-      ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4",
-      ALIGNFIRST_ALLOW_SUB_ASSISTANTS: "1",
-    },
+    label: "codingAgent claude non-interactive dispatcher",
+    env: { CLAUDECODE: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" },
   },
 ];
 export const OPENCLAW_VARIANTS: Variant[] = [
@@ -71,8 +69,6 @@ const SETTINGS = {
 const GUIDE_CALL = /`npx -y alignfirst assistant guide(?: --channel (\w+))?(?: ([a-z-]+))?`/g;
 // A link to a README, or the words "package README".
 const README_POINTER = /README\.md[#)]|package READMEs?/i;
-// What only a session that may start sub-assistants reads.
-const SUB_ASSISTANT_POINTER = /assistant (?:new|resume)\b|assistant guide orchestration/;
 
 interface Render {
   variant: Variant;
@@ -126,10 +122,12 @@ export function describeRenderedGuides(variants: Variant[]): void {
       expect(offenders).toEqual([]);
     });
 
-    it("name the sub-assistant commands only where sub-assistants may start", () => {
+    // The role of a non-interactive run selects its entry topic and nothing else: a guide that
+    // read it would give two texts to the assistants of one project.
+    it("render the same text with and without the dispatcher role, except the entry guide", () => {
       const offenders = renders
-        .filter(({ variant }) => activeOf(variant).subAssistants !== true)
-        .filter(({ stdout }) => SUB_ASSISTANT_POINTER.test(stdout))
+        .filter(({ variant, args }) => variant.env.ALIGNFIRST_DISPATCHER === "1" && args.length > 0)
+        .filter((render) => differsWithoutRole(render, renders))
         .map(nameOf);
       expect(offenders).toEqual([]);
     });
@@ -143,6 +141,17 @@ export function describeRenderedGuides(variants: Variant[]): void {
       expect(offenders).toEqual([]);
     });
   });
+}
+
+// The run without the role is served every guide of the run with it, except the dispatcher topic.
+function differsWithoutRole(render: Render, renders: Render[]): boolean {
+  const { ALIGNFIRST_DISPATCHER: _role, ...env } = render.variant.env;
+  const counterpart = renders.find(
+    ({ variant, args }) =>
+      isDeepStrictEqual(variant.env, env) && isDeepStrictEqual(args, render.args),
+  );
+  if (counterpart === undefined) return render.args[0] !== "dispatcher";
+  return counterpart.stdout !== render.stdout;
 }
 
 function guideArgsOf(variant: Variant): string[][] {
@@ -171,7 +180,8 @@ function nameOf({ variant, args }: Render): string {
   return `\`${["assistant", "guide", ...args].join(" ")}\` (${variant.label})`;
 }
 
-// The dispatcher writes its routes literally: a call that names a surface is checked on that surface.
+// The entry guide writes its routes literally: a call that names a surface is checked on that
+// surface.
 function isServed(
   topic: string | undefined,
   channel: string | undefined,
