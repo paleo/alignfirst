@@ -36,7 +36,9 @@ const MIN_INTERVAL_MS = 10_000;
 const DEFAULT_INTERVAL_MS = 60_000;
 // A judged change costs an agent run.
 const DEFAULT_JUDGED_INTERVAL_MS = 300_000;
-const DEFAULT_LINEAR_CLI = "linearis";
+// The executable of each platform; `--cli` replaces it, such as by a launcher that selects the
+// account or the workspace.
+const DEFAULT_CLIS = { github: "gh", gitlab: "glab", linear: "linearis" } as const;
 const PLATFORM_TARGETS = {
   github: ["issue", "pr", "issues"],
   gitlab: ["issue", "mr", "issues"],
@@ -79,8 +81,10 @@ export async function runWatch(ctx: CommandContext, args: string[]): Promise<num
 
 function watchUsage(form: string): string {
   return `Usage:
-  ${form} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>]) [--repo <owner/name>]
-  ${form} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>]) [--repo <group/project>]
+  ${form} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>])
+                    [--repo <owner/name>] [--cli <executable>]
+  ${form} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>])
+                    [--repo <group/project>] [--cli <executable>]
   ${form} watch add linear (issue <id> | issues [-- <linearis issues list filters>]) [--cli <executable>]
   ${form} watch add command --run "<shell command>" [--judge "<condition>"
                      [--judge-profile <name> [--judge-model <model>]]]
@@ -91,6 +95,9 @@ function watchUsage(form: string): string {
 
 add options: --name <name> (default: derived from the source, such as github-pr-17) and
 --interval <duration> (such as 30s, 5m, 1h; minimum 10s, default 1m, or 5m with --judge).
+
+--cli replaces the platform's CLI (gh, glab or linearis) with an executable that every poll runs,
+such as a launcher that selects the account or the workspace. It takes no arguments.
 
 --judge reports a changed command output only when a one-shot coding agent finds that the change
 meets the condition. Each change costs one run. The judge's profile is --judge-profile, recorded
@@ -243,13 +250,14 @@ function buildSource(
     throw new CliError("Error: the source is github, gitlab, linear or command.");
   }
   const target = buildTarget(kind, rest, filters);
+  const cli = nonBlank(options.cli, "--cli") ?? DEFAULT_CLIS[kind];
   if (kind === "linear") {
     assertOptionsOf(kind, options, ["cli"]);
-    return { kind, target, cli: nonBlank(options.cli, "--cli") ?? DEFAULT_LINEAR_CLI };
+    return { kind, target, cli };
   }
-  assertOptionsOf(kind, options, ["repo"]);
+  assertOptionsOf(kind, options, ["repo", "cli"]);
   const repo = nonBlank(options.repo, "--repo");
-  return repo === undefined ? { kind, target } : { kind, target, repo };
+  return repo === undefined ? { kind, target, cli } : { kind, target, repo, cli };
 }
 
 function assertOptionsOf(
@@ -451,9 +459,8 @@ function describeSource(source: WatchSource): string {
   const { target } = source;
   const words: string[] = [source.kind];
   words.push(...(target.type === "issues" ? ["issues"] : [target.type, target.id]));
-  if (source.kind === "linear" && source.cli !== DEFAULT_LINEAR_CLI)
-    words.push("--cli", source.cli);
   if (source.kind !== "linear" && source.repo !== undefined) words.push("--repo", source.repo);
+  if (source.cli !== DEFAULT_CLIS[source.kind]) words.push("--cli", source.cli);
   // Everything after `--` is a filter.
   if (target.type === "issues" && target.filters.length > 0) words.push("--", ...target.filters);
   return words.join(" ");

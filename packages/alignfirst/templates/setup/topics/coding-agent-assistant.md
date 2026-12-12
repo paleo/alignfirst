@@ -150,6 +150,20 @@ The instructions select among the profiles of `~/.alignfirst/settings.json` by n
 
 Rules for the coding agents stay in each harness's own global files.
 
+### Accounts of watched platforms
+
+A watch polls GitHub, GitLab or Linear later, from the session that runs `watch next`, with the account that is active then. When the developer uses several accounts or workspaces, write one launcher per account, and name it in the assistant instructions, such as "For the repositories of `acme`, pass `--cli gh-acme` to `watch add`." Every poll of that watch runs the launcher. A launcher is an executable on the `PATH` of every session that runs `watch next`, or an absolute path, and takes no arguments of its own.
+
+A `gh` launcher for a stored account that is not the active one, which `gh auth switch` leaves untouched:
+
+```sh
+#!/bin/sh
+GH_TOKEN="$(gh auth token --user <login>)" exec gh "$@"
+```
+
+- `glab` keeps one account per host: the launcher sets `GLAB_CONFIG_DIR` to a directory logged in with the other account, or `GITLAB_TOKEN`.
+- Linearis takes its workspace from its token: the launcher sets `LINEAR_API_TOKEN`.
+
 ## 3. Install the skill globally
 
 The `alassistant` skill goes in the developer's global agent configuration. Use the installation command of `{{CMD}} setup guide skills`, which includes it; to install the playbook alone, keep only `--skill alassistant`. Restart the agent after installation.

@@ -71,7 +71,7 @@ describe("source mapping", () => {
     ]);
   });
 
-  it("maps a GitHub PR", async () => {
+  it("maps a GitHub PR through a named launcher", async () => {
     const pr = {
       state: "OPEN",
       isDraft: false,
@@ -85,7 +85,7 @@ describe("source mapping", () => {
       ],
     };
     const events = await addThenNext(
-      "gh",
+      "gh-work",
       { [GH_PR]: pr },
       {
         [GH_PR]: {
@@ -104,7 +104,7 @@ describe("source mapping", () => {
           ],
         },
       },
-      ["github", "pr", "17"],
+      ["github", "pr", "17", "--cli", "gh-work"],
     );
     expect(events).toEqual([
       event("github-pr-17", "review", "ann"),
@@ -126,7 +126,7 @@ describe("source mapping", () => {
     ]);
   });
 
-  it("maps a GitLab merge request", async () => {
+  it("maps a GitLab merge request through a named launcher", async () => {
     const mr = {
       iid: 5,
       state: "opened",
@@ -144,7 +144,7 @@ describe("source mapping", () => {
       [GL_JOBS]: [{ status: "running", allow_failure: false }],
     };
     const events = await addThenNext(
-      "glab",
+      "glab-work",
       before,
       {
         ...before,
@@ -161,7 +161,7 @@ describe("source mapping", () => {
           { status: "manual", allow_failure: true },
         ],
       },
-      ["gitlab", "mr", "5"],
+      ["gitlab", "mr", "5", "--cli", "glab-work"],
     );
     expect(events).toEqual([
       event("gitlab-mr-5", "state", "ready for review"),

@@ -46,7 +46,7 @@ Every poll runs the platform CLI with `spawn`, from the directory where `watch a
 | Linear list | `<cli> issues list <filters> --limit 100` |
 | Command | `sh -c <run>` |
 
-`--repo` is appended to the `gh` commands and to `glab issue list`. For `glab api`, `<p>` is the encoded `--repo`, else `:fullpath`, which `glab api` replaces with the project of the directory's repository. `watch add` rejects a list filter that sets what the CLI appends: the output, the limit, the page or the repository.
+`gh`, `glab` and `linearis` are the defaults of the `cli` field, which `--cli <executable>` replaces on any platform source: every poll runs it, without a shell or arguments, from the watch's directory and with the environment of `watch next`. A launcher there pins the account or the workspace, whatever the active account and the environment of the session that polls. The record holds only its name, never a token. `--repo` is appended to the `gh` commands and to `glab issue list`. For `glab api`, `<p>` is the encoded `--repo`, else `:fullpath`, which `glab api` replaces with the project of the directory's repository. `watch add` rejects a list filter that sets what the CLI appends: the output, the limit, the page or the repository.
 
 A list holds at most 100 entries. A fuller list is a failed poll: 101 entries on GitHub, a full page of 100 on GitLab, `pageInfo.hasNextPage` on Linear.
 

@@ -41,18 +41,22 @@ export interface GitHubSource {
   kind: "github";
   target: WatchTarget;
   repo?: string;
+  // The gh executable, or a launcher that selects the account.
+  cli: string;
 }
 
 export interface GitLabSource {
   kind: "gitlab";
   target: WatchTarget;
   repo?: string;
+  // The glab executable, or a launcher that selects the account.
+  cli: string;
 }
 
 export interface LinearSource {
   kind: "linear";
   target: WatchTarget;
-  // The Linearis executable.
+  // The Linearis executable, or a launcher that selects the workspace.
   cli: string;
 }
 

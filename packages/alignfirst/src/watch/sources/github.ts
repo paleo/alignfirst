@@ -89,10 +89,10 @@ export function readGitHub(
   const repo = source.repo === undefined ? [] : ["--repo", source.repo];
   const { target } = source;
   if (target.type === "issues") {
-    return readList([...target.filters, ...repo], dir, context);
+    return readList(source.cli, [...target.filters, ...repo], dir, context);
   }
-  if (target.type === "pr") return readPullRequest(target, repo, dir, context);
-  return readIssue(target, repo, dir, context);
+  if (target.type === "pr") return readPullRequest(source.cli, target, repo, dir, context);
+  return readIssue(source.cli, target, repo, dir, context);
 }
 
 interface GhListEntry {
@@ -100,9 +100,14 @@ interface GhListEntry {
   title: string;
 }
 
-async function readList(args: string[], dir: string, context: PollContext): Promise<ListReading> {
+async function readList(
+  cli: string,
+  args: string[],
+  dir: string,
+  context: PollContext,
+): Promise<ListReading> {
   const entries = await runJsonCli(
-    "gh",
+    cli,
     // One entry more than a list holds tells a fuller list.
     ["issue", "list", ...args, "--json", "number,title", "--limit", String(LIST_LIMIT + 1)],
     dir,
@@ -127,6 +132,7 @@ interface GhIssue {
 }
 
 async function readIssue(
+  cli: string,
   target: ItemTarget,
   repo: string[],
   dir: string,
@@ -134,7 +140,7 @@ async function readIssue(
 ): Promise<IssueReading> {
   const fields = "state,stateReason,title,body,labels,assignees,comments";
   const issue = await runJsonCli(
-    "gh",
+    cli,
     ["issue", "view", target.id, "--json", fields, ...repo],
     dir,
     context,
@@ -198,6 +204,7 @@ interface GhCheck {
 }
 
 async function readPullRequest(
+  cli: string,
   target: ItemTarget,
   repo: string[],
   dir: string,
@@ -205,7 +212,7 @@ async function readPullRequest(
 ): Promise<PullRequestReading> {
   const fields = "state,isDraft,headRefOid,mergeable,reviews,comments,statusCheckRollup";
   const pr = await runJsonCli(
-    "gh",
+    cli,
     ["pr", "view", target.id, "--json", fields, ...repo],
     dir,
     context,

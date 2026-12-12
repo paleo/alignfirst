@@ -5,8 +5,8 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 ## Commands
 
 ```
-{{CMD}} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>]) [--repo <owner/name>]
-{{CMD}} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>]) [--repo <group/project>]
+{{CMD}} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>]) [--repo <owner/name>] [--cli <executable>]
+{{CMD}} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>]) [--repo <group/project>] [--cli <executable>]
 {{CMD}} watch add linear (issue <id> | issues [-- <linearis issues list filters>]) [--cli <executable>]
 {{CMD}} watch add command --run "<shell command>" [--judge "<condition>"]
 {{CMD}} watch list [--all] [--json]
@@ -17,7 +17,7 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 - `add` polls once and stores the result as the baseline. It fails when the platform CLI is missing, unauthenticated or rejects the target. Run it from the project: the platform CLI runs from that directory at every poll.
 - `--name <name>` names the watch; the default derives from the source, such as `github-pr-17`. `--interval` sets the time between polls: `30s`, `5m`, `1h`; minimum `10s`, default `1m`, or `5m` with `--judge`.
 - A list watch passes everything after `--` to the list command, so its own options come first. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
-- `--cli` names the Linearis executable, `linearis` by default, or a project launcher that selects the workspace.
+- `--cli <executable>` replaces the platform's CLI (`gh`, `glab` or `linearis`) at every poll. When your user's or your project's instructions name a launcher for the platform or the project, pass it with `--cli`: it selects the account or the workspace.
 - A command watch reports a change of its standard output. A nonzero exit is a failed poll.
 - `--judge "<condition>"` makes a command watch report a change only when it meets the condition, with a one-line summary. Each change costs one coding-agent run, which decides from the previous and the new output. `--judge-profile <name>` and `--judge-model <model>` choose the judge's profile and model for this watch; otherwise `watch.judge` in `~/.alignfirst/settings.json` chooses them. Without either, the judge runs the profile that a new coding session would get in the project, with its smallest model, so it follows the coding agent of the session that runs `watch next`. To choose the judge, see `watch.judge` in `{{CMD}} setup guide settings`.
 - `watch next` exits `0`. Without an event before `--timeout`, or when no watch is left, it prints `No event.` (`[]` with `--json`). One `watch next` runs per owner.

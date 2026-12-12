@@ -68,11 +68,11 @@ export function readGitLab(
   const { target } = source;
   if (target.type === "issues") {
     const repo = source.repo === undefined ? [] : ["--repo", source.repo];
-    return readList([...target.filters, ...repo], dir, context);
+    return readList(source.cli, [...target.filters, ...repo], dir, context);
   }
   // `glab api` replaces `:fullpath` with the project of the directory's repository.
   const project = source.repo === undefined ? ":fullpath" : encodeURIComponent(source.repo);
-  const api = { project, dir, context };
+  const api = { cli: source.cli, project, dir, context };
   if (target.type === "mr") return readMergeRequest(target, api);
   return readIssue(target, api);
 }
@@ -87,9 +87,14 @@ interface GlReferences {
 }
 
 // The full reference, `group/project#12`, identifies an issue across the projects of a group.
-async function readList(args: string[], dir: string, context: PollContext): Promise<ListReading> {
+async function readList(
+  cli: string,
+  args: string[],
+  dir: string,
+  context: PollContext,
+): Promise<ListReading> {
   const entries = await runJsonCli(
-    "glab",
+    cli,
     ["issue", "list", ...args, "--output", "json", "--per-page", String(LIST_LIMIT)],
     dir,
     context,
@@ -112,6 +117,7 @@ async function readList(args: string[], dir: string, context: PollContext): Prom
 }
 
 interface ApiTarget {
+  cli: string;
   project: string;
   dir: string;
   context: PollContext;
@@ -156,7 +162,7 @@ async function readIssue(target: ItemTarget, api: ApiTarget): Promise<IssueReadi
 }
 
 function readApi<T>(api: ApiTarget, path: string, check: Check<T>): Promise<T> {
-  return runJsonCli("glab", ["api", path], api.dir, api.context, check);
+  return runJsonCli(api.cli, ["api", path], api.dir, api.context, check);
 }
 
 // The newest hundred notes. A system note records an action, not a comment.
