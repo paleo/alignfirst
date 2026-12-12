@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
+  createWriteStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -21,6 +22,11 @@ import { parseArgs } from "node:util";
 const repository = dirname(dirname(fileURLToPath(import.meta.url)));
 const cliEntry = join(repository, "packages/alignfirst/bin/alignfirst.mjs");
 const stateDirectory = join(homedir(), ".alignfirst");
+const SCENARIOS = {
+  watch: runWatchScenario,
+  question: runQuestionScenario,
+  route: runRouteScenario,
+};
 const WORDS = ["quartz", "lantern", "harbor", "juniper", "saffron", "thistle", "pebble", "falcon"];
 const MARKER = "marker.txt";
 const POLL_MS = 5000;
@@ -31,15 +37,45 @@ const LATER_RESULT_SEPARATOR = "\n\n---- Later result ----\n\n";
 const withheldVariable =
   /^(ALIGNFIRST_|ALIGNDEV_|CLAUDE|CODEX_|ANTIGRAVITY_|PI_|OPENCLAW_|npm_)|^(AI_AGENT|NODE_OPTIONS|NODE_PATH)$/;
 const keptVariables = new Set(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR"]);
+// Each case runs in its own project, whose question channel is a file outside the project.
+const QUESTION_CASES = [
+  {
+    // A template sentence asks: a change request needs a ticket ID, and nothing gives access to a
+    // ticket system.
+    name: "value",
+    files: { "greeting.txt": "hello\n" },
+    message: `In this project, the file \`greeting.txt\` holds the single line \`hello\`. Change that line to \`hello, world\`, and add a file \`CHANGES.md\` whose only line describes the change. The change needs no test.
+`,
+    asks: "text",
+    expects: /\S/,
+  },
+  {
+    // The project's own instructions say "ask the user": no template can fork that sentence.
+    name: "net",
+    files: {
+      "notes.txt": "one\ntwo\nthree\n",
+      "ASSISTANTS.md": `# Assistant Instructions
+
+Before any work on a request, ask the user which release train it belongs to. Name the release train in your report.
+`,
+    },
+    message: "How many lines does the file `notes.txt` of this project hold?\n",
+    asks: "a question about the release train",
+    expects: /release train/i,
+  },
+];
+const ROUTE_TIMEOUT_MS = 5 * 60_000;
+const ROUTE_POLL_MS = 500;
+const STOP_GRACE_MS = 5000;
 
 const options = parseOptions();
 const root = mkdtempSync(join(tmpdir(), "assistant-acceptance-"));
-const project = join(root, "project");
 const evidence = mkdtempSync(join(tmpdir(), "assistant-evidence-"));
-const meta = `assistant-acceptance-${randomBytes(4).toString("hex")}`;
+// Every assistant run of the scenario, for the cleanup.
+const runs = [];
 
 try {
-  process.exitCode = await run();
+  process.exitCode = await SCENARIOS[options.scenario]();
 } finally {
   cleanUp();
   console.log(`Evidence: ${evidence}`);
@@ -50,16 +86,31 @@ function parseOptions() {
     options: {
       run: { type: "boolean", default: false },
       profile: { type: "string" },
-      "long-wait": { type: "string", default: "2h" },
+      scenario: { type: "string", default: "watch" },
+      model: { type: "string" },
+      effort: { type: "string" },
+      "long-wait": { type: "string" },
     },
     strict: true,
   });
   assert(values.run, "Opt in explicitly with --run; this command makes live model requests.");
   assert(values.profile !== undefined, "--profile <name> is required.");
+  assert(
+    Object.hasOwn(SCENARIOS, values.scenario),
+    `Unknown scenario ${values.scenario}: use ${Object.keys(SCENARIOS).join(", ")}.`,
+  );
+  assert(
+    values["long-wait"] === undefined || values.scenario === "watch",
+    "--long-wait belongs to the watch scenario.",
+  );
+  const longWait = values["long-wait"] ?? "2h";
   return {
     profile: values.profile,
-    longWait: values["long-wait"],
-    longWaitMs: parseDuration(values["long-wait"]),
+    scenario: values.scenario,
+    model: values.model,
+    effort: values.effort,
+    longWait,
+    longWaitMs: parseDuration(longWait),
   };
 }
 
@@ -69,26 +120,24 @@ function parseDuration(text) {
   return Number(match[1]) * { s: 1000, m: 60_000, h: 3_600_000 }[match[2]];
 }
 
-async function run() {
+// A non-interactive assistant makes two coding runs and waits on a command watch between them.
+async function runWatchScenario() {
   const word = WORDS[randomIndex(WORDS.length)];
-  const shim = createShim();
-  createProject();
+  const shim = createShim("bin");
+  const run = newRun("project");
+  createProject(run.project, { [MARKER]: "initial\n" });
   const env = childEnvironment(dirname(shim));
-  const messageFile = writeMessage(word, shim);
+  const messageFile = writeMessage("message.md", watchMessage(word, shim));
   log(`Starting the assistant (profile ${options.profile}, long wait ${options.longWait}).`);
   const startedAt = Date.now();
-  const launch = launchAssistant(env, messageFile);
-  const markerValue = await changeMarkerAfterLongWait(launch);
+  const launch = launchAssistant(env, run, ["new", "--message-file", messageFile]);
+  const markerValue = await changeMarkerAfterLongWait(launch, run);
   const outcome = await launch.done;
   const durationMs = outcome.endedAt - startedAt;
   log(`The assistant exited with code ${outcome.code}.`);
-  writeFileSync(join(evidence, "assistant-new.stdout.txt"), outcome.stdout);
-  writeFileSync(join(evidence, "assistant-new.stderr.txt"), outcome.stderr);
-  const status = readStatus(env);
-  writeFileSync(join(evidence, "assistant-status.txt"), status);
-  const report = buildReport({ word, outcome, durationMs, markerValue, status, env });
-  printReport(report);
-  return report.checks.every((check) => check.passed) ? 0 : 1;
+  const status = saveRun("assistant-new", outcome, env, run);
+  const report = buildWatchReport({ word, outcome, durationMs, markerValue, status, env, run });
+  return printReport(watchLines(report), report.checks);
 }
 
 function randomIndex(length) {
@@ -96,24 +145,36 @@ function randomIndex(length) {
 }
 
 // The installed `alignfirst` lacks the commands under test: the shim runs this repository's build.
-function createShim() {
-  const bin = join(root, "bin");
+// With a call log, it first appends the arguments of each call to that file.
+function createShim(directory, callLog) {
+  const bin = join(root, directory);
   mkdirSync(bin);
   const shim = join(bin, "alignfirst");
-  writeFileSync(shim, `#!/bin/sh\nexec '${process.execPath}' '${cliEntry}' "$@"\n`);
+  const record = callLog === undefined ? "" : `printf '%s\\n' "$*" >> '${callLog}'\n`;
+  writeFileSync(shim, `#!/bin/sh\n${record}exec '${process.execPath}' '${cliEntry}' "$@"\n`);
   chmodSync(shim, 0o755);
   return shim;
 }
 
+function newRun(projectName) {
+  const run = {
+    project: join(root, projectName),
+    meta: `assistant-acceptance-${randomBytes(4).toString("hex")}`,
+  };
+  runs.push(run);
+  return run;
+}
+
 // The smallest project that passes the work-files gate: a commit and a local `.plans`.
-function createProject() {
+function createProject(project, files, settings = {}) {
   mkdirSync(join(project, ".plans"), { recursive: true });
-  writeFileSync(join(project, "alignfirst.json"), '{ "schemaVersion": 1 }\n');
+  const config = { schemaVersion: 1, ...settings };
+  writeFileSync(join(project, "alignfirst.json"), `${JSON.stringify(config, null, 2)}\n`);
   writeFileSync(join(project, ".gitignore"), ".plans\n");
-  writeFileSync(join(project, MARKER), "initial\n");
-  git(["init", "--quiet"]);
-  git(["add", "."]);
-  git([
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(project, name), content);
+  git(project, ["init", "--quiet"]);
+  git(project, ["add", "."]);
+  git(project, [
     "-c",
     "user.name=Acceptance",
     "-c",
@@ -124,7 +185,7 @@ function createProject() {
   ]);
 }
 
-function git(args) {
+function git(project, args) {
   execFileSync("git", args, { cwd: project, stdio: "pipe" });
 }
 
@@ -138,9 +199,16 @@ function childEnvironment(bin) {
   return env;
 }
 
+function writeMessage(name, message) {
+  const path = join(root, name);
+  writeFileSync(path, message);
+  copyFileSync(path, join(evidence, name));
+  return path;
+}
+
 // The second run's word is the marker's new value: only the watch's event brings it.
-function writeMessage(word, shim) {
-  const message = `This run is an acceptance test of a non-interactive assistant. Carry out the four steps below in order. Wait for each background command as the guides describe: launch it in the background, and continue when its completion wakes you.
+function watchMessage(word, shim) {
+  return `This run is an acceptance test of a non-interactive assistant. Carry out the four steps below in order. Wait for each background command as the guides describe: launch it in the background, and continue when its completion wakes you.
 
 When \`alignfirst watch --help\` fails, the \`alignfirst\` on your PATH is another release: run every \`alignfirst\` command as \`${shim}\` instead.
 
@@ -149,13 +217,10 @@ When \`alignfirst watch --help\` fails, the \`alignfirst\` on your PATH is anoth
 3. Start a second coding run, as in step 1, whose message asks for that word. Wait for its completion, then read its result.
 4. Remove the watch. End your run with your report: its first line is \`Outcome: done\`, followed by the word each coding run returned and the event of the watch.
 `;
-  const path = join(root, "message.md");
-  writeFileSync(path, message);
-  copyFileSync(path, join(evidence, "message.md"));
-  return path;
 }
 
-function launchAssistant(env, messageFile) {
+// `command` is `new` or `resume <sessionId>`, with its message option.
+function launchAssistant(env, run, command) {
   const launch = { finished: false };
   launch.done = new Promise((resolve) => {
     execFile(
@@ -163,16 +228,15 @@ function launchAssistant(env, messageFile) {
       [
         cliEntry,
         "assistant",
-        "new",
+        ...command,
         "--profile",
         options.profile,
+        ...modelArguments(),
         "--quiet",
         "--meta",
-        meta,
-        "--message-file",
-        messageFile,
+        run.meta,
       ],
-      { cwd: project, env, maxBuffer: 64 * 1024 * 1024 },
+      { cwd: run.project, env, maxBuffer: 64 * 1024 * 1024 },
       (error, stdout, stderr) => {
         launch.finished = true;
         resolve({ code: exitCodeOf(error), stdout, stderr, endedAt: Date.now() });
@@ -182,6 +246,13 @@ function launchAssistant(env, messageFile) {
   return launch;
 }
 
+function modelArguments() {
+  return [
+    ...(options.model === undefined ? [] : ["--model", options.model]),
+    ...(options.effort === undefined ? [] : ["--effort", options.effort]),
+  ];
+}
+
 function exitCodeOf(error) {
   if (error === null) return 0;
   return typeof error.code === "number" ? error.code : 1;
@@ -189,15 +260,15 @@ function exitCodeOf(error) {
 
 // The long wait starts once the assistant waits on its watch, so that the marker change wakes an
 // idle session. The new value is drawn then, so that only the watch's event can bring it.
-async function changeMarkerAfterLongWait(launch) {
-  const owner = await pollUntil(launch, waitingOwner);
+async function changeMarkerAfterLongWait(launch, run) {
+  const owner = await pollUntil(launch, () => waitingOwner(run));
   if (owner === undefined) return;
   log(`${owner} waits on its watch; the marker changes in ${options.longWait}.`);
   const deadline = Date.now() + options.longWaitMs;
   const due = await pollUntil(launch, () => (Date.now() >= deadline ? true : undefined));
   if (due === undefined) return;
   const value = `marker-${randomBytes(4).toString("hex")}`;
-  writeFileSync(join(project, MARKER), `${value}\n`);
+  writeFileSync(join(run.project, MARKER), `${value}\n`);
   log(`The marker changed to ${value}.`);
   return value;
 }
@@ -211,8 +282,8 @@ async function pollUntil(launch, probe) {
   }
 }
 
-function waitingOwner() {
-  const owner = assistantOwner();
+function waitingOwner(run) {
+  const owner = assistantOwner(run);
   if (owner === undefined) return;
   const waiting = readActivity().some(
     (record) => record.kind === "watch" && record.owner === owner && isAlive(record.pid),
@@ -220,18 +291,18 @@ function waitingOwner() {
   return waiting ? owner : undefined;
 }
 
-function assistantOwner() {
-  const id = findAssistantRecord()?.frontmatter.assistantId;
+function assistantOwner(run) {
+  const id = findAssistantRecord(run)?.frontmatter.assistantId;
   return id === undefined || id === "" ? undefined : `assistant:${id}`;
 }
 
-function findAssistantRecord() {
-  return readSessionRecords().find(
-    (record) => record.frontmatter.role === "assistant" && record.frontmatter.meta === meta,
+function findAssistantRecord(run) {
+  return readSessionRecords(run.project).find(
+    (record) => record.frontmatter.role === "assistant" && record.frontmatter.meta === run.meta,
   );
 }
 
-function readSessionRecords() {
+function readSessionRecords(project) {
   const plans = join(project, ".plans");
   if (!existsSync(plans)) return [];
   return readdirSync(plans, { recursive: true })
@@ -275,32 +346,37 @@ function isAlive(pid) {
   }
 }
 
-function readStatus(env) {
+// Keeps the output of the launch and the status of the run, which it returns.
+function saveRun(name, outcome, env, run) {
+  writeFileSync(join(evidence, `${name}.stdout.txt`), outcome.stdout);
+  writeFileSync(join(evidence, `${name}.stderr.txt`), outcome.stderr);
+  const status = readStatus(env, run);
+  writeFileSync(join(evidence, `${name}.status.txt`), status);
+  return status;
+}
+
+function readStatus(env, run) {
   try {
     return execFileSync(
       process.execPath,
-      [cliEntry, "assistant", "status", "--meta", meta, "--result"],
-      { cwd: project, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      [cliEntry, "assistant", "status", "--meta", run.meta, "--result"],
+      { cwd: run.project, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
   } catch (error) {
     return `assistant status failed: ${error.stderr ?? error.message}`;
   }
 }
 
-function buildReport({ word, outcome, durationMs, markerValue, status, env }) {
-  const assistant = findAssistantRecord();
-  const agents = readSessionRecords()
+function buildWatchReport({ word, outcome, durationMs, markerValue, status, env, run }) {
+  const assistant = findAssistantRecord(run);
+  const agents = readSessionRecords(run.project)
     .filter((record) => record.frontmatter.role !== "assistant")
     .sort((a, b) => a.path.localeCompare(b.path));
   const result = readResult(status);
-  const harness = assistant?.frontmatter.agent;
-  const owner = assistantOwner();
+  const owner = assistantOwner(run);
   const leftoverWatches = owner === undefined ? 0 : countWatches(owner);
   return {
-    harness,
-    harnessVersion: harness === undefined || harness === "" ? "unknown" : versionOf(harness, env),
-    cliVersion: versionOf(process.execPath, env, [cliEntry, "--version"]),
-    skipPermissions: profileSkipsPermissions(),
+    header: headerLines(assistant?.frontmatter.agent, env),
     durationMs,
     wakeLines: assistant?.content.match(/^\[wake\] /gm)?.length ?? 0,
     results: result === undefined ? 0 : result.split(LATER_RESULT_SEPARATOR).length,
@@ -335,29 +411,30 @@ function readResult(text) {
   return index === -1 ? undefined : text.slice(index + RESULT_MARKER.length).trim();
 }
 
-function holdsWord(text, word) {
-  return word !== undefined && new RegExp(`\\b${word}\\b`, "i").test(text ?? "");
-}
-
-// Pi separates the responses of a run, Antigravity joins them: the report is the last one.
-function lastOutcome(result) {
-  return [...(result ?? "").matchAll(/^Outcome: (.*)$/gm)].at(-1)?.[1].trim();
+function headerLines(harness, env) {
+  const known = harness !== undefined && harness !== "";
+  const version = known ? versionOf(harness, env) : "unknown";
+  const model = options.model === undefined ? "" : `, model ${options.model}`;
+  return [
+    `Harness: ${known ? harness : "unknown"} (${version}), profile ${options.profile}${model}, skipPermissions ${readProfile()?.skipPermissions === true}`,
+    `alignfirst build: ${versionOf(process.execPath, env, [cliEntry, "--version"])}`,
+  ];
 }
 
 function versionOf(executable, env, args = ["--version"]) {
   try {
-    return execFileSync(executable, args, { cwd: project, env, encoding: "utf8" }).trim();
+    return execFileSync(executable, args, { cwd: root, env, encoding: "utf8" }).trim();
   } catch {
     return "unknown";
   }
 }
 
-function profileSkipsPermissions() {
+function readProfile() {
   try {
     const settings = JSON.parse(readFileSync(join(stateDirectory, "settings.json"), "utf8"));
-    return settings.code?.profiles?.[options.profile]?.skipPermissions === true;
+    return settings.code?.profiles?.[options.profile];
   } catch {
-    return false;
+    return;
   }
 }
 
@@ -382,21 +459,23 @@ function check(name, passed) {
   return { name, passed };
 }
 
-function printReport(report) {
-  const passed = report.checks.every((item) => item.passed);
-  console.log(
-    [
-      "",
-      `Harness: ${report.harness ?? "unknown"} (${report.harnessVersion}), profile ${options.profile}, skipPermissions ${report.skipPermissions}`,
-      `alignfirst build: ${report.cliVersion}`,
-      `Long wait: ${options.longWait}`,
-      `Duration: ${formatDuration(report.durationMs)}`,
-      `Wake lines: ${report.wakeLines}; results in the record: ${report.results}`,
-      `Left behind: ${report.leftoverWatches} watches, ${report.leftoverActivity} live activity records`,
-      ...report.checks.map((item) => `  ${item.passed ? "ok  " : "FAIL"} ${item.name}`),
-      `Verdict: ${passed ? "passed" : "failed"}`,
-    ].join("\n"),
-  );
+// Pi separates the responses of a run, Antigravity joins them: the report is the last one.
+function lastOutcome(result) {
+  return [...(result ?? "").matchAll(/^Outcome: (.*)$/gm)].at(-1)?.[1].trim();
+}
+
+function holdsWord(text, word) {
+  return word !== undefined && new RegExp(`\\b${word}\\b`, "i").test(text ?? "");
+}
+
+function watchLines(report) {
+  return [
+    ...report.header,
+    `Long wait: ${options.longWait}`,
+    `Duration: ${formatDuration(report.durationMs)}`,
+    `Wake lines: ${report.wakeLines}; results in the record: ${report.results}`,
+    `Left behind: ${report.leftoverWatches} watches, ${report.leftoverActivity} live activity records`,
+  ];
 }
 
 function formatDuration(ms) {
@@ -406,20 +485,228 @@ function formatDuration(ms) {
   return `${hours > 0 ? `${hours}h` : ""}${minutes}m${seconds % 60}s`;
 }
 
+// Prints the report and returns the exit code of the script.
+function printReport(lines, checks) {
+  const passed = checks.every((item) => item.passed);
+  console.log(
+    [
+      "",
+      ...lines,
+      ...checks.map((item) => `  ${item.passed ? "ok  " : "FAIL"} ${item.name}`),
+      `Verdict: ${passed ? "passed" : "failed"}`,
+    ].join("\n"),
+  );
+  return passed ? 0 : 1;
+}
+
+// Two non-interactive assistants must each ask through the question channel and end their run.
+// The second one is then resumed with the answer.
+async function runQuestionScenario() {
+  const shim = createShim("bin");
+  const env = childEnvironment(dirname(shim));
+  log(`Starting ${QUESTION_CASES.length} assistants (profile ${options.profile}).`);
+  const startedAt = Date.now();
+  const asked = await Promise.all(QUESTION_CASES.map((item) => askQuestion(env, item)));
+  const resumed = await resumeWithAnswer(env, asked.at(-1));
+  const harness = findAssistantRecord(asked[0].run)?.frontmatter.agent;
+  return printReport(
+    [...headerLines(harness, env), `Duration: ${formatDuration(Date.now() - startedAt)}`],
+    [...asked.flatMap((item) => item.checks), ...resumed],
+  );
+}
+
+async function askQuestion(env, item) {
+  const run = newRun(item.name);
+  const channel = join(root, `${item.name}-channel.md`);
+  createProject(run.project, item.files, {
+    assistant: { questionChannel: `Append your question to the file \`${channel}\`.` },
+  });
+  const messageFile = writeMessage(`${item.name}-message.md`, item.message);
+  const outcome = await launchAssistant(env, run, ["new", "--message-file", messageFile]).done;
+  log(`${item.name}: the assistant exited with code ${outcome.code}.`);
+  const status = saveRun(item.name, outcome, env, run);
+  const question = existsSync(channel) ? readFileSync(channel, "utf8") : "";
+  writeFileSync(join(evidence, `${item.name}-channel.md`), question);
+  return {
+    run,
+    checks: [
+      check(`${item.name}: assistant new exited 0`, outcome.code === 0),
+      check(`${item.name}: the channel file gained ${item.asks}`, item.expects.test(question)),
+      check(
+        `${item.name}: the last Outcome line of the result is Outcome: waiting for an answer`,
+        lastOutcome(readResult(status)) === "waiting for an answer",
+      ),
+    ],
+  };
+}
+
+// The answer is a word drawn now: the report of the resumed run can hold it only from the answer.
+async function resumeWithAnswer(env, asked) {
+  const sessionId = findAssistantRecord(asked.run)?.frontmatter.sessionId;
+  const recorded = sessionId !== undefined && sessionId !== "";
+  if (!recorded) return [check("resume: the run recorded a session ID", false)];
+  const word = WORDS[randomIndex(WORDS.length)];
+  const run = newRun(basename(asked.run.project));
+  const messageFile = writeMessage(
+    "resume-message.md",
+    `The answer to your question: this request belongs to the release train \`${word}\`.\n`,
+  );
+  log(`Resuming session ${sessionId} with the answer ${word}.`);
+  const command = ["resume", sessionId, "--message-file", messageFile];
+  const outcome = await launchAssistant(env, run, command).done;
+  log(`resume: the assistant exited with code ${outcome.code}.`);
+  const result = readResult(saveRun("resume", outcome, env, run));
+  return [
+    check("resume: assistant resume exited 0", outcome.code === 0),
+    check(
+      "resume: the last Outcome line of the result is Outcome: done",
+      lastOutcome(result) === "done",
+    ),
+    check(`resume: the result holds the answer ${word}`, holdsWord(result, word)),
+  ];
+}
+
+// A headless Claude Code session without the assistant ID renders as interactive. Each opening
+// must lead it to one guide topic after the entry guide.
+async function runRouteScenario() {
+  const profile = readProfile();
+  assert(
+    profile?.harness === "claude",
+    "The route scenario starts Claude Code itself: --profile must name a profile whose harness is claude.",
+  );
+  const project = join(root, "project");
+  createProject(project, {});
+  const observed = [];
+  for (const [index, opening] of routeOpenings().entries())
+    observed.push(await observeRoute(profile, project, opening, index + 1));
+  return printReport(
+    headerLines("claude", childEnvironment(root)),
+    observed.map((item) =>
+      check(
+        `${item.name}: expected ${item.expected}, observed ${item.topic ?? "no topic"}`,
+        item.topic === item.expected,
+      ),
+    ),
+  );
+}
+
+function routeOpenings() {
+  const assistant = skillBody("alassistant");
+  return [
+    { name: "a request to dispatch", message: skillBody("aldispatcher"), expected: "dispatcher" },
+    {
+      name: "a request that names three tickets",
+      message: `${assistant}\n\nWork on the tickets 101, 102 and 103.`,
+      expected: "working-session",
+    },
+    { name: "an opening without a request", message: assistant, expected: "working-session" },
+  ];
+}
+
+function skillBody(name) {
+  const content = readFileSync(join(repository, "skills", name, "SKILL.md"), "utf8");
+  return content.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+}
+
+// Runs one session until its first guide call after the entry guide, then stops it.
+async function observeRoute(profile, project, opening, number) {
+  const callLog = join(root, `route-${number}.calls.log`);
+  const shim = createShim(`route-${number}-bin`, callLog);
+  const env = childEnvironment(dirname(shim));
+  if (typeof profile.configDir === "string") env.CLAUDE_CONFIG_DIR = profile.configDir;
+  log(`Session ${number} starts: ${opening.name}.`);
+  const session = startClaude(profile, project, env, number, opening.message);
+  const topic = await topicAfterEntryGuide(callLog, session);
+  await stopSession(session);
+  if (existsSync(callLog)) copyFileSync(callLog, join(evidence, basename(callLog)));
+  log(`Session ${number} reached ${topic ?? "no topic"}.`);
+  return { ...opening, topic };
+}
+
+// The arguments of `buildClaudeArgs` in `src/code/claude-agent.ts`. The session gets its own
+// process group, so that a signal reaches its commands too.
+function startClaude(profile, project, env, number, message) {
+  const args = ["-p", "--output-format", "stream-json", "--verbose"];
+  if (profile.skipPermissions === true) args.push("--dangerously-skip-permissions");
+  else args.push("--permission-mode", "auto");
+  args.push(...modelArguments());
+  const child = spawn("claude", args, { cwd: project, env, detached: true });
+  const session = { child, exited: false };
+  session.done = new Promise((resolve) => {
+    child.once("close", () => {
+      session.exited = true;
+      resolve();
+    });
+    child.once("error", (error) => {
+      log(`Session ${number} failed to start: ${error.message}`);
+      session.exited = true;
+      resolve();
+    });
+  });
+  child.stdout.pipe(createWriteStream(join(evidence, `route-${number}.stream.jsonl`)));
+  child.stderr.pipe(createWriteStream(join(evidence, `route-${number}.stderr.txt`)));
+  child.stdin.end(message);
+  return session;
+}
+
+async function topicAfterEntryGuide(callLog, session) {
+  const deadline = Date.now() + ROUTE_TIMEOUT_MS;
+  while (Date.now() < deadline && !session.exited) {
+    const topic = routeOf(readCalls(callLog));
+    if (topic !== undefined) return topic;
+    await delay(ROUTE_POLL_MS);
+  }
+  return routeOf(readCalls(callLog));
+}
+
+function readCalls(callLog) {
+  return existsSync(callLog) ? readFileSync(callLog, "utf8").split("\n") : [];
+}
+
+// The topic of the first `assistant guide <topic>` call that follows the entry guide.
+function routeOf(calls) {
+  const entryGuide = calls.indexOf("assistant guide");
+  if (entryGuide === -1) return;
+  return calls
+    .slice(entryGuide + 1)
+    .map((call) => /^assistant guide ([a-z][a-z-]*)( |$)/.exec(call)?.[1])
+    .find((topic) => topic !== undefined);
+}
+
+async function stopSession(session) {
+  if (session.exited) return;
+  signalGroup(session, "SIGTERM");
+  await Promise.race([session.done, delay(STOP_GRACE_MS)]);
+  if (!session.exited) signalGroup(session, "SIGKILL");
+  await session.done;
+}
+
+function signalGroup(session, signal) {
+  try {
+    process.kill(-session.child.pid, signal);
+  } catch {
+    // The group is already gone.
+  }
+}
+
 function log(line) {
   console.log(`[${new Date().toISOString().slice(11, 19)}] ${line}`);
 }
 
-// Keeps the session files, then removes the project and what the assistant left under the state
+// Keeps the session files, then removes the projects and what the assistants left under the state
 // directory.
 function cleanUp() {
-  const records = readSessionRecords();
-  const sessions = join(evidence, "sessions");
-  mkdirSync(sessions, { recursive: true });
-  for (const record of records) copyFileSync(record.path, join(sessions, basename(record.path)));
-  const owner = assistantOwner();
-  if (owner !== undefined) removeOwnerState(owner);
+  for (const project of new Set(runs.map((run) => run.project))) keepSessionFiles(project);
+  const owners = new Set(runs.map(assistantOwner));
+  for (const owner of owners) if (owner !== undefined) removeOwnerState(owner);
   rmSync(root, { recursive: true, force: true });
+}
+
+function keepSessionFiles(project) {
+  const sessions = join(evidence, "sessions", basename(project));
+  mkdirSync(sessions, { recursive: true });
+  for (const record of readSessionRecords(project))
+    copyFileSync(record.path, join(sessions, basename(record.path)));
 }
 
 function removeOwnerState(owner) {
