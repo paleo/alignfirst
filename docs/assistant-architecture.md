@@ -374,7 +374,7 @@ The CLI cannot tell an interactive dispatcher from another interactive session. 
 A `codex` profile fails after the selection: `codex exec` exits when its turn ends, which kills the background runs an assistant depends on. The supported harnesses keep the session alive while its background work runs:
 
 - `claude` waits for its background commands and wakes the session, without a limit.
-- `pi` stays alive through the harness loop, which has no wake-turn cap for an assistant run. It requires `@alignfirst/pi-jobs` in the Pi installation.
+- `pi` stays alive through the harness loop, which has no wake-turn cap for an assistant run and wakes it at each ended job, while others still run. It requires `@alignfirst/pi-jobs` in the Pi installation.
 - `agy` waits for a non-daemon background command, wakes the session, and closes the run with a single `result`.
 
 ### Session File of an Assistant

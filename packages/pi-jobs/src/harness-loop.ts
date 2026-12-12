@@ -20,6 +20,8 @@ export type HarnessAction =
 export interface HarnessLoopOptions {
   wakeTurns: number;
   atCap: "pause" | "finish";
+  // Asks for a wake turn as soon as a job has ended, even while other jobs run.
+  wakeWhileRunning?: boolean;
 }
 
 interface JobCounts {
@@ -40,10 +42,11 @@ export function createHarnessLoop(options: HarnessLoopOptions): HarnessLoop {
     finished = true;
     return { type: "finish", capped };
   };
+  const wakesNow = (): boolean => options.wakeWhileRunning === true && counts.ended > 0;
   const decide = (): HarnessAction | undefined => {
     if (!due || open || paused || finished) return;
     if (finalWake) return finish(counts.running > 0 || counts.ended > 0);
-    if (counts.running > 0) return;
+    if (counts.running > 0 && !wakesNow()) return;
     if (counts.ended === 0) return finish(false);
     if (remaining === 0) {
       if (options.atCap === "finish") return finish(true);

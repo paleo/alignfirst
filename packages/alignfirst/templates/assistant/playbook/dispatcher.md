@@ -72,11 +72,11 @@ Start the assistant of each claimed ticket, as "The assistants you start" descri
 
 Run `{{CMD}} watch --guide` once and follow it. Add these watches from PROJECT_PATH:
 
-- one list watch on the ready tickets, with the project scope;
+- with the project scope only, one list watch on the ready tickets;
 - one issue watch per ticket waiting for an answer;
 - one PR/MR watch per PR/MR in human review.
 
-Keep a single `{{CMD}} watch next` in the background.
+While a watch exists, keep a single `{{CMD}} watch next` in the background.
 
 A watch reports only what changes after it is added. After adding an issue or PR/MR watch, read the ticket's conversation or the PR/MR's reviews once, and handle an answer or a review already posted.
 

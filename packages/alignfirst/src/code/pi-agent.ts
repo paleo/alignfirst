@@ -65,12 +65,15 @@ function buildPiArgs(config: RunConfig): string[] {
   return args;
 }
 
+// An assistant has no cap, and wakes at each ended job: it follows several runs and a watch at
+// once, and the exit of one must reach it while the others run. An agent wakes once none runs.
 function createPiState(config: RunConfig): PiState {
-  const wakeTurns = config.role === "assistant" ? Number.POSITIVE_INFINITY : WAKE_TURNS;
+  const assistant = config.role === "assistant";
+  const wakeTurns = assistant ? Number.POSITIVE_INFINITY : WAKE_TURNS;
   return {
     expectedSessionId: config.resume,
     prompt: config.prompt,
-    loop: createHarnessLoop({ wakeTurns, atCap: "finish" }),
+    loop: createHarnessLoop({ wakeTurns, atCap: "finish", wakeWhileRunning: assistant }),
     endInput: false,
     wakeTurns,
     wakeTurn: 0,

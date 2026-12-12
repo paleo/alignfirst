@@ -222,6 +222,22 @@ describe("pi adapter", () => {
     });
   });
 
+  // A dispatcher keeps `watch next` running: the exit of an assistant must still reach it.
+  it.each([
+    [1, "assistant"],
+    [0, "agent"],
+  ] as const)("sends %i wake prompt to an %s when a job ended and another runs", (wakes, role) => {
+    const f = fixture({ ...BASE, role });
+    f.emit(STATE);
+    f.input();
+    f.emit({ type: "agent_start" });
+    f.emit(status(2, 0));
+    f.message();
+    f.settle();
+    f.emit(status(1, 1));
+    expect(f.input().commands).toHaveLength(wakes);
+  });
+
   it.each([
     [1, true],
     [0, false],
