@@ -105,10 +105,10 @@ Each harness restricts its tools with its own flags:
 | --- | --- | --- |
 | Claude Code | `--tools "" --strict-mcp-config --settings '{"disableAllHooks":true}'` | Managed hooks. The setting stops the hooks of the user, the project and the plugins, and keeps the login and provider settings. |
 | Pi | `--no-tools --no-extensions --no-skills --no-mcp` | Nothing. |
-| Codex | `--sandbox read-only --disable shell_tool --disable unified_exec --ephemeral` | Its other tools, such as `apply_patch`, sub-agents, image generation and the ChatGPT Apps connectors, and the MCP servers and trusted hooks of its configuration. |
+| Codex | `--sandbox read-only --disable shell_tool --disable unified_exec --ephemeral --skip-git-repo-check` | Its other tools, such as `apply_patch`, sub-agents, image generation and the ChatGPT Apps connectors, and the MCP servers and trusted hooks of its configuration. |
 | Antigravity | `--settings` that denies `command(*)`, `read_file(*)`, `write_file(*)`, `read_url(*)`, `execute_url(*)`, `download_url(*)` and `mcp(*)` | The tools outside these actions, such as `search_web`, sub-agents and `send_message`, and the hooks of `~/.gemini/config/hooks.json` and `<workspace>/.agents/hooks.json`. |
 
-Codex and Antigravity have no switch that removes every tool. The other Codex feature flags stay out: the list changes with each release. `--ignore-user-config` stays out too: it drops the provider and model settings that a run may need.
+Without a shell or writes, the Codex repository check protects nothing, so `--skip-git-repo-check` lets a watch judge from any directory. Codex and Antigravity have no switch that removes every tool. The other Codex feature flags stay out: the list changes with each release. `--ignore-user-config` stays out too: it drops the provider and model settings that a run may need.
 
 The prompt carries the condition, the previous output and the new output. Each output above 8,000 characters keeps its first and last 4,000, with a line that states the cut. It asks for a verdict from the text alone, without any tool, in two lines:
 

@@ -63,7 +63,7 @@ describe("Codex argv", () => {
     ]);
   });
 
-  it("runs a restricted run in a read-only sandbox, without a shell or a session file", () => {
+  it("runs a restricted run in a read-only sandbox, without a shell, a session file or a repository", () => {
     expect(buildCodexArgs({ ...BASE, restrictTools: true })).toEqual([
       "exec",
       "--json",
@@ -74,6 +74,7 @@ describe("Codex argv", () => {
       "--disable",
       "unified_exec",
       "--ephemeral",
+      "--skip-git-repo-check",
       "-",
     ]);
   });

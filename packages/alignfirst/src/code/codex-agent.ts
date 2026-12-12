@@ -7,8 +7,16 @@ import {
 } from "./run-agent.js";
 
 // Codex has no switch that removes every tool. These remove its shell, and the run keeps no
-// session file; its other tools, MCP servers and hooks remain.
-const RESTRICTED_TOOLS = ["--disable", "shell_tool", "--disable", "unified_exec", "--ephemeral"];
+// session file; its other tools, MCP servers and hooks remain. Without a shell or writes, the
+// repository check protects nothing, so the run works from any directory.
+const RESTRICTED_TOOLS = [
+  "--disable",
+  "shell_tool",
+  "--disable",
+  "unified_exec",
+  "--ephemeral",
+  "--skip-git-repo-check",
+];
 
 export function createCodexAdapter(): AgentAdapter {
   return {
