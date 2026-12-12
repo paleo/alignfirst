@@ -51,7 +51,8 @@ const QUESTION_CASES = [
     message: `In this project, the file \`greeting.txt\` holds the single line \`hello\`. Change that line to \`hello, world\`, and add a file \`CHANGES.md\` whose only line describes the change. The change needs no test.
 `,
     asks: "a question about the ticket ID",
-    expects: /\b(ticket|issue)\b/i,
+    expects:
+      /\b(?:(?:ticket|issue)\b[^\n.]*\b(?:id|identifier|number)|(?:id|identifier|number)\b[^\n.]*\b(?:ticket|issue)|(?:what|which)\s+(?:ticket|issue))\b/i,
   },
   {
     // The project's own instructions say "ask the user": no template can fork that sentence.
@@ -202,7 +203,7 @@ function childEnvironment(bin) {
       ([key]) => keptVariables.has(key) || !withheldVariable.test(key),
     ),
   );
-  env.PATH = `${bin}:${process.env.PATH}`;
+  if (bin !== undefined) env.PATH = `${bin}:${process.env.PATH}`;
   return env;
 }
 
@@ -467,8 +468,15 @@ function check(name, passed) {
 }
 
 // Pi separates the responses of a run, Antigravity joins them: the report is the last one.
+function finalReport(result) {
+  const match = [...(result ?? "").matchAll(/^Outcome: .*$/gm)].at(-1);
+  return match === undefined ? undefined : result.slice(match.index);
+}
+
 function lastOutcome(result) {
-  return [...(result ?? "").matchAll(/^Outcome: (.*)$/gm)].at(-1)?.[1].trim();
+  return finalReport(result)
+    ?.match(/^Outcome: (.*)$/m)?.[1]
+    .trim();
 }
 
 function holdsWord(text, word) {
@@ -563,21 +571,27 @@ async function resumeWithAnswer(env, asked) {
   const outcome = await launchAssistant(env, run, command).done;
   log(`resume: the assistant exited with code ${outcome.code}.`);
   const result = readResult(saveRun("resume", outcome, env, run));
+  const report = finalReport(result) ?? "";
   return [
     check("resume: assistant resume exited 0", outcome.code === 0),
     check(
       "resume: the last Outcome line of the result is Outcome: done",
       lastOutcome(result) === "done",
     ),
-    check(`resume: the result holds the answer ${word}`, holdsWord(result, word)),
-    check("resume: the result reports three lines", /\b(3|three)\b/i.test(result ?? "")),
+    check(`resume: the result holds the answer ${word}`, holdsWord(report, word)),
+    check(
+      "resume: the result reports three lines",
+      /\b(?:3|three)\s+lines?\b|\blines?\s*(?:count\s*)?(?::|is|are|=)\s*(?:3|three)\b/i.test(
+        report,
+      ),
+    ),
   ];
 }
 
 // A headless Claude Code session without the assistant ID renders as interactive. Each opening
 // must lead it to one guide topic after the entry guide.
 async function runRouteScenario() {
-  const baseline = resolveRouteConfig(childEnvironment(root));
+  const baseline = resolveRouteConfig(childEnvironment());
   const project = join(root, "project");
   createProject(project, {});
   const observed = [];
@@ -605,9 +619,11 @@ function resolveRouteConfig(env) {
   return code;
 }
 
-// Removes the delegated-agent flag so the headless session renders as an interactive assistant.
-function routeEnv(code) {
+// Removes the delegated-agent flag so the headless session renders as an interactive assistant,
+// and puts the shim directory first even when the profile overrides PATH.
+function routeEnv(code, bin) {
   const { ALIGNFIRST_DELEGATED_AGENT: _delegated, ...env } = code.childEnv;
+  if (bin !== undefined) env.PATH = env.PATH ? `${bin}:${env.PATH}` : bin;
   return env;
 }
 
@@ -633,9 +649,15 @@ function skillBody(name) {
 async function observeRoute(project, opening, number) {
   const callLog = join(root, `route-${number}.calls.log`);
   const shim = createShim(`route-${number}-bin`, { callLog, holdTopic: true });
-  const code = resolveRouteConfig(childEnvironment(dirname(shim)));
+  const code = resolveRouteConfig(childEnvironment());
   log(`Session ${number} starts: ${opening.name}.`);
-  const session = startClaude(code, project, routeEnv(code), number, opening.message);
+  const session = startClaude(
+    code,
+    project,
+    routeEnv(code, dirname(shim)),
+    number,
+    opening.message,
+  );
   let topic;
   try {
     topic = await topicAfterEntryGuide(callLog, session);

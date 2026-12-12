@@ -74,9 +74,9 @@ Run `{{CMD}} watch --guide` once and follow it. Add these watches from PROJECT_P
 
 - with the project scope only, one list watch on the ready tickets;
 - one issue watch per ticket waiting for an answer;
-- for each ticket in human review, a PR/MR watch and an issue watch; remove both when either merges or closes.
+- for each ticket in human review, a PR/MR watch and an issue watch.
 
-While a watch exists, keep one `{{CMD}} watch next` in the background. In the project scope, pass `--timeout 15m` while blocked tickets stay in the list to re-check them.
+While a watch exists, keep one `{{CMD}} watch next` in the background; in the project scope, pass `--timeout 15m` so each return re-checks the list.
 
 A watch reports only later changes. After adding an issue or PR/MR watch, read its state, conversation and reviews once and handle any answer, review, merge or closure.
 
@@ -94,9 +94,9 @@ The exit of an assistant, of an agent run or of `watch next` wakes you. On the e
 {{#nonInteractive}}
   Report it through QUESTION_CHANNEL without ending your run, or keep it for your report with `QUESTION_CHANNEL: none.`.
 {{/nonInteractive}}
-- **A review or comment on a PR/MR in human review** — read it on the PR/MR. Skip a bare approval that asks for nothing; otherwise queue a resume with the PR/MR and the specific review or comment URL or identifier.
+- **A review or comment on a PR/MR in human review** — read it on the PR/MR. Skip what you posted yourself and bare approvals that ask for nothing; otherwise queue a resume with the PR/MR and the specific review or comment URL or identifier.
 - **A PR/MR observed merged** — remove the ticket's watches, run `{{GUIDE}} workspace-cleanup` and follow it, then close the ticket if still open.
-- **A PR/MR closed without merging, or a ticket closed in human review** — remove the ticket's watches, keep any unmerged workspace intact, and count the ticket as closed.
+- **A PR/MR closed without merging, or a closed ticket** — remove the ticket's watches, keep any unmerged workspace intact, and count the ticket as closed.
 
 Remove a watch when its wait is over.
 
