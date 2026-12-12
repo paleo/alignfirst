@@ -1,7 +1,7 @@
 import { reportDirectory } from "../commands/config.js";
 import type { CommandContext, Output } from "../context.js";
 import { createMemory, type Memory } from "../memory/memory.js";
-import { assistantSettingsOf } from "../settings.js";
+import { assistantSettingsOf, type ProfileChoice } from "../settings.js";
 import { type CodeConfig, resolveCodeConfig } from "./code-config.js";
 import { createAgentAdapter } from "./coding-agent.js";
 import { renderAuthenticationFailure } from "./login.js";
@@ -9,30 +9,40 @@ import {
   createExecutableModelResolver,
   expandBuiltInAlias,
   expandModelAlias,
+  NO_DECLARED_MODEL,
   resolveModels,
 } from "./models.js";
 import { modelDiscoveryContext, nativeContext } from "./native-context.js";
 import { type RunConfig, runAgent } from "./run-agent.js";
 
 const DISCARDED_OUTPUT: Output = { write: () => {} };
-// The harnesses that can run without any tool.
-const TOOLLESS_HARNESSES: readonly string[] = ["claude", "pi"];
 
 export interface OneShotRequest {
-  // The directory the agent runs from, and whose project selects the profile.
+  // The directory the agent runs from.
   cwd: string;
   prompt: string;
+  profile: OneShotProfile;
   // Aborting stops the run, which then throws.
   signal?: AbortSignal;
 }
 
-// Runs one prompt with the smallest model of the effective agent profile, without any tool, a
-// session file or an activity record. Returns the agent's final response. Throws when the run
-// fails.
+export interface OneShotProfile {
+  code: CodeConfig;
+  // A name the profile accepts, or none: the agent then runs its native default.
+  model: string | undefined;
+}
+
+// A choice with the names of its two values in errors, such as `--judge-profile`.
+export interface LabeledChoice extends ProfileChoice {
+  labels: { profile: string; model: string };
+}
+
+// Runs one prompt with the fewest tools the profile's harness allows, without a session file or an
+// activity record. Returns the agent's final response. Throws when the run fails.
 export async function runOneShot(ctx: CommandContext, request: OneShotRequest): Promise<string> {
+  const { code, model } = request.profile;
   const memory = createMemory(ctx.home);
   try {
-    const code = resolveOneShotProfile(ctx, request.cwd);
     const config: RunConfig = {
       role: "agent",
       prompt: request.prompt,
@@ -40,10 +50,10 @@ export async function runOneShot(ctx: CommandContext, request: OneShotRequest): 
       authenticationFailure: renderAuthenticationFailure(code, request.cwd),
       cwd: request.cwd,
       quiet: true,
-      executableModel: await resolveSmallestModel(ctx, memory, code, request.cwd),
+      executableModel: await resolveExecutableModel(ctx, memory, code, model, request.cwd),
       effort: code.defaultEffort,
       skipPermissions: false,
-      withoutTools: true,
+      restrictTools: true,
       signal: request.signal,
       additionalDirectories: [],
       env: code.childEnv,
@@ -56,28 +66,52 @@ export async function runOneShot(ctx: CommandContext, request: OneShotRequest): 
   }
 }
 
-// The profile of a new session without `--profile`, for the project of `cwd`. Throws when none
-// resolves, or when its harness cannot run without tools.
-export function resolveOneShotProfile(ctx: CommandContext, cwd: string): CodeConfig {
+// The chosen profile and model when there is a choice. Otherwise, the profile of a new session
+// without `--profile` for the project of `cwd`, with its smallest model. Throws when the profile
+// does not resolve or does not accept the model.
+export function resolveOneShotProfile(
+  ctx: CommandContext,
+  cwd: string,
+  choice: LabeledChoice | undefined,
+): OneShotProfile {
+  const settings = assistantSettingsOf(ctx);
+  if (choice !== undefined) {
+    const selection = { explicit: choice.profile, explicitOrigin: choice.labels.profile };
+    const code = resolveCodeConfig(settings, ctx.env, selection);
+    const { model, labels } = choice;
+    return {
+      code,
+      model: model === undefined ? smallestModel(code) : acceptedModel(code, model, labels.model),
+    };
+  }
   const { report, error } = reportDirectory(ctx, cwd);
   if (report === undefined) throw new Error(error ?? `no configuration report for ${cwd}`);
-  const code = resolveCodeConfig(assistantSettingsOf(ctx), ctx.env, { project: report.assistant });
-  if (!TOOLLESS_HARNESSES.includes(code.harness)) {
-    throw new Error(
-      `the effective profile runs ${code.harness}, and a one-shot run requires a Claude Code or Pi profile, the harnesses that run without tools.`,
-    );
-  }
-  return code;
+  const code = resolveCodeConfig(settings, ctx.env, { project: report.assistant });
+  return { code, model: smallestModel(code) };
 }
 
 // The last accepted name is the smallest. Without a list, the profile's default model, or none.
-async function resolveSmallestModel(
+function smallestModel(code: CodeConfig): string | undefined {
+  return resolveModels(code).at(-1) ?? code.defaultModel;
+}
+
+function acceptedModel(code: CodeConfig, model: string, label: string): string {
+  const models = resolveModels(code);
+  if (models.includes(model)) return model;
+  throw new Error(
+    models.length === 0
+      ? `${label} is not accepted: ${NO_DECLARED_MODEL}, or omit ${label}.`
+      : `${label} must be one of: ${models.join(", ")}.`,
+  );
+}
+
+async function resolveExecutableModel(
   ctx: CommandContext,
   memory: Memory,
   code: CodeConfig,
+  model: string | undefined,
   cwd: string,
 ): Promise<string | undefined> {
-  const model = resolveModels(code).at(-1) ?? code.defaultModel;
   const selector = expandBuiltInAlias(code, expandModelAlias(model, code.modelAliases));
   const resolver =
     ctx.codeOverrides?.modelResolver ?? createExecutableModelResolver({}, { memory });

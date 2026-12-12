@@ -27,7 +27,7 @@ export function buildClaudeArgs(config: RunConfig): string[] {
   }
   // `--tools` is variadic: an option must follow it. `disableAllHooks` there stops the hooks of the
   // user, the project and the plugins, and keeps the login and provider settings.
-  if (config.withoutTools === true) {
+  if (config.restrictTools === true) {
     args.push("--tools", "", "--strict-mcp-config", "--settings", WITHOUT_HOOKS);
   }
   // `--add-dir` is variadic: only options may follow it. The prompt goes through stdin.

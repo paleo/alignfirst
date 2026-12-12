@@ -53,8 +53,9 @@ export interface RunConfig {
   executableModel: string | undefined;
   effort: string | undefined;
   skipPermissions: boolean;
-  // Every tool, MCP server, extension and hook disabled. Only the Claude and Pi adapters honor it.
-  withoutTools?: boolean;
+  // As few tools as the harness reliably allows. Claude Code and Pi run without any tool, MCP
+  // server, extension or hook; Codex and Antigravity keep some.
+  restrictTools?: boolean;
   // Aborting kills the agent's process group; the run then fails.
   signal?: AbortSignal;
   // Writable directories besides the working directory, e.g. the project's companion.

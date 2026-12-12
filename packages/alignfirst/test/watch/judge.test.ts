@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { SESSION_DIR_NAMES } from "../../src/plans/session-dirs.js";
 import { listWatches } from "../../src/watch/watch-store.js";
-import { makeTempDir, runMain, writeConfig } from "../helpers.js";
+import { makeTempDir, runMain, writeConfig, writeSettings } from "../helpers.js";
 import { type FakeAgent, installFakeAgent, installFakePi, quote } from "../code/stand-ins.js";
 import { installFakeCli } from "./fake-cli.js";
 
@@ -46,11 +46,30 @@ function respond(text: string): void {
   writeFileSync(responseFile, JSON.stringify({ type: "result", result: text, session_id: "j1" }));
 }
 
-async function addJudgedWatch(path?: string): Promise<void> {
+async function addJudgedWatch(path?: string, options: string[] = []): Promise<void> {
+  const result = await addJudged(options, path);
+  expect(result.code, result.stderr).toBe(0);
+}
+
+function addJudged(options: string[], path?: string) {
   writeFileSync(stateFile, "build: running\n");
   const add = ["add", "command", "--run", `cat ${quote(stateFile)}`, "--owner", "o"];
-  const result = await run([...add, "--judge", "the build finished"], path);
-  expect(result.code, result.stderr).toBe(0);
+  return run([...add, "--judge", "the build finished", ...options], path);
+}
+
+// The fallback profile `test`, and `small`, a second Claude profile with a list of models.
+function writeJudgeSettings(watch?: object): void {
+  const small = { harness: "claude", models: ["opus", "sonnet", "haiku"] };
+  const profiles = { test: { harness: "claude" }, small };
+  writeSettings(home, { code: { fallbackProfile: "test", profiles }, ...(watch && { watch }) });
+}
+
+async function judgedModel(): Promise<string> {
+  writeFileSync(stateFile, "build: passed\n");
+  respond("VERDICT: yes\nSUMMARY: the build passed");
+  expect(await next()).toHaveLength(1);
+  const { args } = claude.received();
+  return args[args.indexOf("--model") + 1];
 }
 
 async function next(path?: string): Promise<{ type: string; summary: string }[]> {
@@ -170,11 +189,40 @@ describe("the judge of a command watch", () => {
     expect(args).toContain("--no-tools");
   });
 
-  it("adds no judged watch on a profile of a harness that cannot run without tools", async () => {
+  it("adds a judged watch on a Codex profile, with a warning", async () => {
     writeConfig(home, { code: { harness: "codex" } });
-    writeFileSync(stateFile, "build: running\n");
-    const add = ["add", "command", "--run", `cat ${quote(stateFile)}`, "--owner", "o"];
-    expect((await run([...add, "--judge", "the build finished"])).code).toBe(1);
+    const result = await addJudged([]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stderr).toMatch(/^Warning: /);
+    expect(listWatches(home, "o")).toHaveLength(1);
+  });
+
+  it("judges with the watch's own profile and model, over the watch.judge setting", async () => {
+    writeJudgeSettings({ judge: { profile: "small", model: "opus" } });
+    await addJudgedWatch(undefined, ["--judge-profile", "small", "--judge-model", "sonnet"]);
+    expect(await judgedModel()).toBe("sonnet");
+  });
+
+  it("reads the watch.judge setting at the poll, for a watch added without a choice", async () => {
+    writeJudgeSettings();
+    await addJudgedWatch();
+    writeJudgeSettings({ judge: { profile: "small", model: "opus" } });
+    expect(await judgedModel()).toBe("opus");
+  });
+
+  it("adds no judged watch with a model that the chosen profile does not accept", async () => {
+    writeJudgeSettings();
+    const result = await addJudged(["--judge-profile", "small", "--judge-model", "luna"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("--judge-model");
+    expect(listWatches(home, "o")).toEqual([]);
+  });
+
+  it("adds no judged watch while the watch.judge setting is invalid", async () => {
+    writeJudgeSettings({ judge: { model: "opus" } });
+    const result = await addJudged([]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("watch.judge");
     expect(listWatches(home, "o")).toEqual([]);
   });
 

@@ -203,6 +203,7 @@ async function compare(
   const request = {
     condition: judge,
     dir: record.dir,
+    choice: record.judgeChoice,
     previous: snapshot.text,
     current: reading.text,
   };

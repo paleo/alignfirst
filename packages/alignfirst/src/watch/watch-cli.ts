@@ -5,12 +5,14 @@ import { type ActiveBlocks, renderTemplate } from "../assistant/guide/render-tem
 import { platformOf, resolveAssistantHarness } from "../assistant/harness.js";
 import { resolveCallerIdentity } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
-import { resolveOneShotProfile } from "../code/one-shot.js";
+import { CODING_AGENT_NAMES, type CodingAgent } from "../code/coding-agent.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { parseCommandArgs } from "../parse-args.js";
+import type { ProfileChoice } from "../settings.js";
 import { readTemplate } from "../templates.js";
 import { compareReading, type Snapshot } from "./events.js";
+import { resolveJudgeProfile } from "./judge.js";
 import { RESERVED_FILTER_FLAGS, readSource } from "./sources/read-source.js";
 import { runWatchNext } from "./watch-next.js";
 import {
@@ -42,6 +44,8 @@ const PLATFORM_TARGETS = {
 } as const;
 const NUMBER_PATTERN = /^[1-9]\d*$/;
 const LINEAR_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+// The harnesses whose judge keeps some tools.
+const TOOLED_JUDGES: readonly CodingAgent[] = ["codex", "agy"];
 
 type WatchPlatform = keyof typeof PLATFORM_TARGETS;
 
@@ -78,7 +82,8 @@ function watchUsage(form: string): string {
   ${form} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>]) [--repo <owner/name>]
   ${form} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>]) [--repo <group/project>]
   ${form} watch add linear (issue <id> | issues [-- <linearis issues list filters>]) [--cli <executable>]
-  ${form} watch add command --run "<shell command>" [--judge "<condition>"]
+  ${form} watch add command --run "<shell command>" [--judge "<condition>"
+                     [--judge-profile <name> [--judge-model <model>]]]
   ${form} watch list [--all] [--json]
   ${form} watch remove (<name>... | --all)
   ${form} watch next [--timeout <duration>] [--json]
@@ -88,8 +93,10 @@ add options: --name <name> (default: derived from the source, such as github-pr-
 --interval <duration> (such as 30s, 5m, 1h; minimum 10s, default 1m, or 5m with --judge).
 
 --judge reports a changed command output only when a one-shot coding agent finds that the change
-meets the condition. Each change costs one run, without tools, of the smallest model of the
-project's profile, which must be a Claude Code or Pi profile.
+meets the condition. Each change costs one run. The judge's profile is --judge-profile, recorded
+with the watch, else watch.judge in ~/.alignfirst/settings.json, else the project's profile for a
+new session. Its model is --judge-model or watch.judge.model, else the profile's smallest. Claude
+Code and Pi judge without tools; Codex and Antigravity keep some.
 
 Every command takes --owner <key>. A watch belongs to its owner, by default the caller identity:
 ALIGNFIRST_ASSISTANT_ID for a sub-assistant, else the session ID of the detected coding agent.
@@ -127,6 +134,8 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
         cli: { type: "string" },
         run: { type: "string" },
         judge: { type: "string" },
+        "judge-profile": { type: "string" },
+        "judge-model": { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
       strict: true,
@@ -139,6 +148,7 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
   }
   const source = buildSource(positionals, values, filters);
   const judge = nonBlank(values.judge, "--judge") ?? null;
+  const judgeChoice = parseJudgeChoice(values, judge !== null);
   const owner = resolveOwner(ctx, values.owner);
   const name = values.name ?? defaultName(source);
   if (!isWatchName(name)) {
@@ -147,7 +157,7 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
     );
   }
   const intervalMs = parseInterval(values.interval, judge !== null);
-  if (judge !== null) assertJudgeProfile(ctx);
+  const judgeHarness = judge === null ? undefined : resolveJudgeHarness(ctx, judgeChoice);
   assertAvailable(ctx, owner, name);
   const snapshot = await pollBaseline(ctx, source);
   assertAvailable(ctx, owner, name);
@@ -160,6 +170,7 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
     dir: ctx.cwd,
     intervalMs,
     judge,
+    ...(judgeChoice === undefined ? {} : { judgeChoice }),
     snapshot,
     pending: [],
     failures: 0,
@@ -167,7 +178,30 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
     polledAt: now,
   });
   ctx.stdout.write(`Watch ${name} added for ${owner}.\n`);
+  if (judgeHarness !== undefined && TOOLED_JUDGES.includes(judgeHarness)) {
+    ctx.stderr.write(
+      `Warning: the judge runs on ${CODING_AGENT_NAMES[judgeHarness]}, which keeps some tools, MCP ` +
+        "servers and hooks that the watched output can reach; pass --judge-profile, or set " +
+        "watch.judge, to a Claude Code or Pi profile to judge without tools.\n",
+    );
+  }
   return 0;
+}
+
+interface JudgeOptions {
+  "judge-profile"?: string;
+  "judge-model"?: string;
+}
+
+function parseJudgeChoice(options: JudgeOptions, judged: boolean): ProfileChoice | undefined {
+  const profile = nonBlank(options["judge-profile"], "--judge-profile");
+  const model = nonBlank(options["judge-model"], "--judge-model");
+  if (model !== undefined && profile === undefined) {
+    throw new CliError("Error: --judge-model requires --judge-profile.");
+  }
+  if (profile === undefined) return;
+  if (!judged) throw new CliError("Error: --judge-profile requires --judge.");
+  return model === undefined ? { profile } : { profile, model };
 }
 
 interface SplitArgs {
@@ -324,14 +358,13 @@ function ownerKey(ctx: CommandContext, owner: string | undefined): string {
   );
 }
 
-// A judge whose profile does not resolve, or runs another harness than Claude Code or Pi, would fail
-// at every change.
-function assertJudgeProfile(ctx: CommandContext): void {
+// A judge whose profile or model does not resolve would fail at every change.
+function resolveJudgeHarness(ctx: CommandContext, choice: ProfileChoice | undefined): CodingAgent {
   try {
-    resolveOneShotProfile(ctx, ctx.cwd);
+    return resolveJudgeProfile(ctx, ctx.cwd, choice).code.harness;
   } catch (error) {
     throw new CliError(
-      "Error: the judge has no usable coding-agent profile in this directory, so no watch was added: " +
+      "Error: the judge's profile does not resolve in this directory, so no watch was added: " +
         errorMessage(error).replace(/^Error: /, ""),
     );
   }
@@ -400,9 +433,12 @@ function renderWatches(records: WatchRecord[], indent: string): string {
 
 function describeWatch(record: WatchRecord): string {
   const judge = record.judge === null ? "" : ` --judge ${JSON.stringify(record.judge)}`;
+  const choice = record.judgeChoice;
+  const profile = choice === undefined ? "" : ` --judge-profile ${choice.profile}`;
+  const model = choice?.model === undefined ? "" : ` --judge-model ${choice.model}`;
   const parts = [
     record.name,
-    `${describeSource(record.source)}${judge}`,
+    `${describeSource(record.source)}${judge}${profile}${model}`,
     `every ${formatDuration(record.intervalMs)}`,
     `polled ${record.polledAt}`,
   ];

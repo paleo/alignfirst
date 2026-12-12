@@ -23,8 +23,8 @@ Paths are relative to `packages/alignfirst`.
 | `src/watch/watch-next.ts` | The `watch next` loop: lock, activity record, rounds, pending events, signals. |
 | `src/watch/watch-store.ts` | The records under `<home>/.alignfirst/watches/`, and `listWatches`. |
 | `src/watch/events.ts` | Pure comparison of a snapshot with a reading: the events and the next snapshot. |
-| `src/watch/judge.ts` | The judge of a command watch: its prompt and the reading of its verdict. |
-| `src/code/one-shot.ts` | `runOneShot`: one prompt through the `code` engine, without a session file. |
+| `src/watch/judge.ts` | The judge of a command watch: its profile and model, its prompt and the reading of its verdict. |
+| `src/code/one-shot.ts` | `runOneShot`: one prompt through the `code` engine, with restricted tools and without a session file. |
 | `src/watch/sources/read-source.ts` | Dispatch by source kind, the reserved list filters, and the `command` source. |
 | `src/watch/sources/github.ts`, `gitlab.ts`, `linear.ts` | One platform each: its commands and the mapping of its JSON to a reading. |
 | `src/watch/sources/run-cli.ts` | The shared process runner. |
@@ -82,16 +82,33 @@ A summary names what changed, never the content: a comment event names its autho
 
 ## The Judge
 
-A command watch added with `--judge "<condition>"` stores the condition in `judge`, and its default interval is `5m`. `watch add` first resolves the judge's profile, as `runOneShot` does, and adds nothing when none resolves or when it runs another harness than Claude Code or Pi. In `watch next`, the judge runs only when the output differs from the snapshot; `watch add` stores its baseline unjudged.
+A command watch added with `--judge "<condition>"` stores the condition in `judge`, and its default interval is `5m`. `--judge-profile <name>`, with an optional `--judge-model <model>`, is stored in `judgeChoice`; a watch added without it stores none. `watch add` first resolves the judge's profile and model, and adds nothing when they do not resolve. It prints a warning when the judge runs on Codex or Antigravity. In `watch next`, the judge runs only when the output differs from the snapshot; `watch add` stores its baseline unjudged.
+
+`resolveJudgeProfile` (`judge.ts`) chooses the profile and the model, in this order:
+
+1. The watch's `judgeChoice`, whichever session runs `watch next`.
+2. The `watch.judge` setting, read again at each judgment, so a change applies to the watches that store no choice.
+3. The effective profile of a new session without `--profile`, for the project of the watch's directory.
+
+A chosen profile is a named reference: a missing, disabled or `openclaw` profile fails, as for `--profile`. A chosen model must be one of the profile's `resolveModels`. Without a chosen model, the judge runs the last name of `resolveModels`, the smallest; without a list, the profile's `defaultModel`; without one, the agent's native default. Aliases and `{latest}` selectors resolve as for `code new`.
 
 `runOneShot` (`src/code/one-shot.ts`) runs the judge as a coding-agent session of the `agent` role:
 
-- **Profile** — the effective profile of a new session without `--profile`, for the project of the watch's directory, which is also the agent's working directory. Its harness is Claude Code or Pi, the two that run without tools.
-- **Tools** — none: the prompt carries untrusted command output. Claude runs with `--tools "" --strict-mcp-config --settings '{"disableAllHooks":true}'`: the setting stops the hooks of the user, the project and the plugins, and keeps the login and provider settings. Managed hooks still run. Pi runs with `--no-tools --no-extensions --no-skills --no-mcp`. The profile's `skipPermissions` is ignored.
+- **Tools** — `RunConfig.restrictTools`: as few as the harness reliably allows, since the prompt carries untrusted command output. The profile's `skipPermissions` is ignored.
 - **Stop** — `RunConfig.signal`: its abort kills the agent's process group, and the run fails.
-- **Model** — the last name of `resolveModels`, the smallest. Without a list, the profile's `defaultModel`; without one, the agent's native default. Aliases and `{latest}` selectors resolve as for `code new`.
 - **Effort** — the profile's default.
 - **Run** — quiet, its transcript discarded, without a session file, a ticket, additional directories or an activity record. The `watch next` record covers it.
+
+Each harness restricts its tools with its own flags:
+
+| Harness | Flags | What remains |
+| --- | --- | --- |
+| Claude Code | `--tools "" --strict-mcp-config --settings '{"disableAllHooks":true}'` | Managed hooks. The setting stops the hooks of the user, the project and the plugins, and keeps the login and provider settings. |
+| Pi | `--no-tools --no-extensions --no-skills --no-mcp` | Nothing. |
+| Codex | `--sandbox read-only --disable shell_tool --disable unified_exec --ephemeral` | Its other tools, such as `apply_patch`, sub-agents, image generation and the ChatGPT Apps connectors, and the MCP servers and trusted hooks of its configuration. |
+| Antigravity | `--settings` that denies `command(*)`, `read_file(*)`, `write_file(*)`, `read_url(*)`, `execute_url(*)`, `download_url(*)` and `mcp(*)` | The tools outside these actions, such as `search_web`, sub-agents and `send_message`, and the hooks of `~/.gemini/config/hooks.json` and `<workspace>/.agents/hooks.json`. |
+
+Codex and Antigravity have no switch that removes every tool. The other Codex feature flags stay out: the list changes with each release. `--ignore-user-config` stays out too: it drops the provider and model settings that a run may need.
 
 The prompt carries the condition, the previous output and the new output. Each output above 8,000 characters keeps its first and last 4,000, with a line that states the cut. It asks for a verdict from the text alone, without any tool, in two lines:
 
@@ -124,7 +141,7 @@ The lock and the activity record are released on every exit path. `SIGINT`, `SIG
 
 A record is `<home>/.alignfirst/watches/<owner>/<name>.json`, written through `writeFileAtomically` with mode `0600`; the directories are created `0700`, since records hold command outputs. The owner directory holds only records: `watch remove` removes it with the last one. The `watch next` locks lie in `watches/.locks/`, whose name no encoded owner takes. The owner directory is the owner key percent-encoded with `encodeURIComponent`, a leading `.` written `%2E`, so no key leaves `watches/`; `list --all` decodes it. Every watch command resolves its owner through `resolveOwner`, which refuses a key longer than 200 characters once encoded: the lock's staging name, `<owner>.<uuid>.tmp`, must fit a 255-byte file name. A name matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`.
 
-The record holds an `id` drawn at creation, the owner, the name, the source (a union on `kind`: the target and filters, `repo`, `cli` or `run`), the directory, the interval, the judge condition (null without `--judge`), the snapshot, the pending events, the consecutive failure count, and the creation and last-poll times. A write that follows a poll first checks that the record on disk still has its `id`, so a watch removed, or removed and added again under its name, during `watch next` stays as the user left it. `listWatches(home, owner)` reads an owner's records; the assistant tree counts them.
+The record holds an `id` drawn at creation, the owner, the name, the source (a union on `kind`: the target and filters, `repo`, `cli` or `run`), the directory, the interval, the judge condition (null without `--judge`), the judge's `judgeChoice` when `watch add` received one, the snapshot, the pending events, the consecutive failure count, and the creation and last-poll times. A write that follows a poll first checks that the record on disk still has its `id`, so a watch removed, or removed and added again under its name, during `watch next` stays as the user left it. `listWatches(home, owner)` reads an owner's records; the assistant tree counts them.
 
 ## The Guide
 

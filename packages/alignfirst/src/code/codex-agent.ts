@@ -6,6 +6,10 @@ import {
   type RunConfig,
 } from "./run-agent.js";
 
+// Codex has no switch that removes every tool. These remove its shell, and the run keeps no
+// session file; its other tools, MCP servers and hooks remain.
+const RESTRICTED_TOOLS = ["--disable", "shell_tool", "--disable", "unified_exec", "--ephemeral"];
+
 export function createCodexAdapter(): AgentAdapter {
   return {
     executable: "codex",
@@ -23,8 +27,9 @@ export function buildCodexArgs(config: RunConfig): string[] {
   if (config.skipPermissions) {
     args.push("--dangerously-bypass-approvals-and-sandbox");
   } else {
-    args.push("--sandbox", "workspace-write");
+    args.push("--sandbox", config.restrictTools === true ? "read-only" : "workspace-write");
   }
+  if (config.restrictTools === true) args.push(...RESTRICTED_TOOLS);
   // An `exec` option, like `--sandbox`: `exec resume` does not accept it. The session does not
   // store it, so a resume passes it again.
   for (const dir of config.additionalDirectories) args.push("--add-dir", dir);

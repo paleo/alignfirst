@@ -53,6 +53,26 @@ describe("Antigravity argv", () => {
   });
 });
 
+describe("Antigravity restricted run", () => {
+  it("denies the shell, file, web-fetch and MCP actions for this session only", () => {
+    const args = adapter.buildArgs({ ...BASE, restrictTools: true });
+    expect(args).not.toContain("--dangerously-skip-permissions");
+    expect(JSON.parse(args[args.indexOf("--settings") + 1])).toEqual({
+      permissions: {
+        deny: [
+          "command(*)",
+          "read_file(*)",
+          "write_file(*)",
+          "read_url(*)",
+          "execute_url(*)",
+          "download_url(*)",
+          "mcp(*)",
+        ],
+      },
+    });
+  });
+});
+
 describe("Antigravity input", () => {
   it("sends the prompt as one user event line", () => {
     const prompt = 'Say "hi"\nthen\tstop \\ now';

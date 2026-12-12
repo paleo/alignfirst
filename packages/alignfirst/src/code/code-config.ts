@@ -68,6 +68,8 @@ function buildNativeEnv(
 export interface ProfileSelection {
   project?: AssistantProjectSettings | null;
   explicit?: string;
+  // Names the source of `explicit` in its errors; `--profile` by default.
+  explicitOrigin?: string;
   recorded?: string | null;
   // Set for an AlignFirst Assistant run; absent for a coding agent.
   assistant?: AssistantLaunch;
@@ -193,8 +195,8 @@ function selectProfile(
   assistant: AssistantHarness,
   selection: ProfileSelection,
 ): SelectedProfile {
-  const { explicit, project, recorded } = selection;
-  if (explicit !== undefined) return namedProfile(settings, explicit, "--profile");
+  const { explicit, explicitOrigin = "--profile", project, recorded } = selection;
+  if (explicit !== undefined) return namedProfile(settings, explicit, explicitOrigin);
   if (project?.profile !== undefined)
     return namedProfile(settings, project.profile, "the project registry selection");
   if (typeof recorded === "string") return namedProfile(settings, recorded, "the recorded profile");

@@ -19,7 +19,7 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 - A list watch passes everything after `--` to the list command, so its own options come first. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
 - `--cli` names the Linearis executable, `linearis` by default, or a project launcher that selects the workspace.
 - A command watch reports a change of its standard output. A nonzero exit is a failed poll.
-- `--judge "<condition>"` makes a command watch report a change only when it meets the condition, with a one-line summary. Each change costs one small coding-agent run, without tools, which decides from the previous and the new output. The judge requires a Claude Code or Pi profile for the project.
+- `--judge "<condition>"` makes a command watch report a change only when it meets the condition, with a one-line summary. Each change costs one coding-agent run, which decides from the previous and the new output. `--judge-profile <name>` and `--judge-model <model>` choose the judge's profile and model for this watch; otherwise `watch.judge` in `~/.alignfirst/settings.json` chooses them, else the project's profile with its smallest model. A Claude Code or Pi judge runs without tools; a Codex or Antigravity judge keeps some tools, MCP servers and hooks that the watched output can reach.
 - `watch next` exits `0`. Without an event before `--timeout`, or when no watch is left, it prints `No event.` (`[]` with `--json`). One `watch next` runs per owner.
 
 {{#codingAgent}}

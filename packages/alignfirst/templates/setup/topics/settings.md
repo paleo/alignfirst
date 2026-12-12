@@ -1,6 +1,6 @@
 # Machine Settings
 
-`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root and the sync preferences. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi or Antigravity assistant delegates with the built-in defaults of its own harness.
+`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root, the sync preferences and the judge of command watches. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi or Antigravity assistant delegates with the built-in defaults of its own harness.
 
 This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `alignfirst-openclaw-setup` skill.
 
@@ -16,12 +16,14 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 - `project.root` — the projects directory, required by the OpenClaw playbook and, under a coding-agent assistant, by project creation, onboarding and removal. `{{CMD}} project` scans it unless `--root` names another directory. `~/` uses the configured home; a relative path resolves against the settings directory.
 - `sync.archiveDays` — the staleness threshold of the automatic archive, in days, above 0; see `{{CMD}} setup guide work-files`. Default 7.
 - `sync.retryMs` — how long `{{CMD}} sync` retries a busy or changing synchronization, in milliseconds, 0 or more. Default 30000.
+- `watch.judge` — the judge of the command watches added without `--judge-profile`: `profile`, the name of an enabled coding-agent profile, and an optional `model` that this profile accepts. Without `model`, the judge runs the profile's smallest model. Without `watch.judge`, it runs the profile of a new session in the watch's directory. See `{{CMD}} watch --guide`.
 
 ```json
 {
   "cliVersion": "<version>",
   "project": { "root": "~/projects" },
-  "sync": { "archiveDays": 14 }
+  "sync": { "archiveDays": 14 },
+  "watch": { "judge": { "profile": "claude", "model": "haiku" } }
 }
 ```
 
@@ -37,7 +39,8 @@ Every command that reads a parsable file validates the whole document at each lo
 
 A command that needs an ignored value fails with the same message, and never falls back to a default or to another value:
 
-- a selection that names an ignored profile, through `--profile`, the project's registry selection, a recorded profile, a `defaultAgentProfile` or `code.fallbackProfile`;
+- a selection that names an ignored profile, through `--profile`, the project's registry selection, a recorded profile, a `defaultAgentProfile`, `code.fallbackProfile`, `--judge-profile` or `watch.judge`;
+- a judged watch without `--judge-profile`, at its addition and at each judgment, on an ignored `watch.judge`;
 - an automatic selection, without a named profile, while any profile is ignored: the ignored profile could be the one to select;
 - `{{CMD}} project` without `--root`, and the guides that need the projects root, on an ignored `project.root`;
 - `{{CMD}} plans auto-archive` on an ignored `sync.archiveDays`;

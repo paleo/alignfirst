@@ -1,6 +1,12 @@
-import { runOneShot } from "../code/one-shot.js";
+import {
+  type LabeledChoice,
+  type OneShotProfile,
+  resolveOneShotProfile,
+  runOneShot,
+} from "../code/one-shot.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
+import { assertSettingValid, type ProfileChoice, settingsOf } from "../settings.js";
 import type { EventDraft } from "./events.js";
 
 // Each output keeps its head and its tail in the prompt.
@@ -8,11 +14,15 @@ const OUTPUT_HEAD_CHARACTERS = 4_000;
 const OUTPUT_TAIL_CHARACTERS = 4_000;
 const VERDICT_PATTERN = /^VERDICT: (yes|no)[ \t]*$/m;
 const SUMMARY_PATTERN = /^SUMMARY: (.*\S.*)$/m;
+const OPTION_LABELS = { profile: "--judge-profile", model: "--judge-model" };
+const SETTING_LABELS = { profile: "watch.judge.profile", model: "watch.judge.model" };
 
 export interface JudgeRequest {
   condition: string;
   // The directory of the watch.
   dir: string;
+  // The watch's own `--judge-profile` and `--judge-model`.
+  choice: ProfileChoice | undefined;
   previous: string;
   current: string;
 }
@@ -26,13 +36,37 @@ export async function judgeChange(
 ): Promise<EventDraft[]> {
   let response: string;
   try {
+    // A long `watch next` reads the settings again, so that a change applies to the next judgment.
+    const fresh = { ...ctx, settings: undefined, assistantSettings: undefined };
+    const profile = resolveJudgeProfile(fresh, request.dir, request.choice);
     const prompt = buildJudgePrompt(request);
-    response = await runOneShot(ctx, { cwd: request.dir, prompt, signal });
+    response = await runOneShot(fresh, { cwd: request.dir, prompt, profile, signal });
   } catch (error) {
     throw new Error(`the judge failed: ${firstLine(errorMessage(error))}`);
   }
   const verdict = readVerdict(response);
   return verdict.met ? [{ type: "changed", summary: verdict.summary }] : [];
+}
+
+// The watch's own choice, then the `watch.judge` setting, then the profile of a new session in `dir`
+// with its smallest model. Throws when none resolves, or when the chosen one is invalid.
+export function resolveJudgeProfile(
+  ctx: CommandContext,
+  dir: string,
+  choice: ProfileChoice | undefined,
+): OneShotProfile {
+  return resolveOneShotProfile(ctx, dir, labeledChoice(ctx, choice));
+}
+
+function labeledChoice(
+  ctx: CommandContext,
+  choice: ProfileChoice | undefined,
+): LabeledChoice | undefined {
+  if (choice !== undefined) return { ...choice, labels: OPTION_LABELS };
+  const settings = settingsOf(ctx);
+  assertSettingValid(settings, "watch.judge");
+  const judge = settings.watch?.judge;
+  return judge === undefined ? undefined : { ...judge, labels: SETTING_LABELS };
 }
 
 function buildJudgePrompt(request: JudgeRequest): string {

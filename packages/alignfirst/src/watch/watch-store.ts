@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { writeFileAtomically } from "../atomic-write.js";
 import { errorMessage, isNodeError } from "../errors.js";
+import type { ProfileChoice } from "../settings.js";
 import type { Snapshot } from "./events.js";
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -24,6 +25,8 @@ export interface WatchRecord {
   dir: string;
   intervalMs: number;
   judge: string | null;
+  // Present when `watch add` received `--judge-profile`: every poll judges with it.
+  judgeChoice?: ProfileChoice;
   snapshot: Snapshot;
   pending: WatchEvent[];
   // Consecutive failed polls.

@@ -63,6 +63,21 @@ describe("Codex argv", () => {
     ]);
   });
 
+  it("runs a restricted run in a read-only sandbox, without a shell or a session file", () => {
+    expect(buildCodexArgs({ ...BASE, restrictTools: true })).toEqual([
+      "exec",
+      "--json",
+      "--sandbox",
+      "read-only",
+      "--disable",
+      "shell_tool",
+      "--disable",
+      "unified_exec",
+      "--ephemeral",
+      "-",
+    ]);
+  });
+
   it("replaces the sandbox with dangerous bypass", () => {
     expect(buildCodexArgs({ ...BASE, skipPermissions: true })).toEqual([
       "exec",
