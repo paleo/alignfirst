@@ -16,9 +16,9 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 - `project.root` — the projects directory, required by the OpenClaw playbook and, under a coding-agent assistant, by project creation, onboarding and removal. `{{CMD}} project` scans it unless `--root` names another directory. `~/` uses the configured home; a relative path resolves against the settings directory.
 - `sync.archiveDays` — the staleness threshold of the automatic archive, in days, above 0; see `{{CMD}} setup guide work-files`. Default 7.
 - `sync.retryMs` — how long `{{CMD}} sync` retries a busy or changing synchronization, in milliseconds, 0 or more. Default 30000.
-- `watch.judge` — the judge of the command watches added without `--judge-profile`: `profile`, the name of an enabled coding-agent profile, and an optional `model` that this profile accepts. Without `model`, the judge runs the profile's smallest model. Without `watch.judge`, it runs the profile of a new session in the watch's directory. See `{{CMD}} watch --guide`.
+- `watch.judge` — the judge of command watches added without `--judge-profile`: `profile`, an enabled coding-agent profile, and an optional `model` that it accepts. Without `model`, the judge uses the profile's smallest model. Without `watch.judge`, it uses the profile of a new session in the watch's directory. See `{{CMD}} watch --guide`.
 
-  The recommended judge is a Claude Code or Pi profile with a small model. The judge reads the output of the watched command, which is untrusted text. Claude Code and Pi judge without any tool, so that text can trigger nothing. Codex and Antigravity are accepted, but keep some tools, MCP servers and hooks that the text can reach. A small model keeps each judgment cheap, since the judge runs at each change of the output. This recommendation sets no default and refuses no harness.
+  A Claude Code or Pi profile with a small model is recommended. Because the judge reads untrusted command output, Pi runs without tools, extensions, skills or MCP servers, and Claude Code disables tools, MCP servers and user, project and plugin hooks (managed hooks remain enabled). Codex and Antigravity are accepted, but keep some tools, MCP servers and hooks that the output can reach. A small model keeps each judgment cheap. This recommendation sets no default and refuses no harness.
 
 ```json
 {

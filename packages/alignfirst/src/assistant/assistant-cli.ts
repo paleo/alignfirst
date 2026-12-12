@@ -49,8 +49,8 @@ function assistantUsage(ctx: CommandContext): string {
   return `Usage:
   ${ctx.form} assistant guide [--channel <slack|discord|app>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
-  ${ctx.form} assistant new [--ticket <id>] (--message "..." | --message-file <path|->)
-      [--dispatcher] [<run options>]
+  ${ctx.form} assistant new [--ticket <id> | --dispatcher] (--message "..." | --message-file <path|->)
+      [<run options>]
   ${ctx.form} assistant resume <sessionId> (--message "..." | --message-file <path|->)
       [<run options>]
   ${ctx.form} assistant status (<session-file> | --ticket <id> | --no-ticket | --meta <key>)

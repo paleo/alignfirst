@@ -62,11 +62,11 @@ When a start is refused for the project's work files, run `{{GUIDE}} work-files-
 
 A slot is free while fewer assistants run than the `Dispatcher:` line allows. A ticket waiting for an answer or in human review holds no slot.
 
-For each free slot, take one ticket that your scope dispatches and that has no assistant yet. Claim it before anything else for that ticket: assign it to your account and move it to In progress or its equivalent.
+Fill free slots with tickets waiting to resume first, then unclaimed tickets your scope dispatches. Claim each new ticket before anything else for it: assign it to your account and move it to In progress or its equivalent.
 
-### Step 2 — Start one assistant per ticket
+### Step 2 — Start or resume
 
-Start the assistant of each claimed ticket, as "The assistants you start" describes.
+Start each claimed ticket's assistant, and resume each queued one, as "The assistants you start" describes.
 
 ### Step 3 — Watch
 
@@ -74,51 +74,53 @@ Run `{{CMD}} watch --guide` once and follow it. Add these watches from PROJECT_P
 
 - with the project scope only, one list watch on the ready tickets;
 - one issue watch per ticket waiting for an answer;
-- one PR/MR watch per PR/MR in human review.
+- for each ticket in human review, a PR/MR watch and an issue watch; remove both when either merges or closes.
 
-While a watch exists, keep a single `{{CMD}} watch next` in the background.
+While a watch exists, keep one `{{CMD}} watch next` in the background. In the project scope, pass `--timeout 15m` while blocked tickets stay in the list to re-check them.
 
-A watch reports only what changes after it is added. After adding an issue or PR/MR watch, read the ticket's conversation or the PR/MR's reviews once, and handle an answer or a review already posted.
+A watch reports only later changes. After adding an issue or PR/MR watch, read its state, conversation and reviews once and handle any answer, review, merge or closure.
 
 ### Step 4 — Handle each wake
 
 The exit of an assistant, of an agent run or of `watch next` wakes you. On the exit of an assistant, read its outcome first. Handle what the wake reports, then return to Step 1.
 
 - **`Outcome: done`** — run the merge gate below. The report gives the PR/MR link.
-- **`Outcome: waiting for an answer`**, asked through QUESTION_CHANNEL — the report names the place where it asked. Watch that place, with an issue watch when it is the ticket. When the watch reports the answer, read it and resume the ticket's assistant with the answer as it was written.
+- **`Outcome: waiting for an answer`**, asked through QUESTION_CHANNEL — watch the place named (an issue watch for the ticket). When it reports the answer, read it and queue a resume with the answer verbatim.
 - **`Outcome: waiting for an answer`**, questions left in the report — follow "Questions" below.
+- **A failure** (`Outcome: failed`, `status: failed`, a launch refusal outside work-files setup, or no recognized `Outcome:` line) — never retry silently; give a safe diagnostic (login instructions without the agent's error for `auth_required`, else exit reason and session-file path, or launch error).
 {{#interactive}}
-- **`Outcome: failed`** — report the failure to the user. Never retry silently.
+  Report it to the user.
 {{/interactive}}
 {{#nonInteractive}}
-- **`Outcome: failed`** — report the failure through QUESTION_CHANNEL, without ending your run: this report awaits no answer. With `QUESTION_CHANNEL: none.`, keep it for your report. Never retry silently.
+  Report it through QUESTION_CHANNEL without ending your run, or keep it for your report with `QUESTION_CHANNEL: none.`.
 {{/nonInteractive}}
-- **A review on a PR/MR in human review** — an approval that asks for nothing needs no resume. For any other review, resume the ticket's assistant with a pointer to it: the PR/MR and the author of the review. The assistant processes it.
-- **A PR/MR observed merged** — run `{{GUIDE}} workspace-cleanup` and follow it, then close the ticket when the tracker left it open.
+- **A review or comment on a PR/MR in human review** — read it on the PR/MR. Skip a bare approval that asks for nothing; otherwise queue a resume with the PR/MR and the specific review or comment URL or identifier.
+- **A PR/MR observed merged** — remove the ticket's watches, run `{{GUIDE}} workspace-cleanup` and follow it, then close the ticket if still open.
+- **A PR/MR closed without merging, or a ticket closed in human review** — remove the ticket's watches, keep any unmerged workspace intact, and count the ticket as closed.
 
 Remove a watch when its wait is over.
 
 ## Questions
 
-You answer a question yourself only with a value you hold, such as a ticket ID or a project path: resume the ticket's assistant with it. A decision on the work goes to the user.
+You answer a question yourself only with a value you hold, such as a ticket ID or a project path: queue a resume with it. A decision on the work goes to the user.
 
 {{#interactive}}
-Relay the question to the user as the report wrote it, headed by its ticket. Then resume the ticket's assistant with the user's answer.
+Relay the question to the user as written, headed by its ticket. Then queue a resume with the user's answer.
 {{/interactive}}
 {{#nonInteractive}}
-Nobody answers you either: follow "Running without a user" in the playbook. An assistant leaves its questions in its report only with `QUESTION_CHANNEL: none.`, which holds for you too. Keep its questions for your own report, as its report wrote them, each headed by its ticket. Start no other ticket, and handle the wakes of the assistants that still run. Then remove your watches and end your run with `Outcome: waiting for an answer`. The message that resumes your run brings the answers: resume each ticket's assistant with its own, then take the loop again at Step 1.
+Nobody answers you either: follow "Running without a user" in the playbook. On a resolved project with a QUESTION_CHANNEL other than `none.`, post the question as written, headed by its ticket; when you can watch that place, handle it as a Step 4 QUESTION_CHANNEL wait. Otherwise — unwatchable channel, `QUESTION_CHANNEL: none.` or unresolved project — start no new ticket, drain running assistants, remove watches and end with `Outcome: waiting for an answer` (keeping unposted questions headed by their tickets). On resume, queue each assistant with its answer and return to Step 1.
 {{/nonInteractive}}
 
 Where a guide cites "Questions for the user" in the working-session guide, this section applies.
 
 ## Merge gate
 
-**Auto-merge disabled.** Every finished PR/MR goes to human review: move the ticket to the tracker's code-review status and watch the PR/MR.
+**Auto-merge disabled.** Every finished PR/MR goes to human review: move the ticket to the tracker's code-review status and watch it as Step 3 describes.
 
 **Auto-merge enabled:**
 
-1. Record the head commit SHA of the PR/MR. Require a mergeable PR/MR and, when the project runs a CI, green CI on that SHA. Resume the ticket's assistant when either is missing.
-2. Check that the ticket's workspace is at that SHA: `{{CMD}} workspace list --json`, run from PROJECT_PATH, gives the workspace path, and `git rev-parse HEAD`, run from that path, gives its commit. When they differ, resume the ticket's assistant to push or sync its branch: its `Outcome: done` restarts the gate.
+1. Record the head commit SHA of the PR/MR. Require a mergeable PR/MR and, when the project runs a CI, green CI on that SHA; queue a resume when either is missing.
+2. Check that the ticket's workspace is at that SHA: `{{CMD}} workspace list --json`, run from PROJECT_PATH, gives its path, and `git rev-parse HEAD` there gives its commit. When they differ, queue a resume to push or sync its branch: its `Outcome: done` restarts the gate.
 3. Launch one agent run with `{{CMD}} code new`, without a protocol, from that workspace. Its message gives the recorded SHA and asks the agent to assess every orange flag of that commit against its base, in one pass, with evidence, and to change nothing. The orange flags it lists are the project's own criteria and these defaults:
    - complexity increases: a new dependency, a new layer or abstraction, new coupling between modules, or a departure from the existing patterns;
    - a non-trivial change of the database schema;
@@ -128,7 +130,7 @@ Where a guide cites "Questions for the user" in the working-session guide, this 
 
 ## End of the loop
 
-With a list or an epic, the loop ends when every ticket of the scope is merged or closed, left out or reported as failed. A ticket still blocked when every other one has reached its end is left out. Remove the watches that remain, then give your final report, ticket by ticket.
+With a list or an epic, the loop ends when every scoped ticket is merged, closed, left out or failed. When none is running, waiting for an answer, in review or dispatchable, leave out every ticket still blocked. Remove remaining watches and give your final report, ticket by ticket.
 
 With the project scope, the loop stands until the user stops it.
 

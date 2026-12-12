@@ -758,6 +758,9 @@ export function validateSessionArgs(
   if (args.ticket !== undefined && args.noTicket) {
     return "Error: --ticket and --no-ticket are mutually exclusive.";
   }
+  if (args.dispatcher === true && args.ticket !== undefined) {
+    return "Error: --dispatcher and --ticket are mutually exclusive: a dispatcher carries no ticket.";
+  }
   if (args.noTicket && args.protocol === undefined) {
     return "Error: --no-ticket requires --protocol.";
   }

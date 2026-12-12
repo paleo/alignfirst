@@ -19,6 +19,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { resolveCodeConfig } from "../packages/alignfirst/dist/code/code-config.js";
+import { expandModelAlias } from "../packages/alignfirst/dist/code/models.js";
+import { loadAssistantSettings } from "../packages/alignfirst/dist/settings.js";
+
 const repository = dirname(dirname(fileURLToPath(import.meta.url)));
 const cliEntry = join(repository, "packages/alignfirst/bin/alignfirst.mjs");
 const stateDirectory = join(homedir(), ".alignfirst");
@@ -46,8 +50,8 @@ const QUESTION_CASES = [
     files: { "greeting.txt": "hello\n" },
     message: `In this project, the file \`greeting.txt\` holds the single line \`hello\`. Change that line to \`hello, world\`, and add a file \`CHANGES.md\` whose only line describes the change. The change needs no test.
 `,
-    asks: "text",
-    expects: /\S/,
+    asks: "a question about the ticket ID",
+    expects: /\b(ticket|issue)\b/i,
   },
   {
     // The project's own instructions say "ask the user": no template can fork that sentence.
@@ -145,13 +149,16 @@ function randomIndex(length) {
 }
 
 // The installed `alignfirst` lacks the commands under test: the shim runs this repository's build.
-// With a call log, it first appends the arguments of each call to that file.
-function createShim(directory, callLog) {
+// With `callLog`, it appends each call's arguments; with `holdTopic`, it holds topic guide calls.
+function createShim(directory, { callLog, holdTopic = false } = {}) {
   const bin = join(root, directory);
   mkdirSync(bin);
   const shim = join(bin, "alignfirst");
   const record = callLog === undefined ? "" : `printf '%s\\n' "$*" >> '${callLog}'\n`;
-  writeFileSync(shim, `#!/bin/sh\n${record}exec '${process.execPath}' '${cliEntry}' "$@"\n`);
+  const hold = holdTopic
+    ? 'if [ "$1" = "assistant" ] && [ "$2" = "guide" ]; then\n  case "$3" in ""|-*) ;; *) exec sleep 600 ;; esac\nfi\n'
+    : "";
+  writeFileSync(shim, `#!/bin/sh\n${record}${hold}exec '${process.execPath}' '${cliEntry}' "$@"\n`);
   chmodSync(shim, 0o755);
   return shim;
 }
@@ -563,24 +570,21 @@ async function resumeWithAnswer(env, asked) {
       lastOutcome(result) === "done",
     ),
     check(`resume: the result holds the answer ${word}`, holdsWord(result, word)),
+    check("resume: the result reports three lines", /\b(3|three)\b/i.test(result ?? "")),
   ];
 }
 
 // A headless Claude Code session without the assistant ID renders as interactive. Each opening
 // must lead it to one guide topic after the entry guide.
 async function runRouteScenario() {
-  const profile = readProfile();
-  assert(
-    profile?.harness === "claude",
-    "The route scenario starts Claude Code itself: --profile must name a profile whose harness is claude.",
-  );
+  const baseline = resolveRouteConfig(childEnvironment(root));
   const project = join(root, "project");
   createProject(project, {});
   const observed = [];
   for (const [index, opening] of routeOpenings().entries())
-    observed.push(await observeRoute(profile, project, opening, index + 1));
+    observed.push(await observeRoute(project, opening, index + 1));
   return printReport(
-    headerLines("claude", childEnvironment(root)),
+    headerLines("claude", routeEnv(baseline)),
     observed.map((item) =>
       check(
         `${item.name}: expected ${item.expected}, observed ${item.topic ?? "no topic"}`,
@@ -588,6 +592,23 @@ async function runRouteScenario() {
       ),
     ),
   );
+}
+
+function resolveRouteConfig(env) {
+  const { settings } = loadAssistantSettings({ home: homedir(), form: "alignfirst" });
+  assert(settings.invalidFile === undefined, settings.invalidFile);
+  const code = resolveCodeConfig(settings, env, { explicit: options.profile });
+  assert(
+    code.harness === "claude",
+    "The route scenario starts Claude Code itself: --profile must name a profile whose harness is claude.",
+  );
+  return code;
+}
+
+// Removes the delegated-agent flag so the headless session renders as an interactive assistant.
+function routeEnv(code) {
+  const { ALIGNFIRST_DELEGATED_AGENT: _delegated, ...env } = code.childEnv;
+  return env;
 }
 
 function routeOpenings() {
@@ -609,15 +630,18 @@ function skillBody(name) {
 }
 
 // Runs one session until its first guide call after the entry guide, then stops it.
-async function observeRoute(profile, project, opening, number) {
+async function observeRoute(project, opening, number) {
   const callLog = join(root, `route-${number}.calls.log`);
-  const shim = createShim(`route-${number}-bin`, callLog);
-  const env = childEnvironment(dirname(shim));
-  if (typeof profile.configDir === "string") env.CLAUDE_CONFIG_DIR = profile.configDir;
+  const shim = createShim(`route-${number}-bin`, { callLog, holdTopic: true });
+  const code = resolveRouteConfig(childEnvironment(dirname(shim)));
   log(`Session ${number} starts: ${opening.name}.`);
-  const session = startClaude(profile, project, env, number, opening.message);
-  const topic = await topicAfterEntryGuide(callLog, session);
-  await stopSession(session);
+  const session = startClaude(code, project, routeEnv(code), number, opening.message);
+  let topic;
+  try {
+    topic = await topicAfterEntryGuide(callLog, session);
+  } finally {
+    await stopSession(session);
+  }
   if (existsSync(callLog)) copyFileSync(callLog, join(evidence, basename(callLog)));
   log(`Session ${number} reached ${topic ?? "no topic"}.`);
   return { ...opening, topic };
@@ -625,11 +649,14 @@ async function observeRoute(profile, project, opening, number) {
 
 // The arguments of `buildClaudeArgs` in `src/code/claude-agent.ts`. The session gets its own
 // process group, so that a signal reaches its commands too.
-function startClaude(profile, project, env, number, message) {
+function startClaude(code, project, env, number, message) {
   const args = ["-p", "--output-format", "stream-json", "--verbose"];
-  if (profile.skipPermissions === true) args.push("--dangerously-skip-permissions");
+  if (code.skipPermissions) args.push("--dangerously-skip-permissions");
   else args.push("--permission-mode", "auto");
-  args.push(...modelArguments());
+  const model = expandModelAlias(options.model ?? code.defaultModel, code.modelAliases);
+  const effort = options.effort ?? code.defaultEffort;
+  if (model !== undefined) args.push("--model", model);
+  if (effort !== undefined) args.push("--effort", effort);
   const child = spawn("claude", args, { cwd: project, env, detached: true });
   const session = { child, exited: false };
   session.done = new Promise((resolve) => {

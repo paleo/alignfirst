@@ -1439,6 +1439,14 @@ ${CLAUDE_RESULT}`,
     expect(newest().frontmatter.owner).toBe("assistant:a1b2c3d4");
   });
 
+  // A dispatcher carries no ticket, so combining both flags must fail before opening a ticket dir.
+  it("refuses assistant new with both --dispatcher and --ticket", async () => {
+    const result = await run("assistant", ["new", "--dispatcher", "--ticket", "7", "-m", "go"]);
+    expect(result.code).toBe(1);
+    expect(records()).toHaveLength(0);
+    expect(existsSync(join(plans, "7"))).toBe(false);
+  });
+
   it.each(REFUSED)("keeps status and tree available to %s", async (_caller, env) => {
     await startAssistant();
     for (const tokens of [["status", "--no-ticket"], ["tree"]]) {

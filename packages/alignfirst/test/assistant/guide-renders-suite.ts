@@ -34,6 +34,34 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
     label: "codingAgent claude non-interactive dispatcher",
     env: { CLAUDECODE: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" },
   },
+  {
+    platform: "codingAgent",
+    label: "codingAgent pi non-interactive",
+    env: { PI_CODING_AGENT: "true", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent pi non-interactive dispatcher",
+    env: {
+      PI_CODING_AGENT: "true",
+      ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4",
+      ALIGNFIRST_DISPATCHER: "1",
+    },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent agy non-interactive",
+    env: { ANTIGRAVITY_AGENT: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent agy non-interactive dispatcher",
+    env: {
+      ANTIGRAVITY_AGENT: "1",
+      ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4",
+      ALIGNFIRST_DISPATCHER: "1",
+    },
+  },
 ];
 export const OPENCLAW_VARIANTS: Variant[] = [
   { platform: "openclaw", label: "openclaw", env: { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" } },

@@ -87,7 +87,12 @@ On approval, the main worktree must be clean and on its default branch: stop and
 2. Create `{TICKET_ID}/alignfirst-setup` in the main worktree. This setup branch is the second main-worktree exception, next to new-project bootstrap.
 3. Run `{{GUIDE}} code`. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide assistant-project` and follow it to prepare the repository for an assistant, with the user's work-files repository decision and its URL. It must prepare the assistant guide and merged `alignfirst.json` with effective plans and selected runtime storage (an ignored `.data` only for project runtime), then run `{{CMD}} project doctor` before `{{CMD}} workspace setup`, stopping on unhealthy inventory. Instruct the agent to commit and push the branch.
 4. Have the agent create a pull request.
+{{#interactive}}
 5. End the turn on the PR link and state that work resumes once the PR is merged.
+{{/interactive}}
+{{#nonInteractive}}
+5. Ask through QUESTION_CHANNEL to merge the PR, naming its link and stating that onboarding continues once it is merged. When resumed after the merge, continue at Step 5.
+{{/nonInteractive}}
 
 ### Step 5 — After the merge
 
