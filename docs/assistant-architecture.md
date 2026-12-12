@@ -396,13 +396,43 @@ A new assistant session receives a `## Run context` section, then its message un
 
 ### Live Evidence
 
-`scripts/assistant-live-acceptance.mjs` runs a real non-interactive assistant through two coding runs and a command watch between them, which wakes the session after a long wait. [Pi Extensions](pi-extensions.md#checks) describes its use.
+`scripts/assistant-live-acceptance.mjs` runs real non-interactive assistants in three scenarios: `watch`, `question` and `route`. [Pi Extensions](pi-extensions.md#checks) describes its use.
 
 - **`agy` 1.5.29, 2026-12-11, before the script.** A headless session ran as a non-interactive assistant with the adapter's arguments, without the delegated-agent flag, once with `--dangerously-skip-permissions` and once in the sandboxed mode. Both runs read the assistant guides, launched `alignfirst code new --quiet` as a background task, ended the turn, were woken by Antigravity's system message, read `code status --result` and closed with one `result`. In the sandboxed mode, the first `alignfirst` command failed with "command not found" until the session read the sandbox rule of the guide. The agent runs lasted 15 seconds, so a long wait and a sequence of wakes stayed unverified.
-- **`agy` 1.5.29, 2026-12-11, through the script.** The profile ran with `--dangerously-skip-permissions` and the model `neon`. The session made two coding runs and waited on its watch between them. It ended a turn after each background launch and was woken three times, the second after a wait of 2 hours, and closed with `Outcome: done` after 2h2m28s. Antigravity gives one `result` that joins the messages of every turn without a separator, so the report follows the earlier messages in `assistant status --result`. The sandboxed mode was not run through the script, nor were a resume or a dispatcher.
-- **`pi` 1.9.0, 2026-12-11, through the script.** The profile ran in Pi's ordinary OS access, with the model `sol` and the installed `@alignfirst/pi-jobs`. The harness loop took three wake turns, the second after a wait of 2 hours, and the session closed with `Outcome: done` after 2h2m2s. The result lists the four turn messages, separated by `---- Later result ----`. A resume and a dispatcher remain unverified.
+- **`agy` 1.5.29, 2026-12-11, `watch` scenario.** The profile ran with `--dangerously-skip-permissions` and the model `neon`. The session made two coding runs and waited on its watch between them. It ended a turn after each background launch and was woken three times, the second after a wait of 2 hours, and closed with `Outcome: done` after 2h2m28s. Antigravity gives one `result` that joins the messages of every turn without a separator, so the report follows the earlier messages in `assistant status --result`. The sandboxed mode was not run through the script, nor were a resume or a dispatcher.
+- **`pi` 1.9.0, 2026-12-11, `watch` scenario.** The profile ran in Pi's ordinary OS access, with the model `sol` and the installed `@alignfirst/pi-jobs`. The harness loop took three wake turns, the second after a wait of 2 hours, and the session closed with `Outcome: done` after 2h2m2s. The result lists the four turn messages, separated by `---- Later result ----`. The scenario has not run again since the loop wakes an assistant while other jobs run.
+- **`pi` 1.10.0, 2026-12-12, `question` scenario.** The profile ran in Pi's ordinary OS access, with the model `sol` and the effort `high`. The nine checks passed in 54 seconds. The assistant that lacked a ticket ID wrote its question to the channel file and ended with `Outcome: waiting for an answer`. So did the assistant whose project instructions say to ask the user for a value. `assistant resume` then continued that session with the answer, and the run ended with `Outcome: done` and the answer in its report.
+- **`claude` 2.1.341, 2026-12-12, `route` scenario.** The profile ran with `--dangerously-skip-permissions` and the model `haiku`. The three checks passed: the request to dispatch reached `dispatcher`, and the request that names three tickets and the opening without a request each reached `working-session`. Each session made its call within four seconds of its start.
 
-The two script runs left no watch and no activity record behind. `claude` has no live evidence as a non-interactive assistant.
+The script runs left no watch and no activity record behind. `claude` has no live evidence as a non-interactive assistant.
+
+#### The loop of a dispatcher
+
+A non-interactive dispatcher ran on 2026-12-12 on real platforms: a temporary GitLab project with a one-job pipeline on shared runners, and a Linear workspace through a launcher passed with `--cli`. The dispatcher and its assistants ran on `pi` 1.10.0, in Pi's ordinary OS access, with the model `sol` and the effort `high`. `assistant new --dispatcher --profile pi` started it from an environment without a role or a harness variable, in the project's main worktree. The project set `maxParallelTickets` to 2 and its question channel to a comment on the ticket. Each of the two passes had a list of two trivial tickets as its scope. One account played the user and ran the dispatcher.
+
+The first pass ran with auto-merge disabled and lasted 15m50s. The second ran with auto-merge enabled and lasted 10m23s.
+
+1. **Claim and start.** The dispatcher assigned each ticket to its account, moved it to the in-progress status and started one assistant per ticket, two at a time.
+2. **To a merge request.** Each assistant opened a merge request with a green pipeline and reported `Outcome: done`, in 3 to 7 minutes.
+3. **Question.** One ticket lacked a decision. Its assistant posted the question as a comment on the ticket and ended with `Outcome: waiting for an answer` after 57 seconds. The dispatcher added an issue watch. The answer posted on the ticket resumed the assistant one minute later, the interval of the watch.
+4. **Human review.** With auto-merge disabled, each merge request went to the code-review status under a watch. A change request posted as a comment on one merge request resumed the ticket's assistant one minute later. It pushed the change, answered on the merge request and reported `Outcome: done` 4 minutes later. After the user merged both merge requests, the dispatcher removed each workspace, refreshed the main worktree and closed each ticket.
+5. **Merge gate.** With auto-merge enabled, the dispatcher recorded the head commit of each merge request, checked the pipeline and the workspace, and launched one agent run on the orange flags. It merged the merge request without a flag with `glab mr merge --sha`, on the recorded commit. It posted the flag of the one that adds a dependency as a comment and sent it to human review. It closed that ticket after the user's merge.
+6. **End.** Each pass ended with `Outcome: done` and a report ticket by ticket. No watch, workspace or activity record was left.
+7. **Without a user or an identity.** The dispatcher ran non-interactively, and `assistant tree --all` showed it under `terminal`.
+
+The thirteen pipelines of the project passed, so the CI path was exercised.
+
+A first attempt of the first pass showed a defect, fixed before the two passes above. The harness loop of Pi woke a session only once none of its jobs ran. The dispatcher kept `watch next` in the background and never learned that its assistants had exited. An assistant run now wakes at each ended job (`wakeWhileRunning`, [Pi Extensions](pi-extensions.md#harness-protocol)). In that attempt, the dispatcher had also added a list watch on the ready tickets under a list scope; the guide now ties that watch to the project scope.
+
+The run does not prove:
+
+- the interactive dispatcher beyond its route;
+- the project scope, which stands until the user stops it, and the epic scope;
+- a dispatcher started by a dispatcher;
+- a dispatcher or an assistant on `claude` or `agy`;
+- a compaction of the dispatcher's session;
+- an `Outcome: failed`, questions left in a report, and a ticket left out;
+- an approval or a review verdict: the review was a comment, since one account played both parts.
 
 ## Live Registry
 
