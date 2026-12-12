@@ -15,15 +15,18 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 ```
 
 - `add` polls once and stores the result as the baseline. It fails when the platform CLI is missing, unauthenticated or rejects the target. Run it from the project: the platform CLI runs from that directory at every poll.
-- `--name <name>` names the watch; the default derives from the source, such as `github-pr-17`. `--interval` sets the time between polls: `30s`, `5m`, `1h`; minimum `10s`, default `1m`, or `5m` with `--judge`.
-- A list watch passes everything after `--` to the list command, so its own options come first. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
+- `--name <name>` names the watch. The default derives from the source, such as `github-pr-17`.
+- `--interval <duration>` sets the time between polls, such as `30s`, `5m` or `1h`. The minimum is `10s`; the default is `1m`, or `5m` with `--judge`.
+- A list watch passes everything after `--` to the list command, so the options of `watch add` come before `--`. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
 - `--cli <executable>` replaces the platform's CLI (`gh`, `glab` or `linearis`) at every poll. When your user's or your project's instructions name a launcher for the platform or the project, pass it with `--cli`: it selects the account or the workspace.
 - A command watch reports a change of its standard output. A nonzero exit is a failed poll.
-- `--judge "<condition>"` makes a command watch report a change only when it meets the condition, with a one-line summary. Each change costs one coding-agent run, which decides from the previous and the new output. `--judge-profile <name>` and `--judge-model <model>` choose the judge's profile and model for this watch; otherwise `watch.judge` in `~/.alignfirst/settings.json` chooses them. Without either, the judge runs the profile that a new coding session would get in the project, with its smallest model, so it follows the coding agent of the session that runs `watch next`. To choose the judge, see `watch.judge` in `{{CMD}} setup guide settings`.
+- `--judge "<condition>"` makes a command watch report a change only when it meets the condition, with a one-line summary.
+- The judge costs one coding-agent run per change. It decides from the previous and the new output.
+- `--judge-profile <name>` and `--judge-model <model>` choose the judge's profile and model for this watch, otherwise the `watch.judge` setting does: see `{{CMD}} setup guide settings`. Without either, the judge runs the profile that a new coding session would get in the project, with its smallest model, so it follows the coding agent of the session that runs `watch next`.
 - `watch next` exits `0`. Without an event before `--timeout`, or when no watch is left, it prints `No event.` (`[]` with `--json`). One `watch next` runs per owner.
 
 {{#codingAgent}}
-A watch belongs to the session that adds it. A command run without a session identity fails: pass `--owner <key>` then, the same key on every command.
+A watch belongs to the session that adds it. When a watch command fails with "no caller identity", pass `--owner <key>`, the same key on every command.
 {{/codingAgent}}
 {{#oc}}
 A watch belongs to your session key, `<KEY>`: the `Session:` line of the `session_status` tool. Pass `--owner <KEY>` to every `{{CMD}} watch` command.
@@ -52,7 +55,7 @@ Launch `{{CMD}} watch next` in the background. On each wake, handle the events, 
 In Claude Code, launch with `run_in_background` and `timeout` set to the maximum your Bash tool states. With sandboxing enabled, disable the sandbox for it: the platform CLIs need the network. Claude Code wakes you when it exits; read its output then.
 {{/claude}}
 {{#codex}}
-In Codex, an interactive session uses its established background facility, with no time limit and escalated permissions. A `codex exec` session, such as an agent run, loses its background commands when its turn ends: it runs `{{CMD}} watch next --timeout <duration>` in the foreground instead, within its command time limit, and repeats it until the wait is over.
+In Codex with its interface, launch through your established background facility, with no time limit and escalated permissions. In headless Codex (`codex exec`), such as an agent run, background commands end with the turn: run `{{CMD}} watch next --timeout <duration>` in the foreground instead, within your command time limit, and repeat it until the wait is over.
 {{/codex}}
 {{#pi}}
 In Pi, launch through the `background` tool, `{"action":"start","command":"{{CMD}} watch next","cwd":"<project>"}`, which needs `@alignfirst/pi-jobs` in your Pi installation. On the completion notice, read the events with `action: "output"` on the returned job ID.

@@ -54,7 +54,7 @@ Check a declaration with `{{CMD}} code models --refresh --profile <name>`: it lo
 
 ### The judge of command watches
 
-Propose `watch.judge` to the developer, with a Claude Code or Pi profile and a small model, such as `"watch": { "judge": { "profile": "claude-personal", "model": "haiku" } }`. The judge reads untrusted command output: Claude Code and Pi judge without any tool, while Codex and Antigravity keep some that the output can reach. It is a recommendation, and the developer decides; `watch.judge` in `{{CMD}} setup guide settings` gives the reason in full.
+Propose `watch.judge` to the developer, with a Claude Code or Pi profile and a small model, such as `"watch": { "judge": { "profile": "claude-personal", "model": "haiku" } }`. The judge reads untrusted command output: Claude Code and Pi judge without any tool, while Codex and Antigravity keep some that the output can reach. The developer decides. `watch.judge` in `{{CMD}} setup guide settings` gives the reasons in full.
 
 ### Credentials
 
@@ -154,7 +154,7 @@ Rules for the coding agents stay in each harness's own global files.
 
 A watch polls GitHub, GitLab or Linear later, from the session that runs `watch next`, with the account that is active then. When the developer uses several accounts or workspaces, write one launcher per account, and name it in the assistant instructions, such as "For the repositories of `acme`, pass `--cli gh-acme` to `watch add`." Every poll of that watch runs the launcher. A launcher is an executable on the `PATH` of every session that runs `watch next`, or an absolute path, and takes no arguments of its own.
 
-A `gh` launcher for a stored account that is not the active one, which `gh auth switch` leaves untouched:
+A `gh` launcher for a stored account, independent of the account that `gh auth switch` makes active:
 
 ```sh
 #!/bin/sh

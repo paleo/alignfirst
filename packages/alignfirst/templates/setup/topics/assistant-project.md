@@ -44,11 +44,20 @@ The `assistant` section of `alignfirst.json` holds the values an assistant reads
 
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `assistant.questionChannel` | non-empty string | none | How a non-interactive assistant asks a question it must not guess. |
-| `assistant.dispatcher.maxParallelTickets` | integer ≥ 1 | `2` | Tickets an orchestrator handles at the same time. |
-| `assistant.dispatcher.autoMerge` | boolean | `false` | Whether an orchestrator merges a PR/MR that raises no orange flag. |
+| `assistant.questionChannel` | non-empty string | none | The question channel: how a non-interactive assistant asks a question it must not guess. |
+| `assistant.dispatcher.maxParallelTickets` | integer ≥ 1 | `2` | Tickets a dispatcher handles at the same time. |
+| `assistant.dispatcher.autoMerge` | boolean | `false` | Whether a dispatcher merges a PR/MR that raises no orange flag. |
 
-A non-interactive assistant is a sub-assistant: another session started it, and nobody answers during its run. After asking on the question channel, it ends its run; without a channel, it reports its questions. An orchestrator is an assistant that hands a project's ready tickets to sub-assistants.
+A non-interactive assistant is started by `{{CMD}} assistant new`, and nobody answers during its run. It asks on the question channel, then ends its run. Without a question channel, it leaves its questions in its report. A dispatcher hands tickets to assistants, each on a ticket of its own, and tracks them.
+
+`{{CMD}} assistant context` prints the settings in two lines:
+
+```text
+QUESTION_CHANNEL: Ask in a comment on the relevant ticket. Tag the ticket writer. Set the label `NEEDS_ANSWER`.
+Dispatcher: at most 2 tickets in parallel; auto-merge disabled.
+```
+
+The guides of `{{CMD}} assistant guide` call the question channel QUESTION_CHANNEL, after the label of its line.
 
 Policies stay prose in the assistant guide:
 

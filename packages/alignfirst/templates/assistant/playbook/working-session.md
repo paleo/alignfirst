@@ -37,7 +37,7 @@ Dispatching tickets starts only on the user's request to dispatch, in so many wo
 
 {{/interactive}}
 {{#nonInteractive}}
-A request to dispatch tickets is not this run's to take: end your run with `Outcome: failed`, and say that dispatching takes a dispatcher.
+On a request to dispatch tickets, end your run with `Outcome: failed` and say that dispatching takes a dispatcher.
 
 {{/nonInteractive}}
 {{/codingAgent}}
@@ -274,7 +274,7 @@ A coding run launches in the background, as the delegation guide describes, and 
 
 A wait on something external, such as a CI run, a deployment or a review, never blocks the session. Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back, or check again on a later turn. On a ticket, a ticket list or a PR/MR, that task is a watch: run `{{CMD}} watch --guide` and follow it. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
 {{#oc}}
-Every `{{CMD}} watch` command takes `--owner <KEY>`, with this session's key, and `watch next` chains the completion wake as a coding run does in `{{GUIDE}} code`.
+Every `{{CMD}} watch` command takes `--owner <KEY>`, with this session's key. `watch next` chains the completion wake as a coding run does in `{{GUIDE}} code`.
 {{/oc}}
 
 ### Questions for the user

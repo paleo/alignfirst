@@ -74,7 +74,7 @@ End the turn on a message that explains the procedure: a branch created in the m
 Ask the user to approve this procedure and whether `.plans` must be shared through a work-files repository. If yes, ask for the repository URL. If no, `.plans` stays a plain directory. Wait for explicit approval.
 {{/interactive}}
 {{#nonInteractive}}
-Ask through QUESTION_CHANNEL for the approval of the procedure, which the question explains: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
+Ask through QUESTION_CHANNEL for the approval of this procedure. The question explains it: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
 
 Ask in the same question whether `.plans` must be shared through a work-files repository, and for the repository URL if so. Otherwise, `.plans` stays a plain directory. Step 4 needs an explicit approval.
 {{/nonInteractive}}
