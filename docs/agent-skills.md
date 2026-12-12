@@ -14,7 +14,7 @@ The repository publishes Agent Skills through the `skills` CLI (`npx skills add 
 
 ## Generated and Hand-Written Skills
 
-Twelve skills are generated: `alspec`, `alplan`, `al`, `alcatchup`, `alcatchupaad`, `alcatchupspec`, `almerge`, `alreview`, `aldescription`, `alignfirst`, `alassistant` and `aligndev`. Each runs a command of the `alignfirst` package. `alassistant` starts the AlignFirst Assistant through `alignfirst assistant guide`. `aligndev` is the final version of the former assistant skill: it sends the agent to `alignfirst setup guide` to replace it with `alassistant`, and stays in the repository until version 1, outside the default installation.
+Thirteen skills are generated: `alspec`, `alplan`, `al`, `alcatchup`, `alcatchupaad`, `alcatchupspec`, `almerge`, `alreview`, `aldescription`, `alignfirst`, `alassistant`, `aldispatcher` and `aligndev`. Each runs a command of the `alignfirst` package. `alassistant` starts the AlignFirst Assistant through `alignfirst assistant guide`. `aldispatcher` runs the same command, and its text carries the user's request to dispatch tickets: the entry guide then routes the session to the dispatcher guide. `aligndev` is the final version of the former assistant skill: it sends the agent to `alignfirst setup guide` to replace it with `alassistant`, and stays in the repository until version 1, outside the default installation.
 
 Two skills are hand-written, in `skills/` only: `paseo-alignfirst-workspace` and `alignfirst-openclaw-setup`. The second keeps its own version rule; see "The OpenClaw Skill" in [setup-guide.md](setup-guide.md).
 
@@ -47,7 +47,7 @@ The source of a skill is `scripts/skill-sources/<name>.md`. It holds the frontma
 
 A source holds `{{CLI}}` or `{{RUNNER_CLI}}`. `{{RUNNER_CLI}}` serves `aligndev`; `{{RUNTIME}}` fills the `compatibility` line.
 
-`node scripts/generate-skills.mjs` writes the 24 files. With `--check`, it writes nothing and lists each outdated or missing file, and each `SKILL.md` under `skills-variants/` without a source; it then exits 1. `npm run lint` runs the check.
+`node scripts/generate-skills.mjs` writes the 26 files. With `--check`, it writes nothing and lists each outdated or missing file, and each `SKILL.md` under `skills-variants/` without a source; it then exits 1. `npm run lint` runs the check.
 
 The generated files are committed. Never edit one: change its source, then regenerate.
 

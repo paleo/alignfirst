@@ -47,7 +47,7 @@ function isHelpRequest(args: string[]): boolean {
 
 function assistantUsage(ctx: CommandContext): string {
   return `Usage:
-  ${ctx.form} assistant guide [<runbook>] [--channel <slack|discord|app>] [--profile <name>]
+  ${ctx.form} assistant guide [--channel <slack|discord|app>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
   ${ctx.form} assistant new [--ticket <id>] (--message "..." | --message-file <path|->)
       [--dispatcher] [<run options>]
@@ -57,8 +57,9 @@ function assistantUsage(ctx: CommandContext): string {
       [--result]
   ${ctx.form} assistant tree [--all] [--json]
 
-guide prints the AlignFirst Assistant's playbook and runbooks. context prints the conventions, the
-assistant settings and the assistant instructions of the project in the working directory.
+guide prints the AlignFirst Assistant's entry guide, or the guide of a topic. context prints the
+conventions, the assistant settings and the assistant instructions of the project in the working
+directory.
 
 new starts a non-interactive assistant: nobody answers during its run, and its final message is
 its report. resume continues one with a new message. Both run in the foreground until the

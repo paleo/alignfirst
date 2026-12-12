@@ -202,7 +202,7 @@ Coding agent:
   ${ctx.form} watch <command> [<options>]
 
 Assistant:
-  ${ctx.form} assistant guide [<runbook>] [--channel <surface>] [--profile <name>]
+  ${ctx.form} assistant guide [--channel <surface>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
   ${ctx.form} assistant new | resume | status | tree [<options>]
   ${ctx.form} code <command> [<options>]

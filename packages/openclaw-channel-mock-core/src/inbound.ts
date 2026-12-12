@@ -310,8 +310,8 @@ export async function handleInbound(params: {
     // On a Slack auto-thread root this is the inbound message's own id (thread_ts = ts), mirroring
     // the real Slack plugin under `replyToMode: "all"`: the turn is still dispatched as a channel
     // turn, but OpenClaw captures the id as `currentThreadTs` when a background `exec` launches, so
-    // the exit wake threads its reply. The playbook dispatcher distinguishes a root turn from a
-    // thread turn by `topic_id === message_id`, exactly as on real Slack.
+    // the exit wake threads its reply. The entry guide distinguishes a root turn from a thread turn
+    // by `topic_id === message_id`, exactly as on real Slack.
     MessageThreadId: inbound.threadId ?? autoThreadId,
     ThreadLabel: inbound.threadTitle,
     ThreadParentId: (inbound.threadId ?? autoThreadId) ? inbound.conversation.id : undefined,

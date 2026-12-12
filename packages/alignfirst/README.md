@@ -37,13 +37,14 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 
 ## Agent skill commands
 
-Ten agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI. Install them globally:
+Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI. Install them globally:
 
 ```sh
 npx skills add https://github.com/paleo/alignfirst --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill alassistant
+  --skill alcatchupaad --skill alcatchupspec --skill alassistant \
+  --skill aldispatcher
 ```
 
 ### The `npx` variant
@@ -54,7 +55,8 @@ Without the installed CLI, install the `npx` variant of the skills. They run `np
 npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill alassistant
+  --skill alcatchupaad --skill alcatchupspec --skill alassistant \
+  --skill aldispatcher
 ```
 
 ## Protocols
@@ -91,6 +93,8 @@ A Claude Code, Codex, Pi or Antigravity session becomes the assistant through th
 
 Invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi.
 
+To have several tickets worked on at once, invoke `aldispatcher` the same way and name the tickets: the session becomes a dispatcher.
+
 ### As an OpenClaw Bot
 
 The assistant runs on a server, under its own name in Slack or Discord. Install the setup skill for the coding agent that will prepare the deployment:
@@ -111,7 +115,9 @@ Say what you want, the way you would to a developer on your team. The assistant 
 
 A session started on a ticket branch works on that ticket in place. Started on `main`, it drives several tasks, each in its own worktree.
 
-The assistant waits on a ticket, a pull request or its CI through a watch, which wakes it when something changes. In a coding agent, it can also start sub-assistants: each one carries a ticket to a pull request without a user, then reports to the session that started it.
+The assistant waits on a ticket, a pull request or its CI through a watch, which wakes it when something changes.
+
+In a coding agent, a session can also act as a dispatcher. Ask it to dispatch a list of tickets, the children of an epic or the ready tickets of the project: it starts one assistant per ticket, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation, and asks its questions where the project says to, such as in a comment on the ticket.
 
 ## Set up a project (with your agent)
 
@@ -165,12 +171,12 @@ alignfirst doctor
 - `workspace` — Create/adopt, list, inspect, wait for, teardown, remove or prune workspaces. `workspace --guide` describes effective capabilities.
 - `dev` — Prepare declared ports/run files/infrastructure and start, stop or inspect managed services.
 - `watch` — Wait for a change on an issue, an issue list, a PR/MR or the output of a command.
-- `assistant guide` — Print the AlignFirst Assistant's playbook, or one of its runbooks.
+- `assistant guide` — Print the AlignFirst Assistant's entry guide, or the guide of a topic.
 - `assistant context` — Print the project conventions, the workspace guidance and the project's assistant instructions.
-- `assistant new` — Start a sub-assistant: an assistant that runs without a user and reports in its final message.
-- `assistant resume` — Continue a sub-assistant with a new message.
-- `assistant status` — Read the durable record of a sub-assistant's run.
-- `assistant tree` — Show the running sub-assistants, with their agents, watches and approximate memory.
+- `assistant new` — Start a non-interactive assistant: nobody answers during its run, and its final message is its report. `--dispatcher` starts it as a dispatcher.
+- `assistant resume` — Continue a non-interactive assistant with a new message.
+- `assistant status` — Read the durable record of an assistant run.
+- `assistant tree` — Show the running assistants that a session started, with their agents, watches and approximate memory.
 - `code` — Start, resume and track the coding-agent sessions the assistant delegates to; report quotas and models.
 - `project` — List the host's projects and report their status, issues and ports.
 
