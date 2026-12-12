@@ -32,7 +32,7 @@ Paths are relative to `packages/alignfirst`.
 
 ## Sources and Readings
 
-Every poll runs the platform CLI with `spawn`, from the directory where `watch add` ran, with the caller's environment, a 60-second timeout, a limit of 1 MiB per output stream, counted in bytes, and the abort signal of `watch next`. Stdin is closed. The CLI leads its own process group, which receives `SIGKILL` when the CLI ends, times out or is aborted, so no subprocess outlives the poll. A nonzero exit, a timeout, an overflow, an output that does not parse or a field of the wrong type is a failed poll; its message keeps the first line of the CLI's stderr. A missing executable names the CLI.
+Every poll runs the platform CLI with `spawn`, from the directory where `watch add` ran, with the caller's environment, a 60-second timeout, a limit of 1 MiB per output stream, counted in bytes, and the abort signal of `watch next`. Stdin is closed. The CLI leads its own process group, which receives `SIGKILL` when the CLI ends, times out or is aborted, so no subprocess outlives the poll. A nonzero exit, a timeout, an overflow, an output that does not parse or a field of the wrong type is a failed poll; its message carries the CLI's whole stderr on one line, cut at 500 characters. A missing executable names the CLI.
 
 | Watched | Command |
 | --- | --- |
@@ -52,7 +52,7 @@ A list holds at most 100 entries. A fuller list is a failed poll: 101 entries on
 
 Each source maps its JSON to one of four readings (`src/watch/events.ts`):
 
-- **Issue** — a display state, the title, the description, labels, assignees and comments. GitHub's state reads `closed (completed)`; Linear's is its status name. A GitLab system note is not a comment.
+- **Issue** — a display state, the title, the description, labels, assignees and comments. GitHub's state reads `closed (completed)`; Linear's is its status name, or `Trashed` or `Archived` for an issue moved there, which `issues read` still returns. A GitLab system note is not a comment.
 - **PR/MR** — `open`, `draft`, `merged` or `closed`, the head commit, the conflict, the check counts, the latest verdict of each reviewer, and comments.
 - **List** — identifier and title per entry: `#12`, `group/project#12` or `ABC-12`. A GitLab entry carries its full reference, since a group list repeats IIDs across projects.
 - **Output** — the command's standard output.

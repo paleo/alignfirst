@@ -1,4 +1,4 @@
-import { arrayOf, boolean, object, string } from "../../json-shape.js";
+import { arrayOf, boolean, object, optional, string } from "../../json-shape.js";
 import type { IssueReading, ListReading } from "../events.js";
 import type { ItemTarget, LinearSource, ListTarget } from "../watch-store.js";
 import { fullListError, ignoreOtherKeys, LIST_LIMIT, nullable } from "./platform-output.js";
@@ -58,6 +58,9 @@ interface LinearIssue {
   title: string;
   description: string | null;
   state: Named;
+  // A trashed issue is archived too. Both stay readable.
+  trashed?: boolean | null;
+  archivedAt?: string | null;
   assignee: Named | null;
   labels: { nodes: Named[] };
   comments: { nodes: LinearComment[] };
@@ -85,6 +88,8 @@ async function readIssue(
         title: string,
         description: nullable(string),
         state: named,
+        trashed: optional(nullable(boolean)),
+        archivedAt: optional(nullable(string)),
         assignee: nullable(named),
         labels: object({ nodes: arrayOf(named) }, ignoreOtherKeys),
         comments: object(
@@ -108,7 +113,7 @@ async function readIssue(
   );
   return {
     kind: "issue",
-    state: issue.state.name,
+    state: issue.trashed ? "Trashed" : issue.archivedAt ? "Archived" : issue.state.name,
     title: issue.title,
     description: issue.description ?? "",
     labels: issue.labels.nodes.map((label) => label.name),

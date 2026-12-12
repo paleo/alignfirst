@@ -7,6 +7,8 @@ import { type Check, parseShape } from "../../json-shape.js";
 const TIMEOUT_MS = 60_000;
 // Per stream, as `maxBuffer` of `execFile`.
 const MAX_OUTPUT_BYTES = 1024 * 1024;
+// A failed poll's diagnostic fits one line of an event summary.
+const MAX_DIAGNOSTIC_CHARACTERS = 500;
 
 export interface PollContext {
   env: NodeJS.ProcessEnv;
@@ -117,8 +119,14 @@ function describeSpawnFailure(file: string, dir: string, error: NodeJS.ErrnoExce
   return new Error(`${file} is not installed, or not on PATH.`);
 }
 
+// The whole stderr on one line: a CLI may print its error as a JSON document over several lines.
 function describeExit(file: string, code: number | null, stderr: string): Error {
-  const firstLine = stderr.split("\n").find((line) => line.trim() !== "");
+  const diagnostic = stderr.replace(/\s+/g, " ").trim();
   const status = code === null ? "failed" : `exited with code ${code}`;
-  return new Error(`${file} ${status}${firstLine === undefined ? "." : `: ${firstLine.trim()}`}`);
+  if (diagnostic === "") return new Error(`${file} ${status}.`);
+  const bounded =
+    diagnostic.length > MAX_DIAGNOSTIC_CHARACTERS
+      ? `${diagnostic.slice(0, MAX_DIAGNOSTIC_CHARACTERS)}…`
+      : diagnostic;
+  return new Error(`${file} ${status}: ${bounded}`);
 }

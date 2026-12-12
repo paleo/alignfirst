@@ -450,15 +450,12 @@ function describeSource(source: WatchSource): string {
   if (source.kind === "command") return `command --run ${JSON.stringify(source.run)}`;
   const { target } = source;
   const words: string[] = [source.kind];
-  if (target.type === "issues") {
-    words.push("issues");
-    if (target.filters.length > 0) words.push("--", ...target.filters);
-  } else {
-    words.push(target.type, target.id);
-  }
+  words.push(...(target.type === "issues" ? ["issues"] : [target.type, target.id]));
   if (source.kind === "linear" && source.cli !== DEFAULT_LINEAR_CLI)
     words.push("--cli", source.cli);
   if (source.kind !== "linear" && source.repo !== undefined) words.push("--repo", source.repo);
+  // Everything after `--` is a filter.
+  if (target.type === "issues" && target.filters.length > 0) words.push("--", ...target.filters);
   return words.join(" ");
 }
 

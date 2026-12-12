@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeTempDir, runMain } from "../helpers.js";
 import { installFakeCli, type Responses } from "./fake-cli.js";
 
-// Fixtures shaped as the outputs of gh 2.106.1, glab 1.133.0 and the GitLab REST API, checked
-// against the real CLIs, and of Linearis 2026.8.0, taken from its source.
+// Fixtures shaped as the outputs of gh 2.106.1, glab 1.133.0, the GitLab REST API and Linearis
+// 2026.8.0, checked against the real CLIs.
 
 const GH_ISSUE = "issue view 12 --json state,stateReason,title,body,labels,assignees,comments";
 const GH_PR =
@@ -248,6 +248,47 @@ describe("source mapping", () => {
       event("linear-issue-ABC-12", "assignees", "Ann"),
       event("linear-issue-ABC-12", "comment", "Bob"),
     ]);
+  });
+
+  it("reports a trashed Linear issue as a state change", async () => {
+    const issue = {
+      title: "Crash",
+      description: null,
+      state: { name: "Backlog" },
+      trashed: null,
+      archivedAt: null,
+      assignee: null,
+      labels: { nodes: [] },
+      comments: { nodes: [] },
+    };
+    const events = await addThenNext(
+      "lin",
+      { [LINEAR_ISSUE]: issue },
+      { [LINEAR_ISSUE]: { ...issue, trashed: true, archivedAt: "2026-12-02T10:00:00Z" } },
+      ["linear", "issue", "ABC-12", "--cli", "lin"],
+    );
+    expect(events).toEqual([event("linear-issue-ABC-12", "state", "Trashed")]);
+  });
+
+  it("lists a Linear list watch with its launcher before the filters", async () => {
+    const list = { nodes: [], pageInfo: { hasNextPage: false } };
+    const fake = installFakeCli(base, "lin", { [LINEAR_LIST]: list });
+    const options = { cwd: base, home, env: { PATH: fake.path } };
+    const add = ["linear", "issues", "--cli", "lin", "--", "--team", "ABC"];
+    expect((await runMain(["watch", "add", "--owner", "o", ...add], options)).code).toBe(0);
+    const listed = await runMain(["watch", "list", "--owner", "o"], options);
+    expect(listed.stdout).toContain("linear issues --cli lin -- --team ABC");
+  });
+
+  it("keeps a multi-line CLI error whole in a failed poll", async () => {
+    const options = { cwd: base, home, env: { PATH: process.env.PATH } };
+    const fail = `printf '{\n  "error": "Issue not found"\n}\n' >&2; exit 1`;
+    const added = await runMain(
+      ["watch", "add", "--owner", "o", "command", "--run", fail],
+      options,
+    );
+    expect(added.code).toBe(1);
+    expect(added.stderr).toContain('"error": "Issue not found"');
   });
 
   it("maps a Linear issue list", async () => {
