@@ -1,11 +1,6 @@
 # Runbook: Project workspace setup
 
-{{#interactive}}
 The setup phase of a working session decides the workplace and gets it ready before the request is handled. The message that ends the setup turn carries the `[WORKSPACE]` banner (Step 4) and what you did or launched, or the question Step 2 or Step 5 asks the user.
-{{/interactive}}
-{{#nonInteractive}}
-The setup phase of a working session decides the workplace and gets it ready before the request is handled.
-{{/nonInteractive}}
 
 ## Prerequisite — before Step 1
 
@@ -17,7 +12,7 @@ Run `{{GUIDE}} code`, the delegation guide, when this session has not read it ye
 You need PROJECT, PROJECT_PATH and TICKET_ID, and the session workplace when there is one: Step 2 defines it. Ask the user for a missing PROJECT, PROJECT_PATH or TICKET_ID before going further.
 {{/interactive}}
 {{#nonInteractive}}
-You need PROJECT, PROJECT_PATH and TICKET_ID, and the session workplace when there is one: Step 2 defines it. Ask for a missing PROJECT, PROJECT_PATH or TICKET_ID through the question channel before going further.
+You need PROJECT, PROJECT_PATH and TICKET_ID, and the session workplace when there is one: Step 2 defines it. Ask through QUESTION_CHANNEL for a missing PROJECT, PROJECT_PATH or TICKET_ID before going further.
 {{/nonInteractive}}
 
 ## Step 2 — Decide the workplace
@@ -98,7 +93,7 @@ Preserve a user-selected destination with `--path <absolute-path>`.
 Relay the command's refusal instead of working around it: reuse the path it reports for a branch checked out elsewhere, ask the user about an ambiguous remote branch, run `{{GUIDE}} work-files-setup` for missing or project-tracked plans and retry. Never force a second checkout or invent another path. Report its warnings. On a late failure, relay its recovery instructions and delete nothing.
 {{/interactive}}
 {{#nonInteractive}}
-Relay the command's refusal instead of working around it: reuse the path it reports for a branch checked out elsewhere, ask through the question channel about an ambiguous remote branch, run `{{GUIDE}} work-files-setup` for missing or project-tracked plans and retry. Never force a second checkout or invent another path. Report its warnings. On a late failure, relay its recovery instructions and delete nothing.
+Relay the command's refusal instead of working around it: reuse the path it reports for a branch checked out elsewhere, ask through QUESTION_CHANNEL about an ambiguous remote branch, run `{{GUIDE}} work-files-setup` for missing or project-tracked plans and retry. Never force a second checkout or invent another path. Report its warnings. On a late failure, relay its recovery instructions and delete nothing.
 {{/nonInteractive}}
 
 The moment the workplace is known — in place, attached (sub-path 1) or freshly set up (sub-paths 2 and 3) — post the `[WORKSPACE]` banner, before any `git` inspection or prose. Run the selected setup command in the foreground and report the state it returns. Run later Git commands and `{{CMD}} code` from the workplace.
@@ -178,5 +173,5 @@ Ask only when you cannot proceed: two readings of the request lead to different 
 {{#nonInteractive}}
 The request is the go-ahead: do it. When the work is an `{{CMD}} code` run, launch it as the delegation guide describes and end the turn.
 
-Ask through the question channel only when you cannot proceed and a wrong guess is costly: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
+Ask through QUESTION_CHANNEL only when you cannot proceed and a wrong guess is costly: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
 {{/nonInteractive}}

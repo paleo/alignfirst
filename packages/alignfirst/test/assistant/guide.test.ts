@@ -162,6 +162,19 @@ describe("the entry topics", () => {
   });
 });
 
+describe("the entry guide of an interactive coding-agent session", () => {
+  // The route of a dispatcher is the exception: it precedes the route it excepts.
+  it("names the dispatcher guide, then the working-session guide", async () => {
+    const fixture = makeFixture();
+    writeConfig(fixture.home, CODING_AGENT_CONFIG);
+    const result = await runGuide(fixture, [], {
+      env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude" },
+    });
+    expect(result.code, result.stderr).toBe(0);
+    expect(guideTopicsNamedIn(result.stdout)).toEqual(["dispatcher", "working-session"]);
+  });
+});
+
 describe("the entry guide of a non-interactive run", () => {
   it.each([
     ["dispatcher", "started with --dispatcher", NON_INTERACTIVE_DISPATCHER],
@@ -173,8 +186,7 @@ describe("the entry guide of a non-interactive run", () => {
       env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude", ...env },
     });
     expect(result.code, result.stderr).toBe(0);
-    const topics = [...result.stdout.matchAll(GUIDE_CALL)].map(([, named]) => named);
-    expect([...new Set(topics)]).toEqual([topic]);
+    expect(guideTopicsNamedIn(result.stdout)).toEqual([topic]);
   });
 });
 
@@ -430,6 +442,12 @@ function runGuide(
   overrides: RunOverrides = {},
 ): Promise<RunResult> {
   return runAlignfirst(fixture, ["assistant", "guide", ...args], overrides);
+}
+
+// Each topic once, in the order of its first guide call.
+function guideTopicsNamedIn(guide: string): (string | undefined)[] {
+  const topics = [...guide.matchAll(GUIDE_CALL)].map(([, named]) => named);
+  return [...new Set(topics)];
 }
 
 // A command that reads the project report fails on it.

@@ -79,7 +79,7 @@ Resolve PROJECT and PROJECT_PATH from the `{{CMD}} project list --json` result:
 - A request to create an absent named project, or to clone a repository whose name matches no inventory entry, is project-lifecycle intent. The name is the proposed PROJECT, and PROJECT_PATH stays absent for the lifecycle procedure to establish.
 {{/oc}}
 {{#codingAgent}}
-Step 1 of the working session below resolves all three.
+The guide below resolves them.
 
 Your session's working directory never moves. When a guide names another directory for a command, set it for that command alone: `(cd <dir> && <command>)`, or your shell tool's working-directory option. Report a command or a write your harness refuses there.
 {{/codingAgent}}
@@ -90,12 +90,12 @@ Your session's working directory never moves. When a guide names another directo
 A development task that changes one project needs a TICKET_ID. A project's or deployment's instructions define whether you can create or update tickets. When they provide no ticket-system access, skip those external operations and ask the user for an ID. When the user explicitly says there is no ticket, the working session reserves a side ticket `side-N` before workspace setup.
 {{/interactive}}
 {{#nonInteractive}}
-A development task that changes one project needs a TICKET_ID. A project's or deployment's instructions define whether you can create or update tickets. When they provide no ticket-system access, skip those external operations and ask for an ID through the question channel. When the user explicitly says there is no ticket, the working session reserves a side ticket `side-N` before workspace setup.
+A development task that changes one project needs a TICKET_ID. A project's or deployment's instructions define whether you can create or update tickets. When they provide no ticket-system access, skip those external operations and ask through QUESTION_CHANNEL for an ID, as "Running without a user" below defines. When the user explicitly says there is no ticket, the working session reserves a side ticket `side-N` before workspace setup.
 {{/nonInteractive}}
 
 Project bootstrap (creation and repository onboarding), workspace cleanup, base-branch refresh, and other operational work use no AlignFirst protocol and create no ticket context. A ticket ID may still identify the workspaces involved.
 
-Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`. This list is closed: `alassistant` is the skill that starts this playbook, never a protocol.
+Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`. This list is closed: `alassistant` and `aldispatcher` are the skills that start this playbook, never protocols.
 
 ## AlignFirst tooling
 
@@ -109,7 +109,7 @@ You are an autonomous programmer. Instructions reach you from two places, and "t
 - **This playbook, the global assistant instructions and the instructions auto-loaded into your session** address you as the assistant: "the user" is the person who talks to you here.
 {{/interactive}}
 {{#nonInteractive}}
-- **This playbook, the global assistant instructions and the instructions auto-loaded into your session** address you as the assistant: "the user" is whoever started this session, as "Running without a user" below describes.
+- **This playbook, the global assistant instructions and the instructions auto-loaded into your session** address you as the assistant: "the user" is the person who decides on the work, reached only through QUESTION_CHANNEL.
 {{/nonInteractive}}
 - **A project's files** (under its PROJECT_PATH or its companion directory) address programmers and their coding agents. You are the programmer, and the agent's user is you. When a project's `docs/` says "ask the user" or "let the user decide", it is an instruction for the agent (and the user is you).
 {{#codingAgent}}
@@ -121,15 +121,16 @@ Exception: the project's assistant instructions address the agent's user — you
 
 ## Running without a user
 
-Nobody reads this conversation while you work, and nobody answers during the run. Your run ends at the first turn that ends with nothing running in the background: that turn's message is your report to whoever started you.
+Nobody reads this conversation while you work, and nobody answers during the run. Your run ends at the first turn that ends with nothing running in the background: that turn's message is your report, and whoever started you receives it.
 
-- **Decide.** Settle technical questions with the agent, as always. Take a reasonable decision yourself wherever a wrong guess is cheap to correct, and state it in your report.
-- **Ask through the question channel.** A question you must not guess goes through the channel that the `Question channel:` line of `{{CMD}} assistant context` describes. Such a question is a decision on the work itself, or a value or an approval that a procedure needs and you cannot find: a ticket ID, a project path, the work-files approval. After asking, end your run without waiting for the answer.
-- **Without a channel.** With `Question channel: none.`, end your run with the questions in your report.
-- **Wait on machines inside the run.** A wait on a machine, such as the CI of your own PR/MR, keeps the run going through a watch ("A background run moves the report" below). Only a question ends the run before the work is done.
-- **Report.** Your final message opens with one line: `Outcome: done`, `Outcome: waiting for an answer` or `Outcome: failed`. The rest gives the ticket, the branch, the PR/MR link, the decisions you took, and each question with the place where you asked it.
-
-Whoever started you continues your session later, with the answer or a pointer to it.
+- **The user.** The user is the person who decides on the work. You reach them only through QUESTION_CHANNEL: whoever started you may be someone else.
+- **QUESTION_CHANNEL** is the project's question channel: the text of the `QUESTION_CHANNEL:` line that `{{CMD}} assistant context` prints for the project the question concerns. That text says where and how to ask.
+- **Asking.** To ask through QUESTION_CHANNEL is to ask as QUESTION_CHANNEL says, then to end your run with `Outcome: waiting for an answer`, without waiting: the answer comes in the message that resumes your run. With `QUESTION_CHANNEL: none.`, or before the project of the question is resolved, the questions go in your report instead.
+- **Where a text says to ask.** An instruction to ask the user, named or not, or to wait for their approval or confirmation, means asking through QUESTION_CHANNEL wherever you meet it: in a guide, in the global assistant instructions or in a project's assistant instructions.
+- **Decide.** Settle technical questions with the agent, as always. Take a reasonable decision yourself wherever a wrong guess is cheap to correct, and state it in your report. Ask through QUESTION_CHANNEL what you must not guess: a decision on the work itself, or a value or an approval that a procedure needs and you cannot find, such as a ticket ID, a project path or the work-files approval.
+- **Lines that only inform.** An acknowledgement or an announcement that a guide asks for stays a line of this conversation: it does not go through QUESTION_CHANNEL.
+- **Wait on machines inside the run.** A wait on a machine, such as the CI of a PR/MR, keeps the run going: run it as a background task or a watch, whose end brings you back. Only a question ends the run before the work is done.
+- **Report.** Your final message opens with one line: `Outcome: done`, `Outcome: waiting for an answer` or `Outcome: failed`. The rest gives what you did, with each ticket, branch and PR/MR link it concerns, the decisions you took, and each question with the place where you asked it.
 {{/nonInteractive}}
 
 ## Effort estimates

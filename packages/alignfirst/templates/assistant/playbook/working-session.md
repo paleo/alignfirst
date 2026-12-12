@@ -31,6 +31,16 @@ Claim first, then recover context.
 
 ## Work on a request
 
+{{#codingAgent}}
+{{#interactive}}
+Dispatching tickets starts only on the user's request to dispatch, in so many words. On that request, run `{{GUIDE}} dispatcher` and continue there when this session has handled no request yet; when it carries work, tell the user that dispatching takes a session of its own.
+
+{{/interactive}}
+{{#nonInteractive}}
+A request to dispatch tickets is not this run's to take: end your run with `Outcome: failed`, and say that dispatching takes a dispatcher.
+
+{{/nonInteractive}}
+{{/codingAgent}}
 {{#ocThread}}
 ### Step 1 — Claim before any task effect
 
@@ -224,7 +234,7 @@ This procedure preserves a request before delegation. It applies to a detailed c
 1. Establish TICKET_ID when it is not known yet. For a detailed change request, create a ticket with a very short description in the user's language when the project's or deployment's instructions provide ticket-system access; otherwise ask the user for the ticket ID.
 {{/interactive}}
 {{#nonInteractive}}
-1. Establish TICKET_ID when it is not known yet. For a detailed change request, create a ticket with a very short description in the request's language when the project's or deployment's instructions provide ticket-system access; otherwise ask for the ticket ID through the question channel.
+1. Establish TICKET_ID when it is not known yet. For a detailed change request, create a ticket with a very short description in the request's language when the project's or deployment's instructions provide ticket-system access; otherwise ask through QUESTION_CHANNEL for the ticket ID.
 {{/nonInteractive}}
 2. When this procedure established TICKET_ID, complete the known-ticket preflight of Step 3.
 3. Run `{{CMD}} ticket {TICKET_ID} --next request.md` and append FILE_NAME to TICKET_DIR, exactly as printed, to get the request-file path.
@@ -273,7 +283,7 @@ Every `{{CMD}} watch` command takes `--owner <KEY>`, with this session's key, an
 A decision on the work itself — behavior, scope, design — reaches the user as a numbered topic, whether the agent raised it or you did. A value or an approval that a procedure asks for keeps that procedure's wording: a ticket ID, a project path, a work-files approval, a lifecycle confirmation, the consultation's ticket question.
 {{/interactive}}
 {{#nonInteractive}}
-A decision on the work itself — behavior, scope, design — that you must not guess goes through the question channel as a numbered topic, whether the agent raised it or you did ("Running without a user" in the playbook). A value or an approval that a procedure asks for keeps that procedure's wording: a ticket ID, a project path, a work-files approval, a lifecycle confirmation, the consultation's ticket question.
+For a decision on the work itself — behavior, scope, design — that you must not guess, ask through QUESTION_CHANNEL, as a numbered topic, whether the agent raised it or you did. A value or an approval that a procedure asks for keeps that procedure's wording: a ticket ID, a project path, a work-files approval, a lifecycle confirmation, the consultation's ticket question.
 {{/nonInteractive}}
 
 Avoid walls of text. Preserve the user's attention for what matters. Assume the user has read neither the ticket, the code, nor the agent's messages. Each question carries the context needed to answer it. Technical language is welcome.

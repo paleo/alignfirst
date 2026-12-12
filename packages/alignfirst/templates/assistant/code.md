@@ -69,12 +69,7 @@ Prepare the literal delegated prompt in a UTF-8 file, then launch the ordinary q
 
 For resume, use `{{CMD}} code resume <sessionId> --message-file <path> --quiet --meta <fresh-run-key>` from the original worktree. A Pi agent must resume from its recorded directory. Use safe shell quoting for paths and options; never interpolate raw user text into a command. A quoted heredoc with `--message-file -` is another literal-input route.
 
-{{#interactive}}
 Retain the handle, key and cwd as soon as start returns; **do not wait for the `Session file:` control line**. End the launch turn with an acknowledgement in the user's language, then call no tool and do not poll while waiting. A completion notice is only a wake hint.
-{{/interactive}}
-{{#nonInteractive}}
-Retain the handle, key and cwd as soon as start returns; **do not wait for the `Session file:` control line**. End the launch turn, then call no tool and do not poll while waiting. A completion notice is only a wake hint.
-{{/nonInteractive}}
 
 On a notice:
 
@@ -85,7 +80,7 @@ On a notice:
 4. Continue authorized verification and dependent work, or ask genuine user questions and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate reporting or launch successor work twice. Never rerun coding merely to retry reporting.
 {{/interactive}}
 {{#nonInteractive}}
-4. Continue authorized verification and dependent work, or ask genuine questions through the question channel and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate handling or launch successor work twice. Never rerun coding merely to retry reporting.
+4. Continue authorized verification and dependent work, or ask through QUESTION_CHANNEL when a genuine user question remains, and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate handling or launch successor work twice. Never rerun coding merely to retry reporting.
 {{/nonInteractive}}
 
 A notice can arrive late, twice or not at all: validate ownership as above.
@@ -109,19 +104,9 @@ Retain the initial `Session file: <path>` control line. End the launch turn with
 {{#codex}}
 ### Your harness: Codex
 
-{{#interactive}}
 Use your established background-execution facility with no time limit, and request escalated permissions for `{{CMD}} code`. Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling.
-{{/interactive}}
-{{#nonInteractive}}
-Use your established background-execution facility with no time limit, and request escalated permissions for `{{CMD}} code`. Retain the initial `Session file: <path>` control line. End the launch turn without polling.
-{{/nonInteractive}}
 
-{{#interactive}}
 When a completion bridge wakes the session, run `{{CMD}} code status <session-file> --result` and report here. Where none is configured, the report waits for the user's next message: at the start of each later user turn, before anything else, run that command for every pending run, and report the ones that finished.
-{{/interactive}}
-{{#nonInteractive}}
-When a completion bridge wakes the session, run `{{CMD}} code status <session-file> --result` and continue.
-{{/nonInteractive}}
 {{/codex}}
 
 {{#agy}}
@@ -270,12 +255,7 @@ For large work, do not rush. Decompose it yourself only when the concerns are tr
    For a main plan, end the message with *"Commit at each step."* This sentence belongs to the launch of the implementing session, never to a plan launch.
 4. **Commit** — use the suggested commit message from the spec file. After a main plan, the commits already exist; only commit what the run left uncommitted.
 
-{{#interactive}}
 Run the chain end to end. The plan is a step of the implementation, not a checkpoint for your user to clear: the moment it's written, launch the execution and tell your user in one line that it started.
-{{/interactive}}
-{{#nonInteractive}}
-Run the chain end to end. The plan is a step of the implementation, not a checkpoint: the moment it's written, launch the execution.
-{{/nonInteractive}}
 
 ### Where the plan runs
 
@@ -361,7 +341,7 @@ A question your reply skips or answers partially stays open under its topic. Acc
 **Functional or UX questions** — product behavior, user-facing decisions, business rules. These need human judgement: escalate to your user under the agent's topic number, as "Questions for the user" in your working-session guide describes, then relay the answer.
 {{/interactive}}
 {{#nonInteractive}}
-**Functional or UX questions** — product behavior, user-facing decisions, business rules. Decide those where a wrong guess is cheap to correct. Ask the others through the question channel under the agent's topic number, as "Questions for the user" in your working-session guide describes.
+**Functional or UX questions** — product behavior, user-facing decisions, business rules. Decide those where a wrong guess is cheap to correct. For the others, ask through QUESTION_CHANNEL under the agent's topic number, as "Questions for the user" in your working-session guide describes.
 {{/nonInteractive}}
 
 When in doubt, ask the agent to explore first. Escalate only when the question truly cannot be answered from the codebase.
