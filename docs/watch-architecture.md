@@ -87,7 +87,7 @@ A command watch added with `--judge "<condition>"` stores the condition in `judg
 `resolveJudgeProfile` (`judge.ts`) chooses the profile and the model, in this order:
 
 1. The watch's `judgeChoice`, whichever session runs `watch next`.
-2. The `watch.judge` setting, read again at each judgment, so a change applies to the watches that store no choice.
+2. The `watch.judge` setting, read again at each judgment, so a change applies to the watches that store no choice. A judgment fails when the settings file has turned invalid since `watch next` started: the file then yields no profile, and the resolution would fall through to the next step.
 3. The effective profile of a new session without `--profile`, for the project of the watch's directory.
 
 A chosen profile is a named reference: a missing, disabled or `openclaw` profile fails, as for `--profile`. A chosen model must be one of the profile's `resolveModels`. Without a chosen model, the judge runs the last name of `resolveModels`, the smallest; without a list, the profile's `defaultModel`; without one, the agent's native default. Aliases and `{latest}` selectors resolve as for `code new`.

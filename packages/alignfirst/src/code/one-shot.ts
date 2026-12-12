@@ -98,10 +98,11 @@ function smallestModel(code: CodeConfig): string | undefined {
 function acceptedModel(code: CodeConfig, model: string, label: string): string {
   const models = resolveModels(code);
   if (models.includes(model)) return model;
+  const profile = `profile ${JSON.stringify(code.profile)}`;
   throw new Error(
     models.length === 0
-      ? `${label} is not accepted: ${NO_DECLARED_MODEL}, or omit ${label}.`
-      : `${label} must be one of: ${models.join(", ")}.`,
+      ? `${label} is not accepted by ${profile}: ${NO_DECLARED_MODEL}, or omit ${label}.`
+      : `${label} names ${JSON.stringify(model)}, which ${profile} does not accept; use one of: ${models.join(", ")}.`,
   );
 }
 

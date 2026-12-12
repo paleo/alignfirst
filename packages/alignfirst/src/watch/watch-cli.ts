@@ -364,7 +364,7 @@ function resolveJudgeHarness(ctx: CommandContext, choice: ProfileChoice | undefi
     return resolveJudgeProfile(ctx, ctx.cwd, choice).code.harness;
   } catch (error) {
     throw new CliError(
-      "Error: the judge's profile does not resolve in this directory, so no watch was added: " +
+      "Error: the judge cannot run, so no watch was added: " +
         errorMessage(error).replace(/^Error: /, ""),
     );
   }

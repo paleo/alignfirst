@@ -38,8 +38,12 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
-function run(args: string[], path = claude.path) {
-  return runMain(["watch", ...args], { cwd: project, home, env: { PATH: path, HOME: home } });
+function run(args: string[], path = claude.path, env: NodeJS.ProcessEnv = {}) {
+  return runMain(["watch", ...args], {
+    cwd: project,
+    home,
+    env: { PATH: path, HOME: home, ...env },
+  });
 }
 
 function respond(text: string): void {
@@ -208,6 +212,26 @@ describe("the judge of a command watch", () => {
     await addJudgedWatch();
     writeJudgeSettings({ judge: { profile: "small", model: "opus" } });
     expect(await judgedModel()).toBe("opus");
+  });
+
+  it("fails the judgment when the settings file turns invalid during watch next", async () => {
+    writeJudgeSettings({ judge: { profile: "small", model: "opus" } });
+    const settings = join(home, ".alignfirst", "settings.json");
+    const flag = join(base, "corrupt");
+    // Once the flag exists, the poll that reads the new output first breaks the settings file.
+    const corrupt = `if [ -e ${quote(flag)} ]; then printf '{' > ${quote(settings)}; fi`;
+    writeFileSync(stateFile, "build: running\n");
+    const add = ["add", "command", "--run", `${corrupt}; cat ${quote(stateFile)}`, "--owner", "o"];
+    expect((await run([...add, "--judge", "the build finished"])).code).toBe(0);
+    writeFileSync(flag, "");
+    writeFileSync(stateFile, "build: passed\n");
+    respond("VERDICT: yes\nSUMMARY: the build passed");
+    // In a Claude Code session, the automatic resolution would run the built-in Claude profile.
+    const next = ["next", "--owner", "o", "--json", "--timeout", "1s"];
+    const result = await run(next, claude.path, { CLAUDECODE: "1" });
+    expect(JSON.parse(result.stdout)).toEqual([]);
+    expect(judgeRuns()).toBe(0);
+    expect(listWatches(home, "o")[0].failures).toBe(1);
   });
 
   it("adds no judged watch with a model that the chosen profile does not accept", async () => {

@@ -6,7 +6,12 @@ import {
 } from "../code/one-shot.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
-import { assertSettingValid, type ProfileChoice, settingsOf } from "../settings.js";
+import {
+  assertSettingValid,
+  loadAssistantSettings,
+  type ProfileChoice,
+  settingsOf,
+} from "../settings.js";
 import type { EventDraft } from "./events.js";
 
 // Each output keeps its head and its tail in the prompt.
@@ -55,7 +60,15 @@ export function resolveJudgeProfile(
   dir: string,
   choice: ProfileChoice | undefined,
 ): OneShotProfile {
+  assertSettingsFileValid(ctx);
   return resolveOneShotProfile(ctx, dir, labeledChoice(ctx, choice));
+}
+
+// A settings file that turned invalid during `watch next` loads without profiles or `watch.judge`:
+// the judge would fall through to the automatic resolution.
+function assertSettingsFileValid(ctx: CommandContext): void {
+  const problem = settingsOf(ctx).invalidFile ?? loadAssistantSettings(ctx).settings.invalidFile;
+  if (problem !== undefined) throw new Error(`Error: ${problem}.`);
 }
 
 function labeledChoice(

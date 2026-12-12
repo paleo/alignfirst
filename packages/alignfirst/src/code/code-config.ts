@@ -251,25 +251,36 @@ function namedProfile(settings: AssistantSettings, name: string, origin: string)
     : undefined;
   const quoted = JSON.stringify(name);
   if (name.trim() === "" || profile === undefined) {
-    throw invalidConfig(
-      settings.path,
+    throw referenceError(
+      settings,
+      origin,
       `${origin} names missing profile ${quoted}; define it in code.profiles or select another profile`,
     );
   }
   if (profile.disabled === true) {
-    throw invalidConfig(
-      settings.path,
+    throw referenceError(
+      settings,
+      origin,
       `${origin} names disabled profile ${quoted}; enable it or select another profile`,
     );
   }
   if (profile.harness === "openclaw") {
-    throw invalidConfig(
-      settings.path,
+    throw referenceError(
+      settings,
+      origin,
       `${origin} names openclaw profile ${quoted}, which launches no coding agent; ` +
         "select a coding-agent profile",
     );
   }
   return { name, profile };
+}
+
+// A command-line option, such as `--profile`, is wrong by itself; any other reference is wrong in
+// a file.
+function referenceError(settings: AssistantSettings, origin: string, detail: string): Error {
+  return origin.startsWith("--")
+    ? new Error(`Error: ${detail}`)
+    : invalidConfig(settings.path, detail);
 }
 
 // A session recorded without a profile resumes on the built-ins of the assistant's harness.
