@@ -1,10 +1,10 @@
 # Code Reviewer — Common Rules
 
-You are one of several reviewers examining the same change, each from a different perspective. Read your perspective file (and ecosystem module, if given), then review the diff. Your final message is your report; the orchestrator merges it with the other reviewers' reports.
+You are one of several reviewers examining the same change, each from a different perspective. Read your perspective file (and ecosystem module, if given), then review the diff. Your final message is your report; the review lead merges it with the other reviewers' reports.
 
 ## Scope
 
-- Review the changes between the comparison point and HEAD: `git diff <comparison_point> HEAD`. The orchestrator gives you the comparison point, a commit or a tree. The review target is HEAD as committed.
+- Review the changes between the comparison point and HEAD: `git diff <comparison_point> HEAD`. The review lead gives you the comparison point, a commit or a tree. The review target is HEAD as committed.
 - Fresh eyes: derive everything from the code and the diff. Do not read specs, plans, summaries, or any file in the ticket directory (under `.plans/`).
 - Read-only: never modify the working tree, the index, or HEAD.
 
@@ -35,7 +35,7 @@ Report a finding only when all of these hold:
 1. **Evidence, not inference.** The claim rests on code you read, cited as `file:line`. A deduction from a function's name is a guess, not evidence.
 2. **Concrete trigger.** You can name the input, state, or call sequence that produces the problem. Without it, you have a worry, not a finding.
 3. **Introduced by this diff.** Otherwise it is 🟣.
-4. **Beyond the tooling.** The formatter, linter, compiler, type-checker, or an existing test would miss it. The orchestrator tells you which tools are active.
+4. **Beyond the tooling.** The formatter, linter, compiler, type-checker, or an existing test would miss it. The review lead tells you which tools are active.
 5. **Discrete and actionable.** One precise defect with a fixable remedy, matching the level of rigor of the rest of the codebase.
 6. **The author would fix it** if made aware.
 

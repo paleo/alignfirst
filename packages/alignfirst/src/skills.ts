@@ -24,6 +24,7 @@ export const COMMAND_SKILLS = [
 ] as const;
 
 export const ASSISTANT_SKILL = "alassistant";
+export const DISPATCHER_SKILL = "aldispatcher";
 
 export const SKILLS_UPDATE_ARGS: readonly string[] = [
   "update",

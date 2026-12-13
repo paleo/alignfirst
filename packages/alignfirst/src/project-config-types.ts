@@ -12,6 +12,8 @@ export interface ProjectConfig extends WorkspaceManifest {
   conventions?: ConventionsConfig;
   /** Shared work-file organization and sync policy; omit to retain default behavior. */
   plans?: PlansConfig;
+  /** Settings of the AlignFirst Assistant; omit for no question channel and default limits. */
+  assistant?: AssistantConfig;
   /**
    * Deprecated: the assistant guide is `ASSISTANTS.md`. Path of a guide under another name, relative
    * to the selected project or companion root, and lexically within it.
@@ -58,6 +60,22 @@ export interface PlansConfig {
   repositoryFolder?: string;
   /** Enable automatic archival during sync; defaults to false unless explicitly enabled by the CLI. */
   autoArchive?: boolean;
+}
+
+/** Values the assistant reads; its policies stay prose in `ASSISTANTS.md`. */
+export interface AssistantConfig {
+  /** How a non-interactive assistant asks a question it must not guess; omit for none. */
+  questionChannel?: string;
+  /** Limits of a dispatcher; omitted fields retain their individual defaults. */
+  dispatcher?: DispatcherConfig;
+}
+
+/** Limits of a dispatcher: an assistant that hands tickets to assistants and tracks them. */
+export interface DispatcherConfig {
+  /** Tickets in progress at the same time, at least 1; defaults to 2. */
+  maxParallelTickets?: number;
+  /** Merge a finished PR/MR that raises no orange flag; defaults to false (human review). */
+  autoMerge?: boolean;
 }
 
 /** A successfully read configuration, before project/companion source attribution is attached. */

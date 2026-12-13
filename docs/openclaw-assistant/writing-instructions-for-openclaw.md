@@ -6,9 +6,18 @@ Hard-won notes from tightening the `myassistant` workspace files (`openclaw-assi
 
 The playbook templates and `code.md` serve four contexts: a Slack thread, a Discord thread and an app conversation under `openclaw`, and `codingAgent`, a Claude Code, Codex, Pi or Antigravity session acting as the assistant. `project.md` serves both platforms, without `--channel`.
 
-### Dispatcher, playbook, entry topics
+### Entry guide, playbook, entry topics
 
-`alignfirst assistant guide` without a topic prints `dispatcher.md`, which routes the session to its surface's guide. Under `openclaw`, every topic but `project` takes `--channel <slack|discord|app>`, and `--channel` alone prints the surface's `playbook.md`. The entry topics, `working-session` and `channel-handling`, print the playbook, then the topic: a session reads dispatcher, playbook and topic in two calls. Under `codingAgent`, `alignfirst assistant guide working-session` does the same. The topics are keyed by context (`thread`, `app`, `codingAgent`) in `packages/alignfirst/src/assistant/guide/topics.ts`.
+`alignfirst assistant guide` without a topic prints the entry guide, `entry.md`, which routes the session to its entry topic. The three entry topics, `working-session`, `channel-handling` and `dispatcher`, print the playbook, then the topic: a session reads the entry guide, the playbook and its topic in two calls. The topics are keyed by context (`thread`, `app`, `codingAgent`) in `packages/alignfirst/src/assistant/guide/topics.ts`.
+
+Under `openclaw`, the entry guide routes on the turn metadata to `working-session` or `channel-handling`. Every topic but `project` takes `--channel <slack|discord|app>`, and `--channel` alone prints the surface's `playbook.md`.
+
+Under `codingAgent`, the entry guide gives an interactive session two routes, the exception first:
+
+1. The user asks, in so many words, to dispatch tickets or to act as a dispatcher: `dispatcher`, the guide of a dispatcher.
+2. Otherwise: `working-session`. This covers any other request, a session opened without a request, and any doubt.
+
+The number of tickets a request names never opens the first route, and no text invites an assistant to decide by itself that a situation calls for a dispatcher. A non-interactive run gets one route, which `{{ENTRY_TOPIC}}` renders from its role.
 
 ### Blocks
 
@@ -16,10 +25,10 @@ A block names a fact, each marker alone on its line. A line is kept when every b
 
 | Context | Facts |
 | --- | --- |
-| Slack | `oc`, `ocSlack`, `ocThread` |
-| Discord | `oc`, `ocDiscord`, `ocThread` |
-| App | `oc`, `ocApp`, `conversation` |
-| `codingAgent` | `codingAgent`, `conversation`, the assistant's harness: `claude`, `codex`, `pi` or `agy`, all four when unrecognized |
+| Slack | `oc`, `ocSlack`, `ocThread`, `interactive` |
+| Discord | `oc`, `ocDiscord`, `ocThread`, `interactive` |
+| App | `oc`, `ocApp`, `conversation`, `interactive` |
+| `codingAgent` | `codingAgent`, `conversation`, the assistant's harness: `claude`, `codex`, `pi` or `agy`, all four when unrecognized; `interactive`, or `nonInteractive` for an assistant that `alignfirst assistant new` started |
 
 ```text
 {{#oc}}
@@ -33,9 +42,9 @@ Text only for a coding agent.
 {{/codingAgent}}
 ```
 
-Assistant instructions are read at execution time through `{{CMD}} assistant context`: once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session), and again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). The command prints project guidance, then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks.
+Assistant instructions are read at execution time through `{{CMD}} assistant context`: once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session), and again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). The command prints project guidance, the assistant settings (`# Assistant Settings`), then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks.
 
-A platform block sits at the top level. A surface block and `{{#ocThread}}` never sit inside a `{{#codingAgent}}` block, and `{{#conversation}}` sits anywhere. A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}` or `{{#agy}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. An unknown name, a misplaced block, an unclosed block or a stray closing marker fails the render, naming the template and the line.
+A platform block sits at the top level. A surface block and `{{#ocThread}}` never sit inside a `{{#codingAgent}}` block, and `{{#conversation}}` sits anywhere. A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}` or `{{#agy}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. `{{#interactive}}` and `{{#nonInteractive}}` sit anywhere too. An unknown name, a misplaced block, an unclosed block or a stray closing marker fails the render, naming the template and the line.
 
 Blocks have no "or": text shared by several harnesses is repeated in each of their blocks. A harness block names its harness, as in "In Antigravity, …", because an unrecognized-harness render prints every harness block.
 
@@ -63,17 +72,29 @@ Cross-references cite step numbers, as in "Step 5 of `{{GUIDE}} project-workspac
 
 The user talks to the `codingAgent` assistant in the session's conversation. Each task belongs to one project: by default the repository where the session started, or one designated by a path. Its prose names no OpenClaw tool, surface or sentinel: no thread, channel, `message`, `exec`, `thread_handoff`, `HEARTBEAT_OK` or `NO_REPLY`. Only `project-lifecycle` uses `alignfirst project` and the project inventory there. A `{{#conversation}}` block is `codingAgent` prose too, since the app conversation reuses it; app-only facts go in `{{#ocApp}}`. A command keeps its bare form, with its directory named in prose, as in "from PROJECT_PATH": the session's working directory never moves, and the playbook states once how to set a directory for one command. "The session's worktree" and "the session's branch" keep their literal meaning: a task on another project has no session workplace.
 
+### Non-interactive prose
+
+An assistant started by `alignfirst assistant new` is non-interactive: nobody answers it during the run. "Running without a user" in `playbook.md` owns its rules: who the user is, how it asks, the decisions it takes itself, the end of the run and its `Outcome:` line. Five rules shape the templates:
+
+- **A local instruction.** The reader sees one render and acts on the sentence in front of it. Wherever the non-interactive reader must act differently, the sentence sits in an `{{#interactive}}` block and its counterpart in a `{{#nonInteractive}}` block, under the same step number. A sentence that holds for both readers has no fork.
+- **The token.** The guides name the project's question channel by a value token, QUESTION_CHANNEL. "Running without a user" defines it once, by its source: the text of the `QUESTION_CHANNEL:` line that `{{CMD}} assistant context` prints for the project the question concerns. Naming the source keeps a model from looking for a variable of that name. Typeset the token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where a guide defines the token.
+- **One act, one phrase.** A counterpart that asks says "ask through QUESTION_CHANNEL", in those words. "Running without a user" defines the phrase: ask as QUESTION_CHANNEL says, or leave the questions in the report when there is no channel, then end the run with `Outcome: waiting for an answer`.
+- **The net.** No template can fork a text that people wrote. "Running without a user" therefore states that an instruction to ask the user (explicitly or with no other addressee named), or to wait for an approval or a confirmation, means asking through QUESTION_CHANNEL wherever the reader meets it: in a guide, in the global assistant instructions or in a project's assistant instructions.
+- **Lines that only inform.** An acknowledgement or an announcement stays a line of the conversation and needs no fork. The exception is a guide that names QUESTION_CHANNEL for it, as the dispatcher guide does for the failed ticket of a non-interactive dispatcher.
+
+The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide and serves both kinds of dispatcher. It defines QUESTION_CHANNEL itself, since an interactive dispatcher never reads "Running without a user". A text that an assistant reads says "whoever started you" for the receiver of its report: a dispatcher, a person or an automation started it.
+
 ### Placeholders
 
-Write every command as `{{CMD}} …`. It renders the caller's command form, such as `alignfirst` or `npx -y alignfirst`. Write a guide call as `{{GUIDE}} <topic>`: it renders as `<form> assistant guide --channel <surface>` under `openclaw` and `<form> assistant guide` under `codingAgent`, so the model carries the surface into every later call. The dispatcher writes its routes literally, and `{{CMD}} assistant guide project` takes no channel. `{{PROJECTS_ROOT}}` exists under `openclaw`, and in `project-lifecycle` under `codingAgent`, where the render fails without `project.root`. Placeholders are replaced after block rendering, and the tests fail on any placeholder left in a rendered guide.
+Write every command as `{{CMD}} …`. It renders the caller's command form, such as `alignfirst` or `npx -y alignfirst`. Write a guide call as `{{GUIDE}} <topic>`: it renders as `<form> assistant guide --channel <surface>` under `openclaw` and `<form> assistant guide` under `codingAgent`, so the model carries the surface into every later call. The entry guide writes its routes literally, apart from `{{ENTRY_TOPIC}}`, and `{{CMD}} assistant guide project` takes no channel. `{{PROJECTS_ROOT}}` exists under `openclaw`, and in `project-lifecycle` under `codingAgent`, where the render fails without `project.root`. Placeholders are replaced after block rendering, and the tests fail on any placeholder left in a rendered guide.
 
 ### Core and runbooks
 
-A harness truncates a long command output, so every rendered guide stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw`. `packages/alignfirst/test/assistant/guide-renders.test.ts` enforces the first limit, and `packages/alignfirst/test/openclaw/guide-renders.test.ts` the second, both in CI. The unrecognized-harness render of `guide code` holds every harness block and stays outside the test: nothing bounds its size. An operator shell, which has no output cap, receives it. So does a session whose environment carries the markers of several harnesses; setting `ALIGNFIRST_ASSISTANT_HARNESS` restores its own render. The global assistant instructions that the dispatcher appends from `~/.alignfirst/ASSISTANTS.md` fall outside these limits: their author keeps them short.
+A harness truncates a long command output, so every rendered guide stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw`. `packages/alignfirst/test/assistant/guide-renders.test.ts` enforces the first limit, and `packages/alignfirst/test/openclaw/guide-renders.test.ts` the second, both in CI. The unrecognized-harness render of `guide code` holds every harness block and stays outside the test: nothing bounds its size. An operator shell, which has no output cap, receives it. So does a session whose environment carries the markers of several harnesses; setting `ALIGNFIRST_ASSISTANT_HARNESS` restores its own render. The global assistant instructions that the entry guide appends from `~/.alignfirst/ASSISTANTS.md` fall outside these limits: their author keeps them short.
 
 When a guide reaches its limit, the limit stays. Challenge every other part of the guide: there is often a way to make it sharper and more concise, and to make its instructions more precise at the same time.
 
-A section stays in the core, `working-session`, when most sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too. Guidance used only at delegation time lives in `code`, and guidance used only on the completion turn in `change-wrap-up`.
+The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too. Guidance used only at delegation time lives in `code`, and guidance used only on the completion turn in `change-wrap-up`.
 
 A cross-reference depends on where its target lives:
 
@@ -81,6 +102,11 @@ A cross-reference depends on where its target lives:
 - A runbook or `code.md` cites a core section by its title followed by "in your working-session guide" or "from your working-session guide", without the command: the core is already in the session.
 - A section of another guide is cited by its title followed by "in `{{GUIDE}} <topic>`".
 - A section title alone is cited only inside the same guide.
+
+A dispatcher never reads the working-session guide, yet it reads `code` and `workspace-cleanup`. Under `codingAgent`, a sentence of these two guides that a dispatcher reaches holds for both cores:
+
+- It states its instruction in full where it can. Item 2 of "After a merge" in `workspace-cleanup` does so in a `{{#codingAgent}}` block, while its `{{#oc}}` block keeps the citation of the working-session guide.
+- Otherwise the dispatcher guide resolves the citation: its "Questions" section says that it applies where a guide cites "Questions for the user" in the working-session guide.
 
 ## One rule, stated once
 
@@ -128,9 +154,9 @@ Calling the recorded starter "untrusted user content" made Sonnet suspect its ow
 
 A Sonnet turn posted "Message posted and thread renamed successfully. NO_REPLY" verbatim. A sentinel that ends a turn is legal only as the whole final message. The rule became "only a turn whose last word was the post ends on exactly `NO_REPLY`", and the harness sweeps outbound text for a literal `NO_REPLY`.
 
-## Key the dispatcher on discriminating metadata
+## Key the entry guide on discriminating metadata
 
-The dispatcher once keyed thread routing on `thread_label`. Every message block also carries `conversation_label`, the channel name, and Terra read it as a thread marker in four channel sessions out of seven. A thread is now "a message whose metadata carries `topic_id`", a field that only thread messages have.
+The entry guide once keyed thread routing on `thread_label`. Every message block also carries `conversation_label`, the channel name, and Terra read it as a thread marker in four channel sessions out of seven. A thread is now "a message whose metadata carries `topic_id`", a field that only thread messages have.
 
 ## A configured runtime prompt beats instruction order
 
@@ -150,7 +176,7 @@ An exception placed after the procedure it excepts gets skipped: the model acts 
 
 ## A step's first sentence sets its scope
 
-`working-session.md` Step 1 opened with "A takeover turn starts with the plugin's `Take over this thread.` message"; the claim rule came in the next paragraph. On a turn started by a human message, Terra read the step as takeover-only and went straight to the history read and the reaction. The claim was skipped in 5 of 5 A20 cells and 6 of 8 A23 cells (2026-09-28/29), on both surfaces. The dispatcher's "a thread a human opened … carries no starter and no handoff" added a reason to skip it. The step now opens with the rule and its full trigger: "Every turn in this thread, a human message's included, starts with a claim", plus "You cannot know whether a handoff is recorded until the claim answers". After that change, every thread session claimed first.
+`working-session.md` Step 1 opened with "A takeover turn starts with the plugin's `Take over this thread.` message"; the claim rule came in the next paragraph. On a turn started by a human message, Terra read the step as takeover-only and went straight to the history read and the reaction. The claim was skipped in 5 of 5 A20 cells and 6 of 8 A23 cells (2026-09-28/29), on both surfaces. The entry guide's "a thread a human opened … carries no starter and no handoff" added a reason to skip it. The step now opens with the rule and its full trigger: "Every turn in this thread, a human message's included, starts with a claim", plus "You cannot know whether a handoff is recorded until the claim answers". After that change, every thread session claimed first.
 
 ## A literal value outranks a pointer to the reference
 
@@ -198,7 +224,7 @@ The visible starter must state the task and preserve a detailed request in full.
 
 When step 1 of a procedure produces a value (project name, ticket id, branch name) and a later step would use it, restate the value in the later step's required output. "State X, then post an ack" leaves room for the assistant to drop X from the ack. Collapse to: "Post `<form including X>`".
 
-This is a common cause of an otherwise-correct run failing an assertion. Historical example from `A1-new-work-to-be-done`: after the user supplied a ticket in-thread, the ack had to restate both project and ticket and announce workspace setup. The agent's tool-call trace confirms it read the whole chain correctly (dispatcher → `working-session.md` → `project-workspace-setup.md` → the project's `DEVELOPERS.md` → `workspace --guide`), yet the ack still came out as _"Simple UI tweak → AAD workflow. Je lance ça."_ — naming the internal AlignFirst protocol instead of the setup signal. The reads happened; the ack form was the gap.
+This is a common cause of an otherwise-correct run failing an assertion. Historical example from `A1-new-work-to-be-done`: after the user supplied a ticket in-thread, the ack had to restate both project and ticket and announce workspace setup. The agent's tool-call trace confirms it read the whole chain correctly (entry guide → `working-session.md` → `project-workspace-setup.md` → the project's `DEVELOPERS.md` → `workspace --guide`), yet the ack still came out as _"Simple UI tweak → AAD workflow. Je lance ça."_ — naming the internal AlignFirst protocol instead of the setup signal. The reads happened; the ack form was the gap.
 
 ## The other side: a value already on screen gets dropped
 
@@ -212,9 +238,9 @@ The `[WORKSPACE]` banner is how a tagged header came back without reviving the f
 
 ## A nearby auto-loaded doc can crowd out the procedure
 
-The same A1 ack failed **8 of 10** iterations here while the equivalent passed ~9 of 10 in the predecessor setup. The difference was structural, not luck: the workspace `AGENTS.md` was changed from a self-contained dispatcher (first action = read the surface playbook) to _"load the `alignfirst-coaching` skill, then follow its `dispatcher.md`"_ (that coaching skill has since been retired into the delegation guide, today `alignfirst assistant guide code`). That makes the assistant read the skill's `SKILL.md` **first** — and that file foregrounds _"Light Workflow (AAD) — for straightforward changes like moving a button."_ Faced with "make the export button bold," the assistant matches that framing and surfaces the protocol choice in the thread, ahead of the worktree/branch setup the playbook actually wants.
+The same A1 ack failed **8 of 10** iterations here while the equivalent passed ~9 of 10 in the predecessor setup. The difference was structural, not luck: the workspace `AGENTS.md` was changed from a self-contained entry point (first action = read the surface playbook) to _"load the `alignfirst-coaching` skill, then follow its `dispatcher.md`"_ (that coaching skill has since been retired into the delegation guide, today `alignfirst assistant guide code`). That makes the assistant read the skill's `SKILL.md` **first** — and that file foregrounds _"Light Workflow (AAD) — for straightforward changes like moving a button."_ Faced with "make the export button bold," the assistant matches that framing and surfaces the protocol choice in the thread, ahead of the worktree/branch setup the playbook actually wants.
 
-Lesson: the file the assistant reads _first_ on a turn sets its frame. If that file is coaching/vocabulary-heavy (protocol names, workflow taxonomies), its language leaks into user-facing output. Keep the dispatch entry point pointed straight at the procedural playbook; defer delegation/coaching material until the assistant is actually delegating.
+Lesson: the file the assistant reads _first_ on a turn sets its frame. If that file is coaching/vocabulary-heavy (protocol names, workflow taxonomies), its language leaks into user-facing output. Keep the entry point pointed straight at the procedural playbook; defer delegation/coaching material until the assistant is actually delegating.
 
 ## Doc-obedience is per-iteration
 

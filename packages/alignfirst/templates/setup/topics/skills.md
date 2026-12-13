@@ -9,6 +9,7 @@ When preparing a project for an assistant, skip the skills and the global bootst
 - `alspec`, `alplan`, `al`, `almerge`, `alreview` and `aldescription` select one protocol each.
 - `alcatchup` loads the ticket history. `alcatchupaad` and `alcatchupspec` load it before starting AAD or a specification.
 - `alassistant` turns the session into the AlignFirst Assistant, which delegates coding to agent sessions. Install it with the command skills by default. Omit `--skill alassistant` only when the user declines it.
+- `aldispatcher` starts the session as a dispatcher, which hands tickets to assistants. It installs with the command skills by default.
 - `alignfirst`, optional, lets the agent recognize a protocol named in prose. Add `--skill alignfirst` when the user wants that recognition in repositories without the `alignfirst context` bootstrap section. Where that section exists, the skill is unnecessary.
 - `paseo-alignfirst-workspace`, optional, drives the Paseo lifecycle; see `{{CMD}} setup guide paseo`.
 

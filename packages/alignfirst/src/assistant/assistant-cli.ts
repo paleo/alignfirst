@@ -1,18 +1,34 @@
 import { CliError, toCliError } from "../cli-error.js";
+import { runCode } from "../code/code-cli.js";
 import { runAssistantContext } from "../commands/assistant-context.js";
 import type { CommandContext } from "../context.js";
 import { runAssistantGuide } from "./guide/guide-cli.js";
 import { HARNESSES } from "./harness.js";
-import { ASSISTANT_HARNESS_VARIABLE } from "./harness-variables.js";
+import {
+  ASSISTANT_HARNESS_VARIABLE,
+  ASSISTANT_ID_VARIABLE,
+  DISPATCHER_VARIABLE,
+} from "./harness-variables.js";
+import { runAssistantTree } from "./tree.js";
 
-export function runAssistant(ctx: CommandContext, args: string[]): number {
+export function runAssistant(ctx: CommandContext, args: string[]): number | Promise<number> {
   const [command, ...rest] = args;
   try {
+    if (["new", "resume", "status", "tree"].includes(command) && isHelpRequest(rest)) {
+      ctx.stdout.write(assistantUsage(ctx));
+      return 0;
+    }
     switch (command) {
       case "guide":
         return runAssistantGuide(ctx, rest);
       case "context":
         return runAssistantContext(ctx, rest);
+      case "new":
+      case "resume":
+      case "status":
+        return runCode(ctx, args, "assistant");
+      case "tree":
+        return runAssistantTree(ctx, rest);
       case "--help":
       case "-h":
         ctx.stdout.write(assistantUsage(ctx));
@@ -25,13 +41,53 @@ export function runAssistant(ctx: CommandContext, args: string[]): number {
   }
 }
 
+function isHelpRequest(args: string[]): boolean {
+  return args.some((arg) => arg === "--help" || arg === "-h");
+}
+
 function assistantUsage(ctx: CommandContext): string {
   return `Usage:
-  ${ctx.form} assistant guide [<runbook>] [--channel <slack|discord|app>] [--profile <name>]
+  ${ctx.form} assistant guide [--channel <slack|discord|app>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
+  ${ctx.form} assistant new [--ticket <id> | --dispatcher] (--message "..." | --message-file <path|->)
+      [<run options>]
+  ${ctx.form} assistant resume <sessionId> (--message "..." | --message-file <path|->)
+      [<run options>]
+  ${ctx.form} assistant status (<session-file> | --ticket <id> | --no-ticket | --meta <key>)
+      [--result]
+  ${ctx.form} assistant tree [--all] [--json]
 
-guide prints the AlignFirst Assistant's playbook and runbooks. context prints the conventions and
-the assistant instructions of the project in the working directory.
+guide prints the AlignFirst Assistant's entry guide, or the guide of a topic. context prints the
+conventions, the assistant settings and the assistant instructions of the project in the working
+directory.
+
+new starts a non-interactive assistant: nobody answers during its run, and its final message is
+its report. resume continues one with a new message. Both run in the foreground until the
+assistant ends: launch them in the harness's background facility, with --quiet and a unique
+--meta, as for \`${ctx.form} code\`. status reads the durable record of an assistant run, as
+\`${ctx.form} code status\` does for an agent run. tree shows the assistants this session started,
+with their agents, watches and approximate memory; --all shows those of every session of the
+machine. The tree counts what the CLI launched: a harness's native subagents and background
+commands are invisible to it.
+
+Run options (new, resume), with their meaning in \`${ctx.form} code\`: --profile <name>,
+--model <model>, --effort <level>, --quiet, --meta "...".
+
+--dispatcher starts the assistant as a dispatcher: an assistant that hands tickets to assistants,
+each on a ticket of its own, and tracks them. resume keeps the role and the identity of the
+session.
+
+The assistant runs under --profile, else its caller's own profile (without following its
+defaultAgentProfile), else the built-ins of the caller's harness. Supported harnesses: claude, pi
+and agy. Under pi, it requires @alignfirst/pi-jobs in the Pi installation. codex is refused:
+\`codex exec\` exits when its turn ends, which kills the background runs an assistant depends on.
+
+The environment of the assistant carries ${ASSISTANT_ID_VARIABLE}, its identity, and
+${DISPATCHER_VARIABLE}=1 for a dispatcher. new and resume are refused to a coding agent launched by
+\`${ctx.form} code\`, to an assistant started without --dispatcher, and under OpenClaw.
+
+The CLI knows the role of a non-interactive run from its environment. It cannot tell an
+interactive dispatcher from another interactive session: there, the role rests on the guides.
 
 The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.
@@ -42,6 +98,6 @@ defaultAgentProfile; code.fallbackProfile serves an assistant without a profile 
 defaults. See \`${ctx.form} code --help\` for the selection order.
 
 Global assistant instructions (optional): ~/.alignfirst/ASSISTANTS.md. \`${ctx.form} assistant guide\`
-prints them at the end of the dispatcher.
+prints them at the end of the entry guide.
 `;
 }

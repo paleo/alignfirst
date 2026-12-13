@@ -86,7 +86,7 @@ describe("OpenClaw guide", () => {
 });
 
 describe("OpenClaw global assistant instructions", () => {
-  it("prints the file verbatim in the dispatcher", async () => {
+  it("prints the file verbatim in the entry guide", async () => {
     const fixture = makeFixture();
     writeConfig(fixture.home, OPENCLAW_CONFIG);
     const content = "Prefer the `pi` profile.\n{{#oc}}\nRun {{CMD}} assistant guide first.";

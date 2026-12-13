@@ -20,13 +20,50 @@ It is titled `# Assistant Guide`. It contains the confirmed daily development co
 
 Local installation goes in the README, with public URLs when services exist. Tool-specific lifecycle hooks stay in the tool's configuration.
 
-The guide is optional. Run `{{CMD}} assistant-instructions` from the selected worktree to read it. The command prints the project guidance, then the guide in an `<assistant-instructions scope="project">` block that carries its absolute path. A missing or blank guide leaves the guidance alone. A guide path that a symbolic link leads out of its root makes the command fail, even before the file exists.
+The guide is optional. Run `{{CMD}} assistant-instructions` from the selected worktree to read it. The command prints the project guidance and the assistant settings, then the guide in an `<assistant-instructions scope="project">` block that carries its absolute path. A missing or blank guide leaves the guidance alone. A guide path that a symbolic link leads out of its root makes the command fail, even before the file exists.
 
 The deprecated `assistantInstructionsFile` property of `alignfirst.json` names a guide under another name. To remove it, follow "Rename the Assistant Guide" in `{{CMD}} setup guide upgrade`.
 
 To find the file to edit or create, including under companion placement, read `locations.assistantInstructionsFile` in `{{CMD}} config --json`.
 
 Keep the assistant guide distinct from the coding agent's `AGENTS.md` or companion context. Do not copy entire documents between them.
+
+## Assistant Settings
+
+The `assistant` section of `alignfirst.json` holds the values an assistant reads in the `# Assistant Settings` section of `{{CMD}} assistant context`:
+
+```json
+"assistant": {
+  "questionChannel": "Ask in a comment on the relevant ticket. Tag the ticket writer. Set the label `NEEDS_ANSWER`.",
+  "dispatcher": {
+    "maxParallelTickets": 2,
+    "autoMerge": false
+  }
+}
+```
+
+| Property | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `assistant.questionChannel` | non-empty string | none | The question channel: how a non-interactive assistant asks a question it must not guess. |
+| `assistant.dispatcher.maxParallelTickets` | integer ≥ 1 | `2` | Tickets a dispatcher handles at the same time. |
+| `assistant.dispatcher.autoMerge` | boolean | `false` | Whether a dispatcher merges a PR/MR that raises no orange flag. |
+
+A non-interactive assistant is started by `{{CMD}} assistant new`, and nobody answers during its run. It asks on the question channel, then ends its run. Without a question channel, it leaves its questions in its report. A dispatcher hands tickets to assistants, each on a ticket of its own, and tracks them.
+
+`{{CMD}} assistant context` prints the settings in two lines:
+
+```text
+QUESTION_CHANNEL: Ask in a comment on the relevant ticket. Tag the ticket writer. Set the label `NEEDS_ANSWER`.
+Dispatcher: at most 2 tickets in parallel; auto-merge disabled.
+```
+
+The guides of `{{CMD}} assistant guide` call the question channel QUESTION_CHANNEL, after the label of its line.
+
+Policies stay prose in the assistant guide:
+
+- **Ready ticket** — when it differs from the default: To do, unassigned, in the current cycle or sprint, and not blocked.
+- **Tracker statuses** — the statuses that stand for To do, In progress and code review.
+- **Orange flags** — the project's criteria, added to the defaults: a complexity increase, a non-trivial change of the database schema, a non-trivial change of a public API or interface.
 
 ## Boundaries
 

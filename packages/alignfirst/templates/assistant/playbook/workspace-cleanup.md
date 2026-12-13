@@ -6,7 +6,12 @@ Read this runbook for a teardown or cleanup request, and whenever you observe a 
 
 When the user asks to tear down one named project workspace (or worktree):
 
+{{#interactive}}
 1. Resolve the exact linked-worktree path through `{{CMD}} workspace list --json`; ask the user when it is ambiguous. Run `{{CMD}} workspace remove <exact-path>` from PROJECT_PATH yourself. It stops services, purges resources and protects dirty, locked, main, nested and shared-target paths; never force it. When an external tool owns deletion, run `{{CMD}} workspace teardown <exact-path>` instead, then let that owner delete it. Neither operation needs a coding launch or work-files preparation, even when plans are unsuitable. Stop on failure and retain state for retry.
+{{/interactive}}
+{{#nonInteractive}}
+1. Resolve the exact linked-worktree path through `{{CMD}} workspace list --json`; ask through QUESTION_CHANNEL when it is ambiguous. Run `{{CMD}} workspace remove <exact-path>` from PROJECT_PATH yourself. It stops services, purges resources and protects dirty, locked, main, nested and shared-target paths; never force it. When an external tool owns deletion, run `{{CMD}} workspace teardown <exact-path>` instead, then let that owner delete it. Neither operation needs a coding launch or work-files preparation, even when plans are unsuitable. Stop on failure and retain state for retry.
+{{/nonInteractive}}
 2. Confirm what was removed.
 {{#ocThread}}
 3. Reset the thread session.
@@ -27,7 +32,12 @@ When the user asks to clean the workspaces, proceed from each affected PROJECT_P
 Whenever you observe that a PR/MR is merged:
 
 1. Remove the source branch's linked workspace as "Cleanup requests" describes. A branch worked on in place stays checked out: the user decides when to leave it.
+{{#oc}}
 2. Delegate the refresh of the merge target without a protocol: in the main worktree, clean and on its base branch, fetch and fast-forward it, then apply "Refreshing the workspace after a branch refresh" from your working-session guide.
+{{/oc}}
+{{#codingAgent}}
+2. Delegate the refresh of the merge target without a protocol: in the main worktree, clean and on its base branch, the agent fetches and fast-forwards it, then installs dependencies, rebuilds outputs and runs database migrations, each where the new commits require it.
+{{/codingAgent}}
 3. Report the removed workspace and refreshed branch. When unsuitable plans block the refresh delegation, the removal still happens; report the blocked refresh.
 {{#ocApp}}
 

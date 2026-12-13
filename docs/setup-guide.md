@@ -7,6 +7,7 @@ read_when:
   - changing the canonical bootstrap section or its diagnosis
   - changing a template of `alignfirst assistant guide`
   - changing the skill `alignfirst-openclaw-setup`
+  - changing the template of `alignfirst watch --guide`
 ---
 
 # Setup Guide
@@ -57,7 +58,7 @@ To add a topic:
 | `{{RUNNER_CMD}}` | The caller's runner form (`ctx.runnerForm`), for a command written into a file committed in the project: `npx -y alignfirst` from a direct launch under Node.js, `bunx --bun alignfirst` under Bun, otherwise the caller's runner |
 | `{{TOPICS}}` | The topic list from the registry |
 | `{{SKILLS}}` | The `skills` CLI through the caller's package runner, such as `npx -y skills` or `pnpm dlx skills` |
-| `{{SKILLS_INSTALL}}` | The `skills add` command for every command skill plus `alassistant`, with `--agent <host>`, from the default source (see [agent-skills.md](agent-skills.md)); templates add the code fence |
+| `{{SKILLS_INSTALL}}` | The `skills add` command for every command skill plus `alassistant` and `aldispatcher`, with `--agent <host>`, from the default source (see [agent-skills.md](agent-skills.md)); templates add the code fence |
 | `{{SAMPLE_MANIFEST}}` | The content of `examples/alignfirst.json` |
 | `{{PROJECT_PATH}}` | The main-worktree path, in `snippets/global-bootstrap.md` only |
 
@@ -80,7 +81,7 @@ Changing the snippet's wording turns every existing section into `differs`. This
 
 ## The Assistant Guide
 
-`alignfirst assistant guide` renders a second family of templates, `packages/alignfirst/templates/assistant/`: the playbook under `playbook/`, and the `code` and `project` guides. The renderer is `src/assistant/guide/`; [AlignFirst Assistant Architecture](assistant-architecture.md) describes its topics and variant blocks. Its placeholders:
+`alignfirst assistant guide` renders a second family of templates, `packages/alignfirst/templates/assistant/`: the entry guide (`playbook/entry.md`), the playbook and its topics under `playbook/`, and the `code` and `project` guides. The renderer is `src/assistant/guide/`; [AlignFirst Assistant Architecture](assistant-architecture.md) describes its topics and variant blocks. Besides the platform, the surface and the harness, a `codingAgent` render carries two session facts: `nonInteractive`, for an assistant that `alignfirst assistant new` started, and `dispatcher`, for one started with `--dispatcher`. Only the first has blocks, `{{#interactive}}` and `{{#nonInteractive}}`. The entry guide routes a session to its entry topic: `working-session`, `channel-handling` or `dispatcher`, the guide of a dispatcher. Its placeholders:
 
 | Placeholder | Rendered as |
 | --- | --- |
@@ -88,8 +89,11 @@ Changing the snippet's wording turns every existing section into `differs`. This
 | `{{GUIDE}}` | `<form> assistant guide`, followed by `--channel <surface>` on an OpenClaw surface |
 | `{{BACKGROUND_COMMAND_JSON}}` | The JSON string of a quiet background `<form> code new --message-file … --meta …` |
 | `{{PROJECTS_ROOT}}` | The `project.root` setting, as written |
+| `{{ENTRY_TOPIC}}` | In the entry guide only, the entry topic of a non-interactive run: `dispatcher` for a dispatcher, else `working-session` |
 
 The `code` guide adds the values of the selected profile, such as `{{PROFILE}}` and `{{DEFAULT_MODEL}}`.
+
+`alignfirst watch --guide` renders `templates/watch/guide.md` with the same block renderer, through `renderTemplate`: the platform and harness blocks, and `{{CMD}}`, without `{{GUIDE}}` or a surface. See [Watch Architecture](watch-architecture.md#the-guide).
 
 ## The OpenClaw Skill
 

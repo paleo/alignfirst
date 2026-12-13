@@ -3,7 +3,13 @@ import { type InvocationCommand, renderCommand } from "@alignfirst/docmap/invoca
 import { CliError } from "../cli-error.js";
 import { renderCommandForm } from "../command-form.js";
 import type { CommandContext } from "../context.js";
-import { ASSISTANT_SKILL, COMMAND_SKILLS, callerInvocation, skillsCommand } from "../skills.js";
+import {
+  ASSISTANT_SKILL,
+  COMMAND_SKILLS,
+  callerInvocation,
+  DISPATCHER_SKILL,
+  skillsCommand,
+} from "../skills.js";
 import { readTemplate } from "../templates.js";
 
 export const SETUP_TOPICS: readonly SetupTopic[] = [
@@ -164,7 +170,9 @@ function readSetupTemplate(path: string): string {
 /** Installs the default variant of the skills. */
 export function renderSkillsInstall(launcher: InvocationCommand): string {
   const install = renderCommand(launcher, ["add", SKILLS_SOURCE, "--global", "--yes"]);
-  const skills = [...COMMAND_SKILLS, ASSISTANT_SKILL].map((name) => `--skill ${name}`);
+  const skills = [...COMMAND_SKILLS, ASSISTANT_SKILL, DISPATCHER_SKILL].map(
+    (name) => `--skill ${name}`,
+  );
   const lines = [install, "--agent <host>"];
   for (let i = 0; i < skills.length; i += SKILLS_PER_LINE)
     lines.push(skills.slice(i, i + SKILLS_PER_LINE).join(" "));

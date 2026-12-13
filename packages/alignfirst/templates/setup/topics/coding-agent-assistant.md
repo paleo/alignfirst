@@ -52,6 +52,10 @@ To add a native name to a `codex` or `agy` profile, target it from `modelAliases
 
 Check a declaration with `{{CMD}} code models --refresh --profile <name>`: it looks the model list up, shows the model each name selects, and fails when a pattern has no single match. It shows a fixed selector as written: the first launch checks it. For a project that holds `.pi`, run the check from the project directory: Pi's extensions there can add models.
 
+### The judge of command watches
+
+Propose `watch.judge` to the developer, with a Claude Code or Pi profile and a small model, such as `"watch": { "judge": { "profile": "claude-personal", "model": "haiku" } }`. The judge reads untrusted command output: Claude Code and Pi judge without any tool, while Codex and Antigravity keep some that the output can reach. The developer decides. `watch.judge` in `{{CMD}} setup guide settings` gives the reasons in full.
+
 ### Credentials
 
 Check whether the developer's shell exports `ANTHROPIC_API_KEY` (Claude Code) or `CODEX_API_KEY` (Codex). Check the names only; never print the values. The agent runs non-interactively (`claude -p`, `codex exec`), where such a key overrides the subscription login, even when the developer's own session declined it. When the developer wants the agent on their subscription, list the key in the profile's `unset`:
@@ -146,9 +150,23 @@ The instructions select among the profiles of `~/.alignfirst/settings.json` by n
 
 Rules for the coding agents stay in each harness's own global files.
 
+### Accounts of watched platforms
+
+A watch polls GitHub, GitLab or Linear later, from the session that runs `watch next`, with the account that is active then. When the developer uses several accounts or workspaces, write one launcher per account, and name it in the assistant instructions, such as "For the repositories of `acme`, pass `--cli gh-acme` to `watch add`." Every poll of that watch runs the launcher. A launcher is an executable on the `PATH` of every session that runs `watch next`, or an absolute path, and takes no arguments of its own.
+
+A `gh` launcher for a stored account, independent of the account that `gh auth switch` makes active:
+
+```sh
+#!/bin/sh
+GH_TOKEN="$(gh auth token --user <login>)" exec gh "$@"
+```
+
+- `glab` keeps one account per host: the launcher sets `GLAB_CONFIG_DIR` to a directory logged in with the other account, or `GITLAB_TOKEN`.
+- Linearis takes its workspace from its token: the launcher sets `LINEAR_API_TOKEN`.
+
 ## 3. Install the skill globally
 
-The `alassistant` skill goes in the developer's global agent configuration. Use the installation command of `{{CMD}} setup guide skills`, which includes it; to install the playbook alone, keep only `--skill alassistant`. Restart the agent after installation.
+The `alassistant` skill goes in the developer's global agent configuration, with `aldispatcher` beside it. Use the installation command of `{{CMD}} setup guide skills`, which includes both; to install the playbook alone, keep only `--skill alassistant`. Restart the agent after installation.
 
 Without a skill, add this section to the developer's global agent instructions instead: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`, `~/.gemini/AGENTS.md` or the equivalent. The user then asks the session to work with the AlignFirst Assistant.
 
@@ -195,7 +213,7 @@ Install the current stable package and inspect its declared Pi peer and Node run
 
 ## 5. Start the assistant
 
-Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi. The skill runs `alignfirst assistant guide` through the installed CLI (`{{CMD}} setup guide install`). Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
+Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi. `aldispatcher`, invoked the same way, starts the session as a dispatcher. Either skill runs `alignfirst assistant guide` through the installed CLI (`{{CMD}} setup guide install`). Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
 
 A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or `~/.alignfirst/ASSISTANTS.md` give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
 

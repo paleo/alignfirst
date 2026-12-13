@@ -1,0 +1,329 @@
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { makeTempDir, runMain } from "../helpers.js";
+import { installFakeCli, type Responses } from "./fake-cli.js";
+
+// Fixtures shaped as the outputs of gh 2.106.1, glab 1.133.0, the GitLab REST API and Linearis
+// 2026.8.0, checked against the real CLIs.
+
+const GH_ISSUE = "issue view 12 --json state,stateReason,title,body,labels,assignees,comments";
+const GH_PR =
+  "pr view 17 --json state,isDraft,headRefOid,mergeable,reviews,comments,statusCheckRollup";
+const GH_LIST = "issue list --label bug --json number,title --limit 101";
+const GL_MR = "api projects/:fullpath/merge_requests/5";
+const GL_ISSUE = "api projects/group%2Fproject/issues/3";
+const NOTES = "/notes?sort=desc&per_page=100";
+const GL_JOBS = "api projects/:fullpath/pipelines/90/jobs?per_page=100";
+const GL_LIST = "issue list --assignee @me --output json --per-page 100";
+const GL_GROUP_LIST = "issue list --group group --output json --per-page 100";
+const LINEAR_ISSUE = "issues read ABC-12 --with-comments";
+const LINEAR_LIST = "issues list --team ABC --limit 100";
+
+let base: string;
+let home: string;
+
+beforeEach(() => {
+  base = makeTempDir("alignfirst-watch-");
+  home = join(base, "home");
+});
+
+afterEach(() => {
+  rmSync(base, { recursive: true, force: true });
+});
+
+describe("source mapping", () => {
+  it("maps a GitHub issue", async () => {
+    const issue = {
+      state: "OPEN",
+      stateReason: "",
+      title: "Crash",
+      body: "Steps",
+      labels: [{ id: "L1", name: "bug" }],
+      assignees: [],
+      comments: [
+        { id: "IC_1", author: { login: "ann" }, body: "x", createdAt: "2026-12-01T10:00:00Z" },
+      ],
+    };
+    const events = await addThenNext(
+      "gh",
+      { [GH_ISSUE]: issue },
+      {
+        [GH_ISSUE]: {
+          ...issue,
+          state: "CLOSED",
+          stateReason: "COMPLETED",
+          assignees: [{ login: "bob" }],
+          comments: [
+            ...issue.comments,
+            { id: "IC_2", author: { login: "cid" }, body: "y", createdAt: "2026-12-02T10:00:00Z" },
+          ],
+        },
+      },
+      ["github", "issue", "12"],
+    );
+    expect(events).toEqual([
+      event("github-issue-12", "state", "closed (completed)"),
+      event("github-issue-12", "assignees", "bob"),
+      event("github-issue-12", "comment", "cid"),
+    ]);
+  });
+
+  it("maps a GitHub PR through a named launcher", async () => {
+    const pr = {
+      state: "OPEN",
+      isDraft: false,
+      headRefOid: "aaa111",
+      mergeable: "MERGEABLE",
+      reviews: [],
+      comments: [],
+      statusCheckRollup: [
+        { __typename: "CheckRun", status: "IN_PROGRESS", conclusion: "", name: "test" },
+        { __typename: "StatusContext", state: "SUCCESS", context: "ci" },
+      ],
+    };
+    const events = await addThenNext(
+      "gh-work",
+      { [GH_PR]: pr },
+      {
+        [GH_PR]: {
+          ...pr,
+          mergeable: "CONFLICTING",
+          reviews: [
+            {
+              author: { login: "ann" },
+              state: "CHANGES_REQUESTED",
+              submittedAt: "2026-12-02T10:00:00Z",
+            },
+          ],
+          statusCheckRollup: [
+            { __typename: "CheckRun", status: "COMPLETED", conclusion: "FAILURE", name: "test" },
+            { __typename: "StatusContext", state: "SUCCESS", context: "ci" },
+          ],
+        },
+      },
+      ["github", "pr", "17", "--cli", "gh-work"],
+    );
+    expect(events).toEqual([
+      event("github-pr-17", "review", "ann"),
+      event("github-pr-17", "checks", "1 failed"),
+      event("github-pr-17", "mergeability", ""),
+    ]);
+  });
+
+  it("maps a GitHub issue list", async () => {
+    const events = await addThenNext(
+      "gh",
+      { [GH_LIST]: [{ number: 1, title: "One" }] },
+      { [GH_LIST]: [{ number: 2, title: "Two" }] },
+      ["github", "issues", "--", "--label", "bug"],
+    );
+    expect(events).toEqual([
+      event("github-issues", "entered", "#2"),
+      event("github-issues", "left", "#1"),
+    ]);
+  });
+
+  it("maps a GitLab merge request through a named launcher", async () => {
+    const mr = {
+      iid: 5,
+      state: "opened",
+      draft: true,
+      sha: "aaa111",
+      has_conflicts: false,
+      detailed_merge_status: "draft_status",
+      head_pipeline: { id: 90, status: "running" },
+    };
+    const before: Responses = {
+      [GL_MR]: mr,
+      [`${GL_MR}${NOTES}`]: [],
+      [`${GL_MR}/approvals`]: { approved: false, approved_by: [] },
+      [`${GL_MR}/reviewers`]: [],
+      [GL_JOBS]: [{ status: "running", allow_failure: false }],
+    };
+    const events = await addThenNext(
+      "glab-work",
+      before,
+      {
+        ...before,
+        [GL_MR]: { ...mr, draft: false },
+        [`${GL_MR}${NOTES}`]: [
+          { id: 7, system: true, created_at: "2026-12-02T10:00:00Z", author: { username: "ann" } },
+          { id: 8, system: false, created_at: "2026-12-02T11:00:00Z", author: { username: "bob" } },
+        ],
+        [`${GL_MR}/approvals`]: { approved: true, approved_by: [{ user: { username: "ann" } }] },
+        [`${GL_MR}/reviewers`]: [{ user: { username: "cid" }, state: "requested_changes" }],
+        [GL_JOBS]: [
+          { status: "success", allow_failure: false },
+          { status: "failed", allow_failure: true },
+          { status: "manual", allow_failure: true },
+        ],
+      },
+      ["gitlab", "mr", "5", "--cli", "glab-work"],
+    );
+    expect(events).toEqual([
+      event("gitlab-mr-5", "state", "ready for review"),
+      event("gitlab-mr-5", "review", "cid"),
+      event("gitlab-mr-5", "review", "ann"),
+      event("gitlab-mr-5", "comment", "bob"),
+      event("gitlab-mr-5", "checks", "3 passed"),
+    ]);
+  });
+
+  it("maps a GitLab issue of another repository", async () => {
+    const issue = {
+      iid: 3,
+      state: "opened",
+      title: "Crash",
+      description: null,
+      labels: ["bug"],
+      assignees: [],
+    };
+    const before: Responses = { [GL_ISSUE]: issue, [`${GL_ISSUE}${NOTES}`]: [] };
+    const events = await addThenNext(
+      "glab",
+      before,
+      { ...before, [GL_ISSUE]: { ...issue, state: "closed", labels: [] } },
+      ["gitlab", "issue", "3", "--repo", "group/project"],
+    );
+    expect(events).toEqual([
+      event("gitlab-issue-3", "state", "closed"),
+      event("gitlab-issue-3", "labels", "bug"),
+    ]);
+  });
+
+  it("maps a GitLab issue list", async () => {
+    const events = await addThenNext(
+      "glab",
+      { [GL_LIST]: [glIssue("group/a", 1, "One")] },
+      { [GL_LIST]: [glIssue("group/a", 1, "One"), glIssue("group/a", 2, "Two")] },
+      ["gitlab", "issues", "--", "--assignee", "@me"],
+    );
+    expect(events).toEqual([event("gitlab-issues", "entered", "group/a#2")]);
+  });
+
+  it("tells apart the issues of a GitLab group that share an IID", async () => {
+    const events = await addThenNext(
+      "glab",
+      { [GL_GROUP_LIST]: [glIssue("group/a", 12, "Crash")] },
+      { [GL_GROUP_LIST]: [glIssue("group/b", 12, "Crash")] },
+      ["gitlab", "issues", "--", "--group", "group"],
+    );
+    expect(events).toEqual([
+      event("gitlab-issues", "entered", "group/b#12"),
+      event("gitlab-issues", "left", "group/a#12"),
+    ]);
+  });
+
+  it("maps a Linear issue through a named launcher", async () => {
+    const issue = {
+      id: "uuid",
+      identifier: "ABC-12",
+      title: "Crash",
+      description: "Steps",
+      state: { id: "s1", name: "Todo" },
+      assignee: null,
+      labels: { nodes: [] },
+      comments: { nodes: [] },
+    };
+    const events = await addThenNext(
+      "lin",
+      { [LINEAR_ISSUE]: issue },
+      {
+        [LINEAR_ISSUE]: {
+          ...issue,
+          state: { id: "s2", name: "In Progress" },
+          assignee: { id: "u1", name: "Ann" },
+          comments: {
+            nodes: [{ id: "cm1", createdAt: "2026-12-02T10:00:00Z", user: { displayName: "Bob" } }],
+          },
+        },
+      },
+      ["linear", "issue", "ABC-12", "--cli", "lin"],
+    );
+    expect(events).toEqual([
+      event("linear-issue-ABC-12", "state", "In Progress"),
+      event("linear-issue-ABC-12", "assignees", "Ann"),
+      event("linear-issue-ABC-12", "comment", "Bob"),
+    ]);
+  });
+
+  it("reports a trashed Linear issue as a state change", async () => {
+    const issue = {
+      title: "Crash",
+      description: null,
+      state: { name: "Backlog" },
+      trashed: null,
+      archivedAt: null,
+      assignee: null,
+      labels: { nodes: [] },
+      comments: { nodes: [] },
+    };
+    const events = await addThenNext(
+      "lin",
+      { [LINEAR_ISSUE]: issue },
+      { [LINEAR_ISSUE]: { ...issue, trashed: true, archivedAt: "2026-12-02T10:00:00Z" } },
+      ["linear", "issue", "ABC-12", "--cli", "lin"],
+    );
+    expect(events).toEqual([event("linear-issue-ABC-12", "state", "Trashed")]);
+  });
+
+  it("lists a Linear list watch with its launcher before the filters", async () => {
+    const list = { nodes: [], pageInfo: { hasNextPage: false } };
+    const fake = installFakeCli(base, "lin", { [LINEAR_LIST]: list });
+    const options = { cwd: base, home, env: { PATH: fake.path } };
+    const add = ["linear", "issues", "--cli", "lin", "--", "--team", "ABC"];
+    expect((await runMain(["watch", "add", "--owner", "o", ...add], options)).code).toBe(0);
+    const listed = await runMain(["watch", "list", "--owner", "o"], options);
+    expect(listed.stdout).toContain("linear issues --cli lin -- --team ABC");
+  });
+
+  it("keeps a multi-line CLI error whole in a failed poll", async () => {
+    const options = { cwd: base, home, env: { PATH: process.env.PATH } };
+    const fail = `printf '{\n  "error": "Issue not found"\n}\n' >&2; exit 1`;
+    const added = await runMain(
+      ["watch", "add", "--owner", "o", "command", "--run", fail],
+      options,
+    );
+    expect(added.code).toBe(1);
+    expect(added.stderr).toContain('"error": "Issue not found"');
+  });
+
+  it("maps a Linear issue list", async () => {
+    const list = (...nodes: object[]) => ({ nodes, pageInfo: { hasNextPage: false } });
+    const events = await addThenNext(
+      "linearis",
+      { [LINEAR_LIST]: list({ identifier: "ABC-1", title: "One" }) },
+      { [LINEAR_LIST]: list() },
+      ["linear", "issues", "--", "--team", "ABC"],
+    );
+    expect(events).toEqual([event("linear-issues", "left", "ABC-1")]);
+  });
+});
+
+async function addThenNext(
+  cli: string,
+  before: Responses,
+  after: Responses,
+  addArgs: string[],
+): Promise<unknown> {
+  const fake = installFakeCli(base, cli, before);
+  const options = { cwd: base, home, env: { PATH: fake.path } };
+  const added = await runMain(["watch", "add", "--owner", "o", ...addArgs], options);
+  expect(added).toMatchObject({ code: 0, stderr: "" });
+  fake.respond(after);
+  const next = await runMain(["watch", "next", "--owner", "o", "--json"], options);
+  expect(next).toMatchObject({ code: 0, stderr: "" });
+  return JSON.parse(next.stdout);
+}
+
+function event(watch: string, type: string, summaryPart: string) {
+  return { watch, type, summary: expect.stringContaining(summaryPart), at: expect.any(String) };
+}
+
+// An entry of `glab issue list --output json`, reduced to what the list reads.
+function glIssue(project: string, iid: number, title: string) {
+  return { iid, title, references: { short: `#${iid}`, full: `${project}#${iid}` } };
+}

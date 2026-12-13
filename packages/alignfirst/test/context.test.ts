@@ -130,6 +130,36 @@ describe("assistant context command", () => {
     expect(result.stdout).not.toContain("<assistant-instructions");
   });
 
+  // The guides read QUESTION_CHANNEL and the limits of a dispatcher from these exact lines.
+  it.each([
+    {
+      name: "the configured values",
+      assistant: {
+        questionChannel: "Comment on the ticket.",
+        dispatcher: { maxParallelTickets: 4, autoMerge: true },
+      },
+      lines: [
+        "QUESTION_CHANNEL: Comment on the ticket.",
+        "Dispatcher: at most 4 tickets in parallel; auto-merge enabled.",
+      ],
+    },
+    {
+      name: "the defaults",
+      assistant: undefined,
+      lines: [
+        "QUESTION_CHANNEL: none.",
+        "Dispatcher: at most 2 tickets in parallel; auto-merge disabled.",
+      ],
+    },
+  ])("prints the assistant settings with $name", async ({ assistant, lines }) => {
+    const cwd = temp();
+    writeFileSync(join(cwd, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, assistant }));
+    const result = await runMain(["assistant", "context"], { cwd });
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(result.stdout.split("\n")).toEqual(expect.arrayContaining(lines));
+    expect((await runMain(["context"], { cwd })).stdout).not.toContain(lines[1]);
+  });
+
   it("fails before output for an unreadable guide", async () => {
     const cwd = temp();
     const path = join(cwd, "ASSISTANTS.md");

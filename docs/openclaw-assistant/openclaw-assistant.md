@@ -15,7 +15,7 @@ The [`@alignfirst/service-openclaw-plugin`](../../packages/service-openclaw-plug
    every activation. The workspace carries no playbook copy.
 2. **Operating-instructions playbook** — the `alignfirst assistant guide` topics, rendered from
    [`packages/alignfirst/templates/assistant/playbook/`](../../packages/alignfirst/templates/assistant/playbook/)
-   for three contexts: a Slack thread, a Discord thread and an app conversation. The dispatcher
+   for three contexts: a Slack thread, a Discord thread and an app conversation. The entry guide
    (`alignfirst assistant guide`) routes an app conversation to
    `alignfirst assistant guide --channel app working-session`, a thread session to
    `alignfirst assistant guide --channel <surface> working-session` and a channel/DM session to
@@ -37,7 +37,7 @@ The [`@alignfirst/service-openclaw-plugin`](../../packages/service-openclaw-plug
 ```text
 user message
   → workspace AGENTS.md (auto-loaded)                                       layer 1
-  → alignfirst assistant guide (read first)                        layer 2  ← procedural dispatcher
+  → alignfirst assistant guide (read first)                        layer 2  ← procedural entry guide
   → alignfirst assistant guide --channel app working-session (app conversation),
     or alignfirst assistant guide --channel <slack|discord> working-session | channel-handling
                      (the surface's playbook, then the topic)      layer 2
@@ -52,7 +52,7 @@ user message
                      (each read when its situation arises)         layer 2
 ```
 
-Layer 1 is the only thing OpenClaw injects automatically; everything in layer 2 is pulled in by explicit `alignfirst assistant guide` commands run through `exec`. The dispatcher routes on the turn metadata: `channel: "webchat"` for an app conversation, `topic_id` for a thread. The dispatcher is read **first** and is purely procedural; the `alignfirst assistant guide code` output is read later, once per session, as a prerequisite of workspace setup or at the first delegation of a session without one. The entry point stays free of its protocol vocabulary (see [writing-instructions-for-openclaw.md](./writing-instructions-for-openclaw.md)). The guide also carries the completion procedure for backgrounded runs, so it sits in the delegating session's transcript when the completion turn arrives. How that turn is started is OpenClaw's business, not the plugin's; see [openclaw-plugin.md](./openclaw-plugin.md).
+Layer 1 is the only thing OpenClaw injects automatically; everything in layer 2 is pulled in by explicit `alignfirst assistant guide` commands run through `exec`. The entry guide routes on the turn metadata: `channel: "webchat"` for an app conversation, `topic_id` for a thread. It is read **first** and is purely procedural; the `alignfirst assistant guide code` output is read later, once per session, as a prerequisite of workspace setup or at the first delegation of a session without one. The entry point stays free of its protocol vocabulary (see [writing-instructions-for-openclaw.md](./writing-instructions-for-openclaw.md)). The guide also carries the completion procedure for backgrounded runs, so it sits in the delegating session's transcript when the completion turn arrives. How that turn is started is OpenClaw's business, not the plugin's; see [openclaw-plugin.md](./openclaw-plugin.md).
 
 ## The channel session only bootstraps a thread
 

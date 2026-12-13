@@ -4,7 +4,7 @@ A code review, above all, guarantees that the codebase stays healthy. This persp
 
 ## Repository Conventions
 
-The orchestrator gives you the repo's coding conventions (instruction files, coding-style skills). Flag only explicit violations, citing the rule. Convention adherence is the strongest quality signal available: it is written down, so it is not a matter of taste.
+The review lead gives you the repo's coding conventions (instruction files, coding-style skills). Flag only explicit violations, citing the rule. Convention adherence is the strongest quality signal available: it is written down, so it is not a matter of taste.
 
 Also check consistency by example: does the new code match its neighbors in structure, error handling, and naming? Correct but mismatched code is a finding.
 

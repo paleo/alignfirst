@@ -25,6 +25,8 @@ import {
   nonblankString,
   nonEmptyString,
   nonNegativeNumber,
+  object,
+  optional,
   parseShape,
   positiveNumber,
   shapeError,
@@ -46,10 +48,12 @@ const ROOT_KEYS = [
   "devServer",
   "project",
   "sync",
+  "watch",
 ];
 const DEV_SERVER_KEYS = ["defaultMaxDurationMinutes"];
 const PROJECT_KEYS = ["root"];
 const SYNC_KEYS = ["archiveDays", "retryMs"];
+const WATCH_KEYS = ["judge"];
 // compat(aligndev): remove in v1
 const LEGACY_ROOT_KEYS = ["cliVersion", "projectsRoot", "code"];
 
@@ -77,6 +81,7 @@ export interface Settings extends LoadedSettings {
   devServer?: DevServerSettings;
   project?: ProjectSettings;
   sync?: SyncSettings;
+  watch?: WatchSettings;
 }
 
 export interface DevServerSettings {
@@ -97,6 +102,17 @@ export interface ProjectsRoot {
 export interface SyncSettings {
   archiveDays?: number;
   retryMs?: number;
+}
+
+export interface WatchSettings {
+  /** The judge of every command watch added without `--judge-profile`. */
+  judge?: ProfileChoice;
+}
+
+/** A profile of `code.profiles` and, optionally, one of the models it accepts. */
+export interface ProfileChoice {
+  profile: string;
+  model?: string;
 }
 
 export interface IgnoredSetting {
@@ -306,6 +322,7 @@ function loadSettings(ctx: SettingsContext): Settings {
   const project = readSection(load, "project", PROJECT_KEYS, raw.project);
   const root = project && readProjectsRoot(load, "project.root", "project.root", project.root);
   const sync = readSection(load, "sync", SYNC_KEYS, raw.sync);
+  const watch = readSection(load, "watch", WATCH_KEYS, raw.watch);
   return {
     path: load.path,
     ...(cliVersion === undefined ? {} : { cliVersion }),
@@ -315,6 +332,7 @@ function loadSettings(ctx: SettingsContext): Settings {
     ...(devServer === undefined ? {} : { devServer: readDevServer(load, devServer) }),
     ...(project === undefined ? {} : { project: root === undefined ? {} : { root } }),
     ...(sync === undefined ? {} : { sync: readSync(load, sync) }),
+    ...(watch === undefined ? {} : { watch: readWatch(load, watch) }),
     ignored: load.ignored,
   };
 }
@@ -520,6 +538,15 @@ function readSync(load: FileLoad, section: Record<string, unknown>): SyncSetting
     ...(archiveDays === undefined ? {} : { archiveDays }),
     ...(retryMs === undefined ? {} : { retryMs }),
   };
+}
+
+function readWatch(load: FileLoad, section: Record<string, unknown>): WatchSettings {
+  const shape = object<ProfileChoice>(
+    { profile: nonblankString, model: optional(nonblankString) },
+    (path, key) => warnUnknownSettingOf(load, path, key),
+  );
+  const judge = readValue(load, "watch.judge", shape, section.judge);
+  return judge === undefined ? {} : { judge };
 }
 
 /** `~/` expands to the home; a relative path resolves against the directory of the file. */

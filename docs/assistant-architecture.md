@@ -1,6 +1,6 @@
 ---
 title: AlignFirst Assistant Architecture
-summary: How the assistant commands of `alignfirst` work internally — settings, coding sessions and adapters, unified workspace delegation, project inventory and port claims.
+summary: How the assistant commands of `alignfirst` work internally — settings, coding sessions and adapters, non-interactive assistants and dispatchers, unified workspace delegation, project inventory and port claims.
 read_when:
   - onboarding to the AlignFirst Assistant code
   - changing how `alignfirst code` launches, tracks or terminates a coding agent
@@ -8,15 +8,38 @@ read_when:
   - changing `~/.alignfirst/settings.json` or how it loads
   - changing assistant workspace preparation or cleanup instructions
   - changing how the assistant's harness or the guide platform is resolved
+  - changing the render facts of the guide, the entry guide or the `dispatcher` topic
+  - changing the `assistant` section of `alignfirst.json` or `alignfirst assistant context`
   - changing the project inventory, its scan or port claims
   - adding a coding agent
   - changing the model memory or the remembered model lists
   - changing the compatibility layer of the former `aligndev` names
+  - changing the caller identity or the live registry
+  - changing non-interactive assistants, the dispatcher, `alignfirst assistant new|resume|status|tree` or the role of a run
 ---
 
 # AlignFirst Assistant Architecture
 
-The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, and `project` inventories the host's projects. The assistant also uses AlignFirst's unified workspace lifecycle. Its users are agents, so `--help` and the guides are the user reference. This document covers what they leave out. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation and usage; `alignfirst setup guide settings` documents the settings.
+The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, and `project` inventories the host's projects. The assistant also uses AlignFirst's unified workspace lifecycle. Its users are agents, so `--help` and the guides are the user reference. This document covers what they leave out. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation and usage; `alignfirst setup guide settings` documents the settings.
+
+## Vocabulary
+
+The code, the help, the guides and the docs give each notion one name.
+
+| Term | Meaning |
+| --- | --- |
+| assistant | The session that talks with the user and delegates the coding to agents. An assistant that works on a request carries its ticket. |
+| dispatcher | A kind of assistant. It hands tickets to assistants, each on a ticket of its own, tracks them, and relays answers and reviews. It carries no ticket and holds no authority on the work. |
+| user | The person who decides on the work of an assistant. |
+| interactive | Said of an assistant the user talks to in its conversation. |
+| non-interactive | Said of an assistant started by `alignfirst assistant new`: nobody answers during its run. A dispatcher, a person or an automation started it. |
+| question channel | Where and how a non-interactive assistant asks the user: the text of `assistant.questionChannel` in the project's `alignfirst.json`. |
+| owner | The caller of the CLI that a run or a watch belongs to. |
+| headless | Said of a harness that runs without its user interface, such as `codex exec`. A fact about the harness, never about the assistant. |
+| entry guide | The page `alignfirst assistant guide` prints without a topic. |
+| review lead | In the review protocol (`alignfirst guide review`), the agent that scopes the review, runs the reviewers and writes the report. |
+
+The pairs are independent: a dispatcher is interactive or non-interactive, as any assistant. The relation to a dispatcher is said with a verb or a possessive, as in "the assistants it started".
 
 ## Source Structure
 
@@ -24,29 +47,36 @@ Paths are relative to `packages/alignfirst`.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/assistant/assistant-cli.ts` | The `assistant` group: `guide` and `context`. |
+| `src/assistant/assistant-cli.ts` | The `assistant` group: `guide`, `context`, and the routing of `new`, `resume` and `status` to the `code` engine. |
+| `src/assistant/tree.ts` | `alignfirst assistant tree`: the running assistants that the caller started, from the live registry. |
+| `src/assistant/project-settings.ts` | The `assistant` section of `alignfirst.json`, with its defaults. |
 | `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation, and the guide platform derived from it. |
 | `src/assistant/guide/` | `alignfirst assistant guide [--channel <surface>]`: topics by context and the template renderer. |
-| `src/assistant/guide/global-instructions.ts` | The dispatcher's global section, built from `~/.alignfirst/ASSISTANTS.md`. |
+| `src/assistant/guide/global-instructions.ts` | The global section of the entry guide, built from `~/.alignfirst/ASSISTANTS.md`. |
 | `src/settings.ts` | `~/.alignfirst/settings.json`: one document, valid or warning, and the old settings file. |
-| `src/code/` | `alignfirst code` (`code-cli.ts`): arguments, prompt, run, session file, adapters, models, quota. |
+| `src/code/` | `alignfirst code` (`code-cli.ts`): arguments, prompt, run, session file, adapters, models, quota. The engine of `assistant new`, `resume` and `status` too. |
+| `src/code/run-role.ts` | The role of a run, `agent` or `assistant`, and the command group that owns it. |
 | `src/code/code-settings.ts` | The shape of the `code` section and the load-time checks of a profile. |
 | `src/code/code-config.ts` | Reference validation, effective selection and child environment. |
 | `src/code/harness-environment.ts` | Each coding agent's markers, session variables and native directory variable, read by detection and by the child environment. |
-| `src/delegated-agent.ts` | The guard against delegated agents. |
+| `src/delegated-agent.ts` | The guards against delegated agents, and against an assistant started without `--dispatcher` or an OpenClaw caller for `assistant new` and `resume`. |
+| `src/caller-identity.ts` | The session that calls the CLI, which owns watches. |
+| `src/activity.ts` | The live registry: one record per long command running on the machine. |
+| `src/process-probe.ts` | Whether a recorded process is conclusively gone, for session files and the registry. |
+| `src/watch/` | `alignfirst watch`; see [Watch Architecture](watch-architecture.md). |
 | `src/memory/` | The model memory: the SQLite adapter and the `store` table. |
 | `src/project/` | `alignfirst project` (`project-cli.ts`): discovery, status, port claims and free-port lookup. |
 | `src/legacy-names.ts` | The detector of the former names, for `doctor` and the `setup status` report. |
 | `@alignfirst/workspace/git` | Shared Git inventory/path helpers; lifecycle commands belong to `alignfirst workspace`. |
-| `templates/assistant/` | The dispatcher, the playbook (`playbook/`) and the guides (`code.md`, `project.md`), rendered per platform and surface. |
+| `templates/assistant/` | The entry guide, the playbook and its topics (`playbook/`), and the guides (`code.md`, `project.md`), rendered per platform and surface. |
 
 The package has two command forms, resolved once per invocation through `@alignfirst/docmap/invocation`. `ctx.form` is the caller's own form: `npx -y alignfirst` under npm, the bare `alignfirst` from a direct launch under Node.js or Bun. Templates render it through `{{CMD}}`, and delegated prompts use it too. `ctx.runnerForm` is the caller's package runner with an explicit package, `npx -y alignfirst` or `bunx --bun alignfirst` from a direct launch: it names a command that must run without the installed CLI, such as `install`. The native coding agent keeps its own executable policy and prerequisites.
 
 The assistant commands call the rest of the package in-process. `readConfigReport` and `reportDirectory` (`src/commands/config.ts`) give the configuration reports, `checkEffectivePlans` (`src/commands/plans.ts`) the work-files gate, `openTicket` and `renderTicketCatchup` (`src/commands/ticket.ts`) and `reserveSideTicket` (`src/plans/ticket.ts`) the tickets, and `runContext`, with its output captured, the companion context. The entry of each group converts the errors into `CliError` through `toCliError` (`src/cli-error.ts`), which keeps the exit codes.
 
-A render has a platform and a surface under `openclaw` (`--channel slack|discord|app`). The platform derives from the assistant's harness: `openclaw` for the `openclaw` harness, `codingAgent` otherwise. Under `codingAgent`, the render also carries the assistant's harness, absent when unrecognized. Without a topic, `alignfirst assistant guide` prints the dispatcher. `alignfirst assistant guide project` prints the projects guide on both platforms. They are the only `openclaw` renders without a surface. `code` without `--channel` renders the `app` surface, for operators who validate profiles outside any session. `--channel` alone prints the surface's playbook. The entry topics, `working-session` and `channel-handling`, print the playbook first. The topics are keyed by context: `thread` (Slack and Discord), `app`, `codingAgent`. `{{GUIDE}}` renders as `<form> assistant guide --channel <surface>` or `<form> assistant guide`, so every later guide call keeps the surface. `{{BACKGROUND_COMMAND_JSON}}` renders the JSON string of a quiet background `<form> code new`, and `{{PROJECTS_ROOT}}` the `project.root` setting as written.
+A render has a platform and a surface under `openclaw` (`--channel slack|discord|app`). The platform derives from the assistant's harness: `openclaw` for the `openclaw` harness, `codingAgent` otherwise. Under `codingAgent`, the render also carries the assistant's harness, absent when unrecognized. Without a topic, `alignfirst assistant guide` prints the entry guide, `playbook/entry.md`, which routes the session to its entry topic. `alignfirst assistant guide project` prints the projects guide on both platforms. They are the only `openclaw` renders without a surface. `code` without `--channel` renders the `app` surface, for operators who validate profiles outside any session. `--channel` alone prints the surface's playbook. The entry topics, `working-session`, `channel-handling` and `dispatcher`, print the playbook first. The topics are keyed by context: `thread` (Slack and Discord), `app`, `codingAgent`. `servedPlaybookTopics` (`topics.ts`) gives the topics of a render. It serves `dispatcher` under `codingAgent` only, to every session except a non-interactive assistant started without `--dispatcher`. Elsewhere `dispatcher` is an unknown topic, and the topic list of the error leaves it out. `{{GUIDE}}` renders as `<form> assistant guide --channel <surface>` or `<form> assistant guide`, so every later guide call keeps the surface. `{{BACKGROUND_COMMAND_JSON}}` renders the JSON string of a quiet background `<form> code new`, and `{{PROJECTS_ROOT}}` the `project.root` setting as written.
 
-The dispatcher ends with a global section, built from `<home>/.alignfirst/ASSISTANTS.md`, where `<home>` is the home of the invocation. The path is fixed. No other render carries the section, `guide code` and the entry topics included:
+The entry guide ends with a global section, built from `<home>/.alignfirst/ASSISTANTS.md`, where `<home>` is the home of the invocation. The path is fixed. No other render carries the section, `guide code` and the entry topics included:
 
 | Platform | File has content | File is absent or blank |
 | --- | --- | --- |
@@ -69,15 +99,20 @@ Variants sit in blocks, each marker alone on its line. A block names a fact, and
 - A platform block, `{{#oc}}` or `{{#codingAgent}}`, sits at the top level.
 - A surface block, `{{#ocSlack}}`, `{{#ocDiscord}}` or `{{#ocApp}}`, and `{{#ocThread}}` never sit inside a `{{#codingAgent}}` block.
 - A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}` or `{{#agy}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. It holds for the assistant's harness; every harness block holds when the harness is unrecognized.
-- `{{#conversation}}` sits anywhere.
+- `{{#conversation}}`, `{{#interactive}}` and `{{#nonInteractive}}` sit anywhere.
 
-`ocThread` and `conversation` are derived: `ocThread` holds on Slack and Discord, `conversation` on `app` and under `codingAgent`.
+`ocThread` and `conversation` are derived: `ocThread` holds on Slack and Discord, `conversation` on `app` and under `codingAgent`. `sessionFactsOf` derives the two session facts from the environment, under `codingAgent` only:
 
-Playbook-topic rendering reads no project report and performs no guide-file discovery. It requires `project.root`, the value of `{{PROJECTS_ROOT}}`, for every topic under `openclaw` and for `project-lifecycle` alone under `codingAgent`. Every platform asks the assistant to run `alignfirst assistant context` once per project and per session, from the session workplace or from PROJECT_PATH, and again from the settled workplace when it differs. AlignFirst prints project guidance, then the project's assistant guide in an `<assistant-instructions scope="project">` block carrying its absolute path. The guide is the optional `ASSISTANTS.md`; a missing or blank guide leaves the guidance alone. Editing uses `locations.assistantInstructionsFile` from `alignfirst config --json` in the selected worktree; it always names the file to read, edit or create. Assistant instructions and coding-agent context remain distinct. The `code` topic still reads the report in the actual cwd for independent project profile selection.
+- `nonInteractive` holds with `ALIGNFIRST_ASSISTANT_ID` set, for an assistant that `assistant new` started. `interactive` holds otherwise, always under `openclaw`. A `{{#nonInteractive}}` block gives a local instruction wherever the non-interactive reader must act differently; ["Non-interactive prose"](openclaw-assistant/writing-instructions-for-openclaw.md#non-interactive-prose) gives the rules of these blocks.
+- `dispatcher` holds for a non-interactive run with `ALIGNFIRST_DISPATCHER=1`. The role has no block. It serves the `dispatcher` topic, and it sets `{{ENTRY_TOPIC}}`, a placeholder of the entry guide alone: the entry topic that a non-interactive run is sent to, `dispatcher` or `working-session`.
+
+Every guide other than the entry guide and the `dispatcher` topic therefore renders the same text for both kinds of assistant, which a test of `test/assistant/guide-renders-suite.ts` asserts. Nothing tells the role of an interactive session: its entry guide prints both routes (see [The Role of a Session](#the-role-of-a-session)). The `watch --guide` render shares the renderer without the session facts.
+
+Playbook-topic rendering reads no project report and performs no guide-file discovery. It requires `project.root`, the value of `{{PROJECTS_ROOT}}`, for every topic under `openclaw` and for `project-lifecycle` alone under `codingAgent`. Every platform asks the assistant to run `alignfirst assistant context` once per project and per session, from the session workplace or from PROJECT_PATH, and again from the settled workplace when it differs. AlignFirst prints project guidance, a `# Assistant Settings` section, then the project's assistant guide in an `<assistant-instructions scope="project">` block carrying its absolute path. The settings section always prints, with two fixed lines that a non-interactive assistant and a dispatcher read: `QUESTION_CHANNEL: <text>`, or `QUESTION_CHANNEL: none.` without the `assistant.questionChannel` property, then `Dispatcher: at most <n> tickets in parallel; auto-merge <enabled|disabled>.`. The guides call the question channel QUESTION_CHANNEL, after the label of its line. `resolveAssistantProjectSettings` holds the defaults: 2 tickets, auto-merge disabled. The guide is the optional `ASSISTANTS.md`; a missing or blank guide leaves the guidance alone. Editing uses `locations.assistantInstructionsFile` from `alignfirst config --json` in the selected worktree; it always names the file to read, edit or create. Assistant instructions and coding-agent context remain distinct. The `code` topic still reads the report in the actual cwd for independent project profile selection.
 
 ### Delegated Agents
 
-`code new` and `code resume` set `ALIGNFIRST_DELEGATED_AGENT=1` in the required layer of the child environment, which a profile's `unset` or `env` cannot change. Under that variable, `main` refuses `code` and `assistant guide` before parsing their arguments (`assertNotDelegatedAgent`), with exit code 1. `assistant context`, `project` and every other command stay available. Delegated agents run the test suites, so every test helper and script that spawns the built CLI removes the variable from the child environment.
+`code new` and `code resume` set `ALIGNFIRST_DELEGATED_AGENT=1` in the required layer of the child environment, which a profile's `unset` or `env` cannot change. Under that variable, `main` refuses `code`, `assistant guide`, `assistant new` and `assistant resume` before parsing their arguments (`assertNotDelegatedAgent`), with exit code 1. `assistant context`, `assistant status`, `assistant tree`, `project`, `watch` and every other command stay available. Delegated agents run the test suites, so every test helper and script that spawns the built CLI removes the variable from the child environment.
 
 ## Settings
 
@@ -91,7 +126,7 @@ The release resolution reads `cliVersion`, `autoUpdate` and `preferInstalled` be
 
 A file that cannot be read, is not valid JSON or holds no object blocks the CLI. `main` calls `assertSettingsFilesValid` before the pin check, and every command fails with `Error: invalid settings file <path>: <reason>` and exit code 1. The check only parses, so a command that reads no settings still prints no property warning.
 
-Read-only commands skip the check, to diagnose and repair the file: `--help`, `--version`, `doctor`, `config`, `setup guide` and `setup status`; bare `setup` also skips it to print its redirect. `code status` skips it too, so an assistant can watch its running agents during a repair. So does the help of every command: `--help` or `-h` before any `--` terminator. Without a parsable file, `code --help` prints its usage and the diagnostic instead of the profile-dependent part. `doctor` reports the file in its `Settings` section, and the `setup status` report in its `Assistant` item. A loader that meets the file records the diagnostic in `invalidFile`, without a warning.
+Read-only commands skip the check, to diagnose and repair the file: `--help`, `--version`, `doctor`, `config`, `setup guide` and `setup status`; bare `setup` also skips it to print its redirect. `code status`, `assistant status` and `assistant tree` skip it too, so an assistant can watch its running agents and the assistants it started during a repair. `code status` and `assistant status` also skip the pin check. So does the help of every command: `--help` or `-h` before any `--` terminator. Without a parsable file, `code --help` prints its usage and the diagnostic instead of the profile-dependent part. `doctor` reports the file in its `Settings` section, and the `setup status` report in its `Assistant` item. A loader that meets the file records the diagnostic in `invalidFile`, without a warning.
 
 The old settings file follows the same rule while it is in use. A `settings.json` that does not parse counts as defining `code` and `project`, so the old file never replaces it.
 
@@ -134,9 +169,9 @@ Unknown keys at the root, in each section, in each profile and in each quota obj
 - An Antigravity assistant runs every `alignfirst` command outside its sandbox (`BypassSandbox: true`) and launches through `run_command` as a background task (`IsDaemon: false`). Antigravity wakes it with a system message when the command exits. Pi work does not certify or replace these integrations.
 - A persistent Pi assistant uses the generic `background` tool to launch an ordinary quoted CLI command with `--quiet` and a unique per-run `--meta`. The guide owns those flags, not the extension. A notice triggers a handle-ownership check, then exact-file or unique-key `status --result` retrieval from the original worktree. The assistant's harness and the agent's harness are independent. See [Pi Extensions](pi-extensions.md) for package and native delivery boundaries.
 
-The prompt reaches the agent through stdin. An adapter may wrap it (`formatInput`), as `agy` does with one `user` event line. A new Codex session's prompt opens with a run context. It tells the agent that ending its turn kills its subagents and background commands, so it must wait for them first. The other agents get none: their harness waits for that work and wakes them (see [Background work](#coding-agents)). The effective profile starts with a copy of the caller environment and removes what a package launcher injected: `NODE` when it equals `npm_node_execpath`, verified forced-Bun shim directories from PATH with their matching runtime metadata, every lowercase `npm_*` variable, `INIT_CWD`, and the leading run of PATH entries that end in `node_modules/.bin` or `node-gyp-bin`. Uppercase variables such as `NPM_TOKEN` stay. It then removes its `unset`, then applies literal `env` values and the directory selection (set a resolved string or remove the native variable for null), strips every harness's session identity, then applies the required values: the adapter's, and `ALIGNFIRST_DELEGATED_AGENT`. `buildAgentEnv` owns this order; Claude's background-wait ceiling always wins. Ordinary Bun installations and explicit profile PATH overrides remain intact. This external-process baseline also applies to explicit quota sources. The finalized `CodeConfig.childEnv` reaches model discovery, adapter state, spawn and Codex rollout lookup. Caller environments are immutable; run metadata contains no environment snapshot.
+The prompt reaches the agent through stdin. An adapter may wrap it (`formatInput`), as `agy` does with one `user` event line. A new Codex session's prompt opens with a run context. It tells the agent that ending its turn kills its subagents and background commands, so it must wait for them first. The other agents get none: their harness waits for that work and wakes them (see [Background work](#coding-agents)). The effective profile starts with a copy of the caller environment and removes what a package launcher injected: `NODE` when it equals `npm_node_execpath`, verified forced-Bun shim directories from PATH with their matching runtime metadata, every lowercase `npm_*` variable, `INIT_CWD`, and the leading run of PATH entries that end in `node_modules/.bin` or `node-gyp-bin`. Uppercase variables such as `NPM_TOKEN` stay. It then removes its `unset`, then applies literal `env` values and the directory selection (set a resolved string or remove the native variable for null), strips every harness's session identity and the three role variables (`ALIGNFIRST_DELEGATED_AGENT`, `ALIGNFIRST_ASSISTANT_ID`, `ALIGNFIRST_DISPATCHER`), then applies the required values: the adapter's, and the role variables of the run (see [Environment](#environment)). `buildAgentEnv` owns this order; Claude's background-wait ceiling always wins. Ordinary Bun installations and explicit profile PATH overrides remain intact. This external-process baseline also applies to explicit quota sources. The finalized `CodeConfig.childEnv` reaches model discovery, adapter state, spawn and Codex rollout lookup. Caller environments are immutable; run metadata contains no environment snapshot.
 
-`HARNESS_ENVIRONMENTS` (`src/code/harness-environment.ts`) lists each coding agent's markers and the session variables it gives the commands it runs. Stripping removes every name of every harness, whatever the value, and both assistant harness variables. Harness session variables go because the child starts its own session of its harness, with its own identity. `AI_AGENT` therefore always goes: it names the agent that runs the command. The Claude Code row is a bounded set, so user settings such as `CLAUDE_CODE_USE_BEDROCK` stay. Some variables pass through on purpose:
+`HARNESS_ENVIRONMENTS` (`src/code/harness-environment.ts`) lists each coding agent's markers, its session ID variable (see [Caller Identity](#caller-identity)) and the other session variables it gives the commands it runs. Stripping removes every name of every harness, whatever the value, and both assistant harness variables. Harness session variables go because the child starts its own session of its harness, with its own identity. `AI_AGENT` therefore always goes: it names the agent that runs the command. The Claude Code row is a bounded set, so user settings such as `CLAUDE_CODE_USE_BEDROCK` stay. Some variables pass through on purpose:
 
 - `TRACEPARENT` and `TRACESTATE` nest the child's trace under the assistant's tool call that launched it.
 - Host-app identity variables, such as Paseo's `PASEO_AGENT_ID`, `PASEO_WORKSPACE_ID` and `PASEO_AGENT_CWD`, stay because the child gets no identity in the host app: it acts there as the assistant's hands. Under Paseo, `paseo run` from the child runs in the assistant's workspace, `paseo send` is signed as the assistant, and `schedule --target self` reaches the assistant, which outlives the child.
@@ -144,9 +179,11 @@ The prompt reaches the agent through stdin. An adapter may wrap it (`formatInput
 
 A profile's `unset` removes any of them.
 
+A run without `RunConfig.sessionFilePath` keeps no transcript and seals nothing, at completion or on termination. Its only caller is the judge of a command watch, through `runOneShot` (`src/code/one-shot.ts`): see [The Judge](watch-architecture.md#the-judge).
+
 ### Session File
 
-The session file is the durable handoff of a run. Its frontmatter holds `profile` (named selection or null), `agent`, the user-facing `model`, the `effort` (null for the native default; an absent key reads as null), `sessionId`, `status` (`running`, then `succeeded` or `failed`) and an optional `exitReason` (`completed`, `error`, `terminated`, `auth_required` or `wake_cap`); a `---- Result ----` block closes it. The block lists every completed response oldest first, separated by `---- Later result ----`. Each non-empty Claude `result`, each Pi assistant message ending with `stop` and Antigravity's successful `result` count as a response. Earlier responses also precede failure or termination text. The completion turn reads it with `alignfirst code status --result`. A response containing `---- Result ----` on its own line can be truncated by status because the legacy format also uses that line as its boundary. Fixing this ambiguity requires unambiguous payload framing with legacy-file support; it remains a follow-up limitation. String metadata containing control characters is JSON-quoted on one physical line, preserving embedded newlines in exact profile/model names through completion and resume.
+The session file is the durable handoff of a run. Its frontmatter holds `role` and the keys of an assistant run (see [Session File of an Assistant](#session-file-of-an-assistant)), `profile` (named selection or null), `agent`, the user-facing `model`, the `effort` (null for the native default; an absent key reads as null), `sessionId`, `status` (`running`, then `succeeded` or `failed`) and an optional `exitReason` (`completed`, `error`, `terminated`, `auth_required` or `wake_cap`); a `---- Result ----` block closes it. The block lists every completed response oldest first, separated by `---- Later result ----`. Each non-empty Claude `result`, each Pi assistant message ending with `stop` and Antigravity's successful `result` count as a response. Earlier responses also precede failure or termination text. The completion turn reads it with `alignfirst code status --result`. A response containing `---- Result ----` on its own line can be truncated by status because the legacy format also uses that line as its boundary. Fixing this ambiguity requires unambiguous payload framing with legacy-file support; it remains a follow-up limitation. String metadata containing control characters is JSON-quoted on one physical line, preserving embedded newlines in exact profile/model names through completion and resume.
 
 Each new record carries `machineId`, a random UUID read from `~/.alignfirst/machine-id`, created on first use by writing a temporary file and hard-linking it into place. Concurrent creators read the winning id. An empty or unreadable file is an error; older records read as `machineId: null`.
 
@@ -199,7 +236,7 @@ A new protocol session needs a ticket. `--no-ticket` reserves the next side tick
 
 ## Coding Agents
 
-Four adapters (`claude-agent.ts`, `codex-agent.ts`, `pi-agent.ts`, `agy-agent.ts`) build CLI arguments, parse streams and recognize authentication failures. Antigravity runs one turn per process in its stream form (`--input-format stream-json --output-format stream-json`) and resumes from any directory. Pi runs in RPC mode (`pi --mode rpc`, verified on Pi 1.9.0), preserves its native conversation for resume, and requires that resume use the recorded directory. Its adapter defines the runner's `drive` hook, so stdin stays open: the adapter sends `get_state`, reads the session ID from its response, then sends the prompt. Pi reads stdin only after its extensions' startup handlers, so a dialog before that response cannot be answered: the adapter fails the run, and the runner stops Pi as for a missing identity. The other adapters define no `drive`; the runner writes their prompt and closes stdin. The Pi adapter sets `PI_JOBS_HARNESS=1` and runs the [harness loop](pi-extensions.md#harness-protocol): with `@alignfirst/pi-jobs` loaded, Pi keeps running while its background jobs run. Each of its ten wake turns adds a transcript line, and the tenth asks for a wrap-up. The adapter then closes stdin, and Pi's shutdown stops the jobs still running. A successful run that still held work after the wrap-up records `exitReason: wake_cap`, with status `succeeded` and exit code `0`. Without the extension, the run ends at its first settlement. The extension is not an adapter dependency.
+Four adapters (`claude-agent.ts`, `codex-agent.ts`, `pi-agent.ts`, `agy-agent.ts`) build CLI arguments, parse streams and recognize authentication failures. Antigravity runs one turn per process in its stream form (`--input-format stream-json --output-format stream-json`) and resumes from any directory. Pi runs in RPC mode (`pi --mode rpc`, verified on Pi 1.9.0), preserves its native conversation for resume, and requires that resume use the recorded directory. Its adapter defines the runner's `drive` hook, so stdin stays open: the adapter sends `get_state`, reads the session ID from its response, then sends the prompt. Pi reads stdin only after its extensions' startup handlers, so a dialog before that response cannot be answered: the adapter fails the run, and the runner stops Pi as for a missing identity. The other adapters define no `drive`; the runner writes their prompt and closes stdin. The Pi adapter sets `PI_JOBS_HARNESS=1` and runs the [harness loop](pi-extensions.md#harness-protocol): with `@alignfirst/pi-jobs` loaded, Pi keeps running while its background jobs run. Each wake turn adds a transcript line. An agent run has ten, and the tenth asks for a wrap-up; an assistant run has no cap. The adapter then closes stdin, and Pi's shutdown stops the jobs still running. A successful run that still held work after the wrap-up records `exitReason: wake_cap`, with status `succeeded` and exit code `0`. Without the extension, the run ends at its first settlement. The extension is not an adapter dependency.
 
 - **Permissions:** normal runs use Claude's `--permission-mode auto`, Codex's `--sandbox workspace-write` or Antigravity's auto mode, which no flag selects. The profile's `skipPermissions` selects their bypass flags. Antigravity's sandbox hides the main checkout of a linked worktree, and with it the repository that `git` needs. A normal Antigravity run from a linked worktree therefore adds the git common directory through `--add-dir`, when `git rev-parse --git-common-dir` differs from `--git-dir`. Antigravity starts its shell in the workspace directory that sorts first by path, which an added directory can be: with any `--add-dir`, the adapter opens the prompt with the working directory to run commands in. Pi uses ordinary OS permissions and saved project trust, without forced approval; that setting has no effect on Pi.
 - **Models:** Each profile has built-in aliases, from the biggest model to the smallest. Claude's `fable`, `opus`, `sonnet`, `haiku` pass unchanged. Codex's `astra`, `sol`, `terra`, `luna` map to `gpt-{latest}-<alias>`, and Antigravity's `carbon`, `neon`, `hydrogen` to `gemini-{latest}-<alias>`. A Pi profile has the aliases of its `modelFamilies`, which maps a family (`gpt`, `claude` or `gemini`) to the text placed before the family's pattern: a Pi provider, with an optional gateway prefix. The `gemini` family adds `flash`, which Antigravity does not serve. A nonempty profile `models` replaces the accepted names. Otherwise a profile accepts its built-in aliases plus its `modelAliases` names, in that order. The `code` guide shows the list as biggest first. A Pi profile that declares nothing accepts no model and runs Pi's own default. A chosen name is validated against the accepted names, expanded once through `modelAliases` (`expandModelAlias`), replaced with its pattern when the result is a built-in alias (`expandBuiltInAlias`), then passed to the executable resolver. Without `--model`, new sessions use profile `defaultModel`, else the child's default; resumes retain and validate the latest recorded model, ignoring new-session defaults. A disallowed retained name requires `--model`; null retains the native conversation default. Current alias mappings apply to retained names. The file records the chosen name, or `null` for the child's default.
@@ -208,7 +245,7 @@ Four adapters (`claude-agent.ts`, `codex-agent.ts`, `pi-agent.ts`, `agy-agent.ts
 - **Effort:** `resolveEfforts(harness, efforts)` in `efforts.ts` returns a profile's accepted levels: its nonempty `efforts`, else the built-in levels of its harness. The adapters pass the level unchanged: Claude `--effort <level>`, Codex `-c model_reasoning_effort="<level>"` (a TOML string, before `resume`), Pi `--thinking <level>` (it overrides a thinking suffix of `--model`), Antigravity `--effort <level>`. Selection follows the model: `--effort`, else for a new session the profile's `defaultEffort`, else none. A resume retains and validates the latest recorded effort; a level the profile no longer accepts requires `--effort`, and null stays null. Claude and Codex apply the level to one invocation, so every run passes the effective effort. No level is checked against the model.
 - **Background work:** after the agent's turn, `claude -p` waits for its background subagents and commands, then wakes it for another turn. By default, it kills that work after 10 minutes of idle waiting; Claude runs set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` to wait until it ends. Each turn closes with its own `result` event, and the session file keeps every completed response. Antigravity also waits for a non-daemon background command or a subagent and wakes the agent, but closes the run with a single `result`. Pi's harness keeps Pi running while its jobs run (see [Pi Extensions](pi-extensions.md#harness-protocol)). `codex exec` exits when its turn ends, which stops its subagents and background commands.
 - **Resume:** the report and latest relevant session record are read before profile resolution. The same latest record supplies profile, native agent, model, effort, ticket and cwd decisions. Same-agent and active-run guards precede ticket/session-directory side effects and catalog subprocesses. Claude, Codex and Antigravity track expected native IDs from `RunConfig.resume`; a missing or changed identity fails permanently. The runner then stops the child at once, for every adapter: `SIGTERM`, then `SIGKILL` after the termination grace. For Antigravity, an unknown `--conversation` starts a new conversation, whose different ID arrives at `init`, before the model is called: the prompt never executes. Pi checks the session ID that `get_state` returns, and keeps its real-cwd guard. No account fallback or replacement conversation is accepted. Agentless legacy sessions remain readable but need a new session.
-- **Selection:** `resolveCodeConfig(settings, env, { project, explicit, recorded })` returns the effective `profile`, harness, normalized launch settings, retained typed quota settings and finalized `childEnv`. It resolves the assistant's harness, validates the references, then selects for new sessions, help, `guide code` and quota: `--profile` → project registry selection → on resume, the latest recorded named profile → the assistant's profile. The assistant's profile applies its `defaultAgentProfile`, followed once, or itself. Without an assistant's profile, a Claude Code, Codex, Pi or Antigravity harness uses its built-in defaults, and an `openclaw` or unrecognized harness uses `code.fallbackProfile`. Without that key, the error names the remedies; with one enabled coding-agent profile, it prints the line to add. A named reference never falls through: a missing, disabled, `openclaw` or ignored target fails and names its origin. No inheritance or profile merging occurs. A per-agent flag never chooses the harness.
+- **Selection:** `resolveCodeConfig(settings, env, { project, explicit, recorded, assistant })` returns the effective `profile`, harness, normalized launch settings, retained typed quota settings and finalized `childEnv`. It resolves the assistant's harness, validates the references, then selects for new sessions, help, `guide code` and quota: `--profile` → project registry selection → on resume, the latest recorded named profile → the assistant's profile. The assistant's profile applies its `defaultAgentProfile`, followed once, or itself. Without an assistant's profile, a Claude Code, Codex, Pi or Antigravity harness uses its built-in defaults, and an `openclaw` or unrecognized harness uses `code.fallbackProfile`. Without that key, the error names the remedies; with one enabled coding-agent profile, it prints the line to add. A named reference never falls through: a missing, disabled, `openclaw` or ignored target fails and names its origin. No inheritance or profile merging occurs. A per-agent flag never chooses the harness. An assistant run selects otherwise; see [Profile and Harness](#profile-and-harness).
 - **The assistant's profile:** under `openclaw`, the enabled `openclaw` profile. It describes an assistant and launches nothing: it accepts `harness`, a required `defaultAgentProfile` and `disabled`. Under a coding agent, the enabled profiles of that harness whose `configDir` is compatible with the session's native directory variable, read from the caller environment: null an unset variable, a path the same directory after normalization. A variable set to the native default path does not match null. Profiles with an omitted `configDir` match anything and are candidates only without such an exact match. Among several candidates, the one flagged `default: true` wins; without a flag, the launch fails and lists them.
 - **Detection:** `HARNESS_ENVIRONMENTS` is the single source of markers and session variables. Claude uses `CLAUDECODE=1`, Codex `CODEX_THREAD_ID`, Pi `PI_CODING_AGENT=true` or `AI_AGENT=pi`, Antigravity `ANTIGRAVITY_AGENT=1`. Both Pi markers count as one harness. Several detected harnesses leave the assistant's harness unrecognized, so only a named profile applies, `code.fallbackProfile` included. Native directory variables map through `CONFIG_DIRECTORY_VARIABLES` in `src/code/harness-environment.ts`; `agy` has none. Environment/path validation rejects NUL, invalid names, overlapping env/unset and config-directory conflicts.
 - **Directory selection:** coding profiles and enabled quota sources accept `configDir?: string | null`. Omitted/undefined inherits the caller's native variable unless `env` or `unset` changes it; otherwise native defaults apply. Strings normalize against the settings directory and supplied home, then set `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR`. An `agy` profile or quota source rejects `configDir`: Antigravity keeps one store under `~/.gemini` and one account per OS user. Every enabled `agy` profile therefore describes an Antigravity session, through the omitted-`configDir` path. Null remains explicit in loaded/resolved settings and removes only the corresponding variable through the shared environment-construction helper. Both null and strings conflict with that variable in `env`/`unset`. Caller environments and stored `unset` arrays remain unchanged; other path fields stay string-only.
@@ -284,6 +321,138 @@ After the walk, `reportDirectory` reads the configuration report of each main-wo
 Only a main worktree's range counts; a range declared in a linked worktree counts once it reaches the main worktree. `doctor` compares every project range with every other across the whole inventory.
 
 `alignfirst project ports` prints the claimed ranges sorted by first port, with paths relative to the root. `alignfirst project free-ports --size <n> --within <first>..<last>` returns the lowest block of that size inside the caller's bounds that overlaps no project range of the scan. The bounds come from the deployment's or the team's instructions; the settings hold no machine range. The size is the project's port range: port names × expected concurrent workspaces. Unreadable projects never fail either command: the text form warns on stderr, and the JSON form lists their relative paths under `unknown`. This lookup does not reserve ports. The preparation that `alignfirst setup guide assistant-project` describes writes the block in the selected configuration's `devServer.ports`. The inventory reads nested `config.conventions`, accepts full authored recipes and inventories `workspace.portRange` without evaluating scripts.
+
+## Caller Identity
+
+`resolveCallerIdentity` (`src/caller-identity.ts`) names the session that calls the CLI. Watches belong to it. It reads the environment in this order, an empty value counting as unset:
+
+1. `ALIGNFIRST_ASSISTANT_ID`: the key is `assistant:<id>`, for a non-interactive assistant.
+2. The session ID variable of the single detected harness: `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` (also Codex's marker), `PI_SESSION_ID` or `ANTIGRAVITY_CONVERSATION_ID`. The key is `<harness>:<value>`.
+3. Otherwise there is no identity: a plain terminal, OpenClaw, or several detected harnesses. A command that needs an owner then takes `--owner <key>`.
+
+The session ID variables are stripped from every child environment with the other session variables, so a delegated agent gets its own identity from its own harness session.
+
+## Non-Interactive Assistants and Dispatchers
+
+`assistant new`, `resume` and `status` run the `code` engine with the role `assistant`: `runAssistant` hands them to `runCode(ctx, args, "assistant")`, and `CodeContext.role` carries the role. One engine serves both roles: adapters, profiles, models, environment construction, session file, result block, termination, authentication failure and the work-files gate. The role changes the following.
+
+- **Arguments:** `new` accepts `--ticket`, `--message`, `--message-file`, `--dispatcher` (mutually exclusive with `--ticket`) and the run options `--profile`, `--model`, `--effort`, `--quiet` and `--meta`. `resume <sessionId>` accepts the same without `--ticket` and `--dispatcher`. The strict parser rejects `--protocol`, `--catchup` and `--no-ticket`; `quota` and `models` do not exist. The help of each command is the usage of the group. Errors, the failure diagnostic and the recorded `command` name `alignfirst assistant`.
+- **Ticket:** `--ticket`, or the recorded one on resume. An assistant gets no ticket inferred from its message, no catch-up and no `## Project context` section. The ticket opening, the model and effort selection, the companion creation and the sandbox directories apply as for an agent.
+
+### Environment
+
+The required layer of the child environment depends on the role:
+
+| Role | Required layer |
+| --- | --- |
+| `agent` | The adapter's values and `ALIGNFIRST_DELEGATED_AGENT=1`. |
+| `assistant` | The adapter's values, `ALIGNFIRST_ASSISTANT_ID=<id>`, and `ALIGNFIRST_DISPATCHER=1` for a dispatcher. |
+
+`buildAgentEnv` removes the three role variables before the required layer, so neither the caller nor a profile's `env` can set or keep them. `new` draws the assistant ID, 8 lowercase hexadecimal characters, from `randomBytes`, and takes the dispatcher role from `--dispatcher`. `resume` restores both from the latest record of the session, so the assistant keeps its role and the watches its ID owns. A record without an `assistantId` fails.
+
+### The Role of a Session
+
+The CLI knows the role of a non-interactive run from its environment. It keeps no record of the role of a caller, and `assistant guide` has no option for it.
+
+| Caller | `assistant guide` (entry guide) | `assistant guide dispatcher` | `assistant new`, `assistant resume` | Held by |
+| --- | --- | --- | --- | --- |
+| Non-interactive assistant started with `--dispatcher` | Prints the dispatcher route only | Served | Accepted | The CLI, from `ALIGNFIRST_DISPATCHER=1` |
+| Non-interactive assistant started without it | Prints the working-session route only | Refused, as an unknown topic | Refused, exit code 1 | The CLI, from `ALIGNFIRST_ASSISTANT_ID` set and `ALIGNFIRST_DISPATCHER` unset |
+| Interactive coding-agent session | Prints both routes | Served | Accepted | Its guides only |
+| No assistant: a terminal, a cron, a CI job | Prints both routes | Served | Accepted; `--profile` is required without a recognized harness | Nothing to hold |
+| Delegated coding agent | Refused | Refused | Refused | The CLI, from `ALIGNFIRST_DELEGATED_AGENT=1` |
+| OpenClaw session | Prints the OpenClaw routes | Not served | Refused | The CLI, from the `openclaw` harness |
+
+The CLI cannot tell an interactive dispatcher from another interactive session. For an interactive session, the role therefore rests on the guides: the entry guide opens the dispatcher route only on the user's request to dispatch, in so many words, and the dispatcher guide keeps a dispatcher away from the working-session guide.
+
+`main` runs `assertNotDelegatedAgent`, then `assertMayStartAssistant`, before parsing the arguments. The second refuses `assistant new` and `assistant resume` with exit code 1 to an assistant started without `--dispatcher`, under the `openclaw` harness, and with an invalid harness variable. `assistant status` and `assistant tree` stay available to every caller.
+
+### Profile and Harness
+
+`selectAssistantProfile` takes `--profile`, else the recorded named profile, else the built-ins of the caller's harness for a recorded null, else the caller's own assistant profile without following its `defaultAgentProfile`, else the built-ins of the caller's harness. The project registry selection applies to agents only. A caller with an unrecognized harness passes `--profile`.
+
+A `codex` profile fails after the selection: `codex exec` exits when its turn ends, which kills the background runs an assistant depends on. The supported harnesses keep the session alive while its background work runs:
+
+- `claude` waits for its background commands and wakes the session, without a limit.
+- `pi` stays alive through the harness loop, which has no wake-turn cap for an assistant run and wakes it at each ended job, while others still run. It requires `@alignfirst/pi-jobs` in the Pi installation.
+- `agy` waits for a non-daemon background command, wakes the session, and closes the run with a single `result`.
+
+### Session File of an Assistant
+
+An assistant run writes its session file at the same location as an agent run, named `<stamp>.assistant.md` (`.assistant.running.md` while it runs). Older releases take the newest `<stamp>.md` as the latest agent run; the infix keeps an assistant run out of that lookup, on a machine that shares the work files too. Four keys tell the roles apart:
+
+| Key | Value |
+| --- | --- |
+| `role` | `agent` or `assistant`. An absent key reads as `agent`. |
+| `assistantId` | The assistant ID; null for an agent. |
+| `owner` | The caller identity key of the launcher, or null. Recorded for agent runs too. |
+| `dispatcher` | The run is a dispatcher; false for an agent. |
+
+Each group reads the records of its own role. `runCodeCommand` filters them before the resume lookup and the launch guards. A session ID or a session file of the other role fails and names the command that serves it. `status --ticket` and `--no-ticket` select the newest file of the role: `findNewestSessionFile` reads the role from the name. `--meta` selects the newest matching record of the role. `assistant status` adds `assistantId` and `owner` to the metadata. An assistant run has no protocol, so the protocol guard ignores it.
+
+### Prompt of an Assistant
+
+A new assistant session receives a `## Run context` section, then its message under `## Current instruction`. The run context tells it that it is an AlignFirst Assistant started by `<form> assistant new`, that it runs non-interactively and its final message is its report to whoever started it, and to run `<form> assistant guide` and follow it. For `agy`, a line before the guide command asks for `BypassSandbox: true` on every `<form>` command, because the sandbox hides the CLI. A resumed session receives its message alone.
+
+### Live Evidence
+
+`scripts/assistant-live-acceptance.mjs` runs real non-interactive assistants in three scenarios: `watch`, `question` and `route`. [Pi Extensions](pi-extensions.md#checks) describes its use.
+
+- **`agy` 1.5.29, 2026-12-11, before the script.** A headless session ran as a non-interactive assistant with the adapter's arguments, without the delegated-agent flag, once with `--dangerously-skip-permissions` and once in the sandboxed mode. Both runs read the assistant guides, launched `alignfirst code new --quiet` as a background task, ended the turn, were woken by Antigravity's system message, read `code status --result` and closed with one `result`. In the sandboxed mode, the first `alignfirst` command failed with "command not found" until the session read the sandbox rule of the guide. The agent runs lasted 15 seconds, so a long wait and a sequence of wakes stayed unverified.
+- **`agy` 1.5.29, 2026-12-11, `watch` scenario.** The profile ran with `--dangerously-skip-permissions` and the model `neon`. The session made two coding runs and waited on its watch between them. It ended a turn after each background launch and was woken three times, the second after a wait of 2 hours, and closed with `Outcome: done` after 2h2m28s. Antigravity gives one `result` that joins the messages of every turn without a separator, so the report follows the earlier messages in `assistant status --result`. The sandboxed mode was not run through the script, nor were a resume or a dispatcher.
+- **`pi` 1.9.0, 2026-12-11, `watch` scenario.** The profile ran in Pi's ordinary OS access, with the model `sol` and the installed `@alignfirst/pi-jobs`. The harness loop took three wake turns, the second after a wait of 2 hours, and the session closed with `Outcome: done` after 2h2m2s. The result lists the four turn messages, separated by `---- Later result ----`.
+- **`pi` 1.10.0, 2026-12-12, `question` scenario.** The profile ran in Pi's ordinary OS access, with the model `sol`. The ten checks passed in 51 seconds. The assistant that lacked a ticket ID wrote a ticket-ID question to the channel file and ended with `Outcome: waiting for an answer`. So did the assistant whose project instructions say to ask the user for a value. `assistant resume` then continued that session with the answer, and the run ended with `Outcome: done`, the answer and the requested line count in its report.
+- **`claude` 2.1.341, 2026-12-12, `route` scenario.** The profile ran with `--dangerously-skip-permissions` and the model `haiku`. The three checks passed: the request to dispatch reached `dispatcher`, and the request that names three tickets and the opening without a request each reached `working-session`. Each session made its call within four seconds of its start.
+- **`pi` 1.10.0, 2026-12-13, `watch` scenario.** Re-run after the harness loop gained `wakeWhileRunning`, in Pi's ordinary OS access, with the model `sol` and the installed `@alignfirst/pi-jobs`. All eight checks passed in 2h2m5s (three wake turns, four results in the record).
+
+The script runs left no watch and no activity record behind. `claude` has no live evidence as a non-interactive assistant.
+
+#### The loop of a dispatcher
+
+A non-interactive dispatcher ran on 2026-12-12 on real platforms: a temporary GitLab project with a one-job pipeline on shared runners, and a Linear workspace through a launcher passed with `--cli`. The dispatcher and its assistants ran on `pi` 1.10.0, in Pi's ordinary OS access, with the model `sol` and the effort `high`. `assistant new --dispatcher --profile pi` started it from an environment without a role or a harness variable, in the project's main worktree. The project set `maxParallelTickets` to 2 and its question channel to a comment on the ticket. Each of the two passes had a list of two trivial tickets as its scope. One account played the user and ran the dispatcher.
+
+The first pass ran with auto-merge disabled and lasted 15m50s. The second ran with auto-merge enabled and lasted 10m23s.
+
+1. **Claim and start.** The dispatcher assigned each ticket to its account, moved it to the in-progress status and started one assistant per ticket, two at a time.
+2. **To a merge request.** Each assistant opened a merge request with a green pipeline and reported `Outcome: done`, in 3 to 7 minutes.
+3. **Question.** One ticket lacked a decision. Its assistant posted the question as a comment on the ticket and ended with `Outcome: waiting for an answer` after 57 seconds. The dispatcher added an issue watch. The answer posted on the ticket resumed the assistant one minute later, the interval of the watch.
+4. **Human review.** With auto-merge disabled, each merge request went to the code-review status under a watch. A change request posted as a comment on one merge request resumed the ticket's assistant one minute later. It pushed the change, answered on the merge request and reported `Outcome: done` 4 minutes later. After the user merged both merge requests, the dispatcher removed each workspace, refreshed the main worktree and closed each ticket.
+5. **Merge gate.** With auto-merge enabled, the dispatcher recorded the head commit of each merge request, checked the pipeline and the workspace, and launched one agent run on the orange flags. It merged the merge request without a flag with `glab mr merge --sha`, on the recorded commit. It posted the flag of the one that adds a dependency as a comment and sent it to human review. It closed that ticket after the user's merge.
+6. **End.** Each pass ended with `Outcome: done` and a report ticket by ticket. No watch, workspace or activity record was left.
+7. **Without a user or an identity.** The dispatcher ran non-interactively, and `assistant tree --all` showed it under `terminal`.
+
+The thirteen pipelines of the project passed, so the CI path was exercised.
+
+A first attempt of the first pass showed a defect, fixed before the two passes above. The harness loop of Pi woke a session only once none of its jobs ran. The dispatcher kept `watch next` in the background and never learned that its assistants had exited. An assistant run now wakes at each ended job (`wakeWhileRunning`, [Pi Extensions](pi-extensions.md#harness-protocol)). In that attempt, the dispatcher had also added a list watch on the ready tickets under a list scope; the guide now ties that watch to the project scope.
+
+The run does not prove:
+
+- the interactive dispatcher beyond its route;
+- the project scope, which stands until the user stops it, and the epic scope;
+- a dispatcher started by a dispatcher;
+- a dispatcher or an assistant on `claude` or `agy`;
+- a compaction of the dispatcher's session;
+- an `Outcome: failed`, questions left in a report, and a ticket left out;
+- an approval or a review verdict: the review was a comment, since one account played both parts.
+
+## Live Registry
+
+`src/activity.ts` lists the long commands running on the machine. A command writes `<home>/.alignfirst/activity/<uuid>.json` when it starts (`openActivity`), and removes it on `close` or on the exit of its process. Writing and removing a record are best-effort: an I/O failure is ignored silently, so the registry never blocks, fails or alters the exit code of a run. The record holds `kind` (`agent`, `assistant` or `watch`), `owner` (the caller identity key of the launcher, or null), `assistantId`, `pid` and `pidStartTime` of the CLI process, `cwd`, `ticket`, the absolute `sessionFile` and `startedAt`.
+
+`listActivity` returns the live records. It deletes a record whose process is conclusively gone, with the probe that seals stale session files (`isProcessGone`, `src/process-probe.ts`): probing the pid returns `ESRCH`, or its Linux start time differs from the recorded one. A file that does not parse is skipped, not deleted.
+
+The writers are `code new`, `code resume`, `assistant new`, `assistant resume` and `watch next`. `runSession` opens the record of a run once its session file exists, with the kind of its role, its real working directory and the absolute path of the running session file. A `finally` closes it. The termination path ends with `process.exit`, which the exit handler covers.
+
+### The Tree
+
+`alignfirst assistant tree [--all] [--json]` (`src/assistant/tree.ts`) reads the live records, the stored watches of each node (`listWatches`) and one `ps -A -o pid=,ppid=,rss=` call, which runs only when an assistant record is live. `buildAssistantTrees` builds the trees from them without side effects:
+
+- The root is the caller identity key, null for a caller without identity.
+- A node is a live `assistant` record whose `owner` is the key of the root or of another node, under which it hangs. Its own key is `assistant:<id>`.
+- The root and each node carry their live agent records, their stored watch count, and `waiting` when a live `watch` record has their key as owner.
+- `--all` builds one tree per owner that is not a live assistant. A null owner prints as `terminal`.
+
+`--json` prints the root, or the array of roots with `--all`, with the memory in bytes. The counts cover what the CLI launched: a harness's native subagents and background commands are invisible to it. The memory of a node sums the resident memory of its CLI process and every descendant, its agents and the assistants it started included. It misses detached processes, is null when `ps` fails, and the text form labels it approximate. The root has no memory figure.
 
 ## Former Names
 

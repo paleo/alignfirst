@@ -38,7 +38,8 @@ Then install the command skills. They call the installed CLI:
 npx skills add https://github.com/paleo/alignfirst --global \
   --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill alassistant
+  --skill alcatchupaad --skill alcatchupspec --skill alassistant \
+  --skill aldispatcher
 ```
 
 Without the installed CLI, such as on native Windows, use [the `npx` variant](packages/alignfirst/README.md#the-npx-variant) of the skills.
@@ -59,6 +60,7 @@ These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:`
 | Catch up and AAD | `/alcatchupaad <request>` | Load ticket history, then start AAD. |
 | Catch up and spec | `/alcatchupspec <request>` | Load ticket history, then start specification. |
 | AlignFirst Assistant | `/alassistant <request>` | Turn your session into an assistant that delegates the coding to agent sessions. |
+| Dispatcher | `/aldispatcher <request>` | Turn your session into a dispatcher that hands each ticket to an assistant of its own and tracks them. |
 
 ## `alignfirst` CLI
 

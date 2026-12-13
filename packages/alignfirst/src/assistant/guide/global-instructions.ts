@@ -6,8 +6,9 @@ import { errorMessage, isNodeError } from "../../errors.js";
 
 const HEADING = "## Global assistant instructions";
 
-// The dispatcher's last section, built from `~/.alignfirst/ASSISTANTS.md`. The content never passes
-// through the template renderer, so placeholders and block markers written by the user stay literal.
+// The last section of the entry guide, built from `~/.alignfirst/ASSISTANTS.md`. The content never
+// passes through the template renderer, so placeholders and block markers written by the user stay
+// literal.
 export function renderGlobalInstructions(home: string, platform: Platform): string | undefined {
   const path = join(home, ".alignfirst", "ASSISTANTS.md");
   const content = readContent(path);

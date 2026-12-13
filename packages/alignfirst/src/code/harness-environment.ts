@@ -13,9 +13,9 @@ export const CONFIG_DIRECTORY_VARIABLES: Readonly<Record<CodingAgent, string | u
 export const HARNESS_ENVIRONMENTS: Record<CodingAgent, HarnessEnvironment> = {
   claude: {
     markers: [{ name: "CLAUDECODE", value: "1" }],
+    sessionIdVariable: "CLAUDE_CODE_SESSION_ID",
     sessionVariables: [
       "AI_AGENT",
-      "CLAUDE_CODE_SESSION_ID",
       "CLAUDE_CODE_CHILD_SESSION",
       "CLAUDE_CODE_SESSION_ATTENDED",
       "CLAUDE_PID",
@@ -36,6 +36,7 @@ export const HARNESS_ENVIRONMENTS: Record<CodingAgent, HarnessEnvironment> = {
   },
   codex: {
     markers: [{ name: "CODEX_THREAD_ID" }],
+    sessionIdVariable: "CODEX_THREAD_ID",
     sessionVariables: [
       "CODEX_SESSION_ID",
       "CODEX_CI",
@@ -49,20 +50,15 @@ export const HARNESS_ENVIRONMENTS: Record<CodingAgent, HarnessEnvironment> = {
       { name: "PI_CODING_AGENT", value: "true" },
       { name: "AI_AGENT", value: "pi" },
     ],
-    sessionVariables: [
-      "PI_SESSION_ID",
-      "PI_SESSION_FILE",
-      "PI_PROVIDER",
-      "PI_MODEL",
-      "PI_REASONING_LEVEL",
-    ],
+    sessionIdVariable: "PI_SESSION_ID",
+    sessionVariables: ["PI_SESSION_FILE", "PI_PROVIDER", "PI_MODEL", "PI_REASONING_LEVEL"],
   },
   agy: {
     markers: [{ name: "ANTIGRAVITY_AGENT", value: "1" }],
+    sessionIdVariable: "ANTIGRAVITY_CONVERSATION_ID",
     sessionVariables: [
       "ANTIGRAVITY_AGENTAPI_EXE",
       "ANTIGRAVITY_APP_DATA_DIR",
-      "ANTIGRAVITY_CONVERSATION_ID",
       "ANTIGRAVITY_CSRF_TOKEN",
       "ANTIGRAVITY_LS_ADDRESS",
       "ANTIGRAVITY_LS_VERSION",
@@ -76,6 +72,8 @@ export const HARNESS_ENVIRONMENTS: Record<CodingAgent, HarnessEnvironment> = {
 export interface HarnessEnvironment {
   // One matching marker identifies a session of the harness.
   markers: readonly EnvironmentMarker[];
+  // The identity of the session, which the caller identity of the CLI reads.
+  sessionIdVariable: string;
   // What the harness gives the commands it runs, besides its markers.
   sessionVariables: readonly string[];
 }

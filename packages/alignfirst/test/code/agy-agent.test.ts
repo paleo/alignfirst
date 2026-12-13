@@ -5,6 +5,7 @@ import type { RunConfig } from "../../src/code/run-agent.js";
 
 const adapter = createAgyAdapter();
 const BASE: RunConfig = {
+  role: "agent",
   prompt: "do the thing",
   sessionFilePath: "/tmp/x.md",
   authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },
@@ -49,6 +50,26 @@ describe("Antigravity argv", () => {
     ],
   ])("builds the stream-json argv for %s", (_name, config, options) => {
     expect(adapter.buildArgs({ ...BASE, ...config })).toEqual([...STREAM_FLAGS, ...options]);
+  });
+});
+
+describe("Antigravity restricted run", () => {
+  it("denies the shell, file, web-fetch and MCP actions for this session only", () => {
+    const args = adapter.buildArgs({ ...BASE, restrictTools: true });
+    expect(args).not.toContain("--dangerously-skip-permissions");
+    expect(JSON.parse(args[args.indexOf("--settings") + 1])).toEqual({
+      permissions: {
+        deny: [
+          "command(*)",
+          "read_file(*)",
+          "write_file(*)",
+          "read_url(*)",
+          "execute_url(*)",
+          "download_url(*)",
+          "mcp(*)",
+        ],
+      },
+    });
   });
 });
 

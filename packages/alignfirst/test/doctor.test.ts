@@ -225,18 +225,21 @@ describe("doctor command", () => {
     expect(levelOf(result.stdout, blocking)).toBe("error");
   });
 
-  it("reports the alassistant skill at info level without expecting it", async () => {
-    const home = temp();
-    const root = join(home, ".agents", "skills");
-    installSkill(root, "alspec", "4.0.0");
-    const absent = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-    expect(levelOf(absent.stdout, "Skills: alassistant")).toBe("info");
+  it.each(["alassistant", "aldispatcher"])(
+    "reports the %s skill at info level without expecting it",
+    async (skill) => {
+      const home = temp();
+      const root = join(home, ".agents", "skills");
+      installSkill(root, "alspec", "4.0.0");
+      const absent = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+      expect(levelOf(absent.stdout, `Skills: ${skill}`)).toBe("info");
 
-    installSkill(root, "alassistant", "1.0.1");
-    const present = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-    expect(levelOf(present.stdout, "alassistant 1.0.1")).toBe("info");
-    expect(present.stdout).toContain(root);
-  });
+      installSkill(root, skill, "1.0.1");
+      const present = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+      expect(levelOf(present.stdout, `${skill} 1.0.1`)).toBe("info");
+      expect(present.stdout).toContain(root);
+    },
+  );
 });
 
 describe("doctor legacy names", () => {

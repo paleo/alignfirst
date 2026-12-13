@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -57,6 +58,7 @@ import {
 } from "../../src/code/session-file.js";
 import type { CodeConfig } from "../../src/code/code-config.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
+import { listActivity } from "../../src/activity.js";
 import { createMemory, type Memory, memoryPath } from "../../src/memory/memory.js";
 import { makeSink, writeConfig, writeRegistry, writeSettings } from "../helpers.js";
 import {
@@ -284,6 +286,23 @@ describe("validateSessionArgs", () => {
   ])("rejects %j (%s)", (tokens, agent, models) => {
     expect(validate(tokens, agent, models)).toBeDefined();
   });
+
+  // An assistant has no --protocol: the error must not send it to one.
+  it.each([[["new"]], [["resume", "s"]], [["new", "--message", "  "]]])(
+    "requires a message of an assistant run without naming --protocol: %j",
+    (tokens) => {
+      const command = parseCodeArgs(tokens, "alignfirst", "assistant");
+      if (command.kind !== "session") throw new Error(`expected a session, got ${command.kind}`);
+      const error = validateSessionArgs(
+        command.args,
+        [],
+        resolveEfforts("claude", undefined),
+        "assistant",
+      );
+      expect(error).toBeDefined();
+      expect(error).not.toContain("--protocol");
+    },
+  );
 
   it.each<[string[], CodingAgent?, string[]?]>([
     [["new", "-m", "go", "--model", "opus"]],
@@ -755,6 +774,7 @@ describe("buildRunConfig", () => {
 
   function build(overrides: Partial<RunInput>): RunConfig {
     return buildRunConfig({
+      role: "agent",
       args: parse(["new", "--message", "go"]),
       code: CODE,
       report: buildReport("/proj", { companion: COMPANION }),
@@ -1338,9 +1358,205 @@ describe("launches", () => {
   });
 });
 
+describe("assistant runs", () => {
+  const CALLER = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "caller" };
+  let base: string;
+  let home: string;
+  let project: string;
+  let plans: string;
+  let fake: FakeAgent;
+  beforeEach(() => {
+    base = makeTempDir();
+    home = join(base, "home");
+    project = join(base, "project");
+    plans = join(project, ".plans");
+    mkdirSync(plans, { recursive: true });
+    writeConfig(home, { code: { harness: "claude" } });
+    const bin = join(base, "bin");
+    // The fake records the role variables it receives and the live registry while it runs.
+    fake = installFakeAgent(
+      base,
+      "claude",
+      `printf '%s\\n' "id=\${ALIGNFIRST_ASSISTANT_ID-}" "dispatcher=\${ALIGNFIRST_DISPATCHER-}" "delegated=\${ALIGNFIRST_DELEGATED_AGENT-}" > ${quote(join(bin, "role.txt"))}
+cat "$HOME"/.alignfirst/activity/*.json > ${quote(join(bin, "activity.json"))}
+${CLAUDE_RESULT}`,
+    );
+  });
+
+  async function run(group: "assistant" | "code", tokens: string[], env: NodeJS.ProcessEnv = {}) {
+    const stdout = makeSink();
+    const stderr = makeSink();
+    const code = await main({
+      argv: ["node", "alignfirst", group, ...tokens],
+      cwd: project,
+      home,
+      env: { PATH: fake.path, ...CALLER, ...env },
+      modelResolver: async (_agent, model) => model,
+      stdout,
+      stderr,
+    });
+    return { code, stdout: stdout.text(), stderr: stderr.text() };
+  }
+
+  function records(): SessionRecord[] {
+    return listSessionRecords(plans, readMachineId(home));
+  }
+
+  function newest(): SessionRecord {
+    return records().reduce((a, b) => (a.frontmatter.startedAt >= b.frontmatter.startedAt ? a : b));
+  }
+
+  function received(name: string): string {
+    return readFileSync(join(base, "bin", name), "utf8");
+  }
+
+  async function startAssistant(tokens: string[] = [], env: NodeJS.ProcessEnv = {}) {
+    const result = await run("assistant", ["new", "-m", "go", ...tokens], env);
+    expect(result.code, result.stderr).toBe(0);
+    return newest();
+  }
+
+  const REFUSED: [string, NodeJS.ProcessEnv][] = [
+    ["a delegated agent", { ALIGNFIRST_DELEGATED_AGENT: "1" }],
+    ["an assistant started without --dispatcher", { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" }],
+    ["an OpenClaw assistant", { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" }],
+  ];
+
+  // A missing guard lets any assistant start assistants, without limit.
+  it.each(REFUSED)("refuses new and resume to %s", async (_caller, env) => {
+    await startAssistant();
+    const before = records().length;
+    for (const tokens of [
+      ["new", "-m", "go", "--profile", "test"],
+      ["resume", "session-1", "-m", "more", "--profile", "test"],
+    ]) {
+      expect((await run("assistant", tokens, env)).code).toBe(1);
+    }
+    expect(records()).toHaveLength(before);
+  });
+
+  it("lets a non-interactive dispatcher start an assistant, as its owner", async () => {
+    await startAssistant([], { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" });
+    expect(newest().frontmatter.owner).toBe("assistant:a1b2c3d4");
+  });
+
+  // A dispatcher carries no ticket, so combining both flags must fail before opening a ticket dir.
+  it("refuses assistant new with both --dispatcher and --ticket", async () => {
+    const result = await run("assistant", ["new", "--dispatcher", "--ticket", "7", "-m", "go"]);
+    expect(result.code).toBe(1);
+    expect(records()).toHaveLength(0);
+    expect(existsSync(join(plans, "7"))).toBe(false);
+  });
+
+  it.each(REFUSED)("keeps status and tree available to %s", async (_caller, env) => {
+    await startAssistant();
+    for (const tokens of [["status", "--no-ticket"], ["tree"]]) {
+      const result = await run("assistant", tokens, env);
+      expect(result.code, result.stderr).toBe(0);
+    }
+  });
+
+  it("selects among agent runs for code status --ticket", async () => {
+    const sessions = join(plans, "7", "_sessions");
+    writeInitialSessionFile(
+      join(sessions, "20260829-115529.md"),
+      statusFrontmatter({ ticket: "7", sessionId: "agent-session" }),
+    );
+    writeInitialSessionFile(
+      join(sessions, "20260829-120000.assistant.md"),
+      statusFrontmatter({ ticket: "7", sessionId: "assistant-session", role: "assistant" }),
+    );
+    const result = await run("code", ["status", "--ticket", "7"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("sessionId: agent-session");
+  });
+
+  it.each<["assistant" | "code", string, string]>([
+    ["code", "assistant-session", "alignfirst assistant resume"],
+    ["assistant", "agent-session", "alignfirst code resume"],
+  ])("refuses %s resume of a session of the other role", async (group, sessionId, command) => {
+    const sessions = join(plans, "_sessions");
+    writeInitialSessionFile(
+      join(sessions, "20260829-115529.md"),
+      statusFrontmatter({ sessionId: "agent-session", protocol: null }),
+    );
+    writeInitialSessionFile(
+      join(sessions, "20260829-120000.assistant.md"),
+      statusFrontmatter({
+        sessionId: "assistant-session",
+        protocol: null,
+        role: "assistant",
+        assistantId: "1a2b3c4d",
+      }),
+    );
+    const result = await run(group, ["resume", sessionId, "-m", "more"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(command);
+    expect(records()).toHaveLength(2);
+  });
+
+  // A new identity would orphan the assistant's watches.
+  it("resumes with the recorded identity and role, under the current caller", async () => {
+    const started = await startAssistant(["--dispatcher"]);
+    const { assistantId } = started.frontmatter;
+    expect(assistantId).toMatch(/^[0-9a-f]{8}$/);
+    const resumed = await run("assistant", ["resume", "session-1", "-m", "more"], {
+      CLAUDE_CODE_SESSION_ID: "other-caller",
+    });
+    expect(resumed.code, resumed.stderr).toBe(0);
+    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=1\ndelegated=\n`);
+    expect(newest().frontmatter).toMatchObject({
+      role: "assistant",
+      assistantId,
+      dispatcher: true,
+      owner: "claude:other-caller",
+    });
+  });
+
+  it("holds a registry record while it runs, and none after", async () => {
+    const started = await startAssistant(["--ticket", "7"]);
+    expect(JSON.parse(received("activity.json"))).toMatchObject({
+      kind: "assistant",
+      owner: "claude:caller",
+      assistantId: started.frontmatter.assistantId,
+      ticket: "7",
+      sessionFile: started.path.replace(/\.md$/, ".running.md"),
+    });
+    expect(listActivity(home)).toEqual([]);
+  });
+
+  it("completes code new and resume when the activity registry cannot be written", async () => {
+    fake = installFakeClaude(base);
+    mkdirSync(join(home, ".alignfirst"), { recursive: true });
+    writeFileSync(join(home, ".alignfirst", "activity"), "not a directory\n");
+
+    const started = await run("code", ["new", "-m", "go"]);
+    expect(started.code, started.stderr).toBe(0);
+    expect(newest().frontmatter.status).toBe("succeeded");
+
+    const resumed = await run("code", ["resume", "session-1", "-m", "more"]);
+    expect(resumed.code, resumed.stderr).toBe(0);
+    expect(newest().frontmatter.status).toBe("succeeded");
+  });
+
+  it("completes code new when activity cleanup fails during the run", async () => {
+    const activityDir = join(home, ".alignfirst", "activity");
+    fake = installFakeClaude(base, `chmod 500 ${quote(activityDir)}\n${CLAUDE_RESULT}`);
+
+    try {
+      const started = await run("code", ["new", "-m", "go"]);
+      expect(started.code, started.stderr).toBe(0);
+      expect(newest().frontmatter.status).toBe("succeeded");
+    } finally {
+      if (existsSync(activityDir)) chmodSync(activityDir, 0o700);
+    }
+  });
+});
+
 function statusFrontmatter(overrides: Partial<SessionFrontmatter>): SessionFrontmatter {
   return {
     status: "succeeded",
+    role: "agent",
     agent: "claude",
     profile: null,
     protocol: "review",
@@ -1350,6 +1566,9 @@ function statusFrontmatter(overrides: Partial<SessionFrontmatter>): SessionFront
     sessionId: "sess-42",
     command: "alignfirst code new --protocol review",
     meta: null,
+    assistantId: null,
+    owner: null,
+    dispatcher: false,
     pid: null,
     pidStartTime: null,
     machineId: "test-machine",

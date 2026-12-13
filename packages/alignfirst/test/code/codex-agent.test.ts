@@ -13,6 +13,7 @@ import {
 import type { RunConfig } from "../../src/code/run-agent.js";
 
 const BASE: RunConfig = {
+  role: "agent",
   prompt: "do the thing",
   sessionFilePath: "/tmp/x.md",
   authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },
@@ -58,6 +59,22 @@ describe("Codex argv", () => {
       'model_reasoning_effort="high"',
       "resume",
       "thread-1",
+      "-",
+    ]);
+  });
+
+  it("runs a restricted run in a read-only sandbox, without a shell, a session file or a repository", () => {
+    expect(buildCodexArgs({ ...BASE, restrictTools: true })).toEqual([
+      "exec",
+      "--json",
+      "--sandbox",
+      "read-only",
+      "--disable",
+      "shell_tool",
+      "--disable",
+      "unified_exec",
+      "--ephemeral",
+      "--skip-git-repo-check",
       "-",
     ]);
   });

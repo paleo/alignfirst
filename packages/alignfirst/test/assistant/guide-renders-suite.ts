@@ -1,8 +1,16 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Platform } from "../../src/assistant/harness.js";
-import { isSurface, SURFACES, type Surface } from "../../src/assistant/guide/render-template.js";
-import { guideContextOf, PLAYBOOK_TOPICS } from "../../src/assistant/guide/topics.js";
+import {
+  type ActiveBlocks,
+  isSurface,
+  SURFACES,
+  type Surface,
+  sessionFactsOf,
+} from "../../src/assistant/guide/render-template.js";
+import { servedPlaybookTopics } from "../../src/assistant/guide/topics.js";
 import { NPX_ENV, writeSettings } from "../helpers.js";
 import {
   type Fixture,
@@ -16,6 +24,44 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
   { platform: "codingAgent", label: "codingAgent codex", env: { CODEX_THREAD_ID: "thread" } },
   { platform: "codingAgent", label: "codingAgent pi", env: { PI_CODING_AGENT: "true" } },
   { platform: "codingAgent", label: "codingAgent agy", env: { ANTIGRAVITY_AGENT: "1" } },
+  {
+    platform: "codingAgent",
+    label: "codingAgent claude non-interactive",
+    env: { CLAUDECODE: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent claude non-interactive dispatcher",
+    env: { CLAUDECODE: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent pi non-interactive",
+    env: { PI_CODING_AGENT: "true", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent pi non-interactive dispatcher",
+    env: {
+      PI_CODING_AGENT: "true",
+      ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4",
+      ALIGNFIRST_DISPATCHER: "1",
+    },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent agy non-interactive",
+    env: { ANTIGRAVITY_AGENT: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent agy non-interactive dispatcher",
+    env: {
+      ANTIGRAVITY_AGENT: "1",
+      ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4",
+      ALIGNFIRST_DISPATCHER: "1",
+    },
+  },
 ];
 export const OPENCLAW_VARIANTS: Variant[] = [
   { platform: "openclaw", label: "openclaw", env: { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" } },
@@ -104,6 +150,16 @@ export function describeRenderedGuides(variants: Variant[]): void {
       expect(offenders).toEqual([]);
     });
 
+    // The role of a non-interactive run selects its entry topic and nothing else: a guide that
+    // read it would give two texts to the assistants of one project.
+    it("render the same text with and without the dispatcher role, except the entry guide", () => {
+      const offenders = renders
+        .filter(({ variant, args }) => variant.env.ALIGNFIRST_DISPATCHER === "1" && args.length > 0)
+        .filter((render) => differsWithoutRole(render, renders))
+        .map(nameOf);
+      expect(offenders).toEqual([]);
+    });
+
     it("name only the guide topics served in their context", () => {
       const offenders = renders.flatMap((render) =>
         [...render.stdout.matchAll(GUIDE_CALL)]
@@ -115,10 +171,22 @@ export function describeRenderedGuides(variants: Variant[]): void {
   });
 }
 
-function guideArgsOf({ platform, surface }: Variant): string[][] {
+// The run without the role is served every guide of the run with it, except the dispatcher topic.
+function differsWithoutRole(render: Render, renders: Render[]): boolean {
+  const { ALIGNFIRST_DISPATCHER: _role, ...env } = render.variant.env;
+  const counterpart = renders.find(
+    ({ variant, args }) =>
+      isDeepStrictEqual(variant.env, env) && isDeepStrictEqual(args, render.args),
+  );
+  if (counterpart === undefined) return render.args[0] !== "dispatcher";
+  return counterpart.stdout !== render.stdout;
+}
+
+function guideArgsOf(variant: Variant): string[][] {
+  const { platform, surface } = variant;
   if (platform === "openclaw" && surface === undefined) return [[], ["project"]];
   const channel = surface === undefined ? [] : ["--channel", surface];
-  const topics = PLAYBOOK_TOPICS[guideContextOf({ platform, surface })];
+  const topics = servedPlaybookTopics(activeOf(variant));
   return [
     channel,
     ...(surface === undefined ? [["project"]] : []),
@@ -140,14 +208,20 @@ function nameOf({ variant, args }: Render): string {
   return `\`${["assistant", "guide", ...args].join(" ")}\` (${variant.label})`;
 }
 
-// The dispatcher writes its routes literally: a call that names a surface is checked on that surface.
+// The entry guide writes its routes literally: a call that names a surface is checked on that
+// surface.
 function isServed(
   topic: string | undefined,
   channel: string | undefined,
-  { platform, surface }: Variant,
+  variant: Variant,
 ): boolean {
   if (topic === undefined || topic === "code") return true;
   if (topic === "project") return channel === undefined;
   if (channel !== undefined && !isSurface(channel)) return false;
-  return PLAYBOOK_TOPICS[guideContextOf({ platform, surface: channel ?? surface })].includes(topic);
+  const active = activeOf(variant);
+  return servedPlaybookTopics({ ...active, surface: channel ?? active.surface }).includes(topic);
+}
+
+function activeOf({ platform, surface, env }: Variant): ActiveBlocks {
+  return { platform, surface, ...sessionFactsOf(env, platform) };
 }

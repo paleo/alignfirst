@@ -24,14 +24,16 @@ import {
   renderGuideTemplate,
   SURFACES,
   type Surface,
+  sessionFactsOf,
 } from "./render-template.js";
 import {
+  DISPATCHER_TOPIC,
   ENTRY_TOPICS,
-  guideContextOf,
   PLAYBOOK,
-  PLAYBOOK_DISPATCHER,
+  PLAYBOOK_ENTRY,
   PLAYBOOK_TOPICS,
   SPECIAL_TOPICS,
+  servedPlaybookTopics,
   surfacesServing,
 } from "./topics.js";
 
@@ -97,10 +99,10 @@ The assistant's harness selects the playbook: ${ASSISTANT_HARNESS_VARIABLE} (${H
 when set, else the detected coding agent, else openclaw under OPENCLAW_SHELL=exec. A recognized
 coding-agent harness also selects the harness-specific text of the guides.
 
-Without a topic, prints the dispatcher; with --channel alone, the surface's playbook. When the
+Without a topic, prints the entry guide; with --channel alone, the surface's playbook. When the
 assistant's harness is openclaw, every playbook topic requires --channel, code defaults to
---channel app, and project rejects it. The working-session and channel-handling topics print
-after the playbook.
+--channel app, and project rejects it. The working-session, channel-handling and dispatcher topics
+print after the playbook.
 
 Topics:
   code        The delegation guide for \`${form} code\`.
@@ -110,6 +112,8 @@ Playbook topics, by context:
   thread (openclaw, --channel slack|discord): ${PLAYBOOK_TOPICS.thread.join(", ")}
   app (openclaw, --channel app): ${PLAYBOOK_TOPICS.app.join(", ")}
   codingAgent: ${PLAYBOOK_TOPICS.codingAgent.join(", ")}
+  codingAgent, every session except a non-interactive assistant started without --dispatcher:
+    ${DISPATCHER_TOPIC}
 `;
 }
 
@@ -127,10 +131,11 @@ function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: Command
     platform,
     surface: channel,
     harness: harness === "openclaw" ? undefined : harness,
+    ...sessionFactsOf(ctx.env, platform),
   };
   if (topic === "project") return renderGuideTemplate("project.md", active, ctx.form);
   if (topic === undefined) {
-    if (channel === undefined) return renderDispatcher(active, ctx);
+    if (channel === undefined) return renderEntryGuide(active, ctx);
     return renderPlaybookTemplate(PLAYBOOK, active, ctx);
   }
   if (topic === "code") return renderCodeTopic(withCodeSurface(active), ctx, args.profile);
@@ -157,10 +162,13 @@ function assertChannelUse({ topic, channel }: GuideArgs, platform: Platform): vo
   }
 }
 
-function renderDispatcher(active: ActiveBlocks, ctx: CommandContext): string {
-  const dispatcher = renderPlaybookTemplate(PLAYBOOK_DISPATCHER, active, ctx);
+// `ENTRY_TOPIC` is the entry topic of a non-interactive run, chosen from its role.
+function renderEntryGuide(active: ActiveBlocks, ctx: CommandContext): string {
+  const entryGuide = renderPlaybookTemplate(PLAYBOOK_ENTRY, active, ctx, {
+    ENTRY_TOPIC: active.dispatcher === true ? DISPATCHER_TOPIC : "working-session",
+  });
   const global = renderGlobalInstructions(ctx.home, active.platform);
-  return global === undefined ? dispatcher : `${dispatcher}\n\n${global}`;
+  return global === undefined ? entryGuide : `${entryGuide}\n\n${global}`;
 }
 
 // Operators validate profiles through `guide code` outside any session; the app surface serves them.
@@ -198,7 +206,7 @@ function renderPlaybookTopic(topic: string, active: ActiveBlocks, ctx: CommandCo
 }
 
 function assertPlaybookTopic(topic: string, active: ActiveBlocks): void {
-  const topics = PLAYBOOK_TOPICS[guideContextOf(active)];
+  const topics = servedPlaybookTopics(active);
   if (topics.includes(topic)) return;
   const surfaces = surfacesServing(topic);
   if (active.surface !== undefined && surfaces.length > 0) {
@@ -211,11 +219,19 @@ function assertPlaybookTopic(topic: string, active: ActiveBlocks): void {
   );
 }
 
-function renderPlaybookTemplate(name: string, active: ActiveBlocks, ctx: CommandContext): string {
+function renderPlaybookTemplate(
+  name: string,
+  active: ActiveBlocks,
+  ctx: CommandContext,
+  values: Readonly<Record<string, string>> = {},
+): string {
   const template = `playbook/${name}.md`;
-  if (!needsProjectsRoot(name, active)) return renderGuideTemplate(template, active, ctx.form);
+  if (!needsProjectsRoot(name, active)) {
+    return renderGuideTemplate(template, active, ctx.form, values);
+  }
   return renderGuideTemplate(template, active, ctx.form, {
     PROJECTS_ROOT: requireProjectRoot(assistantSettingsOf(ctx)).written,
+    ...values,
   });
 }
 

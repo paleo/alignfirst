@@ -38,6 +38,19 @@ describe("harness loop", () => {
     expect(feed(loop, status(0, 1))).toEqual([{ type: "wake", last: false }]);
   });
 
+  it("wakes for an ended job while another runs, when the harness asks for it", () => {
+    const loop = createHarnessLoop({ wakeTurns: 10, atCap: "finish", wakeWhileRunning: true });
+    expect(feed(loop, start, status(2, 0), settle)).toEqual([]);
+    expect(feed(loop, status(1, 1))).toEqual([{ type: "wake", last: false }]);
+    expect(feed(loop, start, status(1, 0), settle)).toEqual([]);
+  });
+
+  it("waits for every job by default, even with an ended one", () => {
+    const loop = createHarnessLoop({ wakeTurns: 10, atCap: "pause" });
+    expect(feed(loop, start, status(2, 0), settle, status(1, 1))).toEqual([]);
+    expect(feed(loop, status(0, 2))).toEqual([{ type: "wake", last: false }]);
+  });
+
   it("decides on the settlement of the wake run, not on the recovery before it opens", () => {
     const loop = createHarnessLoop({ wakeTurns: 10, atCap: "pause" });
     expect(feed(loop, start, status(0, 1), settle)).toEqual([{ type: "wake", last: false }]);
