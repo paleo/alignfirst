@@ -29,18 +29,11 @@ export interface Activity {
 }
 
 // Writes the record of this process. `close` removes it; so does the exit of the process.
+// Best-effort: the registry serves `assistant tree` and must never fail or alter a run.
 export function openActivity(home: string, input: ActivityInput): Activity {
-  const directory = activityDirectory(home);
-  mkdirSync(directory, { recursive: true });
-  const path = join(directory, `${randomUUID()}.json`);
-  const record: ActivityRecord = {
-    ...input,
-    pid: process.pid,
-    pidStartTime: readPidStartTime(process.pid),
-    startedAt: new Date().toISOString(),
-  };
-  writeFileAtomically(path, `${JSON.stringify(record, undefined, 2)}\n`);
-  const remove = () => rmSync(path, { force: true });
+  const path = writeActivityRecord(home, input);
+  if (path === undefined) return { close() {} };
+  const remove = () => removeFile(path);
   process.on("exit", remove);
   return {
     close() {
@@ -48,6 +41,36 @@ export function openActivity(home: string, input: ActivityInput): Activity {
       remove();
     },
   };
+}
+
+function writeActivityRecord(home: string, input: ActivityInput): string | undefined {
+  try {
+    const directory = activityDirectory(home);
+    mkdirSync(directory, { recursive: true });
+    const path = join(directory, `${randomUUID()}.json`);
+    const record: ActivityRecord = {
+      ...input,
+      pid: process.pid,
+      pidStartTime: readPidStartTime(process.pid),
+      startedAt: new Date().toISOString(),
+    };
+    writeFileAtomically(path, `${JSON.stringify(record, undefined, 2)}\n`);
+    return path;
+  } catch {
+    return;
+  }
+}
+
+function activityDirectory(home: string): string {
+  return join(home, ".alignfirst", "activity");
+}
+
+function removeFile(path: string): void {
+  try {
+    rmSync(path, { force: true });
+  } catch {
+    // Best-effort: an unwritable directory leaves a stale record for later reaping.
+  }
 }
 
 // The live records. A record whose process is conclusively gone is deleted; a file that does not
@@ -59,14 +82,10 @@ export function listActivity(home: string): ActivityRecord[] {
     const path = join(directory, name);
     const record = readRecord(path);
     if (record === undefined) continue;
-    if (isProcessGone(record.pid, record.pidStartTime)) rmSync(path, { force: true });
+    if (isProcessGone(record.pid, record.pidStartTime)) removeFile(path);
     else records.push(record);
   }
   return records;
-}
-
-function activityDirectory(home: string): string {
-  return join(home, ".alignfirst", "activity");
 }
 
 function readRecordNames(directory: string): string[] {

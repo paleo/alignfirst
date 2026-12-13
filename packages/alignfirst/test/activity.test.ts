@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, expect, it } from "vitest";
@@ -51,4 +51,43 @@ it("drops and deletes the record of an exited process, and keeps the current one
 
   activity.close();
   expect(readdirSync(directory)).toEqual([]);
+});
+
+it("returns a no-op handle when the activity path cannot be created", () => {
+  const home = makeTempDir("alignfirst-activity-");
+  homes.push(home);
+  mkdirSync(join(home, ".alignfirst"), { recursive: true });
+  writeFileSync(join(home, ".alignfirst", "activity"), "not a directory\n");
+
+  const activity = openActivity(home, {
+    kind: "agent",
+    owner: "live",
+    assistantId: null,
+    cwd: home,
+    ticket: null,
+    sessionFile: null,
+  });
+
+  expect(() => activity.close()).not.toThrow();
+});
+
+it("ignores cleanup failures when the activity directory becomes unwritable", () => {
+  const home = makeTempDir("alignfirst-activity-");
+  homes.push(home);
+  const directory = join(home, ".alignfirst", "activity");
+  const activity = openActivity(home, {
+    kind: "agent",
+    owner: "live",
+    assistantId: null,
+    cwd: home,
+    ticket: null,
+    sessionFile: null,
+  });
+
+  chmodSync(directory, 0o500);
+  try {
+    expect(() => activity.close()).not.toThrow();
+  } finally {
+    chmodSync(directory, 0o700);
+  }
 });

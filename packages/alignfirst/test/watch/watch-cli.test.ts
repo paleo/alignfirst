@@ -253,6 +253,13 @@ describe("watch next", () => {
     const activity = join(home, ".alignfirst", "activity");
     expect(existsSync(activity) ? readdirSync(activity) : []).toEqual([]);
   });
+
+  it("succeeds when the activity registry cannot be written", async () => {
+    await run(["add", "command", "--run", "echo x", "--owner", "o"]);
+    writeFileSync(join(home, ".alignfirst", "activity"), "not a directory\n");
+    const result = await run(["next", "--owner", "o", "--timeout", "1s"]);
+    expect(result).toEqual({ code: 0, stdout: "No event.\n", stderr: "" });
+  });
 });
 
 describe("watch --guide", () => {

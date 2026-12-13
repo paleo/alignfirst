@@ -48,7 +48,9 @@ An event names what changed, without the content: read the details with the plat
 
 ## Waiting
 
-Launch `{{CMD}} watch next` in the background. On each wake, handle the events, remove the watches whose wait is over, then launch `watch next` again while watches remain. Polling runs only while `watch next` runs; the next call catches a change made meanwhile.
+A watch reports only what changes after `watch add`. After adding one, read the target's current state once. Handle any outcome already present (settled checks, an answer, a review, a merge or a closure), and remove the watch when its wait is over.
+
+Launch `{{CMD}} watch next` in the background while watches remain. On each wake, handle the events, remove the watches whose wait is over, and launch `watch next` again if any remain. Polling runs only while `watch next` runs; the next call catches a change made meanwhile.
 
 {{#codingAgent}}
 {{#claude}}

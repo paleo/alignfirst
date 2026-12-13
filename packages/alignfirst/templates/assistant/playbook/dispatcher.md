@@ -78,8 +78,6 @@ Run `{{CMD}} watch --guide` once and follow it. Add these watches from PROJECT_P
 
 While a watch exists, keep one `{{CMD}} watch next` in the background; in the project scope, pass `--timeout 15m` so each return re-checks the list.
 
-A watch reports only later changes. After adding an issue or PR/MR watch, read its state, conversation and reviews once and handle any answer, review, merge or closure.
-
 ### Step 4 — Handle each wake
 
 The exit of an assistant, of an agent run or of `watch next` wakes you. On the exit of an assistant, read its outcome first. Handle what the wake reports, then return to Step 1.

@@ -437,7 +437,7 @@ The run does not prove:
 
 ## Live Registry
 
-`src/activity.ts` lists the long commands running on the machine. A command writes `<home>/.alignfirst/activity/<uuid>.json` when it starts (`openActivity`), and removes it on `close` or on the exit of its process. The record holds `kind` (`agent`, `assistant` or `watch`), `owner` (the caller identity key of the launcher, or null), `assistantId`, `pid` and `pidStartTime` of the CLI process, `cwd`, `ticket`, the absolute `sessionFile` and `startedAt`.
+`src/activity.ts` lists the long commands running on the machine. A command writes `<home>/.alignfirst/activity/<uuid>.json` when it starts (`openActivity`), and removes it on `close` or on the exit of its process. Writing and removing a record are best-effort: an I/O failure is ignored silently, so the registry never blocks, fails or alters the exit code of a run. The record holds `kind` (`agent`, `assistant` or `watch`), `owner` (the caller identity key of the launcher, or null), `assistantId`, `pid` and `pidStartTime` of the CLI process, `cwd`, `ticket`, the absolute `sessionFile` and `startedAt`.
 
 `listActivity` returns the live records. It deletes a record whose process is conclusively gone, with the probe that seals stale session files (`isProcessGone`, `src/process-probe.ts`): probing the pid returns `ESRCH`, or its Linux start time differs from the recorded one. A file that does not parse is skipped, not deleted.
 

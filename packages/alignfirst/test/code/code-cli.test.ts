@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -1522,6 +1523,33 @@ ${CLAUDE_RESULT}`,
       sessionFile: started.path.replace(/\.md$/, ".running.md"),
     });
     expect(listActivity(home)).toEqual([]);
+  });
+
+  it("completes code new and resume when the activity registry cannot be written", async () => {
+    fake = installFakeClaude(base);
+    mkdirSync(join(home, ".alignfirst"), { recursive: true });
+    writeFileSync(join(home, ".alignfirst", "activity"), "not a directory\n");
+
+    const started = await run("code", ["new", "-m", "go"]);
+    expect(started.code, started.stderr).toBe(0);
+    expect(newest().frontmatter.status).toBe("succeeded");
+
+    const resumed = await run("code", ["resume", "session-1", "-m", "more"]);
+    expect(resumed.code, resumed.stderr).toBe(0);
+    expect(newest().frontmatter.status).toBe("succeeded");
+  });
+
+  it("completes code new when activity cleanup fails during the run", async () => {
+    const activityDir = join(home, ".alignfirst", "activity");
+    fake = installFakeClaude(base, `chmod 500 ${quote(activityDir)}\n${CLAUDE_RESULT}`);
+
+    try {
+      const started = await run("code", ["new", "-m", "go"]);
+      expect(started.code, started.stderr).toBe(0);
+      expect(newest().frontmatter.status).toBe("succeeded");
+    } finally {
+      if (existsSync(activityDir)) chmodSync(activityDir, 0o700);
+    }
   });
 });
 
