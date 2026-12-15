@@ -18,9 +18,19 @@ The caller may also give:
 
 We need a code review for a change: this branch compared to the base branch, or the commits added after the starting commit. A code review, above all, guarantees that the codebase stays healthy.
 
-You are the review lead: you scope the work, have the change reviewed, then write a single report. A regular review runs one reviewer subagent per perspective and merges their findings. A light review is one pass you make yourself. Reviewers work with fresh eyes — they derive intent from the code and the diff. Neither you nor the reviewers read specs, plans, summaries, earlier reviews, or any file content in TICKET_DIR. A review is read-only: it fixes nothing.
+You are the review lead: you scope the work, have the change reviewed, then write a single report. A regular review runs one reviewer subagent per perspective and merges their findings. A light review is one pass you make yourself. Reviewers work with fresh eyes: they derive the intent from the code and the diff. A review is read-only: it fixes nothing.
 
 Before starting, run `{{TICKET_CMD}} --next review.md --new-cycle` to start a new cycle. Append FILE_NAME to TICKET_DIR, then immediately create the report at that path with just the header. Creating the file reserves the filename. Write the report into it at the end.
+
+## Work Files
+
+TICKET_DIR holds the work files of the change: specs, plans, summaries, earlier reviews. The code is the source of truth, so they stay closed by default, for you and for the reviewers.
+
+Open a work file only when a question on the intent remains after reading the code. Needing one is an orange flag: look for what makes the code hard to understand.
+
+- A finding rests on the code. A work file can settle a doubt or dismiss a finding. A mismatch between a work file and the code is not a finding.
+- When only a work file revealed the intent, report the code that hides it as a 🟡 finding.
+- Name in the assessment each work file that you or a reviewer opened, and the question it answered.
 
 ## Phase 1. Scoping
 
@@ -69,6 +79,7 @@ Each subagent prompt must contain:
 
 - the command `{{CMD}} guide review --reviewer <perspective> --module <module>...` to run from the project root, with the modules selected in Phase 1, and the instruction to read its output before anything else
 - the base branch and the comparison point
+- TICKET_DIR, which holds the work files
 - the tooling notes from Phase 1
 - for the intent and quality reviewers: the convention paths from Phase 1
 - the instruction that its final message is its report, in the format the reviewer rules define
@@ -127,6 +138,7 @@ Note:
 - A later review starts from the `Reviewed commit` line.
 - Write the `Starting commit` line only when the review started from one. When a starting commit was given and you reviewed the whole branch, omit the line and open the assessment with the reason.
 - The Intent, How It's Done, and Assessment sections describe the reviewed change. In a regular review they come from the intent reviewer, whose rewrite suggestions become findings.
+- The assessment names the work files opened, as "Work Files" requires.
 - Omit a severity section when it is empty. When there is no finding at all, replace the Findings section with a single line stating it.
 - Link URLs must start with `/` (absolute from workspace root, e.g. `/src/file.ts#L10`). Never include a range in the link label.
 

@@ -5,7 +5,7 @@ One reviewer, one pass, for a minor change. You are that reviewer. This guide re
 ## Scope
 
 - Review `git diff <comparison_point> HEAD`. The review target is HEAD as committed.
-- Fresh eyes: derive everything from the code and the diff. Do not read specs, plans, summaries, or any file in the ticket directory (under `.plans/`).
+- Fresh eyes: derive the intent from the code and the diff. "Work Files" in the review protocol governs TICKET_DIR.
 - Read-only: never modify the working tree, the index, or HEAD.
 
 ## Method
@@ -88,3 +88,4 @@ Carry into the next phase:
 
 - the **intent**, **how it is done**, your **assessment**, and a **verdict**: mergeable as is, mergeable after fixes, or needs rework. A 🔴 finding forbids "mergeable as is".
 - the findings. Each states its defect first, in present tense and plain words; evidence, trigger, and remedy follow. Compare HEAD to the comparison point, never commit to commit.
+- the work files you opened, each with the question it answered.
