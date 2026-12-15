@@ -58,7 +58,7 @@ Skip the fix step when the review is informational or has no finding. A review w
 
 Review fixes add code, round after round, and a change can drift into over-engineering. Before the first fix step, note the reviewed commit and the lines the change adds. Measure the growth after each round.
 
-When you judge the growth to be over-engineering, run a simplification pass: one fresh AAD session on the biggest available model, or the default one when the agent has no model list. Launch it with `{{CMD}} code new --protocol aad --ticket AB-123 --model <model> --message "Review fixes grew this change from +<before> to +<after> added lines since \`<sha>\`. Base branch: \`main\`. Challenge the over-engineering of the whole change: what should we simplify?"`.
+When you judge the growth to be over-engineering, run a simplification pass: one fresh AAD session, by default on a bigger available model. Launch it with `{{CMD}} code new --protocol aad --ticket AB-123 --model <model> --message "Review fixes grew this change from +<before> to +<after> added lines since \`<sha>\`. Base branch: \`main\`. Challenge the over-engineering of the whole change: what should we simplify?"`.
 
 Decide the simplifications with the agent, as in any AAD session. Good code balances simplicity and perfection: keep what makes the code proper and robust, and remove what the change does not need. Unit tests can be most of the growth: shrink them to what matters.
 
