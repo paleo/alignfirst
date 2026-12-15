@@ -49,7 +49,6 @@ const COMMAND_SKILL_NAMES: readonly string[] = COMMAND_SKILLS;
  * warns with the command to install them. Requires the store lock.
  */
 export function refreshSkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
-  recoverInterruptedSwaps(ctx.home);
   const management = skillsManagementOf(ctx);
   if (management.state !== "managed") return unmanagedReport(ctx, management);
   const otherRelease = otherReleaseReason(ctx);
@@ -61,20 +60,6 @@ export function refreshSkills(ctx: CommandContext, names: readonly string[]): Sk
         `manageSkills: false in ${settingsFilePath(ctx.home)} to keep them out.`,
     );
   return report;
-}
-
-/**
- * Completes a folder swap that a stopped process left halfway: restores the old folder when the new
- * one is missing, else deletes it. Requires the store lock, before any read of the skills.
- */
-export function recoverInterruptedSwaps(home: string): void {
-  for (const name of MANAGED_SKILLS) {
-    const path = canonicalSkillDir(home, name);
-    const previous = siblingPath(path, "previous");
-    if (!isPathHeld(previous)) continue;
-    if (isPathHeld(path)) rmSync(previous, { recursive: true, force: true });
-    else renameSync(previous, path);
-  }
 }
 
 /** In the `disabled` and `conflict` states, the skills stay as they are; a conflict warns. */
@@ -91,6 +76,7 @@ function unmanagedReport(ctx: CommandContext, management: UnmanagedState): Skill
  */
 export function applySkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
   const report = emptyReport();
+  recoverInterruptedSwaps(ctx.home, report);
   const targets = MANAGED_SKILLS.filter(
     (name) => names.includes(name) || isSkillInstalled(ctx.home, name),
   );
@@ -100,6 +86,24 @@ export function applySkills(ctx: CommandContext, names: readonly string[]): Skil
     report.claudeDirectories.push(linkDirectory(ctx.home, directory, installed, report));
   report.skipped.push(...listUntouched(ctx, targets, installed));
   return report;
+}
+
+/**
+ * Completes a folder swap that a stopped process left halfway: restores the old folder when the new
+ * one is missing, else deletes it. Runs first in each mutation, once its checks allowed it.
+ */
+function recoverInterruptedSwaps(home: string, report: SkillsReport): void {
+  for (const name of MANAGED_SKILLS) {
+    const path = canonicalSkillDir(home, name);
+    const previous = siblingPath(path, "previous");
+    if (!isPathHeld(previous)) continue;
+    try {
+      if (isPathHeld(path)) rmSync(previous, { recursive: true, force: true });
+      else renameSync(previous, path);
+    } catch (error) {
+      recordFailure(report, previous, error);
+    }
+  }
 }
 
 function writeSkill(home: string, name: string, report: SkillsReport): void {
@@ -265,25 +269,22 @@ function listUntouched(
  * only. Requires the store lock; leaves the `npx skills` lock alone.
  */
 export function removeManagedSkills(ctx: CommandContext): SkillsReport {
-  recoverInterruptedSwaps(ctx.home);
   const management = skillsManagementOf(ctx);
   if (management.state !== "managed")
     return skippedReport(`${unmanagedReason(management)}, so the skills stay`);
-  return removeSkills(
-    ctx,
-    MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name)),
-  );
+  return removeSkills(ctx);
 }
 
 /**
- * Removes each installed skill among `names`: its links in the Claude directories and in the
- * Gemini directory of `npx skills`, then its canonical folder. Requires the store lock; leaves the
- * `npx skills` lock alone.
+ * Removes each installed skill among `names`, or every installed managed one without names: its
+ * links in the Claude directories and in the Gemini directory of `npx skills`, then its canonical
+ * folder. Requires the store lock; leaves the `npx skills` lock alone.
  */
-export function removeSkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
+export function removeSkills(ctx: CommandContext, names?: readonly string[]): SkillsReport {
   const report = emptyReport();
-  const installed = names.filter((name) => isSkillInstalled(ctx.home, name));
-  for (const name of names)
+  recoverInterruptedSwaps(ctx.home, report);
+  const installed = (names ?? MANAGED_SKILLS).filter((name) => isSkillInstalled(ctx.home, name));
+  for (const name of names ?? [])
     if (!installed.includes(name)) report.skipped.push({ item: name, reason: "not installed" });
   for (const directory of resolveClaudeDirectories(ctx)) {
     const skillsDir = join(directory.path, "skills");

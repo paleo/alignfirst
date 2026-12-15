@@ -222,14 +222,28 @@ describe("skills update", () => {
 
   it("restores a skill that an interrupted swap left aside, then updates it", async () => {
     const home = installedHome();
-    const aside = join(home, ".agents", "skills", ".alspec.previous");
-    mkdirSync(aside, { recursive: true });
-    writeFileSync(join(aside, "SKILL.md"), "outdated\n");
+    const aside = writeInterruptedSwap(home, "alspec");
 
     expect((await skills(home, ["update"])).code).toBe(0);
     expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe(committedSkill("alspec"));
     expect(existsSync(aside)).toBe(false);
   });
+
+  it.each([
+    { command: "update", settings: { manageSkills: false }, code: 0 },
+    { command: "install", settings: { cliVersion: "0.0.1" }, code: 1 },
+  ])(
+    "leaves an interrupted swap alone when $command may not change the skills",
+    async ({ command, settings, code }) => {
+      const home = installedHome();
+      const aside = writeInterruptedSwap(home, "alspec");
+      writeSettings(home, settings);
+
+      expect((await skills(home, [command])).code).toBe(code);
+      expect(existsSync(aside)).toBe(true);
+      expect(existsSync(join(home, ".agents", "skills", "alspec"))).toBe(false);
+    },
+  );
 
   it("fails on a malformed npx skills lock and changes nothing", async () => {
     const home = installedHome();
@@ -347,6 +361,14 @@ function isLinked(directory: string, home: string, name: string): boolean {
 function writeOutdatedSkill(home: string, name: string): void {
   mkdirSync(join(home, ".agents", "skills", name), { recursive: true });
   writeFileSync(skillFile(home, name), "outdated\n");
+}
+
+/** The old folder that a process stopped between the two renames of a swap leaves aside. */
+function writeInterruptedSwap(home: string, name: string): string {
+  const aside = join(home, ".agents", "skills", `.${name}.previous`);
+  mkdirSync(aside, { recursive: true });
+  writeFileSync(join(aside, "SKILL.md"), "outdated\n");
+  return aside;
 }
 
 function lockWith(name: string): object {

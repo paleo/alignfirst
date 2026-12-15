@@ -214,11 +214,37 @@ describe("uninstall", () => {
         chmodSync(claudeSkills, 0o755);
       }
       expect(existsSync(join(home, ".alignfirst", "install"))).toBe(true);
+      expect(readSettings().preferInstalled).toBe(true);
 
       const retry = await runMain(["uninstall"], { cwd: home, home, env: {} });
       expect(retry.code, retry.stderr).toBe(0);
       expect(installedSkills()).toEqual([]);
       expect(readdirSync(claudeSkills)).toEqual([]);
+      expect(readSettings().preferInstalled).toBeUndefined();
+    },
+  );
+
+  it.runIf(process.getuid?.() !== 0)(
+    "keeps the CLI when an interrupted swap cannot be completed, so that a retry completes it",
+    async () => {
+      writeStubRelease(packageVersion);
+      expect((await install(["--no-link"])).code).toBe(0);
+      const root = join(home, ".agents", "skills");
+      const aside = join(root, ".alspec.previous");
+      rmSync(join(root, "alspec"), { recursive: true });
+      mkdirSync(aside);
+      writeFileSync(join(aside, "SKILL.md"), "outdated\n");
+      chmodSync(root, 0o555);
+      try {
+        expect((await runMain(["uninstall"], { cwd: home, home, env: {} })).code).toBe(1);
+      } finally {
+        chmodSync(root, 0o755);
+      }
+      expect(existsSync(join(home, ".alignfirst", "install"))).toBe(true);
+
+      const retry = await runMain(["uninstall"], { cwd: home, home, env: {} });
+      expect(retry.code, retry.stderr).toBe(0);
+      expect(readdirSync(root)).toEqual([]);
     },
   );
 

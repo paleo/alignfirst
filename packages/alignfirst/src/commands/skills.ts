@@ -5,20 +5,13 @@ import type { CommandContext } from "../context.js";
 import { requireInstall, storeOf, withStoreLock } from "../install/store.js";
 import { parseCommandArgs } from "../parse-args.js";
 import { DEFAULT_SKILLS, MANAGED_SKILLS, OPTIONAL_SKILLS } from "../skills.js";
-import { isSkillInstalled } from "../skills/locations.js";
 import {
   otherReleaseReason,
   type SkillsManagement,
   skillsManagementOf,
 } from "../skills/management.js";
 import { assertLockEditable, releaseLockEntries } from "../skills/npx-skills-lock.js";
-import {
-  applySkills,
-  isSkillInPlace,
-  recoverInterruptedSwaps,
-  refreshSkills,
-  removeSkills,
-} from "../skills/operations.js";
+import { applySkills, isSkillInPlace, refreshSkills, removeSkills } from "../skills/operations.js";
 import { type SkillsReport, writeSkillsReport } from "../skills/report.js";
 
 const HELP_WIDTH = 100;
@@ -146,12 +139,13 @@ async function runSkillsRemove(
  */
 function uninstallSkills(ctx: CommandContext, names: string[] | undefined): SkillsReport {
   const management = assertManaging(skillsManagementOf(ctx));
-  const selected = names ?? MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name));
-  const installed = selected.filter((name) => isSkillInstalled(ctx.home, name));
-  if (management.state === "conflict") assertLockEditable(ctx, management.lock, installed);
-  const report = removeSkills(ctx, selected);
+  if (management.state === "conflict")
+    assertLockEditable(ctx, management.lock, names ?? MANAGED_SKILLS);
+  const report = removeSkills(ctx, names);
   if (management.state !== "conflict") return report;
-  const removed = installed.filter((name) => !isSkillInstalled(ctx.home, name));
+  const removed = report.skills
+    .filter(({ outcome }) => outcome === "removed")
+    .map(({ name }) => name);
   return { ...report, lock: releaseLockEntries(ctx, management.lock, removed) };
 }
 
@@ -206,7 +200,6 @@ async function runUnderLock(
     report = await withStoreLock(store, () => {
       // Under the lock: a concurrent `uninstall` may have removed the CLI.
       if (requiresInstall) requireInstall(store, ctx.runnerForm);
-      recoverInterruptedSwaps(ctx.home);
       return operation();
     });
   } catch (error) {

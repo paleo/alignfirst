@@ -47,18 +47,18 @@ export async function runUninstall(ctx: CommandContext, args: string[]): Promise
 
 /**
  * Requires the store lock. Returns the report of the skills step, which runs only on an install:
- * without one, AlignFirst manages no skill. A failed skill removal keeps the store, so that a retry
- * of `uninstall` finds the skills again.
+ * without one, AlignFirst manages no skill. A failed skill removal changes nothing else, so that a
+ * retry of `uninstall` finds the skills and the CLI again.
  */
 function removeAll(ctx: CommandContext, store: Store): SkillsReport | undefined {
-  // First: an invalid settings file fails before any removal.
+  const skills =
+    readInstall(store) === undefined ? undefined : runSkillsStep(() => removeManagedSkills(ctx));
+  if (skills !== undefined && skills.failures.length > 0) return skills;
   updateSettingsFile(
     ctx.home,
     (settings) => Object.hasOwn(settings, "preferInstalled") && delete settings.preferInstalled,
   );
-  const skills =
-    readInstall(store) === undefined ? undefined : runSkillsStep(() => removeManagedSkills(ctx));
-  if (skills === undefined || skills.failures.length === 0) removeStore(store);
+  removeStore(store);
   return skills;
 }
 
