@@ -44,12 +44,12 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI, and `alignfirst install --with-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
 
 ```sh
-alignfirst skills install [<name>...]   # install, update all, and take over from npx skills
+alignfirst skills install [<name>...]   # install, and update the installed ones
 alignfirst skills update                # rewrite them from the running CLI, offline
 alignfirst skills remove <name>... | --all
 ```
 
-To keep managing the skills with another tool, such as `npx skills`, set `"manageSkills": false` in `~/.alignfirst/settings.json`.
+While `npx skills` tracks these skills, AlignFirst leaves them unchanged and prints the commands that hand them over. To keep managing the skills with another tool, such as `npx skills`, set `"manageSkills": false` in `~/.alignfirst/settings.json`.
 
 ### The `npx` variant
 

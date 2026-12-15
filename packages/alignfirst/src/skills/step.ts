@@ -10,17 +10,12 @@ export function runSkillsStep(step: () => SkillsReport): SkillsReport {
   try {
     return step();
   } catch (error) {
-    return stepSkippedReport(error);
+    return skippedReport(
+      errorMessage(error)
+        .replace(/^Error: /, "")
+        .replace(/\.$/, ""),
+    );
   }
-}
-
-/** The report of a skills step that an error skipped, with the error as the reason. */
-export function stepSkippedReport(error: unknown): SkillsReport {
-  return skippedReport(
-    errorMessage(error)
-      .replace(/^Error: /, "")
-      .replace(/\.$/, ""),
-  );
 }
 
 /** The report, then a warning when a directory refused the write. */

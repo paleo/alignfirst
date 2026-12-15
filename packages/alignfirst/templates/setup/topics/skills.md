@@ -42,17 +42,20 @@ The skills follow the release that a global `alignfirst` call runs: `cliVersion`
 
 Each operation prints a report: each skill with its outcome and folder, each Claude directory with its links, and each skipped item with its reason. A folder deleted to make room for a link is named. Restart the agents after a change.
 
-When a skill directory refuses the write, report it once and continue without the skills. Never fall back to another location. The `skills` commands then fail; `install` and `update` warn and complete. `uninstall` fails and keeps the CLI: run it again once the directory accepts the removal. On an OpenClaw host of the AlignFirst Assistant, the service account's skill directories are admin-owned and locked, by design.
+When a skill directory refuses the write, report it once and continue without the skills. Never fall back to another location. The `skills` commands then fail; `install`, `update` and `uninstall` warn and complete. On an OpenClaw host of the AlignFirst Assistant, the service account's skill directories are admin-owned and locked, by design.
 
 ## Another skill manager
 
 `"manageSkills": false` in `~/.alignfirst/settings.json` hands the skills to another tool. AlignFirst then leaves them unchanged: `install`, `update`, `uninstall` and `skills update` skip them, and `skills install` and `skills remove` fail. No command writes the key; remove it to let AlignFirst manage the skills again.
 
-`npx skills` tracks what it installed in its lock: `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. While the lock tracks a skill that AlignFirst manages, the skills are in conflict: `install`, `update` and `skills update` change no skill and warn. `{{CMD}} skills install` takes them over: it deletes their entries from the lock, keeps the other entries, then installs. `npx skills` then leaves those folders alone. `{{CMD}} skills remove` deletes the entries of the skills it removes.
+`npx skills` tracks what it installed in its lock: `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. AlignFirst reads the lock and never writes it. While the lock tracks a skill that AlignFirst manages, the skills are in conflict: `install`, `update` and `skills update` change no skill and warn, and `skills install` and `skills remove` fail.
 
-`npx skills update` may then list AlignFirst skills as available, with a `--discover` tip. Ignore the tip: it brings the conflict back. Install an optional skill with `{{CMD}} skills install <name>`.
+Each of these messages gives the two ways out, with the exact commands. With the user's approval, apply one:
 
-When the lock has a version that AlignFirst does not know, `skills install` and `skills remove` change nothing and fail with the command to run first, `{{SKILLS}} remove --global <names> --yes`. Then run the AlignFirst command again.
+- To let AlignFirst manage the skills, run the `{{SKILLS}} remove --global --yes <names>` command of the message, which removes the tracked skills. Then run its `{{CMD}} skills install` commands: they install the default set, and the optional skills that the lock tracked.
+- To keep `npx skills`, set `manageSkills: false`.
+
+Once AlignFirst manages the skills, `npx skills update` may list them as available, with a `--discover` tip. Ignore the tip: it brings the conflict back. Install an optional skill with `{{CMD}} skills install <name>`.
 
 ## Variants
 

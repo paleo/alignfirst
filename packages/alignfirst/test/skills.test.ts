@@ -82,76 +82,6 @@ describe("skills install", () => {
       expect(readFileSync(skillFile(home, name), "utf8")).toBe(committedSkill(name));
   });
 
-  it("takes the managed entries over from the npx skills lock and keeps the others", async () => {
-    const home = installedHome();
-    writeLock(home, {
-      version: 3,
-      skills: {
-        "alignfirst-openclaw-setup": { source: "paleo/alignfirst", sourceType: "github" },
-        alspec: { source: "paleo/alignfirst", sourceType: "github" },
-        other: { source: "someone/else", sourceType: "github" },
-        alplan: { source: "paleo/alignfirst", sourceType: "github" },
-      },
-      dismissed: { findSkillsPrompt: true },
-      lastSelectedAgents: ["codex", "claude-code"],
-    });
-
-    expect((await skills(home, ["install"])).code).toBe(0);
-    const lock = readLock(home);
-    expect(Object.keys(lock)).toEqual(["version", "skills", "dismissed", "lastSelectedAgents"]);
-    expect(lock).toEqual({
-      version: 3,
-      skills: {
-        "alignfirst-openclaw-setup": { source: "paleo/alignfirst", sourceType: "github" },
-        other: { source: "someone/else", sourceType: "github" },
-      },
-      dismissed: { findSkillsPrompt: true },
-      lastSelectedAgents: ["codex", "claude-code"],
-    });
-    expect(Object.keys(lock.skills)).toEqual(["alignfirst-openclaw-setup", "other"]);
-  });
-
-  it("keeps the lock entry of a skill that the install did not migrate", async () => {
-    const home = installedHome();
-    writeLock(home, {
-      version: 3,
-      skills: { alspec: { source: "paleo/alignfirst" }, alplan: { source: "paleo/alignfirst" } },
-    });
-
-    expect((await skills(home, ["install", "alspec"])).code).toBe(0);
-    expect(Object.keys(readLock(home).skills)).toEqual(["alplan"]);
-  });
-
-  it.runIf(process.getuid?.() !== 0)(
-    "keeps the lock entry of a skill whose link fails",
-    async () => {
-      const home = installedHome();
-      writeLock(home, lockWith("alspec"));
-      const claudeSkills = join(home, ".claude", "skills");
-      mkdirSync(claudeSkills, { recursive: true });
-      chmodSync(claudeSkills, 0o555);
-      try {
-        expect((await skills(home, ["install"])).code).toBe(1);
-      } finally {
-        chmodSync(claudeSkills, 0o755);
-      }
-      expect(Object.keys(readLock(home).skills)).toEqual(["alspec"]);
-    },
-  );
-
-  it("changes nothing on a lock of an unknown version", async () => {
-    const home = installedHome();
-    const path = writeLock(home, {
-      version: 4,
-      skills: { alspec: { source: "paleo/alignfirst" } },
-    });
-    const before = readFileSync(path, "utf8");
-
-    expect((await skills(home, ["install"])).code).toBe(1);
-    expect(readFileSync(path, "utf8")).toBe(before);
-    expect(installedSkills(home)).toEqual([]);
-  });
-
   it.each([
     { state: "without a CLI install", installed: false, settings: {} },
     { state: "when manageSkills is false", installed: true, settings: { manageSkills: false } },
@@ -188,6 +118,34 @@ describe("skills install", () => {
   );
 });
 
+describe("in conflict with npx skills", () => {
+  it.each([{ args: ["install"] }, { args: ["remove", "--all"] }])(
+    "fails on $args, changes nothing and gives the commands that end the conflict",
+    async ({ args }) => {
+      const home = installedHome();
+      writeOutdatedSkill(home, "alspec");
+      const path = writeLock(home, {
+        version: 4,
+        skills: {
+          alspec: { source: "paleo/alignfirst" },
+          other: { source: "someone/else" },
+          alignfirst: { source: "paleo/alignfirst" },
+          aligndev: { source: "paleo/alignfirst" },
+        },
+      });
+      const before = readFileSync(path, "utf8");
+
+      const result = await skills(home, args);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("skills remove --global --yes alspec alignfirst aligndev`");
+      expect(result.stderr).toContain("alignfirst skills install`");
+      expect(result.stderr).toContain("alignfirst skills install alignfirst`");
+      expect(readFileSync(path, "utf8")).toBe(before);
+      expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
+    },
+  );
+});
+
 describe("skills update", () => {
   it("rewrites an outdated skill and installs no other", async () => {
     const home = installedHome();
@@ -220,31 +178,6 @@ describe("skills update", () => {
     expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
   });
 
-  it("restores a skill that an interrupted swap left aside, then updates it", async () => {
-    const home = installedHome();
-    const aside = writeInterruptedSwap(home, "alspec");
-
-    expect((await skills(home, ["update"])).code).toBe(0);
-    expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe(committedSkill("alspec"));
-    expect(existsSync(aside)).toBe(false);
-  });
-
-  it.each([
-    { command: "update", settings: { manageSkills: false }, code: 0 },
-    { command: "install", settings: { cliVersion: "0.0.1" }, code: 1 },
-  ])(
-    "leaves an interrupted swap alone when $command may not change the skills",
-    async ({ command, settings, code }) => {
-      const home = installedHome();
-      const aside = writeInterruptedSwap(home, "alspec");
-      writeSettings(home, settings);
-
-      expect((await skills(home, [command])).code).toBe(code);
-      expect(existsSync(aside)).toBe(true);
-      expect(existsSync(join(home, ".agents", "skills", "alspec"))).toBe(false);
-    },
-  );
-
   it("fails on a malformed npx skills lock and changes nothing", async () => {
     const home = installedHome();
     writeOutdatedSkill(home, "alspec");
@@ -257,14 +190,13 @@ describe("skills update", () => {
 });
 
 describe("skills remove", () => {
-  it("removes a skill, its links and its lock entry, without a CLI install", async () => {
+  it("removes a skill and its links, without a CLI install", async () => {
     const home = installedHome();
     mkdirSync(join(home, ".claude"));
     expect((await skills(home, ["install"])).code).toBe(0);
     const gemini = join(home, ".gemini", "config", "skills");
     mkdirSync(gemini, { recursive: true });
     symlinkSync(join(home, ".agents", "skills", "alspec"), join(gemini, "alspec"));
-    writeLock(home, lockWith("alspec"));
     rmSync(join(home, ".alignfirst", "install"), { recursive: true });
 
     expect((await skills(home, ["remove", "alspec"])).code).toBe(0);
@@ -272,42 +204,7 @@ describe("skills remove", () => {
     expect(installedSkills(home)).toContain("alplan");
     expect(isPathHeld(join(home, ".claude", "skills", "alspec"))).toBe(false);
     expect(isPathHeld(join(gemini, "alspec"))).toBe(false);
-    expect(readLock(home).skills).toEqual({});
   });
-
-  it("removes every installed skill when the lock of an unknown version tracks only an absent one", async () => {
-    const home = installedHome();
-    writeOutdatedSkill(home, "alspec");
-    const path = writeLock(home, {
-      version: 4,
-      skills: { alignfirst: { source: "paleo/alignfirst" } },
-    });
-    const before = readFileSync(path, "utf8");
-
-    expect((await skills(home, ["remove", "--all"])).code).toBe(0);
-    expect(installedSkills(home)).toEqual([]);
-    expect(readFileSync(path, "utf8")).toBe(before);
-  });
-
-  it.runIf(process.getuid?.() !== 0)(
-    "keeps a skill whose link stays, so that a retry removes the link",
-    async () => {
-      const home = installedHome();
-      mkdirSync(join(home, ".claude"));
-      expect((await skills(home, ["install"])).code).toBe(0);
-      const claudeSkills = join(home, ".claude", "skills");
-      chmodSync(claudeSkills, 0o555);
-      try {
-        expect((await skills(home, ["remove", "alspec"])).code).toBe(1);
-        expect(installedSkills(home)).toContain("alspec");
-      } finally {
-        chmodSync(claudeSkills, 0o755);
-      }
-
-      expect((await skills(home, ["remove", "alspec"])).code).toBe(0);
-      expect(isPathHeld(join(claudeSkills, "alspec"))).toBe(false);
-    },
-  );
 
   it("removes every installed managed skill with --all and leaves a foreign skill", async () => {
     const home = installedHome();
@@ -377,14 +274,6 @@ function writeOutdatedSkill(home: string, name: string): void {
   writeFileSync(skillFile(home, name), "outdated\n");
 }
 
-/** The old folder that a process stopped between the two renames of a swap leaves aside. */
-function writeInterruptedSwap(home: string, name: string): string {
-  const aside = join(home, ".agents", "skills", `.${name}.previous`);
-  mkdirSync(aside, { recursive: true });
-  writeFileSync(join(aside, "SKILL.md"), "outdated\n");
-  return aside;
-}
-
 function lockWith(name: string): object {
   return { version: 3, skills: { [name]: { source: "paleo/alignfirst" } } };
 }
@@ -394,8 +283,4 @@ function writeLock(home: string, lock: object): string {
   mkdirSync(join(home, ".agents"), { recursive: true });
   writeFileSync(path, `${JSON.stringify(lock, undefined, 2)}\n`);
   return path;
-}
-
-function readLock(home: string): { skills: Record<string, unknown> } {
-  return JSON.parse(readFileSync(join(home, ".agents", ".skill-lock.json"), "utf8"));
 }

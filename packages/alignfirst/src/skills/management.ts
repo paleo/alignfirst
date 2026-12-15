@@ -1,8 +1,11 @@
+import { renderCommand } from "@alignfirst/docmap/invocation";
+
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { readDefaultVersion, storeOf } from "../install/store.js";
 import { settingsFilePath, settingsOf } from "../settings.js";
-import { type NpxSkillsLock, readNpxSkillsLock } from "./npx-skills-lock.js";
+import { callerInvocation, OPTIONAL_SKILLS, skillsCommand } from "../skills.js";
+import { listRemovableEntries, type NpxSkillsLock, readNpxSkillsLock } from "./npx-skills-lock.js";
 
 /** Who manages the skills. Every skill flow obeys it. */
 export type SkillsManagement =
@@ -45,14 +48,29 @@ export function unmanagedReason(management: UnmanagedState): string {
     : `the npx skills lock ${management.lock.path} tracks AlignFirst skills`;
 }
 
-/** The two ways out of a conflict. */
-export function describeConflict(
-  ctx: Pick<CommandContext, "form" | "home">,
-  lock: NpxSkillsLock,
-): string {
+/**
+ * The two ways out of a conflict, with the exact commands. AlignFirst never writes the lock:
+ * `npx skills` removes what it tracks, then AlignFirst installs.
+ */
+export function describeConflict(ctx: CommandContext, lock: NpxSkillsLock): string {
+  const remove = renderCommand(skillsCommand(callerInvocation(ctx)), [
+    "remove",
+    "--global",
+    "--yes",
+    ...listRemovableEntries(lock),
+  ]);
   return (
     `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them. ` +
-    `Choose one: run \`${ctx.form} skills install\` to let AlignFirst take them over, or set ` +
-    `manageSkills: false in ${settingsFilePath(ctx.home)} to keep npx skills.`
+    `Choose one: run \`${remove}\`, then ${renderInstalls(ctx, lock)}, to let AlignFirst manage ` +
+    `them; or set manageSkills: false in ${settingsFilePath(ctx.home)} to keep npx skills.`
   );
+}
+
+/** The default set when the lock tracked a skill of it, and the optional skills it tracked. */
+function renderInstalls(ctx: CommandContext, lock: NpxSkillsLock): string {
+  const optional = lock.managedEntries.filter((name) => OPTIONAL_SKILLS.includes(name));
+  const commands: string[] = [];
+  if (optional.length < lock.managedEntries.length) commands.push(`${ctx.form} skills install`);
+  if (optional.length > 0) commands.push(`${ctx.form} skills install ${optional.join(" ")}`);
+  return commands.map((command) => `\`${command}\``).join(" and ");
 }

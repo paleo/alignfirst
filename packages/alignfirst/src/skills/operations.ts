@@ -4,13 +4,12 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { join, relative } from "node:path";
 
 import type { CommandContext } from "../context.js";
 import { isNodeError } from "../errors.js";
@@ -63,7 +62,7 @@ export function refreshSkills(ctx: CommandContext, names: readonly string[]): Sk
 }
 
 /** In the `disabled` and `conflict` states, the skills stay as they are; a conflict warns. */
-export function unmanagedReport(ctx: CommandContext, management: UnmanagedState): SkillsReport {
+function unmanagedReport(ctx: CommandContext, management: UnmanagedState): SkillsReport {
   const reason = unmanagedReason(management);
   if (management.state === "disabled") return skippedReport(reason);
   return skippedReport(reason, [describeConflict(ctx, management.lock)]);
@@ -71,12 +70,10 @@ export function unmanagedReport(ctx: CommandContext, management: UnmanagedState)
 
 /**
  * Writes the named and the installed managed skills from the text shipped in this release, then
- * links every installed one into each Claude directory. Requires the store lock; leaves the
- * `npx skills` lock alone.
+ * links every installed one into each Claude directory. Requires the store lock.
  */
 export function applySkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
   const report = emptyReport();
-  recoverInterruptedSwaps(ctx.home, report);
   const targets = MANAGED_SKILLS.filter(
     (name) => names.includes(name) || isSkillInstalled(ctx.home, name),
   );
@@ -86,24 +83,6 @@ export function applySkills(ctx: CommandContext, names: readonly string[]): Skil
     report.claudeDirectories.push(linkDirectory(ctx.home, directory, installed, report));
   report.skipped.push(...listUntouched(ctx, targets, installed));
   return report;
-}
-
-/**
- * Completes a folder swap that a stopped process left halfway: restores the old folder when the new
- * one is missing, else deletes it. Runs first in each mutation, once its checks allowed it.
- */
-function recoverInterruptedSwaps(home: string, report: SkillsReport): void {
-  for (const name of MANAGED_SKILLS) {
-    const path = canonicalSkillDir(home, name);
-    const previous = siblingPath(path, "previous");
-    try {
-      if (!isPathHeld(previous)) continue;
-      if (isPathHeld(path)) rmSync(previous, { recursive: true, force: true });
-      else renameSync(previous, path);
-    } catch (error) {
-      recordFailure(report, previous, error);
-    }
-  }
 }
 
 function writeSkill(home: string, name: string, report: SkillsReport): void {
@@ -123,23 +102,9 @@ function writeSkill(home: string, name: string, report: SkillsReport): void {
   report.skills.push({ name, path, outcome: installed ? "updated" : "installed" });
 }
 
-/** Installed, or left aside by an interrupted swap that the next mutation restores. */
-export function isSkillPresent(home: string, name: string): boolean {
-  const path = canonicalSkillDir(home, name);
-  return isSkillInstalled(home, name) || isPathHeld(siblingPath(path, "previous"));
-}
-
 /** The canonical folder holds exactly the shipped files. */
 export function isSkillCurrent(home: string, name: string): boolean {
   return holdsExactly(canonicalSkillDir(home, name), renderShippedSkill(name));
-}
-
-/** The canonical folder holds the shipped files, and every Claude directory links to it. */
-export function isSkillInPlace(ctx: CommandContext, name: string): boolean {
-  return (
-    isSkillCurrent(ctx.home, name) &&
-    resolveClaudeDirectories(ctx).every(({ path }) => isSkillLinked(path, ctx.home, name))
-  );
 }
 
 function holdsExactly(path: string, content: string): boolean {
@@ -155,45 +120,10 @@ function holdsExactly(path: string, content: string): boolean {
   }
 }
 
-/**
- * Stages the new folder beside the old one, then swaps them. The old folder is deleted only once
- * the new one is published, and comes back when the publication fails.
- */
 function replaceFolder(path: string, content: string): void {
-  const staged = siblingPath(path, "staged");
-  const previous = siblingPath(path, "previous");
-  for (const leftover of [staged, previous]) rmSync(leftover, { recursive: true, force: true });
-  try {
-    mkdirSync(staged, { recursive: true });
-    writeFileSync(join(staged, SKILL_FILE), content);
-    const held = isPathHeld(path);
-    if (held) renameSync(path, previous);
-    try {
-      renameSync(staged, path);
-    } catch (error) {
-      if (held) renameSync(previous, path);
-      throw error;
-    }
-    rmSync(previous, { recursive: true, force: true });
-  } finally {
-    rmSync(staged, { recursive: true, force: true });
-  }
-}
-
-/** A fixed name, which the store lock serializes, so that a later run finds a leftover. */
-function siblingPath(path: string, role: string): string {
-  return join(dirname(path), `.${basename(path)}.${role}`);
-}
-
-/** Only a missing path counts as absent: an unreadable directory may hold it. */
-function isPathHeld(path: string): boolean {
-  try {
-    lstatSync(path);
-    return true;
-  } catch (error) {
-    if (isNodeError(error) && error.code === "ENOENT") return false;
-    throw error;
-  }
+  rmSync(path, { recursive: true, force: true });
+  mkdirSync(path, { recursive: true });
+  writeFileSync(join(path, SKILL_FILE), content);
 }
 
 /** A file-system error fails one directory, not the operation. */
@@ -229,17 +159,17 @@ function linkSkill(home: string, skillsDir: string, name: string): LinkOutcome["
   const link = join(skillsDir, name);
   const target = canonicalSkillDir(home, name);
   if (isSameRealPath(link, target)) return "unchanged";
-  const outcome = replacementOutcome(link);
-  if (outcome !== "created") rmSync(link, { recursive: true, force: true });
+  const outcome = isFolderOrFile(link) ? "deleted" : "created";
+  rmSync(link, { recursive: true, force: true });
   symlinkSync(relative(realpathSync(skillsDir), realpathSync(target)), link);
   return outcome;
 }
 
-function replacementOutcome(path: string): LinkOutcome["outcome"] {
+function isFolderOrFile(path: string): boolean {
   try {
-    return lstatSync(path).isSymbolicLink() ? "relinked" : "deleted";
+    return !lstatSync(path).isSymbolicLink();
   } catch {
-    return "created";
+    return false;
   }
 }
 
@@ -274,7 +204,7 @@ function listUntouched(
 
 /**
  * The skills step of `uninstall`: removes every installed managed skill in the `managed` state
- * only. Requires the store lock; leaves the `npx skills` lock alone.
+ * only. Requires the store lock.
  */
 export function removeManagedSkills(ctx: CommandContext): SkillsReport {
   const management = skillsManagementOf(ctx);
@@ -286,11 +216,10 @@ export function removeManagedSkills(ctx: CommandContext): SkillsReport {
 /**
  * Removes each installed skill among `names`, or every installed managed one without names: its
  * links in the Claude directories and in the Gemini directory of `npx skills`, then its canonical
- * folder. Requires the store lock; leaves the `npx skills` lock alone.
+ * folder. Requires the store lock.
  */
 export function removeSkills(ctx: CommandContext, names?: readonly string[]): SkillsReport {
   const report = emptyReport();
-  recoverInterruptedSwaps(ctx.home, report);
   const installed = (names ?? MANAGED_SKILLS).filter((name) => isSkillInstalled(ctx.home, name));
   for (const name of names ?? [])
     if (!installed.includes(name)) report.skipped.push({ item: name, reason: "not installed" });
@@ -302,10 +231,7 @@ export function removeSkills(ctx: CommandContext, names?: readonly string[]): Sk
   const gemini = { path: geminiDir, sources: ["left by npx skills"] };
   const geminiOutcome = unlinkSkills(ctx.home, gemini, geminiDir, installed, report);
   if (geminiOutcome.links.length > 0) report.claudeDirectories.push(geminiOutcome);
-  // A retry finds a link only while its target exists.
-  if (report.failures.length > 0)
-    for (const name of installed) report.skipped.push({ item: name, reason: "kept, see Failed" });
-  else for (const name of installed) removeFolder(canonicalSkillDir(ctx.home, name), name, report);
+  for (const name of installed) removeFolder(canonicalSkillDir(ctx.home, name), name, report);
   return report;
 }
 

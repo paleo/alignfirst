@@ -77,7 +77,7 @@ Replace the full protocol content with CLI-backed stubs. With the installed CLI 
 {{CMD}} skills install
 ```
 
-It takes over the skills that `npx skills` tracks, then rewrites them. `{{CMD}} setup guide skills` covers the skills, and the `npx` variant for a host without the installed CLI.
+It rewrites the installed skills. While `npx skills` tracks them, it fails and gives the commands to run instead. `{{CMD}} setup guide skills` covers the skills, and the `npx` variant for a host without the installed CLI.
 
 ## Check
 

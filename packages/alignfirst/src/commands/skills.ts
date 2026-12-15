@@ -4,27 +4,17 @@ import { CliError, toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { requireInstall, storeOf, withStoreLock } from "../install/store.js";
 import { parseCommandArgs } from "../parse-args.js";
-import { DEFAULT_SKILLS, MANAGED_SKILLS, OPTIONAL_SKILLS } from "../skills.js";
 import {
-  otherReleaseReason,
-  type SkillsManagement,
-  skillsManagementOf,
-} from "../skills/management.js";
-import {
-  assertLockEditable,
-  legacySkillWarnings,
-  releaseLockEntries,
-} from "../skills/npx-skills-lock.js";
-import {
-  applySkills,
-  isSkillInPlace,
-  isSkillPresent,
-  refreshSkills,
-  removeSkills,
-} from "../skills/operations.js";
+  ASSISTANT_SKILL,
+  COMMAND_SKILLS,
+  DEFAULT_SKILLS,
+  DISPATCHER_SKILL,
+  MANAGED_SKILLS,
+  OPTIONAL_SKILLS,
+} from "../skills.js";
+import { describeConflict, otherReleaseReason, skillsManagementOf } from "../skills/management.js";
+import { applySkills, refreshSkills, removeSkills } from "../skills/operations.js";
 import { type SkillsReport, writeSkillsReport } from "../skills/report.js";
-
-const HELP_WIDTH = 100;
 
 export async function runSkills(ctx: CommandContext, args: string[]): Promise<number> {
   const usage = renderUsage(ctx);
@@ -53,7 +43,7 @@ function renderUsage(ctx: CommandContext): string {
   ${ctx.form} skills remove <name>... | --all
 
 install  Installs the named skills, or the default set without a name, then updates every
-         installed skill. Takes the skills over from npx skills.
+         installed skill.
 update   Rewrites the installed skills from the text shipped in the running CLI, and repairs
          their links. It installs no skill, fetches nothing, and leaves the CLI release unchanged.
 remove   Removes the named skills, or every installed one with --all, and their links.
@@ -62,22 +52,11 @@ The skills are written to ~/.agents/skills, in the variant that calls \`alignfir
 into each Claude directory.
 
 Default skills:
-${wrapNames(DEFAULT_SKILLS)}
+  ${COMMAND_SKILLS.join(", ")},
+  ${ASSISTANT_SKILL}, ${DISPATCHER_SKILL}
 Optional skills:
-${wrapNames(OPTIONAL_SKILLS)}
+  ${OPTIONAL_SKILLS.join(", ")}
 `;
-}
-
-/** Indented lines within the 100-character width. */
-function wrapNames(names: readonly string[]): string {
-  const lines: string[] = [];
-  for (const name of names) {
-    const last = lines.at(-1);
-    if (last !== undefined && last.length + name.length + 2 < HELP_WIDTH)
-      lines[lines.length - 1] = `${last}, ${name}`;
-    else lines.push(`  ${name}`);
-  }
-  return lines.join(",\n");
 }
 
 async function runSkillsInstall(
@@ -91,21 +70,10 @@ async function runSkillsInstall(
   return runUnderLock(ctx, { requiresInstall: true }, () => installSkills(ctx, parsed.names));
 }
 
-/**
- * Applies the skills, then takes over from `npx skills` the entries of the skills now in place:
- * shipped text and links.
- */
 function installSkills(ctx: CommandContext, names: string[]): SkillsReport {
-  const management = assertManaging(skillsManagementOf(ctx));
+  assertManaging(ctx);
   assertSelectedRelease(ctx);
-  if (management.state === "conflict")
-    assertLockEditable(ctx, management.lock, management.lock.managedEntries);
-  const report = applySkills(ctx, names.length === 0 ? DEFAULT_SKILLS : names);
-  if (management.state !== "conflict") return report;
-  const migrated = management.lock.managedEntries.filter((name) => isSkillInPlace(ctx, name));
-  const lock = releaseLockEntries(ctx, management.lock, migrated);
-  const warnings = [...report.warnings, ...legacySkillWarnings(ctx, management.lock)];
-  return { ...report, warnings, lock };
+  return applySkills(ctx, names.length === 0 ? DEFAULT_SKILLS : names);
 }
 
 /** The skills follow the release that a global call runs. */
@@ -140,27 +108,10 @@ async function runSkillsRemove(
   if (parsed.all === parsed.names.length > 0)
     throw new CliError(`Error: name the skills to remove, or pass --all.\n\n${usage}`);
   assertManagedNames(parsed.names);
-  return runUnderLock(ctx, { requiresInstall: false }, () =>
-    uninstallSkills(ctx, parsed.all ? undefined : parsed.names),
-  );
-}
-
-/**
- * Removes the named skills, or every installed one without names, then the lock entries of the
- * removed ones.
- */
-function uninstallSkills(ctx: CommandContext, names: string[] | undefined): SkillsReport {
-  const management = assertManaging(skillsManagementOf(ctx));
-  if (management.state === "conflict") {
-    const present = MANAGED_SKILLS.filter((name) => isSkillPresent(ctx.home, name));
-    assertLockEditable(ctx, management.lock, names ?? present);
-  }
-  const report = removeSkills(ctx, names);
-  if (management.state !== "conflict") return report;
-  const removed = report.skills
-    .filter(({ outcome }) => outcome === "removed")
-    .map(({ name }) => name);
-  return { ...report, lock: releaseLockEntries(ctx, management.lock, removed) };
+  return runUnderLock(ctx, { requiresInstall: false }, () => {
+    assertManaging(ctx);
+    return removeSkills(ctx, parsed.all ? undefined : parsed.names);
+  });
 }
 
 interface SkillsArgs {
@@ -225,11 +176,12 @@ async function runUnderLock(
   return 1;
 }
 
-/** `install` and `remove` fail in the `disabled` state. */
-function assertManaging(
-  management: SkillsManagement,
-): Exclude<SkillsManagement, { state: "disabled" }> {
-  if (management.state !== "disabled") return management;
+/** `install` and `remove` fail in the `disabled` and `conflict` states. */
+function assertManaging(ctx: CommandContext): void {
+  const management = skillsManagementOf(ctx);
+  if (management.state === "managed") return;
+  if (management.state === "conflict")
+    throw new CliError(`Error: ${describeConflict(ctx, management.lock)}`);
   throw new CliError(
     `Error: manageSkills is false in ${management.settingsPath}: another tool manages the ` +
       "skills. Remove the setting to let AlignFirst manage them.",

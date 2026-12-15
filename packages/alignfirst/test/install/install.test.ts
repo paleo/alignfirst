@@ -243,7 +243,7 @@ describe("uninstall", () => {
   });
 
   it.runIf(process.getuid?.() !== 0)(
-    "keeps the CLI when a link resists, so that a retry removes the skills",
+    "removes the CLI when a skill directory refuses the removal",
     async () => {
       writeStubRelease(packageVersion);
       mkdirSync(join(home, ".claude"));
@@ -251,45 +251,13 @@ describe("uninstall", () => {
       const claudeSkills = join(home, ".claude", "skills");
       chmodSync(claudeSkills, 0o555);
       try {
-        expect((await runMain(["uninstall"], { cwd: home, home, env: {} })).code).toBe(1);
+        const result = await runMain(["uninstall"], { cwd: home, home, env: {} });
+        expect(result.code, result.stderr).toBe(0);
       } finally {
         chmodSync(claudeSkills, 0o755);
       }
-      expect(existsSync(join(home, ".alignfirst", "install"))).toBe(true);
-      expect(readSettings().preferInstalled).toBe(true);
-
-      const retry = await runMain(["uninstall"], { cwd: home, home, env: {} });
-      expect(retry.code, retry.stderr).toBe(0);
+      expect(existsSync(join(home, ".alignfirst", "install"))).toBe(false);
       expect(installedSkills()).toEqual([]);
-      expect(readdirSync(claudeSkills)).toEqual([]);
-      expect(readSettings().preferInstalled).toBeUndefined();
-    },
-  );
-
-  it.runIf(process.getuid?.() !== 0).each([
-    { access: "unwritable", mode: 0o555 },
-    { access: "unsearchable", mode: 0o444 },
-  ])(
-    "keeps the CLI when an interrupted swap in an $access directory cannot be completed, so that a retry completes it",
-    async ({ mode }) => {
-      writeStubRelease(packageVersion);
-      expect((await install(["--no-link", "--with-skills"])).code).toBe(0);
-      const root = join(home, ".agents", "skills");
-      const aside = join(root, ".alspec.previous");
-      rmSync(join(root, "alspec"), { recursive: true });
-      mkdirSync(aside);
-      writeFileSync(join(aside, "SKILL.md"), "outdated\n");
-      chmodSync(root, mode);
-      try {
-        expect((await runMain(["uninstall"], { cwd: home, home, env: {} })).code).toBe(1);
-      } finally {
-        chmodSync(root, 0o755);
-      }
-      expect(existsSync(join(home, ".alignfirst", "install"))).toBe(true);
-
-      const retry = await runMain(["uninstall"], { cwd: home, home, env: {} });
-      expect(retry.code, retry.stderr).toBe(0);
-      expect(readdirSync(root)).toEqual([]);
     },
   );
 

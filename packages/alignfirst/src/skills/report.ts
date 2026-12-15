@@ -1,14 +1,7 @@
 import type { CommandContext } from "../context.js";
 import { canonicalSkillsRoot } from "./locations.js";
 
-/** The item of a report that skips the whole operation. */
-const WHOLE_OPERATION = "skills";
 const LINK_COUNTS = ["created", "unchanged", "removed"] as const;
-/** The outcomes listed by name, with their wording. */
-const NAMED_LINK_OUTCOMES = [
-  ["relinked", "relinked"],
-  ["deleted", "deleted the folder"],
-] as const;
 
 /** What a skill operation did, and what it skipped. */
 export interface SkillsReport {
@@ -19,7 +12,8 @@ export interface SkillsReport {
   failures: SkippedItem[];
   /** Printed on stderr, each as a `Warning:` line. */
   warnings: string[];
-  lock?: LockOutcome;
+  /** Why the whole operation was skipped, for a state or an option. */
+  skippedReason?: string;
 }
 
 export interface SkillOutcome {
@@ -38,8 +32,8 @@ export interface ClaudeDirectoryOutcome {
 
 export interface LinkOutcome {
   name: string;
-  /** `relinked` replaced another symlink, `deleted` a folder or a file. */
-  outcome: "created" | "relinked" | "deleted" | "unchanged" | "removed";
+  /** `deleted` replaced a folder or a file, which is named in the report. */
+  outcome: "created" | "deleted" | "unchanged" | "removed";
 }
 
 export interface SkippedItem {
@@ -47,23 +41,12 @@ export interface SkippedItem {
   reason: string;
 }
 
-/** The entries removed from the `npx skills` lock. */
-export interface LockOutcome {
-  path: string;
-  removed: string[];
-}
-
 export function emptyReport(): SkillsReport {
   return { skills: [], claudeDirectories: [], skipped: [], failures: [], warnings: [] };
 }
 
-/** A report that skips the whole operation, for a state or an option. */
 export function skippedReport(reason: string, warnings: readonly string[] = []): SkillsReport {
-  return {
-    ...emptyReport(),
-    skipped: [{ item: WHOLE_OPERATION, reason }],
-    warnings: [...warnings],
-  };
+  return { ...emptyReport(), skippedReason: reason, warnings: [...warnings] };
 }
 
 /** The report on stdout, then its warnings on stderr. */
@@ -73,8 +56,7 @@ export function writeSkillsReport(ctx: CommandContext, report: SkillsReport): vo
 }
 
 function renderReport(home: string, report: SkillsReport): string[] {
-  const skipped = wholeOperationSkip(report);
-  if (skipped !== undefined) return [`Skills skipped: ${skipped}.`];
+  if (report.skippedReason !== undefined) return [`Skills skipped: ${report.skippedReason}.`];
   return [
     "Skills, default variant (it calls `alignfirst`):",
     ...renderSkills(report.skills),
@@ -82,16 +64,8 @@ function renderReport(home: string, report: SkillsReport): string[] {
     `Codex, Pi, and the Antigravity App and CLI read ${canonicalSkillsRoot(home)} without a link.`,
     ...renderItems("Skipped:", report.skipped),
     ...renderItems("Failed:", report.failures),
-    ...renderLock(report.lock),
     ...(hasChanges(report) ? ["Restart the running agents to load the changes."] : []),
   ];
-}
-
-function wholeOperationSkip(report: SkillsReport): string | undefined {
-  const [first, ...others] = report.skipped;
-  const onlySkip =
-    report.skills.length === 0 && report.claudeDirectories.length === 0 && others.length === 0;
-  return onlySkip && first?.item === WHOLE_OPERATION ? first.reason : undefined;
 }
 
 function renderSkills(skills: SkillOutcome[]): string[] {
@@ -109,17 +83,15 @@ function renderLinks(directories: ClaudeDirectoryOutcome[]): string[] {
   ];
 }
 
-/** Counts for the usual outcomes, names for the replacements. */
+/** Counts for the usual outcomes, names for the deleted folders. */
 function summarizeLinks(links: LinkOutcome[]): string {
   const parts = LINK_COUNTS.map(
     (outcome) => [outcome, links.filter((link) => link.outcome === outcome).length] as const,
   )
     .filter(([, count]) => count > 0)
     .map(([outcome, count]) => `${count} ${outcome}`);
-  for (const [outcome, wording] of NAMED_LINK_OUTCOMES) {
-    const names = links.filter((link) => link.outcome === outcome).map((link) => link.name);
-    if (names.length > 0) parts.push(`${wording} ${names.join(", ")}`);
-  }
+  const deleted = links.filter((link) => link.outcome === "deleted").map((link) => link.name);
+  if (deleted.length > 0) parts.push(`deleted the folder ${deleted.join(", ")}`);
   return parts.length === 0 ? "no link" : parts.join(", ");
 }
 
@@ -128,17 +100,11 @@ function renderItems(title: string, items: SkippedItem[]): string[] {
   return [title, ...items.map(({ item, reason }) => `- ${item}: ${reason}`)];
 }
 
-function renderLock(lock: LockOutcome | undefined): string[] {
-  if (lock === undefined || lock.removed.length === 0) return [];
-  return [`Removed from the npx skills lock ${lock.path}: ${lock.removed.join(", ")}.`];
-}
-
 function hasChanges(report: SkillsReport): boolean {
   return (
     report.skills.some(({ outcome }) => outcome !== "unchanged") ||
     report.claudeDirectories.some(({ links }) =>
       links.some(({ outcome }) => outcome !== "unchanged"),
-    ) ||
-    (report.lock !== undefined && report.lock.removed.length > 0)
+    )
   );
 }

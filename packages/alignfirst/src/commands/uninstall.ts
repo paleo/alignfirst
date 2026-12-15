@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
 
-import { CliError, toPrefixedCliError } from "../cli-error.js";
+import { toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { unlinkLauncher } from "../install/launcher.js";
 import {
@@ -13,7 +13,7 @@ import {
 import { parseBareCommandArgs } from "../parse-args.js";
 import { updateSettingsFile } from "../settings-write.js";
 import { removeManagedSkills } from "../skills/operations.js";
-import { type SkillsReport, writeSkillsReport } from "../skills/report.js";
+import type { SkillsReport } from "../skills/report.js";
 import { runSkillsStep, writeSkillsStep } from "../skills/step.js";
 
 /**
@@ -29,13 +29,6 @@ export async function runUninstall(ctx: CommandContext, args: string[]): Promise
   const skills = await withStoreLock(store, () => removeAll(ctx, store)).catch((error: unknown) => {
     throw toPrefixedCliError(error);
   });
-  if (skills !== undefined && skills.failures.length > 0) {
-    writeSkillsReport(ctx, skills);
-    throw new CliError(
-      `Error: some skill directories refused the removal, so the CLI stays in ${store.root}. ` +
-        `Fix them, then run \`${ctx.form} uninstall\` again.`,
-    );
-  }
   if (skills !== undefined) writeSkillsStep(ctx, skills);
   ctx.stdout.write(
     existed
@@ -47,17 +40,16 @@ export async function runUninstall(ctx: CommandContext, args: string[]): Promise
 
 /**
  * Requires the store lock. Returns the report of the skills step, which runs only on an install:
- * without one, AlignFirst manages no skill. A failed skill removal changes nothing else, so that a
- * retry of `uninstall` finds the skills and the CLI again.
+ * without one, AlignFirst manages no skill.
  */
 function removeAll(ctx: CommandContext, store: Store): SkillsReport | undefined {
-  const skills =
-    readInstall(store) === undefined ? undefined : runSkillsStep(() => removeManagedSkills(ctx));
-  if (skills !== undefined && skills.failures.length > 0) return skills;
+  // First: an invalid settings file fails before any removal.
   updateSettingsFile(
     ctx.home,
     (settings) => Object.hasOwn(settings, "preferInstalled") && delete settings.preferInstalled,
   );
+  const skills =
+    readInstall(store) === undefined ? undefined : runSkillsStep(() => removeManagedSkills(ctx));
   removeStore(store);
   return skills;
 }
