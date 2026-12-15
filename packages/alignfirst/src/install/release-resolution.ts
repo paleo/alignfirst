@@ -27,6 +27,11 @@ import { compareVersions } from "./version-order.js";
 
 /** They manage the store, and always run in the launched release. */
 export const STORE_COMMANDS = ["install", "update", "uninstall"];
+/**
+ * They start no background update: `update` runs `skills` as its child, and a background update
+ * must not rewrite the skills beside a `skills` command of an older release.
+ */
+const NO_UPDATE_COMMANDS = [...STORE_COMMANDS, "skills"];
 // compat(setup-split): remove in v1
 const SETUP_SPLIT_VERSION = "0.28.0-0";
 const SETUP_SPLIT_SUBCOMMANDS = ["guide", "status"];
@@ -88,7 +93,8 @@ export async function runResolvedRelease(source: HandoverSource): Promise<number
   if (!resolveRelease(input).storeMode) return;
   const resolution = resolveRelease({
     ...input,
-    projectPin: peekProjectPin(ctx),
+    // The skills are global: they follow the release of a call outside any project.
+    projectPin: source.command === "skills" ? undefined : peekProjectPin(ctx),
     machinePin: settings.cliVersion,
   });
   startDueUpdate(store, ctx.env, {
@@ -144,7 +150,7 @@ export interface UpdateSchedule {
 
 export function shouldStartUpdate(schedule: UpdateSchedule): boolean {
   if (!schedule.autoUpdate || schedule.machinePin !== undefined) return false;
-  if (schedule.command !== undefined && STORE_COMMANDS.includes(schedule.command)) return false;
+  if (schedule.command !== undefined && NO_UPDATE_COMMANDS.includes(schedule.command)) return false;
   return schedule.lastCheck === undefined || schedule.now - schedule.lastCheck >= DAY_MS;
 }
 

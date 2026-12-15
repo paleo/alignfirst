@@ -1,6 +1,6 @@
 # Machine Settings
 
-`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root, the sync preferences and the judge of command watches. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi or Antigravity assistant delegates with the built-in defaults of its own harness.
+`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the manager of the skills, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root, the sync preferences and the judge of command watches. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi or Antigravity assistant delegates with the built-in defaults of its own harness.
 
 This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `alignfirst-openclaw-setup` skill.
 
@@ -11,6 +11,7 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 - `cliVersion` — the exact `alignfirst` version required on the machine; see `{{CMD}} setup guide pin`.
 - `autoUpdate` — `true` lets the installed CLI update itself in the background; see `{{CMD}} setup guide install`.
 - `preferInstalled` — `true` sends a package-runner call to the installed CLI; see `{{CMD}} setup guide install`.
+- `manageSkills` — `false` hands the global skills to another tool, such as `npx skills`; absence means `true`. No command writes it. See `{{CMD}} setup guide skills`.
 - `code` — the profiles of the assistant; see "The `code` section" below.
 - `devServer.defaultMaxDurationMinutes` — machine default maximum duration for dev servers, in minutes, an integer from 1 to 525600 (one year). Absence means no limit; a project's `devServer.maxDurationMinutes` overrides it, including with `"unlimited"`.
 - `project.root` — the projects directory, required by the OpenClaw playbook and, under a coding-agent assistant, by project creation, onboarding and removal. `{{CMD}} project` scans it unless `--root` names another directory. `~/` uses the configured home; a relative path resolves against the settings directory.
@@ -47,9 +48,10 @@ A command that needs an ignored value fails with the same message, and never fal
 - `{{CMD}} project` without `--root`, and the guides that need the projects root, on an ignored `project.root`;
 - `{{CMD}} plans auto-archive` on an ignored `sync.archiveDays`;
 - `{{CMD}} sync` on an ignored `sync.archiveDays` when it archives, and on an ignored `sync.retryMs` when the work files live in a Git repository;
-- a real `{{CMD}} dev` start on an ignored `devServer.defaultMaxDurationMinutes` when the project manifest omits `devServer.maxDurationMinutes`.
+- a real `{{CMD}} dev` start on an ignored `devServer.defaultMaxDurationMinutes` when the project manifest omits `devServer.maxDurationMinutes`;
+- the `{{CMD}} skills` commands on an ignored `manageSkills`.
 
-An ignored `cliVersion` only removes the global pin. The `Assistant` item of the `{{CMD}} setup status` report lists the ignored parts of `code` and `project`.
+An ignored `manageSkills` never counts as `true`: `{{CMD}} install`, `{{CMD}} update` and `{{CMD}} uninstall` leave the skills unchanged, with a warning. An ignored `cliVersion` only removes the global pin. The `Assistant` item of the `{{CMD}} setup status` report lists the ignored parts of `code` and `project`.
 
 ## The assistant's harness
 

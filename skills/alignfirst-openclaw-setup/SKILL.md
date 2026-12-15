@@ -6,7 +6,7 @@ license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.7.0"
+  version: "0.7.1"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -26,7 +26,7 @@ curl --fail --silent --show-error --location --max-time 20 --range 0-1023 \
 
 It prints only the upstream frontmatter. Compare its `metadata.version` with this loaded skill's `metadata.version` using semantic version ordering, not string ordering.
 
-- **Upstream is newer:** stop and suggest `npx skills update -g`. Explain that it updates all global skills. Do not run it. Ask the user to restart or reload the agent after updating so it reads the new instructions.
+- **Upstream is newer:** stop and suggest `npx skills update -g --yes`. Explain that it updates all global skills. Do not run it. Ask the user to restart or reload the agent after updating so it reads the new instructions.
 - **Fetch fails or either version is missing or invalid:** stop and report that freshness could not be verified. Proceed only with explicit user approval.
 
 Never use `npx skills check` for this gate; it aliases `update` and can install updates. Maintainers must bump `metadata.version` whenever this skill or its assets change.

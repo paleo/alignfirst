@@ -13,7 +13,15 @@ import {
   strayRegistryKeys,
 } from "../src/project-layout.js";
 import { findInstalledSkill, resolveSkillRoots } from "../src/skills.js";
-import { makeCompanionProject, makeSink, makeTempDir, runMain, writeRegistry } from "./helpers.js";
+import {
+  makeCompanionProject,
+  makeSink,
+  makeTempDir,
+  runMain,
+  writeInstall,
+  writeRegistry,
+  writeSettings,
+} from "./helpers.js";
 
 const dirs: string[] = [];
 const DEFAULT_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"];
@@ -241,6 +249,71 @@ describe("doctor command", () => {
     },
   );
 });
+
+describe("doctor managed skills", () => {
+  it("warns about a skill that differs from the shipped text", async () => {
+    const home = await homeWithManagedSkills();
+    writeFileSync(join(home, ".agents", "skills", "alspec", "SKILL.md"), "edited\n");
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(result.stdout, "Skills: alspec")).toBe("warn");
+    expect(lineOf(result.stdout, "Skills: alspec")).toContain("skills update");
+    expect(levelOf(result.stdout, "Skills: alplan")).toBe("ok");
+  });
+
+  it("warns about a Claude directory that lacks a link", async () => {
+    const home = await homeWithManagedSkills();
+    const claude = join(home, ".claude");
+    const ok = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(ok.stdout, `Skills: ${claude}`)).toBe("ok");
+
+    rmSync(join(claude, "skills", "alplan"));
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(result.stdout, `Skills: ${claude}`)).toBe("warn");
+  });
+
+  it("asks for the install when no command skill is installed", async () => {
+    const home = temp();
+    writeInstall(home);
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(result.stdout, "no command skill")).toBe("warn");
+    expect(lineOf(result.stdout, "no command skill")).toContain("skills install");
+  });
+
+  it.each([
+    {
+      state: "a warning when the npx skills lock tracks a managed skill",
+      setUp: (home: string) => {
+        mkdirSync(join(home, ".agents"), { recursive: true });
+        writeFileSync(
+          join(home, ".agents", ".skill-lock.json"),
+          JSON.stringify({ version: 3, skills: { alspec: { source: "paleo/alignfirst" } } }),
+        );
+      },
+      level: "warn",
+    },
+    {
+      state: "an info when manageSkills is false",
+      setUp: (home: string) => writeSettings(home, { manageSkills: false }),
+      level: "info",
+    },
+  ])("reports the management state first: $state", async ({ setUp, level }) => {
+    const home = temp();
+    writeInstall(home);
+    setUp(home);
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(result.stdout, "] Skills: ")).toBe(level);
+  });
+});
+
+/** A CLI install with the default skills, linked into `~/.claude`. */
+async function homeWithManagedSkills(): Promise<string> {
+  const home = temp();
+  writeInstall(home);
+  mkdirSync(join(home, ".claude"));
+  const install = await runMain(["skills", "install"], { cwd: home, env: {}, home });
+  expect(install.code, install.stderr).toBe(0);
+  return home;
+}
 
 describe("doctor legacy names", () => {
   it.each<LegacyCase>([

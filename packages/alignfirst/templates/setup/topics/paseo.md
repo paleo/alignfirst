@@ -1,12 +1,12 @@
 # Paseo
 
-When the user works in Paseo, recommend the global `paseo-alignfirst-workspace` skill. With the user's approval, install it:
+The user works in Paseo when the `PASEO_AGENT_ID` environment variable is set, or when they say so. Recommend the global `paseo-alignfirst-workspace` skill. With the user's approval, install it:
 
 ```sh
-{{SKILLS}} add https://github.com/paleo/alignfirst --global --yes --skill paseo-alignfirst-workspace </dev/null
+{{CMD}} skills install paseo-alignfirst-workspace
 ```
 
-Add `--agent <host>` to target the user's coding host (`{{CMD}} setup guide skills`). Recommend adding this line to the system prompt in Paseo's settings:
+It requires the installed CLI; see `{{CMD}} setup guide skills`. Recommend adding this line to the system prompt in Paseo's settings:
 
 ```text
 You are running inside Paseo.

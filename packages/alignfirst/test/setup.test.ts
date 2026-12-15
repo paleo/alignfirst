@@ -33,7 +33,7 @@ const CONTRACT_PLACEHOLDERS = [
   "{{RUNNER_CMD}}",
   "{{TOPICS}}",
   "{{SKILLS}}",
-  "{{SKILLS_INSTALL}}",
+  "{{NPX_SKILLS_INSTALL}}",
   "{{SAMPLE_MANIFEST}}",
   "{{PROJECT_PATH}}",
 ];
@@ -277,7 +277,7 @@ describe("setup guide", () => {
     expect(launchers.filter((launcher) => !allowed.has(launcher))).toEqual([]);
   });
 
-  it.each(["node", "bun"] as const)("installs the default skills under %s", async (runtime) => {
+  it.each(["node", "bun"] as const)("installs the npx variant under %s", async (runtime) => {
     const cwd = temp();
     const env = { PATH: "" };
     const stdout = makeSink();
@@ -291,7 +291,9 @@ describe("setup guide", () => {
       stderr: makeSink(),
     });
     expect(code).toBe(0);
-    expect(stdout.text()).toContain("skills add https://github.com/paleo/alignfirst --global");
+    expect(stdout.text()).toContain(
+      "skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx \\\n  --yes --agent universal --agent claude-code",
+    );
   });
 
   it("prints the settings topic for the former name aligndev-settings", async () => {

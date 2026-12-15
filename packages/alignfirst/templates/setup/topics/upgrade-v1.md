@@ -100,4 +100,4 @@ Summarize:
 - `.gitignore` updated
 - `AGENTS.md` cleaned
 - Whether documentation was migrated to `docs/` through Docmap, or no remaining docs were found
-- The scope and agents that received the CLI-backed AlignFirst skills
+- The CLI-backed AlignFirst skills installed globally

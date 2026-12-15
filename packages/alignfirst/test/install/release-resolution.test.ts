@@ -134,6 +134,7 @@ describe("background update schedule", () => {
     ["never starts without autoUpdate", { ...due, autoUpdate: false }, false],
     ["never starts under a machine pin", { ...due, machinePin: "1.2.3" }, false],
     ["never starts from update itself", { ...due, command: "update" }, false],
+    ["never starts from the skills commands", { ...due, command: "skills" }, false],
   ])("%s", (_, schedule, expected) => {
     expect(shouldStartUpdate(schedule)).toBe(expected);
   });

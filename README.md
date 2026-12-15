@@ -4,43 +4,35 @@ Companion products for AI-assisted software work. They can be used independently
 
 Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
-## From AlignDev to AlignFirst Assistant - HOW TO UPGRADE
+## How to upgrade
 
-> The _AlignDev_ CLI is merged into the _AlignFirst_ CLI, now the only CLI. AlignDev is renamed _AlignFirst Assistant_, and the `/aligndev` skill is renamed `/alassistant`. First, [install the CLI](#install) with `npx -y alignfirst install`.
-
-To install the CLI and the new skill manually:
+If you installed the AlignFirst skills with `npx skills`, including the former AlignDev, remove them:
 
 ```sh
-npx -y alignfirst install
-npx skills remove -g aligndev
-npx skills add https://github.com/paleo/alignfirst --global --skill alassistant
+npx skills remove --global --yes paleo/alignfirst
 ```
 
-Or (if your AlignDev had settings) just ask your agent:
+Then follow [Install](#install).
 
-```text
-The `aligndev` skill and setup are outdated. Run `npx -y alignfirst setup guide`, understand the output. We don't want to rename the `_aligndev` session directories: we keep them for history, except for the most recent sessions that could be not finished. Ask your user for confirmation before upgrading your setup. When you write to your user, avoid any wall of text, be concise and simple, however give all the context your user need.
-```
+> AlignDev is renamed _AlignFirst Assistant_, and its CLI is merged into the _AlignFirst_ CLI, now the only CLI. The `/aligndev` skill is renamed `/alassistant`.
 
 ## Install
 
-Install the CLI first. It installs itself under `~/.alignfirst/install/`, puts `alignfirst` on your `PATH`, and updates itself:
+The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on your `PATH`, and updates itself and the skills.
 
-```sh
-npx -y alignfirst install
-```
+1. Install the CLI and the command skills:
 
-With Bun: `bunx --bun alignfirst install`. See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall and pins.
+   ```sh
+   npx -y alignfirst install --with-skills
+   ```
 
-Then install the command skills. They call the installed CLI:
+   With Bun: `bunx --bun alignfirst install --with-skills`.
 
-```sh
-npx skills add https://github.com/paleo/alignfirst --global \
-  --skill alspec --skill alplan --skill al --skill almerge \
-  --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill alassistant \
-  --skill aldispatcher
-```
+2. Restart your coding agent, then ask it in your project:
+
+   > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
+
+See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall, pins and the skills.
 
 Without the installed CLI, such as on native Windows, use [the `npx` variant](packages/alignfirst/README.md#the-npx-variant) of the skills.
 

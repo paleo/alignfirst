@@ -3,10 +3,9 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const SOURCES_DIR = join(ROOT, "scripts", "skill-sources");
+const SOURCES_DIR = join(ROOT, "packages", "alignfirst", "templates", "skills");
 const VARIANTS_DIR = join(ROOT, "skills-variants");
 const CLI_PLACEHOLDER = "{{CLI}}";
-const RUNNER_CLI_PLACEHOLDER = "{{RUNNER_CLI}}";
 const RUNTIME_PLACEHOLDER = "{{RUNTIME}}";
 const RUNNER_CLI = "npx -y alignfirst";
 const CLOSING = "With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.";
@@ -25,21 +24,23 @@ function renderSkills() {
   for (const file of files.sort()) {
     const name = file.slice(0, -".md".length);
     const source = readFileSync(join(SOURCES_DIR, file), "utf8");
-    for (const variant of VARIANTS)
+    for (const variant of variantsOf(source))
       skills.push({
         path: join(ROOT, variant.dir, name, "SKILL.md"),
-        content: renderSkill(file, source, variant),
+        content: renderSkill(source, variant),
       });
   }
   return skills;
 }
 
-function renderSkill(file, source, variant) {
-  if (!source.includes(CLI_PLACEHOLDER) && !source.includes(RUNNER_CLI_PLACEHOLDER))
-    throw new Error(`${file}: no ${CLI_PLACEHOLDER} or ${RUNNER_CLI_PLACEHOLDER} placeholder`);
+// A source without a launcher placeholder calls no CLI: only the default variant gets it.
+function variantsOf(source) {
+  return source.includes(CLI_PLACEHOLDER) ? VARIANTS : VARIANTS.slice(0, 1);
+}
+
+function renderSkill(source, variant) {
   const body = source
     .replaceAll(CLI_PLACEHOLDER, variant.cli)
-    .replaceAll(RUNNER_CLI_PLACEHOLDER, RUNNER_CLI)
     .replaceAll(RUNTIME_PLACEHOLDER, variant.runtime)
     .trimEnd();
   return body.includes(RUNNER_CLI) ? `${body}\n\n${CLOSING}\n` : `${body}\n`;

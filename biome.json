@@ -82,7 +82,7 @@
       "!migrations",
       "!skills",
       "!skills-variants",
-      "!scripts/skill-sources",
+      "!packages/alignfirst/templates/skills",
       "!packages/docmap/test/fixtures"
     ]
   },

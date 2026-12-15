@@ -24,6 +24,7 @@ import { runGuide } from "./commands/guide.js";
 import { runInstall } from "./commands/install.js";
 import { runPlans } from "./commands/plans.js";
 import { runSetup } from "./commands/setup.js";
+import { runSkills } from "./commands/skills.js";
 import { runSync } from "./commands/sync.js";
 import { runDevCommand, runWorkspaceCommand } from "./commands/workspace.js";
 import { runTicket } from "./commands/ticket.js";
@@ -39,8 +40,9 @@ import { layoutOf } from "./project-layout.js";
 import { assertSettingsFilesValid } from "./settings.js";
 import { runWatch } from "./watch/watch-cli.js";
 
-// They stay available under any version, to diagnose and repair a pin, or manage the store.
-const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", ...STORE_COMMANDS];
+// They stay available under any version, to diagnose and repair a pin, or manage the store. The
+// `skills` commands check the release they run themselves.
+const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", "skills", ...STORE_COMMANDS];
 
 // Read-only, they diagnose an invalid settings file, or watch the running agents and assistants
 // during its repair; any other command refuses to run on it. The help of every command is exempt
@@ -74,6 +76,7 @@ const LAZY_CONFIG_COMMANDS = [
   "code",
   "project",
   "watch",
+  "skills",
   ...STORE_COMMANDS,
 ];
 
@@ -218,9 +221,12 @@ Setup:
   ${ctx.form} doctor
 
 Install:
-  ${ctx.runnerForm} install [<version>] [--no-link]
+  ${ctx.runnerForm} install [<version>] [--no-link] [--with-skills]
   ${ctx.form} update
   ${ctx.form} uninstall
+  ${ctx.form} skills install [<name>...]
+  ${ctx.form} skills update
+  ${ctx.form} skills remove <name>... | --all
 
   ${ctx.form} --help
   ${ctx.form} --version
@@ -274,6 +280,8 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
       return runUpdate(ctx, args);
     case "uninstall":
       return runUninstall(ctx, args);
+    case "skills":
+      return runSkills(ctx, args);
     default:
       throw new CliError(`Error: unknown command "${command}".\n\n${renderHelp(ctx)}`);
   }

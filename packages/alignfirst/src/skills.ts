@@ -26,6 +26,16 @@ export const COMMAND_SKILLS = [
 export const ASSISTANT_SKILL = "alassistant";
 export const DISPATCHER_SKILL = "aldispatcher";
 
+export const DEFAULT_SKILLS: readonly string[] = [
+  ...COMMAND_SKILLS,
+  ASSISTANT_SKILL,
+  DISPATCHER_SKILL,
+];
+/** Installed only when named; once installed, updated like the others. */
+export const OPTIONAL_SKILLS: readonly string[] = ["alignfirst", "paseo-alignfirst-workspace"];
+/** Installed by AlignFirst; `alignfirst-openclaw-setup` stays outside. */
+export const MANAGED_SKILLS: readonly string[] = [...DEFAULT_SKILLS, ...OPTIONAL_SKILLS];
+
 export const SKILLS_UPDATE_ARGS: readonly string[] = [
   "update",
   "--global",

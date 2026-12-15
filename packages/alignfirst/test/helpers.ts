@@ -124,6 +124,17 @@ export function writeSettings(home: string, config: object): string {
   return path;
 }
 
+/** The two files that make `readInstall` find an install of the running release. */
+export function writeInstall(home: string): void {
+  const store = join(home, ".alignfirst", "install");
+  mkdirSync(store, { recursive: true });
+  writeFileSync(join(store, "current-version"), `${packageVersion}\n`);
+  writeFileSync(
+    join(store, "install.json"),
+    JSON.stringify({ schemaVersion: 1, runtime: { kind: "node", path: process.execPath } }),
+  );
+}
+
 export interface CompanionProject {
   root: string;
   home: string;

@@ -27,7 +27,6 @@ This repository is on _GitHub_.
 ## Packages
 
 - `alignfirst` — the AlignFirst CLI: protocols, work files, docs, and the AlignFirst Assistant (playbook, coding-agent delegation, project inventory)
-- `aligndev` — the final release of the former AlignDev CLI, which prints an upgrade notice
 - `@alignfirst/docmap` — lightweight documentation system for AI agents and humans
 - `@alignfirst/service-openclaw-plugin` — OpenClaw plugin for an assistant, under plugin ID `alignfirst-service`
 - `@alignfirst/openclaw-channel-mock-core` — shared library for synthetic OpenClaw channel plugins (bus, actions, factories)

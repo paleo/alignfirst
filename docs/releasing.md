@@ -84,7 +84,7 @@ A trusted publisher binds to an existing package, so a name the registry has nev
 2. Register the trusted publisher and require 2FA for each name, with npm CLI ≥ 11.19. Earlier CLIs omit the `permissions` field the registry now requires and fail with `400 Bad Request`:
 
    ```bash
-   for pkg in alignfirst aligndev @alignfirst/docmap \
+   for pkg in alignfirst @alignfirst/docmap \
               @alignfirst/openclaw-channel-mock-core @alignfirst/openclaw-discord-mock \
               @alignfirst/openclaw-slack-mock @alignfirst/openclaw-test \
               @alignfirst/service-openclaw-plugin @alignfirst/workspace \
@@ -107,16 +107,16 @@ Publishing the current versions first preserves the invariant above: `check` rep
 
 ## Retiring a package
 
-A package merged into another ends with an npm deprecation, after a final release when its users need an upgrade notice. `aligndev`, merged into `alignfirst`, follows these steps:
+A package merged into another ends with an npm deprecation, after a final release when its users need an upgrade notice. `aligndev`, merged into `alignfirst`, followed these steps:
 
-1. The final release holds only a dependency-free bin, which prints an upgrade notice and exits 1 whatever the arguments. Its manifest has no `dependencies` and no `engines`: npm resolves it on every Node, also once deprecated, and never falls back to an older version such as the bin-less `0.0.0` above. Without dependencies, Changesets never releases it again.
+1. The final release, `aligndev@0.39.0`, holds only a dependency-free bin, which prints an upgrade notice and exits 1 whatever the arguments. Its manifest has no `dependencies` and no `engines`: npm resolves it on every Node, also once deprecated, and never falls back to an older version such as the bin-less `0.0.0` above.
 2. Once that release is published, an owner deprecates the package by hand:
 
    ```bash
    npm deprecate aligndev "Merged into alignfirst"
    ```
 
-The package stays a public workspace until version 1, and its name stays in the registration loop above.
+3. The package then leaves the workspace. Its published versions stay on npm, and the Git history keeps its source.
 
 `@alignfirst/pi-background` and `@alignfirst/pi-subagent`, merged into `@alignfirst/pi-jobs`, left the workspace without a final release. An owner deprecates them by hand:
 
