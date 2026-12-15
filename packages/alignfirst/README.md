@@ -8,13 +8,17 @@ Supported systems: Linux and macOS, and Windows through WSL.
 
 ## Install
 
-Install the CLI and the [agent skill commands](#agent-skill-commands):
+1. Install the CLI and the [agent skill commands](#agent-skill-commands):
 
-```sh
-npx -y alignfirst install
-```
+   ```sh
+   npx -y alignfirst install --with-skills
+   ```
 
-With Bun: `bunx --bun alignfirst install`.
+2. Restart your coding agent, then ask it in your project:
+
+   > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
+
+With Bun: `bunx --bun alignfirst install --with-skills`.
 
 The CLI installs itself under `~/.alignfirst/install/` and links `alignfirst` from a directory of your `PATH`, such as `~/.local/bin`. When that directory is missing from `PATH`, the command offers to add it to your shell profile. On native Windows, use WSL, or the [`npx` variant](#the-npx-variant) of the skills.
 
@@ -37,7 +41,7 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 
 ## Agent skill commands
 
-Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI, and `alignfirst install` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
+Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI, and `alignfirst install --with-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
 
 ```sh
 alignfirst skills install [<name>...]   # install, update all, and take over from npx skills

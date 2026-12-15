@@ -39,23 +39,27 @@ import { compareVersions } from "../install/version-order.js";
 import { parseCommandArgs } from "../parse-args.js";
 import { CLI_VERSION_PATTERN } from "../settings.js";
 import { updateSettingsFile } from "../settings-write.js";
-import { DEFAULT_SKILLS } from "../skills.js";
-import { refreshSkills } from "../skills/operations.js";
-import { type SkillsReport, skippedReport } from "../skills/report.js";
-import { runSkillsStep, writeSkillsStep } from "../skills/step.js";
+import { COMMAND_SKILLS, DEFAULT_SKILLS, MANAGED_SKILLS } from "../skills.js";
+import { isSkillInstalled } from "../skills/locations.js";
+import { type SkillsManagement, skillsManagementOf } from "../skills/management.js";
+import { refreshSkills, unmanagedReport } from "../skills/operations.js";
+import type { SkillsReport } from "../skills/report.js";
+import { runSkillsStep, stepSkippedReport, writeSkillsStep } from "../skills/step.js";
 
 const ENABLED_SETTINGS = ["autoUpdate", "preferInstalled"];
 const YES_ANSWERS = ["", "y", "yes"];
 const NO_ANSWERS = ["n", "no"];
+/** The command that the install puts on `PATH`, for the commands it suggests. */
+const INSTALLED_FORM = "alignfirst";
 
 interface InstallOptions {
   version?: string;
   noLink: boolean;
-  noSkills: boolean;
+  withSkills: boolean;
 }
 
 export async function runInstall(ctx: CommandContext, args: string[]): Promise<number> {
-  const usage = `Usage: ${ctx.runnerForm} install [<version>] [--no-link] [--no-skills]\n`;
+  const usage = `Usage: ${ctx.runnerForm} install [<version>] [--no-link] [--with-skills]\n`;
   const options = parseInstallArgs(ctx, args, usage);
   if (options === undefined) return 0;
   try {
@@ -80,7 +84,7 @@ function parseInstallArgs(
       options: {
         help: { type: "boolean", short: "h", default: false },
         "no-link": { type: "boolean", default: false },
-        "no-skills": { type: "boolean", default: false },
+        "with-skills": { type: "boolean", default: false },
       },
       strict: true,
       allowPositionals: true,
@@ -95,7 +99,7 @@ function parseInstallArgs(
   const [version] = positionals;
   if (version !== undefined && !CLI_VERSION_PATTERN.test(version))
     throw new CliError(`Error: ${version} is not an exact version, such as 1.2.3.\n\n${usage}`);
-  return { version, noLink: values["no-link"], noSkills: values["no-skills"] };
+  return { version, noLink: values["no-link"], withSkills: values["with-skills"] };
 }
 
 function assertSupportedPlatform(): void {
@@ -109,12 +113,13 @@ function assertSupportedPlatform(): void {
 /**
  * In one hold of the store lock: enables the installed CLI in the settings, adds the running
  * release, makes it the default unless a newer complete release is, links it, writes the install
- * record, which completes the install, then installs the skills of the running release.
+ * record, which completes the install, then, with `--with-skills`, installs the skills of the
+ * running release.
  */
 async function setUpInstall(
   ctx: CommandContext,
   store: Store,
-  { noLink, noSkills }: InstallOptions,
+  { noLink, withSkills }: InstallOptions,
 ): Promise<void> {
   const runtime = runningRuntime();
   const installed: RuntimeRecord = { kind: runtime.kind, path: realpathSync(runtime.path) };
@@ -134,12 +139,12 @@ async function setUpInstall(
       runtime: installed,
       ...(entry === undefined ? {} : { pathEntry: entry }),
     });
-    return { defaultVersion, entry, skills: installDefaultSkills(ctx, noSkills) };
+    return { defaultVersion, entry, skills: runInstallSkillsStep(ctx, withSkills) };
   });
-  writeInstalled(ctx, store, { defaultVersion, runtime: installed, entry, noLink, noSkills });
-  writeSkillsStep(ctx, skills);
+  writeInstalled(ctx, store, { defaultVersion, runtime: installed, entry, noLink, withSkills });
+  writeInstallSkillsStep(ctx, skills);
   const pathStep = await preparePathStep(ctx, store, entry);
-  writeNextSteps(ctx, pathStep);
+  writeNextSteps(ctx, [...pathStep, ...skillsNextStep(skills)]);
 }
 
 /** The installation takes a while: it says so first. */
@@ -181,10 +186,55 @@ function enableInstalledCli(home: string): void {
   });
 }
 
-/** Requires the store lock and the install record. */
-function installDefaultSkills(ctx: CommandContext, noSkills: boolean): SkillsReport {
-  if (noSkills) return skippedReport("--no-skills was given");
-  return runSkillsStep(() => refreshSkills(ctx, DEFAULT_SKILLS));
+/**
+ * A report of the skills, or, when a plain install leaves skills that AlignFirst manages untouched,
+ * what is installed.
+ */
+type InstallSkillsStep =
+  | { kind: "report"; report: SkillsReport }
+  | { kind: "untouched"; installed: boolean; hasCommandSkill: boolean };
+
+/**
+ * Requires the store lock and the install record. Without `--with-skills`, changes no skill, and
+ * still reports a state that keeps AlignFirst from managing them.
+ */
+function runInstallSkillsStep(ctx: CommandContext, withSkills: boolean): InstallSkillsStep {
+  // The suggested commands run the CLI that this install puts on `PATH`.
+  const installedCtx = { ...ctx, form: INSTALLED_FORM };
+  if (withSkills) {
+    const report = runSkillsStep(() => refreshSkills(installedCtx, DEFAULT_SKILLS));
+    return { kind: "report", report };
+  }
+  let management: SkillsManagement;
+  try {
+    management = skillsManagementOf(ctx);
+  } catch (error) {
+    return { kind: "report", report: stepSkippedReport(error) };
+  }
+  if (management.state !== "managed")
+    return { kind: "report", report: unmanagedReport(installedCtx, management) };
+  return {
+    kind: "untouched",
+    installed: MANAGED_SKILLS.some((name) => isSkillInstalled(ctx.home, name)),
+    hasCommandSkill: COMMAND_SKILLS.some((name) => isSkillInstalled(ctx.home, name)),
+  };
+}
+
+function writeInstallSkillsStep(ctx: CommandContext, step: InstallSkillsStep): void {
+  if (step.kind === "report") {
+    writeSkillsStep(ctx, step.report);
+    return;
+  }
+  if (!step.installed) return;
+  ctx.stdout.write(
+    `The installed skills stay as they are: \`${INSTALLED_FORM} skills update\`, or the next ` +
+      `\`${INSTALLED_FORM} update\`, refreshes them.\n`,
+  );
+}
+
+function skillsNextStep(step: InstallSkillsStep): string[] {
+  if (step.kind === "report" || step.hasCommandSkill) return [];
+  return [`- Install the skills: ${INSTALLED_FORM} skills install`];
 }
 
 interface InstalledSummary {
@@ -192,13 +242,13 @@ interface InstalledSummary {
   runtime: RuntimeRecord;
   entry: string | undefined;
   noLink: boolean;
-  noSkills: boolean;
+  withSkills: boolean;
 }
 
 function writeInstalled(
   ctx: CommandContext,
   store: Store,
-  { defaultVersion, runtime, entry, noLink, noSkills }: InstalledSummary,
+  { defaultVersion, runtime, entry, noLink, withSkills }: InstalledSummary,
 ): void {
   const lines = [`Installed alignfirst ${ctx.version} in ${store.root}.`];
   if (defaultVersion !== ctx.version)
@@ -206,7 +256,7 @@ function writeInstalled(
   lines.push(`Launcher: ${store.launcher}`);
   lines.push(formatRuntimeLine(runtime));
   if (ctx.invocation?.manager === "bun" && runtime.kind === "node") {
-    const options = `${noLink ? " --no-link" : ""}${noSkills ? " --no-skills" : ""}`;
+    const options = `${noLink ? " --no-link" : ""}${withSkills ? " --with-skills" : ""}`;
     lines.push(`To run it on Bun: bunx --bun alignfirst install${options}`);
   }
   if (entry !== undefined) lines.push(`Linked as ${entry}.`);
@@ -290,9 +340,9 @@ async function confirm(ctx: CommandContext, question: string): Promise<boolean> 
   return false;
 }
 
-function writeNextSteps(ctx: CommandContext, pathStep: string[]): void {
-  if (pathStep.length === 0) return;
-  ctx.stdout.write(`${["", "Next steps:", ...pathStep].join("\n")}\n`);
+function writeNextSteps(ctx: CommandContext, steps: string[]): void {
+  if (steps.length === 0) return;
+  ctx.stdout.write(`${["", "Next steps:", ...steps].join("\n")}\n`);
 }
 
 /** Adds one exact release to an existing install, and changes nothing else. */

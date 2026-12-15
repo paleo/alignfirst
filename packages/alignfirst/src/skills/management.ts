@@ -52,7 +52,7 @@ export function describeConflict(
 ): string {
   return (
     `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them. ` +
-    `Run \`${ctx.form} skills install\` to let AlignFirst take them over, or set ` +
+    `Choose one: run \`${ctx.form} skills install\` to let AlignFirst take them over, or set ` +
     `manageSkills: false in ${settingsFilePath(ctx.home)} to keep npx skills.`
   );
 }

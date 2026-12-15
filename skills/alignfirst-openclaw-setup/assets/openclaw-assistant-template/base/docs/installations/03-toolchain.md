@@ -110,7 +110,7 @@ sudo -i -u {{SERVICE_USER}} -- /opt/{{SERVICE_USER}}/libexec/admin-npm install -
 
 ```sh
 sudo -H -u {{SERVICE_USER}} bash --noprofile --norc -c \
-  'cd && PATH=/usr/bin:/bin /usr/bin/npx -y alignfirst install --no-link --no-skills'
+  'cd && PATH=/usr/bin:/bin /usr/bin/npx -y alignfirst install --no-link'
 sudo ln -sfn /home/{{SERVICE_USER}}/.alignfirst/install/bin/alignfirst /opt/{{SERVICE_USER}}/bin/alignfirst
 ```
 

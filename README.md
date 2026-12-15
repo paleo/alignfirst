@@ -6,7 +6,17 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
 ## From AlignDev to AlignFirst Assistant - HOW TO UPGRADE
 
-> The _AlignDev_ CLI is merged into the _AlignFirst_ CLI, now the only CLI. AlignDev is renamed _AlignFirst Assistant_, and the `/aligndev` skill is renamed `/alassistant`. First, [install the CLI](#install) with `npx -y alignfirst install`.
+> The _AlignDev_ CLI is merged into the _AlignFirst_ CLI, now the only CLI. AlignDev is renamed _AlignFirst Assistant_, and the `/aligndev` skill is renamed `/alassistant`.
+
+1. Install the CLI and the command skills:
+
+   ```sh
+   npx -y alignfirst install --with-skills
+   ```
+
+2. Restart your coding agent, then ask it in your project:
+
+   > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
 
 To install the CLI and the new skill manually:
 
@@ -16,7 +26,7 @@ npx skills remove -g aligndev --yes
 alignfirst skills install
 ```
 
-`install` brings the `alassistant` skill with the command skills. `skills install` takes them over when `npx skills` installed them.
+`skills install` installs the `alassistant` skill with the command skills, and takes them over when `npx skills` installed them.
 
 Or (if your AlignDev had settings) just ask your agent:
 
@@ -26,13 +36,19 @@ The `aligndev` skill and setup are outdated. Run `npx -y alignfirst setup guide`
 
 ## Install
 
-Install the CLI and the command skills. The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on your `PATH`, and updates itself and the skills:
+The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on your `PATH`, and updates itself and the skills.
 
-```sh
-npx -y alignfirst install
-```
+1. Install the CLI and the command skills:
 
-With Bun: `bunx --bun alignfirst install`. See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall, pins and the skills.
+   ```sh
+   npx -y alignfirst install --with-skills
+   ```
+
+2. Restart your coding agent, then ask it in your project:
+
+   > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
+
+With Bun: `bunx --bun alignfirst install --with-skills`. See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall, pins and the skills.
 
 Without the installed CLI, such as on native Windows, use [the `npx` variant](packages/alignfirst/README.md#the-npx-variant) of the skills.
 

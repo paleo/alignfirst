@@ -221,7 +221,7 @@ Setup:
   ${ctx.form} doctor
 
 Install:
-  ${ctx.runnerForm} install [<version>] [--no-link] [--no-skills]
+  ${ctx.runnerForm} install [<version>] [--no-link] [--with-skills]
   ${ctx.form} update
   ${ctx.form} uninstall
   ${ctx.form} skills install [<name>...]

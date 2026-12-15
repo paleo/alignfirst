@@ -1,6 +1,6 @@
 # Install the Skills
 
-`{{RUNNER_CMD}} install` installs the CLI and the default skills; see `{{CMD}} setup guide install`. The skills call the installed CLI. Without it, install the `npx` variant; see "Variants". For a skills-only request, install the CLI and the skills, and leave the project unchanged. Configure the project only when the user also wants the repository to adopt AlignFirst (`{{CMD}} setup guide protocols`).
+`{{RUNNER_CMD}} install --with-skills` installs the CLI and the default skills; see `{{CMD}} setup guide install`. The skills call the installed CLI. Without it, install the `npx` variant; see "Variants". For a skills-only request, install the CLI and the skills, and leave the project unchanged. Configure the project only when the user also wants the repository to adopt AlignFirst (`{{CMD}} setup guide protocols`).
 
 When preparing a project for an assistant, skip the skills and the global bootstrap line; see `{{CMD}} setup guide assistant-project`.
 

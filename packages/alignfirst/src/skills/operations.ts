@@ -63,7 +63,7 @@ export function refreshSkills(ctx: CommandContext, names: readonly string[]): Sk
 }
 
 /** In the `disabled` and `conflict` states, the skills stay as they are; a conflict warns. */
-function unmanagedReport(ctx: CommandContext, management: UnmanagedState): SkillsReport {
+export function unmanagedReport(ctx: CommandContext, management: UnmanagedState): SkillsReport {
   const reason = unmanagedReason(management);
   if (management.state === "disabled") return skippedReport(reason);
   return skippedReport(reason, [describeConflict(ctx, management.lock)]);

@@ -88,18 +88,22 @@ describe("install", () => {
 });
 
 describe("install skills step", () => {
-  it("installs the default set and no optional skill", async () => {
+  it("installs the default set and no optional skill with --with-skills", async () => {
     writeStubRelease(packageVersion);
-    const result = await install(["--no-link"]);
+    const result = await install(["--no-link", "--with-skills"]);
     expect(result.code, result.stderr).toBe(0);
     expect(installedSkills()).toEqual([...DEFAULT_SKILLS].sort());
   });
 
-  it("writes no skill with --no-skills", async () => {
+  it("adds no skill and leaves an installed one unchanged without --with-skills", async () => {
     writeStubRelease(packageVersion);
-    const result = await install(["--no-link", "--no-skills"]);
+    const skill = join(home, ".agents", "skills", "alspec");
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), "outdated\n");
+    const result = await install(["--no-link"]);
     expect(result.code, result.stderr).toBe(0);
-    expect(installedSkills()).toEqual([]);
+    expect(installedSkills()).toEqual(["alspec"]);
+    expect(readFileSync(join(skill, "SKILL.md"), "utf8")).toBe("outdated\n");
   });
 
   it("leaves the skills and the npx skills lock alone when the lock tracks a managed skill", async () => {
@@ -111,7 +115,7 @@ describe("install skills step", () => {
       JSON.stringify({ version: 3, skills: { alspec: { source: "paleo/alignfirst" } } }),
     );
     const before = readFileSync(lock, "utf8");
-    const result = await install(["--no-link"]);
+    const result = await install(["--no-link", "--with-skills"]);
     expect(result.code, result.stderr).toBe(0);
     expect(installedSkills()).toEqual([]);
     expect(readFileSync(lock, "utf8")).toBe(before);
@@ -191,7 +195,7 @@ describe("uninstall", () => {
 
   it("removes the managed skills and keeps a foreign one", async () => {
     writeStubRelease(packageVersion);
-    expect((await install(["--no-link"])).code).toBe(0);
+    expect((await install(["--no-link", "--with-skills"])).code).toBe(0);
     const foreign = join(home, ".agents", "skills", "foreign");
     mkdirSync(foreign);
     writeFileSync(join(foreign, "SKILL.md"), "foreign\n");
@@ -205,7 +209,7 @@ describe("uninstall", () => {
     async () => {
       writeStubRelease(packageVersion);
       mkdirSync(join(home, ".claude"));
-      expect((await install(["--no-link"])).code).toBe(0);
+      expect((await install(["--no-link", "--with-skills"])).code).toBe(0);
       const claudeSkills = join(home, ".claude", "skills");
       chmodSync(claudeSkills, 0o555);
       try {
@@ -231,7 +235,7 @@ describe("uninstall", () => {
     "keeps the CLI when an interrupted swap in an $access directory cannot be completed, so that a retry completes it",
     async ({ mode }) => {
       writeStubRelease(packageVersion);
-      expect((await install(["--no-link"])).code).toBe(0);
+      expect((await install(["--no-link", "--with-skills"])).code).toBe(0);
       const root = join(home, ".agents", "skills");
       const aside = join(root, ".alspec.previous");
       rmSync(join(root, "alspec"), { recursive: true });
@@ -262,7 +266,7 @@ describe("uninstall", () => {
 
   it("keeps every skill when manageSkills is false", async () => {
     writeStubRelease(packageVersion);
-    expect((await install(["--no-link"])).code).toBe(0);
+    expect((await install(["--no-link", "--with-skills"])).code).toBe(0);
     writeSettings(home, { manageSkills: false });
     const result = await runMain(["uninstall"], { cwd: home, home, env: {} });
     expect(result.code, result.stderr).toBe(0);

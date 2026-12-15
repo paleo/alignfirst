@@ -103,7 +103,7 @@ Each Claude directory gets a relative symlink `<dir>/skills/<name>` to the canon
 
 An invalid `manageSkills` never counts as `true`: the `skills` commands fail, and the lifecycle commands skip their skills step. The settings load prints the diagnostic; the skills flows add only the consequence.
 
-In the `managed` state, while no command skill is installed, `skills update` warns with the command to install them, and `doctor` warns too. This catches a CLI upgraded from a release without the skills step.
+In the `managed` state, while no command skill is installed, `skills update` and `doctor` warn with the command to install them, and a plain `install` gives it as a next step. This catches a CLI installed without `--with-skills`, or upgraded from a release without the skills step.
 
 The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. An entry of a managed skill has its name as key, whatever its `source`: a same-named skill of another repository is a conflict too. The entries of `alignfirst-openclaw-setup` and `aligndev` create no conflict. Only a missing lock counts as absent: an unreadable or malformed lock fails the `skills` commands, skips the lifecycle steps, and is a warning in `doctor`.
 
