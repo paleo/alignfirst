@@ -56,20 +56,10 @@ Skip the fix step when the review is informational or has no finding. A review w
 
 ## Simplification pass
 
-Fixes add code, round after round, and a change can drift into over-engineering. Watch the size of the change through the review loop, and judge whether it needs a simplification pass.
+Review fixes add code, round after round, and a change can drift into over-engineering. Before the first fix step, note the reviewed commit and the lines the change adds. Measure the growth after each round.
 
-Two measures raise an orange flag, in lines added, generated files and lockfiles aside:
+When you judge the growth to be over-engineering, run a simplification pass: one fresh AAD session on the biggest available model, or the default one when the agent has no model list. Launch it with `{{CMD}} code new --protocol aad --ticket AB-123 --model <model> --message "Review fixes grew this change from +<before> to +<after> added lines since \`<sha>\`. Base branch: \`main\`. Challenge the over-engineering of the whole change: what should we simplify?"`.
 
-- **One round** — the fixes added about half as much as the change they fix, or more.
-- **The whole loop** — the change now adds about one and a half times what it added at the commit the first round reviewed, or more.
-
-Note the commit a round reviewed before its fix step, since a recheck moves the `Reviewed commit` line.
-
-A change that went from +1000 to +2000 lines through its reviews is a big orange flag. These numbers are indicative, and a small change inflates quickly for good reasons: judge whether the growth is earned.
-
-Whichever measure raised the flag, the pass is one fresh AAD session on the biggest available model (the default one when the agent has no model list): `{{CMD}} code new --protocol aad --ticket AB-123 --model <model> --message "Review fixes grew this change from +1000 to +2000 added lines since \`<sha>\`. Base branch: \`main\`. Challenge the over-engineering of the whole change: what should we simplify?"`. Decide the simplifications with the agent, as in any AAD session:
-
-- The purpose is good code, a balance between simplicity and perfection. Keep what makes the code proper and robust; remove what the change does not need.
-- Unit tests can be most of the growth. Shrink them to what matters.
+Decide the simplifications with the agent, as in any AAD session. Good code balances simplicity and perfection: keep what makes the code proper and robust, and remove what the change does not need. Unit tests can be most of the growth: shrink them to what matters.
 
 A pass rewrites code you tested: exercise the change again, as `{{GUIDE}} change-wrap-up` describes. You own the outcome: judge the feedback of the recheck that follows, or of a later review, and do what is reasonable. Give the size before and after the pass in your report.
