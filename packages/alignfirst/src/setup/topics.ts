@@ -124,6 +124,7 @@ const SAMPLE_MANIFEST_PLACEHOLDER = "{{SAMPLE_MANIFEST}}";
 const NPX_SKILLS_SOURCE = "https://github.com/paleo/alignfirst/tree/main/skills-variants/npx";
 /** `--agent universal` keeps the canonical folder in `~/.agents/skills` for the other agents. */
 const NPX_SKILLS_NON_INTERACTIVE = "--yes --agent universal --agent claude-code </dev/null";
+const NPX_SKILLS_HINT = '# Delete the "--yes" line to choose the agents interactively.';
 const OPTIONS_PER_LINE = 4;
 // compat(aligndev): remove in v1
 const TOPIC_ALIASES: Readonly<Record<string, string>> = { "aligndev-settings": "settings" };
@@ -172,5 +173,5 @@ function renderNpxSkillsInstall(launcher: InvocationCommand): string {
   const lines = [renderCommand(launcher, ["add", NPX_SKILLS_SOURCE]), NPX_SKILLS_NON_INTERACTIVE];
   for (let i = 0; i < options.length; i += OPTIONS_PER_LINE)
     lines.push(options.slice(i, i + OPTIONS_PER_LINE).join(" "));
-  return lines.join(" \\\n  ");
+  return `${NPX_SKILLS_HINT}\n${lines.join(" \\\n  ")}`;
 }
