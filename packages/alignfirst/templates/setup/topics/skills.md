@@ -30,17 +30,19 @@ The `{{CMD}} setup status` report's global skills line shows what is installed o
 
 ## Install, update and remove
 
-The CLI manages the skills globally only, with the text shipped in its running release. Each skill lives in `~/.agents/skills/<name>/`. Each Claude directory gets a relative symlink to it in its `skills/` directory: `~/.claude`, `CLAUDE_CONFIG_DIR`, and the directory of each `claude` profile of `code.profiles` (`{{CMD}} setup guide settings`). Codex, Pi, and the Antigravity App and CLI read `~/.agents/skills/` themselves and need no link. The user of another agent, such as the standalone Antigravity IDE, points it to `~/.agents/skills/`, or keeps `npx skills`; see "Another skill manager".
+The CLI manages the skills globally only, with the text shipped in its running release. Each skill lives in `~/.agents/skills/<name>/`. Each Claude directory gets a relative symlink to it in its `skills/` directory: `~/.claude`, `CLAUDE_CONFIG_DIR`, and the directory of each `claude` profile of `code.profiles` (`{{CMD}} setup guide settings`). A relative `CLAUDE_CONFIG_DIR` is ignored: set an absolute path. Codex, Pi, and the Antigravity App and CLI read `~/.agents/skills/` themselves and need no link. The user of another agent, such as the standalone Antigravity IDE, points it to `~/.agents/skills/`, or keeps `npx skills`; see "Another skill manager".
 
 With the user's approval, run `{{CMD}} skills install` to install the default set, or `{{CMD}} skills install <name>…` to install the named skills. Either one then updates every installed skill and repairs the links. It requires the installed CLI.
 
 `{{CMD}} skills update` rewrites the installed skills from the text of the running CLI and repairs their links. It installs no skill and fetches nothing. `{{CMD}} update` runs it after each CLI update. Without any command skill, it warns with the command to install them.
 
+The skills follow the release that a global `alignfirst` call runs: `cliVersion` of `~/.alignfirst/settings.json`, else the default release. A project pin never applies. From another release, such as an `npx` call of another version, `skills update` skips the skills and exits 0, since `update` runs it as a step; `skills install` fails.
+
 `{{CMD}} skills remove <name>…` removes the named skills and their links; `--all` removes every installed one. `{{CMD}} uninstall` removes them too.
 
 Each operation prints a report: each skill with its outcome and folder, each Claude directory with its links, and each skipped item with its reason. A folder deleted to make room for a link is named. Restart the agents after a change.
 
-When a skill directory refuses the write, report it once and continue without the skills. Never fall back to another location. The `skills` commands then fail; `install`, `update` and `uninstall` warn and complete. On an OpenClaw host of the AlignFirst Assistant, the service account's skill directories are admin-owned and locked, by design.
+When a skill directory refuses the write, report it once and continue without the skills. Never fall back to another location. The `skills` commands then fail; `install` and `update` warn and complete. `uninstall` fails and keeps the CLI: run it again once the directory accepts the removal. On an OpenClaw host of the AlignFirst Assistant, the service account's skill directories are admin-owned and locked, by design.
 
 ## Another skill manager
 

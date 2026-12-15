@@ -76,7 +76,7 @@ The CLI renders the default variant of a source the same way at installation tim
 | `npx-skills-lock.ts` | Reading and editing the `npx skills` lock |
 | `operations.ts` | Writing, linking and removing the skills |
 | `report.ts` | The report of an operation |
-| `step.ts` | The skills step of a lifecycle command, which never fails its flow |
+| `step.ts` | The skills step of a lifecycle command, which skips on an error |
 | `update-child.ts` | The `skills update` that `update` runs in the new release |
 
 `src/commands/skills.ts` routes the three commands. A mutation runs under the store lock, which also guards the check of the install. AlignFirst records nothing: the disk is the state.
@@ -87,7 +87,7 @@ The skills follow the release of a global `alignfirst` call: the machine pin `cl
 
 ### Locations
 
-A skill is installed when its canonical folder `~/.agents/skills/<name>/` holds a `SKILL.md`. Writing a skill replaces that folder when its content differs from the shipped files. The old folder moves aside, and is deleted once the new one is in place; a failed swap restores it. Codex, Pi, and the Antigravity App and CLI read `~/.agents/skills/` themselves. The standalone Antigravity IDE reads `~/.gemini/config/skills/`, which the CLI leaves alone.
+A skill is installed when its canonical folder `~/.agents/skills/<name>/` holds a `SKILL.md`. Writing a skill replaces that folder when its content differs from the shipped files. The old folder moves aside to `.<name>.previous`, and is deleted once the new one is in place; a failed swap restores it. Under the store lock, before reading the skills, every mutation completes a swap that a stopped process left halfway (`recoverInterruptedSwaps`): it restores the old folder when the new one is missing, else deletes it. Codex, Pi, and the Antigravity App and CLI read `~/.agents/skills/` themselves. The standalone Antigravity IDE reads `~/.gemini/config/skills/`, which the CLI leaves alone.
 
 Each Claude directory gets a relative symlink `<dir>/skills/<name>` to the canonical folder. The Claude directories are `~/.claude`, `CLAUDE_CONFIG_DIR` of the environment, and the directory of each `claude` profile of `code.profiles`, disabled or not: each when it exists, once per real path. Linking keeps a correct link and replaces anything else at the link path. The report names each replaced symlink as `relinked`, and each deleted folder or file as `deleted the folder`: the copies of `npx skills` in copy mode are such folders. Removal also deletes the symlink that `npx skills` left in `~/.gemini/config/skills/`. When a link resists, removal keeps the canonical folders, so that a retry still finds the link.
 
@@ -109,7 +109,7 @@ The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is s
 
 ### Takeover
 
-Only `skills install` and `skills remove` edit the `npx skills` lock, after their skill operation. `skills install` deletes the entries of the skills whose canonical folder now holds the shipped text. `skills remove` deletes those of the skills whose folder is gone. A failed migration thus keeps its entry. The command reads the lock again just before the edit, since `npx skills` may have changed it. The other entries and keys keep their value and order. The file is replaced atomically, at the real path of a symlinked lock. `npx skills update` then leaves the folders alone. The edit applies only to a lock whose `version` is a number up to 3. With another version, the command changes nothing and fails with the `npx skills remove --global <names> --yes` command to run first.
+Only `skills install` and `skills remove` edit the `npx skills` lock, after their skill operation. `skills install` deletes the entries of the skills in place: the canonical folder holds the shipped text, and every Claude directory links to it. `skills remove` deletes those of the skills whose folder is gone. A failed migration thus keeps its entry. The command reads the lock again just before the edit, since `npx skills` may have changed it, and keeps an entry whose value differs from the one it selected. The other entries and keys keep their value and order. The file is replaced atomically, at the real path of a symlinked lock. `npx skills update` then leaves the folders alone. The edit applies only to a lock whose `version` is a number up to 3. With another version, the command changes nothing and fails with the `npx skills remove --global <names> --yes` command to run first.
 
 `npx skills update` still advertises the skills of `paleo/alignfirst` that are absent from disk, with a `--discover` tip, as long as it tracks `alignfirst-openclaw-setup`. Following the tip brings the conflict back; `doctor` and `update` then warn about it.
 
@@ -117,7 +117,7 @@ Only `skills install` and `skills remove` edit the `npx skills` lock, after thei
 
 Every operation prints a report on stdout (`writeSkillsReport`): each skill with its outcome and canonical folder; each Claude directory with its link outcomes and the source that names it, such as `profile work`; the agents that need no link; each skipped item with its reason; the lock entries removed; and a reminder to restart the agents when something changed. Warnings go to stderr.
 
-A directory that refuses the write fails a `skills` command. In `install`, `update` and `uninstall`, it is a warning.
+A directory that refuses the write fails a `skills` command and `uninstall`, which then keeps the CLI for a retry. In `install` and `update`, it is a warning.
 
 ## Frontmatter Contract
 

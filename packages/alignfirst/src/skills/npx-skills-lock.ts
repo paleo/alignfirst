@@ -8,6 +8,7 @@ import type { CommandContext } from "../context.js";
 import { errorMessage, isNodeError } from "../errors.js";
 import { isPlainObject } from "../json-shape.js";
 import { callerInvocation, MANAGED_SKILLS, skillsCommand } from "../skills.js";
+import type { LockOutcome } from "./report.js";
 
 const MAX_EDITABLE_VERSION = 3;
 
@@ -80,16 +81,29 @@ function isEditableVersion(version: unknown): boolean {
 }
 
 /**
- * Deletes the entries among `names` and keeps every other entry and key, with its value and order.
- * Writes nothing when there is none, and writes through a symlinked lock. Returns the removed names.
+ * Reads the lock again, since `npx skills` may have changed it meanwhile, then deletes the entries
+ * among `names` that still hold their value in `selected`: another tool may have replaced one.
+ * Keeps every other entry and key, with its value and order. Writes nothing when there is none,
+ * and writes through a symlinked lock.
  */
-export function removeLockEntries(lock: NpxSkillsLock, names: readonly string[]): string[] {
-  const entries = entriesAmong(lock, names);
+export function releaseLockEntries(
+  ctx: CommandContext,
+  selected: NpxSkillsLock,
+  names: readonly string[],
+): LockOutcome {
+  const lock = readNpxSkillsLock(ctx);
+  assertLockEditable(ctx, lock, names);
   const skills = lock.document?.skills;
-  if (entries.length === 0 || !isPlainObject(skills)) return [];
+  const selectedSkills = selected.document?.skills;
+  const none = { path: lock.path, removed: [] };
+  if (!isPlainObject(skills) || !isPlainObject(selectedSkills)) return none;
+  const entries = entriesAmong(lock, names).filter(
+    (name) => JSON.stringify(skills[name]) === JSON.stringify(selectedSkills[name]),
+  );
+  if (entries.length === 0) return none;
   for (const name of entries) delete skills[name];
   writeFileAtomically(realpathSync(lock.path), `${JSON.stringify(lock.document, undefined, 2)}\n`);
-  return entries;
+  return { path: lock.path, removed: entries };
 }
 
 function entriesAmong(lock: NpxSkillsLock, names: readonly string[]): string[] {

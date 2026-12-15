@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   appendFileSync,
   existsSync,
   mkdirSync,
@@ -198,6 +199,28 @@ describe("uninstall", () => {
     expect(result.code, result.stderr).toBe(0);
     expect(installedSkills()).toEqual(["foreign"]);
   });
+
+  it.runIf(process.getuid?.() !== 0)(
+    "keeps the CLI when a link resists, so that a retry removes the skills",
+    async () => {
+      writeStubRelease(packageVersion);
+      mkdirSync(join(home, ".claude"));
+      expect((await install(["--no-link"])).code).toBe(0);
+      const claudeSkills = join(home, ".claude", "skills");
+      chmodSync(claudeSkills, 0o555);
+      try {
+        expect((await runMain(["uninstall"], { cwd: home, home, env: {} })).code).toBe(1);
+      } finally {
+        chmodSync(claudeSkills, 0o755);
+      }
+      expect(existsSync(join(home, ".alignfirst", "install"))).toBe(true);
+
+      const retry = await runMain(["uninstall"], { cwd: home, home, env: {} });
+      expect(retry.code, retry.stderr).toBe(0);
+      expect(installedSkills()).toEqual([]);
+      expect(readdirSync(claudeSkills)).toEqual([]);
+    },
+  );
 
   it("keeps the skills without a CLI install", async () => {
     const skill = join(home, ".agents", "skills", "alspec");

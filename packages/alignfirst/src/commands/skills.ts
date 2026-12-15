@@ -11,13 +11,15 @@ import {
   type SkillsManagement,
   skillsManagementOf,
 } from "../skills/management.js";
+import { assertLockEditable, releaseLockEntries } from "../skills/npx-skills-lock.js";
 import {
-  assertLockEditable,
-  readNpxSkillsLock,
-  removeLockEntries,
-} from "../skills/npx-skills-lock.js";
-import { applySkills, isSkillCurrent, refreshSkills, removeSkills } from "../skills/operations.js";
-import { type LockOutcome, type SkillsReport, writeSkillsReport } from "../skills/report.js";
+  applySkills,
+  isSkillInPlace,
+  recoverInterruptedSwaps,
+  refreshSkills,
+  removeSkills,
+} from "../skills/operations.js";
+import { type SkillsReport, writeSkillsReport } from "../skills/report.js";
 
 const HELP_WIDTH = 100;
 
@@ -87,8 +89,8 @@ async function runSkillsInstall(
 }
 
 /**
- * Applies the skills, then takes over from `npx skills` the entries of the skills whose canonical
- * folder now holds the shipped text.
+ * Applies the skills, then takes over from `npx skills` the entries of the skills now in place:
+ * shipped text and links.
  */
 function installSkills(ctx: CommandContext, names: string[]): SkillsReport {
   const management = assertManaging(skillsManagementOf(ctx));
@@ -97,8 +99,8 @@ function installSkills(ctx: CommandContext, names: string[]): SkillsReport {
     assertLockEditable(ctx, management.lock, management.lock.managedEntries);
   const report = applySkills(ctx, names.length === 0 ? DEFAULT_SKILLS : names);
   if (management.state !== "conflict") return report;
-  const migrated = management.lock.managedEntries.filter((name) => isSkillCurrent(ctx.home, name));
-  return { ...report, lock: releaseLockEntries(ctx, migrated) };
+  const migrated = management.lock.managedEntries.filter((name) => isSkillInPlace(ctx, name));
+  return { ...report, lock: releaseLockEntries(ctx, management.lock, migrated) };
 }
 
 /** The skills follow the release that a global call runs. */
@@ -150,7 +152,7 @@ function uninstallSkills(ctx: CommandContext, names: string[] | undefined): Skil
   const report = removeSkills(ctx, selected);
   if (management.state !== "conflict") return report;
   const removed = installed.filter((name) => !isSkillInstalled(ctx.home, name));
-  return { ...report, lock: releaseLockEntries(ctx, removed) };
+  return { ...report, lock: releaseLockEntries(ctx, management.lock, removed) };
 }
 
 interface SkillsArgs {
@@ -204,6 +206,7 @@ async function runUnderLock(
     report = await withStoreLock(store, () => {
       // Under the lock: a concurrent `uninstall` may have removed the CLI.
       if (requiresInstall) requireInstall(store, ctx.runnerForm);
+      recoverInterruptedSwaps(ctx.home);
       return operation();
     });
   } catch (error) {
@@ -224,14 +227,4 @@ function assertManaging(
     `Error: manageSkills is false in ${management.settingsPath}: another tool manages the ` +
       "skills. Remove the setting to let AlignFirst manage them.",
   );
-}
-
-/**
- * Reads the lock again, since `npx skills` may have changed it meanwhile, checks its version, then
- * removes the entries among `names`.
- */
-function releaseLockEntries(ctx: CommandContext, names: readonly string[]): LockOutcome {
-  const lock = readNpxSkillsLock(ctx);
-  assertLockEditable(ctx, lock, names);
-  return { path: lock.path, removed: removeLockEntries(lock, names) };
 }

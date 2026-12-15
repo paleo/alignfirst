@@ -3,7 +3,7 @@ import { errorMessage } from "../errors.js";
 import { type SkillsReport, skippedReport, writeSkillsReport } from "./report.js";
 
 /**
- * The skills step of `install` and `uninstall` never fails its flow: an error, such as an invalid
+ * The skills step of `install` and `uninstall` never throws: an error, such as an invalid
  * `manageSkills`, skips the step and gives the reason.
  */
 export function runSkillsStep(step: () => SkillsReport): SkillsReport {

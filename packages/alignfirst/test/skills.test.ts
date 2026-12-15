@@ -122,6 +122,23 @@ describe("skills install", () => {
     expect(Object.keys(readLock(home).skills)).toEqual(["alplan"]);
   });
 
+  it.runIf(process.getuid?.() !== 0)(
+    "keeps the lock entry of a skill whose link fails",
+    async () => {
+      const home = installedHome();
+      writeLock(home, lockWith("alspec"));
+      const claudeSkills = join(home, ".claude", "skills");
+      mkdirSync(claudeSkills, { recursive: true });
+      chmodSync(claudeSkills, 0o555);
+      try {
+        expect((await skills(home, ["install"])).code).toBe(1);
+      } finally {
+        chmodSync(claudeSkills, 0o755);
+      }
+      expect(Object.keys(readLock(home).skills)).toEqual(["alspec"]);
+    },
+  );
+
   it("changes nothing on a lock of an unknown version", async () => {
     const home = installedHome();
     const path = writeLock(home, {
@@ -201,6 +218,17 @@ describe("skills update", () => {
 
     expect((await skills(home, ["update"])).code).toBe(0);
     expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
+  });
+
+  it("restores a skill that an interrupted swap left aside, then updates it", async () => {
+    const home = installedHome();
+    const aside = join(home, ".agents", "skills", ".alspec.previous");
+    mkdirSync(aside, { recursive: true });
+    writeFileSync(join(aside, "SKILL.md"), "outdated\n");
+
+    expect((await skills(home, ["update"])).code).toBe(0);
+    expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe(committedSkill("alspec"));
+    expect(existsSync(aside)).toBe(false);
   });
 
   it("fails on a malformed npx skills lock and changes nothing", async () => {

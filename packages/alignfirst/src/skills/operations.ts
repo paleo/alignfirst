@@ -49,6 +49,7 @@ const COMMAND_SKILL_NAMES: readonly string[] = COMMAND_SKILLS;
  * warns with the command to install them. Requires the store lock.
  */
 export function refreshSkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
+  recoverInterruptedSwaps(ctx.home);
   const management = skillsManagementOf(ctx);
   if (management.state !== "managed") return unmanagedReport(ctx, management);
   const otherRelease = otherReleaseReason(ctx);
@@ -60,6 +61,20 @@ export function refreshSkills(ctx: CommandContext, names: readonly string[]): Sk
         `manageSkills: false in ${settingsFilePath(ctx.home)} to keep them out.`,
     );
   return report;
+}
+
+/**
+ * Completes a folder swap that a stopped process left halfway: restores the old folder when the new
+ * one is missing, else deletes it. Requires the store lock, before any read of the skills.
+ */
+export function recoverInterruptedSwaps(home: string): void {
+  for (const name of MANAGED_SKILLS) {
+    const path = canonicalSkillDir(home, name);
+    const previous = siblingPath(path, "previous");
+    if (!isPathHeld(previous)) continue;
+    if (isPathHeld(path)) rmSync(previous, { recursive: true, force: true });
+    else renameSync(previous, path);
+  }
 }
 
 /** In the `disabled` and `conflict` states, the skills stay as they are; a conflict warns. */
@@ -109,6 +124,14 @@ export function isSkillCurrent(home: string, name: string): boolean {
   return holdsExactly(canonicalSkillDir(home, name), renderShippedSkill(name));
 }
 
+/** The canonical folder holds the shipped files, and every Claude directory links to it. */
+export function isSkillInPlace(ctx: CommandContext, name: string): boolean {
+  return (
+    isSkillCurrent(ctx.home, name) &&
+    resolveClaudeDirectories(ctx).every(({ path }) => isSkillLinked(path, ctx.home, name))
+  );
+}
+
 function holdsExactly(path: string, content: string): boolean {
   try {
     const entries = readdirSync(path);
@@ -147,8 +170,9 @@ function replaceFolder(path: string, content: string): void {
   }
 }
 
+/** A fixed name, which the store lock serializes, so that a later run finds a leftover. */
 function siblingPath(path: string, role: string): string {
-  return join(dirname(path), `.${basename(path)}.${process.pid}.${role}`);
+  return join(dirname(path), `.${basename(path)}.${role}`);
 }
 
 function isPathHeld(path: string): boolean {
@@ -241,6 +265,7 @@ function listUntouched(
  * only. Requires the store lock; leaves the `npx skills` lock alone.
  */
 export function removeManagedSkills(ctx: CommandContext): SkillsReport {
+  recoverInterruptedSwaps(ctx.home);
   const management = skillsManagementOf(ctx);
   if (management.state !== "managed")
     return skippedReport(`${unmanagedReason(management)}, so the skills stay`);

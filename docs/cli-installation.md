@@ -48,7 +48,7 @@ When the first `alignfirst` on `PATH` does not run the launcher, `install` puts 
 
 `uninstall` removes `preferInstalled`, the managed skills, the entry and the store under the lock, so its settings change never interleaves with an `install`. Without an install, it removes no skill: AlignFirst manages none. It may run from a release that it deletes, so the skills step comes before the removal of the store: once the store is gone, it loads no module. It removes the entry only when it links to the launcher. It leaves the shell profile unchanged: the line may serve other tools.
 
-The skills step of `install`, `update` and `uninstall` never fails its flow (`runSkillsStep`, `runSkillsUpdate`). An invalid `manageSkills`, an unreadable `npx skills` lock or a skill directory that refuses the write skips the step or warns, and the command exits 0.
+The skills step of `install` and `update` never fails its flow (`runSkillsStep`, `runSkillsUpdate`). An invalid `manageSkills`, an unreadable `npx skills` lock or a skill directory that refuses the write skips the step or warns, and the command exits 0. `uninstall` skips its step on the same errors. When a skill directory refuses the removal, it keeps the store and the `PATH` entry and exits 1, so that `alignfirst uninstall` stays available for a retry.
 
 ## Release resolution
 
