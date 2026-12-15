@@ -271,6 +271,14 @@ describe("doctor managed skills", () => {
     expect(levelOf(result.stdout, `Skills: ${claude}`)).toBe("warn");
   });
 
+  it("asks for the install when no command skill is installed", async () => {
+    const home = temp();
+    writeInstall(home);
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(result.stdout, "no command skill")).toBe("warn");
+    expect(lineOf(result.stdout, "no command skill")).toContain("skills install");
+  });
+
   it.each([
     {
       state: "a warning when the npx skills lock tracks a managed skill",

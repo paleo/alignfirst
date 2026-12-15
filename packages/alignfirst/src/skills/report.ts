@@ -4,6 +4,11 @@ import { canonicalSkillsRoot } from "./locations.js";
 /** The item of a report that skips the whole operation. */
 const WHOLE_OPERATION = "skills";
 const LINK_COUNTS = ["created", "unchanged", "removed"] as const;
+/** The outcomes listed by name, with their wording. */
+const NAMED_LINK_OUTCOMES = [
+  ["relinked", "relinked"],
+  ["deleted", "deleted the folder"],
+] as const;
 
 /** What a skill operation did, and what it skipped. */
 export interface SkillsReport {
@@ -33,7 +38,8 @@ export interface ClaudeDirectoryOutcome {
 
 export interface LinkOutcome {
   name: string;
-  outcome: "created" | "replaced" | "unchanged" | "removed";
+  /** `relinked` replaced another symlink, `deleted` a folder or a file. */
+  outcome: "created" | "relinked" | "deleted" | "unchanged" | "removed";
 }
 
 export interface SkippedItem {
@@ -73,7 +79,7 @@ function renderReport(home: string, report: SkillsReport): string[] {
     "Skills, default variant (it calls `alignfirst`):",
     ...renderSkills(report.skills),
     ...renderLinks(report.claudeDirectories),
-    `Codex, Pi and Antigravity read ${canonicalSkillsRoot(home)} without a link.`,
+    `Codex, Pi, and the Antigravity App and CLI read ${canonicalSkillsRoot(home)} without a link.`,
     ...renderItems("Skipped:", report.skipped),
     ...renderItems("Failed:", report.failures),
     ...renderLock(report.lock),
@@ -103,15 +109,17 @@ function renderLinks(directories: ClaudeDirectoryOutcome[]): string[] {
   ];
 }
 
-/** Counts for the usual outcomes, names for the replaced links. */
+/** Counts for the usual outcomes, names for the replacements. */
 function summarizeLinks(links: LinkOutcome[]): string {
   const parts = LINK_COUNTS.map(
     (outcome) => [outcome, links.filter((link) => link.outcome === outcome).length] as const,
   )
     .filter(([, count]) => count > 0)
     .map(([outcome, count]) => `${count} ${outcome}`);
-  const replaced = links.filter((link) => link.outcome === "replaced").map((link) => link.name);
-  if (replaced.length > 0) parts.push(`replaced ${replaced.join(", ")}`);
+  for (const [outcome, wording] of NAMED_LINK_OUTCOMES) {
+    const names = links.filter((link) => link.outcome === outcome).map((link) => link.name);
+    if (names.length > 0) parts.push(`${wording} ${names.join(", ")}`);
+  }
   return parts.length === 0 ? "no link" : parts.join(", ");
 }
 

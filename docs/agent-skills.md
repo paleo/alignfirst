@@ -79,13 +79,17 @@ The CLI renders the default variant of a source the same way at installation tim
 | `step.ts` | The skills step of a lifecycle command, which never fails its flow |
 | `update-child.ts` | The `skills update` that `update` runs in the new release |
 
-`src/commands/skills.ts` routes the three commands. A mutation runs under the store lock. AlignFirst records nothing: the disk is the state.
+`src/commands/skills.ts` routes the three commands. A mutation runs under the store lock, which also guards the check of the install. AlignFirst records nothing: the disk is the state.
+
+### Release
+
+The skills follow the release of a global `alignfirst` call: the machine pin `cliVersion`, else the default release. A project pin never applies, and `skills` is exempt from the pin check. Under the store lock, `otherReleaseReason` (`management.ts`) compares that release with the running one. When they differ, `skills install` fails, while `skills update` and the skills step of `install` skip. The check guards against an older `update` child that runs after a newer release became the default, and against an `install` that keeps a newer default release.
 
 ### Locations
 
-A skill is installed when its canonical folder `~/.agents/skills/<name>/` holds a `SKILL.md`. Writing a skill replaces that folder when its content differs from the shipped files. Codex, Pi and Antigravity read `~/.agents/skills/` themselves.
+A skill is installed when its canonical folder `~/.agents/skills/<name>/` holds a `SKILL.md`. Writing a skill replaces that folder when its content differs from the shipped files. The old folder moves aside, and is deleted once the new one is in place; a failed swap restores it. Codex, Pi, and the Antigravity App and CLI read `~/.agents/skills/` themselves. The standalone Antigravity IDE reads `~/.gemini/config/skills/`, which the CLI leaves alone.
 
-Each Claude directory gets a relative symlink `<dir>/skills/<name>` to the canonical folder. The Claude directories are `~/.claude`, `CLAUDE_CONFIG_DIR` of the environment, and the directory of each `claude` profile of `code.profiles`, disabled or not: each when it exists, once per real path. Linking keeps a correct link and replaces anything else at the link path. Removal also deletes the symlink that `npx skills` left in `~/.gemini/config/skills/`.
+Each Claude directory gets a relative symlink `<dir>/skills/<name>` to the canonical folder. The Claude directories are `~/.claude`, `CLAUDE_CONFIG_DIR` of the environment, and the directory of each `claude` profile of `code.profiles`, disabled or not: each when it exists, once per real path. Linking keeps a correct link and replaces anything else at the link path. The report names each replaced symlink as `relinked`, and each deleted folder or file as `deleted the folder`: the copies of `npx skills` in copy mode are such folders. Removal also deletes the symlink that `npx skills` left in `~/.gemini/config/skills/`. When a link resists, removal keeps the canonical folders, so that a retry still finds the link.
 
 ### Management State
 
@@ -97,13 +101,17 @@ Each Claude directory gets a relative symlink `<dir>/skills/<name>` to the canon
 | `conflict` | The `npx skills` lock holds an entry of a managed skill | `install`, `update` and `skills update` change nothing and warn |
 | `managed` | Otherwise | Every flow applies |
 
-An invalid `manageSkills` never counts as `true`: the `skills` commands fail, and the lifecycle commands skip their skills step with a warning.
+An invalid `manageSkills` never counts as `true`: the `skills` commands fail, and the lifecycle commands skip their skills step. The settings load prints the diagnostic; the skills flows add only the consequence.
 
-The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. An entry of a managed skill has its name as key and `source` equal to `paleo/alignfirst`, which both variants carry. The entries of `alignfirst-openclaw-setup` and `aligndev` create no conflict.
+In the `managed` state, while no command skill is installed, `skills update` warns with the command to install them, and `doctor` warns too. This catches a CLI upgraded from a release without the skills step.
+
+The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. An entry of a managed skill has its name as key, whatever its `source`: a same-named skill of another repository is a conflict too. The entries of `alignfirst-openclaw-setup` and `aligndev` create no conflict. Only a missing lock counts as absent: an unreadable or malformed lock fails the `skills` commands, skips the lifecycle steps, and is a warning in `doctor`.
 
 ### Takeover
 
-Only `skills install` and `skills remove` edit the `npx skills` lock. `skills install` deletes the entries of every managed skill, `skills remove` those of the skills it removes. The other entries and keys keep their value and order, and the file is replaced atomically. `npx skills update` then leaves the folders alone. The edit applies only to a lock whose `version` is a number up to 3. With another version, the command changes nothing and fails with the `npx skills remove --global <names> --yes` command to run first.
+Only `skills install` and `skills remove` edit the `npx skills` lock, after their skill operation. `skills install` deletes the entries of the skills whose canonical folder now holds the shipped text. `skills remove` deletes those of the skills whose folder is gone. A failed migration thus keeps its entry. The command reads the lock again just before the edit, since `npx skills` may have changed it. The other entries and keys keep their value and order. The file is replaced atomically, at the real path of a symlinked lock. `npx skills update` then leaves the folders alone. The edit applies only to a lock whose `version` is a number up to 3. With another version, the command changes nothing and fails with the `npx skills remove --global <names> --yes` command to run first.
+
+`npx skills update` still advertises the skills of `paleo/alignfirst` that are absent from disk, with a `--discover` tip, as long as it tracks `alignfirst-openclaw-setup`. Following the tip brings the conflict back; `doctor` and `update` then warn about it.
 
 ### Report
 

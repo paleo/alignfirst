@@ -78,20 +78,27 @@ function describeUnmanaged(
   return { level: "info", text: `not managed by AlignFirst: ${unmanagedReason(management)}` };
 }
 
-/** The canonical folders and the links, which AlignFirst manages. */
+/**
+ * The canonical folders and the links, which AlignFirst manages. Without a command skill, such as
+ * after an upgrade from a release that did not manage them, asks for their install.
+ */
 function inspectManagedSkills(ctx: CommandContext): InspectionLine[] {
   const installed = MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name));
   const commandsInstalled = installed.some((name) => COMMAND_SKILL_NAMES.includes(name));
   const describe = (name: string) => describeManagedSkill(ctx, name);
   const commandLines: InspectionLine[] = commandsInstalled
     ? COMMAND_SKILL_NAMES.map(describe)
-    : [{ level: "ok", text: "no command skill installed" }];
+    : [
+        {
+          level: "warn",
+          text: `no command skill installed; install: ${ctx.form} skills install`,
+        },
+      ];
+  const directories = installed.length === 0 ? [] : resolveClaudeDirectories(ctx);
   return [
     ...OTHER_SKILLS.map(describe),
     ...commandLines,
-    ...resolveClaudeDirectories(ctx).map((directory) =>
-      describeClaudeDirectory(ctx, directory, installed),
-    ),
+    ...directories.map((directory) => describeClaudeDirectory(ctx, directory, installed)),
   ];
 }
 
@@ -109,7 +116,6 @@ function describeManagedSkill(ctx: CommandContext, name: string): InspectionLine
 }
 
 function describeAbsentSkill(ctx: CommandContext, name: string): InspectionLine {
-  if (name === "alignfirst") return { level: "ok", text: "alignfirst none" };
   if (!COMMAND_SKILL_NAMES.includes(name)) return { level: "info", text: `${name} none` };
   return { level: "warn", text: `${name} missing; install: ${ctx.form} skills install` };
 }
@@ -135,7 +141,7 @@ function inspectSkillRoots(ctx: CommandContext, hasInstall: boolean): Inspection
   const alignfirst = findInstalledSkill(roots, "alignfirst");
   const alignfirstLine: InspectionLine =
     alignfirst === undefined
-      ? { level: "ok", text: "alignfirst none" }
+      ? { level: "info", text: "alignfirst none" }
       : describeInstalledSkill("alignfirst", alignfirst, update);
   const optional = OPTIONAL_ROOT_SKILLS.map((name) => ({
     name,

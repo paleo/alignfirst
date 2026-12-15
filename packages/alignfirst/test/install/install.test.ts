@@ -199,6 +199,15 @@ describe("uninstall", () => {
     expect(installedSkills()).toEqual(["foreign"]);
   });
 
+  it("keeps the skills without a CLI install", async () => {
+    const skill = join(home, ".agents", "skills", "alspec");
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), "manual\n");
+    const result = await runMain(["uninstall"], { cwd: home, home, env: {} });
+    expect(result.code, result.stderr).toBe(0);
+    expect(installedSkills()).toEqual(["alspec"]);
+  });
+
   it("keeps every skill when manageSkills is false", async () => {
     writeStubRelease(packageVersion);
     expect((await install(["--no-link"])).code).toBe(0);

@@ -35,7 +35,8 @@ export async function runUpdate(ctx: CommandContext, args: string[]): Promise<nu
 /**
  * Adds the `latest` release, makes it the default, records the runtime again, then prunes, in one
  * hold of the store lock: no concurrent `uninstall` or pruning can remove the release before it
- * becomes the default. Then, with the lock released, updates the skills through the new release.
+ * becomes the default. Then, with the lock released, updates the skills through the new release,
+ * which writes them only while it stays the release of a global call.
  */
 async function update(ctx: CommandContext): Promise<void> {
   const store = storeOf(ctx.home);
@@ -74,13 +75,13 @@ interface SkillsUpdateSource {
   machinePin: string | undefined;
 }
 
-/** A machine pin keeps the pinned release running: its skills stay. */
+/** A machine pin on another release keeps that release running: its skills stay. */
 function updateSkills(
   ctx: CommandContext,
   store: Store,
   { runtime, latest, machinePin }: SkillsUpdateSource,
 ): void {
-  if (machinePin === undefined) {
+  if (machinePin === undefined || machinePin === latest) {
     runSkillsUpdate(ctx, {
       runtime: runtime.path,
       bin: releaseBin(store, latest),

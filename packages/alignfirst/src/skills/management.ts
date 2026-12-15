@@ -1,5 +1,7 @@
+import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
-import { assertSettingValid, settingsFilePath, settingsOf } from "../settings.js";
+import { readDefaultVersion, storeOf } from "../install/store.js";
+import { settingsFilePath, settingsOf } from "../settings.js";
 import { type NpxSkillsLock, readNpxSkillsLock } from "./npx-skills-lock.js";
 
 /** Who manages the skills. Every skill flow obeys it. */
@@ -10,13 +12,30 @@ export type SkillsManagement =
 
 export type UnmanagedState = Exclude<SkillsManagement, { state: "managed" }>;
 
-/** Fails on an invalid `manageSkills`: it never counts as `true`. */
+/**
+ * Fails on an invalid `manageSkills`: it never counts as `true`. The settings load has already
+ * printed its diagnostic.
+ */
 export function skillsManagementOf(ctx: CommandContext): SkillsManagement {
   const settings = settingsOf(ctx);
-  assertSettingValid(settings, "manageSkills");
+  if (settings.ignored.some(({ property }) => property === "manageSkills"))
+    throw new CliError("Error: manageSkills is invalid, so AlignFirst leaves the skills alone.");
   if (settings.manageSkills === false) return { state: "disabled", settingsPath: settings.path };
   const lock = readNpxSkillsLock(ctx);
   return lock.managedEntries.length > 0 ? { state: "conflict", lock } : { state: "managed" };
+}
+
+/**
+ * The skills follow the release of a global `alignfirst` call: `cliVersion`, else the default
+ * release. Returns why the running release must not write them.
+ */
+export function otherReleaseReason(ctx: CommandContext): string | undefined {
+  const pin = settingsOf(ctx).cliVersion;
+  const selected = pin ?? readDefaultVersion(storeOf(ctx.home));
+  if (selected === undefined || selected === ctx.version) return;
+  return pin === undefined
+    ? `the default release is ${selected}, not ${ctx.version}`
+    : `cliVersion ${pin} selects another release than ${ctx.version}`;
 }
 
 /** Why AlignFirst leaves the skills alone. */

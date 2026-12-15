@@ -6,14 +6,20 @@ import { requireInstall, storeOf, withStoreLock } from "../install/store.js";
 import { parseCommandArgs } from "../parse-args.js";
 import { DEFAULT_SKILLS, MANAGED_SKILLS, OPTIONAL_SKILLS } from "../skills.js";
 import { isSkillInstalled } from "../skills/locations.js";
-import { type SkillsManagement, skillsManagementOf } from "../skills/management.js";
+import {
+  otherReleaseReason,
+  type SkillsManagement,
+  skillsManagementOf,
+} from "../skills/management.js";
 import {
   assertLockEditable,
-  type NpxSkillsLock,
+  readNpxSkillsLock,
   removeLockEntries,
 } from "../skills/npx-skills-lock.js";
-import { applySkills, refreshSkills, removeSkills } from "../skills/operations.js";
+import { applySkills, isSkillCurrent, refreshSkills, removeSkills } from "../skills/operations.js";
 import { type LockOutcome, type SkillsReport, writeSkillsReport } from "../skills/report.js";
+
+const HELP_WIDTH = 100;
 
 export async function runSkills(ctx: CommandContext, args: string[]): Promise<number> {
   const usage = renderUsage(ctx);
@@ -50,9 +56,23 @@ remove   Removes the named skills, or every installed one with --all, and their 
 The skills are written to ~/.agents/skills, in the variant that calls \`alignfirst\`, and linked
 into each Claude directory.
 
-Default skills: ${DEFAULT_SKILLS.join(", ")}
-Optional skills: ${OPTIONAL_SKILLS.join(", ")}
+Default skills:
+${wrapNames(DEFAULT_SKILLS)}
+Optional skills:
+${wrapNames(OPTIONAL_SKILLS)}
 `;
+}
+
+/** Indented lines within the 100-character width. */
+function wrapNames(names: readonly string[]): string {
+  const lines: string[] = [];
+  for (const name of names) {
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + name.length + 2 < HELP_WIDTH)
+      lines[lines.length - 1] = `${last}, ${name}`;
+    else lines.push(`  ${name}`);
+  }
+  return lines.join(",\n");
 }
 
 async function runSkillsInstall(
@@ -66,15 +86,29 @@ async function runSkillsInstall(
   return runUnderLock(ctx, { requiresInstall: true }, () => installSkills(ctx, parsed.names));
 }
 
-/** Takes the skills over from `npx skills`, then applies them. */
+/**
+ * Applies the skills, then takes over from `npx skills` the entries of the skills whose canonical
+ * folder now holds the shipped text.
+ */
 function installSkills(ctx: CommandContext, names: string[]): SkillsReport {
   const management = assertManaging(skillsManagementOf(ctx));
-  const lock =
-    management.state === "conflict"
-      ? releaseLockEntries(ctx, management.lock, management.lock.managedEntries)
-      : undefined;
+  assertSelectedRelease(ctx);
+  if (management.state === "conflict")
+    assertLockEditable(ctx, management.lock, management.lock.managedEntries);
   const report = applySkills(ctx, names.length === 0 ? DEFAULT_SKILLS : names);
-  return lock === undefined ? report : { ...report, lock };
+  if (management.state !== "conflict") return report;
+  const migrated = management.lock.managedEntries.filter((name) => isSkillCurrent(ctx.home, name));
+  return { ...report, lock: releaseLockEntries(ctx, migrated) };
+}
+
+/** The skills follow the release that a global call runs. */
+function assertSelectedRelease(ctx: CommandContext): void {
+  const reason = otherReleaseReason(ctx);
+  if (reason === undefined) return;
+  throw new CliError(
+    `Error: alignfirst ${ctx.version} leaves the skills alone: ${reason}. ` +
+      "Run the command through the installed CLI: `alignfirst skills install`.",
+  );
 }
 
 async function runSkillsUpdate(
@@ -104,17 +138,19 @@ async function runSkillsRemove(
   );
 }
 
-/** Removes the named skills, or every installed one without names, and their lock entries. */
+/**
+ * Removes the named skills, or every installed one without names, then the lock entries of the
+ * removed ones.
+ */
 function uninstallSkills(ctx: CommandContext, names: string[] | undefined): SkillsReport {
   const management = assertManaging(skillsManagementOf(ctx));
   const selected = names ?? MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name));
   const installed = selected.filter((name) => isSkillInstalled(ctx.home, name));
-  const lock =
-    management.state === "conflict"
-      ? releaseLockEntries(ctx, management.lock, installed)
-      : undefined;
+  if (management.state === "conflict") assertLockEditable(ctx, management.lock, installed);
   const report = removeSkills(ctx, selected);
-  return lock === undefined ? report : { ...report, lock };
+  if (management.state !== "conflict") return report;
+  const removed = installed.filter((name) => !isSkillInstalled(ctx.home, name));
+  return { ...report, lock: releaseLockEntries(ctx, removed) };
 }
 
 interface SkillsArgs {
@@ -165,8 +201,11 @@ async function runUnderLock(
   let report: SkillsReport;
   try {
     const store = storeOf(ctx.home);
-    if (requiresInstall) requireInstall(store, ctx.runnerForm);
-    report = await withStoreLock(store, operation);
+    report = await withStoreLock(store, () => {
+      // Under the lock: a concurrent `uninstall` may have removed the CLI.
+      if (requiresInstall) requireInstall(store, ctx.runnerForm);
+      return operation();
+    });
   } catch (error) {
     throw toPrefixedCliError(error);
   }
@@ -187,12 +226,12 @@ function assertManaging(
   );
 }
 
-/** Checks the version of the lock, then removes the entries among `names`. */
-function releaseLockEntries(
-  ctx: CommandContext,
-  lock: NpxSkillsLock,
-  names: readonly string[],
-): LockOutcome {
+/**
+ * Reads the lock again, since `npx skills` may have changed it meanwhile, checks its version, then
+ * removes the entries among `names`.
+ */
+function releaseLockEntries(ctx: CommandContext, names: readonly string[]): LockOutcome {
+  const lock = readNpxSkillsLock(ctx);
   assertLockEditable(ctx, lock, names);
   return { path: lock.path, removed: removeLockEntries(lock, names) };
 }

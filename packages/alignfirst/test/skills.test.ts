@@ -111,6 +111,17 @@ describe("skills install", () => {
     expect(Object.keys(lock.skills)).toEqual(["alignfirst-openclaw-setup", "other"]);
   });
 
+  it("keeps the lock entry of a skill that the install did not migrate", async () => {
+    const home = installedHome();
+    writeLock(home, {
+      version: 3,
+      skills: { alspec: { source: "paleo/alignfirst" }, alplan: { source: "paleo/alignfirst" } },
+    });
+
+    expect((await skills(home, ["install", "alspec"])).code).toBe(0);
+    expect(Object.keys(readLock(home).skills)).toEqual(["alplan"]);
+  });
+
   it("changes nothing on a lock of an unknown version", async () => {
     const home = installedHome();
     const path = writeLock(home, {
@@ -128,6 +139,11 @@ describe("skills install", () => {
     { state: "without a CLI install", installed: false, settings: {} },
     { state: "when manageSkills is false", installed: true, settings: { manageSkills: false } },
     { state: "on an invalid manageSkills", installed: true, settings: { manageSkills: "no" } },
+    {
+      state: "from another release than the machine pin",
+      installed: true,
+      settings: { cliVersion: "0.0.1" },
+    },
   ])("fails $state", async ({ installed, settings }) => {
     const home = makeTempDir("alignfirst-skills-");
     dirs.push(home);
@@ -167,13 +183,33 @@ describe("skills update", () => {
 
   it.each([
     ["conflict", (home: string) => writeLock(home, lockWith("alspec"))],
+    [
+      "conflict with an entry of another source",
+      (home: string) =>
+        writeLock(home, { version: 3, skills: { alspec: { source: "another/repo" } } }),
+    ],
     ["disabled", (home: string) => writeSettings(home, { manageSkills: false })],
+    [
+      "default release of another version",
+      (home: string) =>
+        writeFileSync(join(home, ".alignfirst", "install", "current-version"), "0.0.1\n"),
+    ],
   ])("changes nothing in the %s state", async (_state, prepare) => {
     const home = installedHome();
     writeOutdatedSkill(home, "alspec");
     prepare(home);
 
     expect((await skills(home, ["update"])).code).toBe(0);
+    expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
+  });
+
+  it("fails on a malformed npx skills lock and changes nothing", async () => {
+    const home = installedHome();
+    writeOutdatedSkill(home, "alspec");
+    mkdirSync(join(home, ".agents"), { recursive: true });
+    writeFileSync(join(home, ".agents", ".skill-lock.json"), "{");
+
+    expect((await skills(home, ["update"])).code).toBe(1);
     expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
   });
 });
@@ -192,10 +228,30 @@ describe("skills remove", () => {
     expect((await skills(home, ["remove", "alspec"])).code).toBe(0);
     expect(installedSkills(home)).not.toContain("alspec");
     expect(installedSkills(home)).toContain("alplan");
-    expect(existsSync(join(home, ".claude", "skills", "alspec"))).toBe(false);
-    expect(existsSync(join(gemini, "alspec"))).toBe(false);
+    expect(isPathHeld(join(home, ".claude", "skills", "alspec"))).toBe(false);
+    expect(isPathHeld(join(gemini, "alspec"))).toBe(false);
     expect(readLock(home).skills).toEqual({});
   });
+
+  it.runIf(process.getuid?.() !== 0)(
+    "keeps a skill whose link stays, so that a retry removes the link",
+    async () => {
+      const home = installedHome();
+      mkdirSync(join(home, ".claude"));
+      expect((await skills(home, ["install"])).code).toBe(0);
+      const claudeSkills = join(home, ".claude", "skills");
+      chmodSync(claudeSkills, 0o555);
+      try {
+        expect((await skills(home, ["remove", "alspec"])).code).toBe(1);
+        expect(installedSkills(home)).toContain("alspec");
+      } finally {
+        chmodSync(claudeSkills, 0o755);
+      }
+
+      expect((await skills(home, ["remove", "alspec"])).code).toBe(0);
+      expect(isPathHeld(join(claudeSkills, "alspec"))).toBe(false);
+    },
+  );
 
   it("removes every installed managed skill with --all and leaves a foreign skill", async () => {
     const home = installedHome();
@@ -241,6 +297,16 @@ function installedSkills(home: string): string[] {
   return readdirSync(root)
     .filter((name) => existsSync(join(root, name, "SKILL.md")))
     .sort();
+}
+
+/** Unlike `existsSync`, true for a dangling symlink. */
+function isPathHeld(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isLinked(directory: string, home: string, name: string): boolean {

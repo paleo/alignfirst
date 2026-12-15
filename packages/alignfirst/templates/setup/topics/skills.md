@@ -30,15 +30,15 @@ The `{{CMD}} setup status` report's global skills line shows what is installed o
 
 ## Install, update and remove
 
-The CLI manages the skills globally only, with the text shipped in its running release. Each skill lives in `~/.agents/skills/<name>/`. Each Claude directory gets a relative symlink to it in its `skills/` directory: `~/.claude`, `CLAUDE_CONFIG_DIR`, and the directory of each `claude` profile of `code.profiles` (`{{CMD}} setup guide settings`). Codex, Pi and Antigravity read `~/.agents/skills/` themselves and need no link. The user of another agent points it to `~/.agents/skills/`, or keeps `npx skills`; see "Another skill manager".
+The CLI manages the skills globally only, with the text shipped in its running release. Each skill lives in `~/.agents/skills/<name>/`. Each Claude directory gets a relative symlink to it in its `skills/` directory: `~/.claude`, `CLAUDE_CONFIG_DIR`, and the directory of each `claude` profile of `code.profiles` (`{{CMD}} setup guide settings`). Codex, Pi, and the Antigravity App and CLI read `~/.agents/skills/` themselves and need no link. The user of another agent, such as the standalone Antigravity IDE, points it to `~/.agents/skills/`, or keeps `npx skills`; see "Another skill manager".
 
 With the user's approval, run `{{CMD}} skills install` to install the default set, or `{{CMD}} skills install <name>…` to install the named skills. Either one then updates every installed skill and repairs the links. It requires the installed CLI.
 
-`{{CMD}} skills update` rewrites the installed skills from the text of the running CLI and repairs their links. It installs no skill and fetches nothing. `{{CMD}} update` runs it after each CLI update.
+`{{CMD}} skills update` rewrites the installed skills from the text of the running CLI and repairs their links. It installs no skill and fetches nothing. `{{CMD}} update` runs it after each CLI update. Without any command skill, it warns with the command to install them.
 
 `{{CMD}} skills remove <name>…` removes the named skills and their links; `--all` removes every installed one. `{{CMD}} uninstall` removes them too.
 
-Each operation prints a report: each skill with its outcome and folder, each Claude directory with its links, and each skipped item with its reason. Restart the agents after a change.
+Each operation prints a report: each skill with its outcome and folder, each Claude directory with its links, and each skipped item with its reason. A folder deleted to make room for a link is named. Restart the agents after a change.
 
 When a skill directory refuses the write, report it once and continue without the skills. Never fall back to another location. The `skills` commands then fail; `install`, `update` and `uninstall` warn and complete. On an OpenClaw host of the AlignFirst Assistant, the service account's skill directories are admin-owned and locked, by design.
 
@@ -47,6 +47,8 @@ When a skill directory refuses the write, report it once and continue without th
 `"manageSkills": false` in `~/.alignfirst/settings.json` hands the skills to another tool. AlignFirst then leaves them unchanged: `install`, `update`, `uninstall` and `skills update` skip them, and `skills install` and `skills remove` fail. No command writes the key; remove it to let AlignFirst manage the skills again.
 
 `npx skills` tracks what it installed in its lock: `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. While the lock tracks a skill that AlignFirst manages, the skills are in conflict: `install`, `update` and `skills update` change no skill and warn. `{{CMD}} skills install` takes them over: it deletes their entries from the lock, keeps the other entries, then installs. `npx skills` then leaves those folders alone. `{{CMD}} skills remove` deletes the entries of the skills it removes.
+
+`npx skills update` may then list AlignFirst skills as available, with a `--discover` tip. Ignore the tip: it brings the conflict back. Install an optional skill with `{{CMD}} skills install <name>`.
 
 When the lock has a version that AlignFirst does not know, `skills install` and `skills remove` change nothing and fail with the command to run first, `{{SKILLS}} remove --global <names> --yes`. Then run the AlignFirst command again.
 
@@ -65,17 +67,17 @@ The `npx` variant serves a host without the installed CLI, such as native Window
 {{NPX_SKILLS_INSTALL}}
 ```
 
-`--agent universal` writes each skill to `~/.agents/skills/`, which Codex, Pi and Antigravity read, and `--agent claude-code` links it into `~/.claude/skills/`. Update the variant with `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Remove one skill with `{{SKILLS}} remove --global <skill-name> --yes`.
+`--agent universal` writes each skill to `~/.agents/skills/`, which Codex, Pi, and the Antigravity App and CLI read, and `--agent claude-code` links it into `~/.claude/skills/`. Update the variant with `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Remove one skill with `{{SKILLS}} remove --global <skill-name> --yes`.
 
 ## Antigravity
 
-Antigravity also reads the shared `~/.agents/skills/`. Most commands of the default variant run in Antigravity's sandbox; every command of the `npx` variant must leave it. An interactive session asks the developer when Antigravity's own evaluation refuses a command. See "Antigravity permissions" in `{{CMD}} setup guide coding-agent-assistant`.
+The Antigravity App and CLI also read the shared `~/.agents/skills/`. Most commands of the default variant run in Antigravity's sandbox; every command of the `npx` variant must leave it. An interactive session asks the developer when Antigravity's own evaluation refuses a command. See "Antigravity permissions" in `{{CMD}} setup guide coding-agent-assistant`.
 
 ## Pi
 
 Pi discovers the global `~/.agents/skills/`, where the CLI writes. It also discovers `<agent-dir>/skills`, by default `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces the agent directory. Target layouts can change: confirm them in the current help or source when upgrading. Stock Pi invokes `/skill:alspec`, not `/alspec`.
 
-`{{CMD}} doctor` states who manages the skills: AlignFirst, another tool under `manageSkills: false`, or both in conflict. When AlignFirst manages them, it compares each installed skill with the text of the running release, checks the links of each Claude directory, and reports a missing command skill once any is installed. Each warning names the command that fixes it. Without the installed CLI, or when AlignFirst leaves the skills to another tool, `doctor` checks the global skill roots in order. It keeps the first installation found and deduplicates canonical roots. It reports missing command skills once any is installed, and warns about old or unknown versions. The `PI_CODING_AGENT_DIR` override accepts `~`, `~/`, absolute or relative paths and native file URLs. An empty override selects the default. A nonempty path keeps its whitespace and expands neither variables nor `~otheruser`. The check also excludes ancestor resources.
+`{{CMD}} doctor` states who manages the skills: AlignFirst, another tool under `manageSkills: false`, or both in conflict. When AlignFirst manages them, it compares each installed skill with the text of the running release, checks the links of each Claude directory, and warns about a missing command skill, or about the absence of all of them. Each warning names the command that fixes it. Without the installed CLI, or when AlignFirst leaves the skills to another tool, `doctor` checks the global skill roots in order. It keeps the first installation found and deduplicates canonical roots. It reports missing command skills once any is installed, and warns about old or unknown versions. The `PI_CODING_AGENT_DIR` override accepts `~`, `~/`, absolute or relative paths and native file URLs. An empty override selects the default. A nonempty path keeps its whitespace and expands neither variables nor `~otheruser`. The check also excludes ancestor resources.
 
 A skill alone supplies no executable Pi tools. Preserve duplicate-tool audits and the native trust and permission policies.
 

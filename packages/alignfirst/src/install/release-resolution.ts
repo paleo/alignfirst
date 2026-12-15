@@ -93,7 +93,8 @@ export async function runResolvedRelease(source: HandoverSource): Promise<number
   if (!resolveRelease(input).storeMode) return;
   const resolution = resolveRelease({
     ...input,
-    projectPin: peekProjectPin(ctx),
+    // The skills are global: they follow the release of a call outside any project.
+    projectPin: source.command === "skills" ? undefined : peekProjectPin(ctx),
     machinePin: settings.cliVersion,
   });
   startDueUpdate(store, ctx.env, {

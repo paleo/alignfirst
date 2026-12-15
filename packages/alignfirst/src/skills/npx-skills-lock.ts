@@ -1,22 +1,22 @@
 import { renderCommand } from "@alignfirst/docmap/invocation";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomically } from "../atomic-write.js";
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { errorMessage, isNodeError } from "../errors.js";
 import { isPlainObject } from "../json-shape.js";
 import { callerInvocation, MANAGED_SKILLS, skillsCommand } from "../skills.js";
 
-const ALIGNFIRST_SOURCE = "paleo/alignfirst";
 const MAX_EDITABLE_VERSION = 3;
 
 /** The global lock of `npx skills`. */
 export interface NpxSkillsLock {
   path: string;
-  /** Present when the file is a readable JSON object. */
+  /** Absent when the file does not exist. */
   document?: Record<string, unknown>;
-  /** The keys of its `skills` object that name a managed skill installed from AlignFirst. */
+  /** The keys of its `skills` object that name a managed skill, whatever their source. */
   managedEntries: string[];
 }
 
@@ -33,24 +33,23 @@ function lockPath({ home, env }: Pick<CommandContext, "home" | "env">): string {
     : join(home, ".agents", ".skill-lock.json");
 }
 
+/** Only a missing file counts as absent: an unreadable lock may track the skills. */
 function readDocument(path: string): Record<string, unknown> | undefined {
+  let value: unknown;
   try {
-    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-    return isPlainObject(value) ? value : undefined;
-  } catch {
-    return;
+    value = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    if (isNodeError(error) && error.code === "ENOENT") return;
+    throw new CliError(`Error: cannot read the npx skills lock ${path}: ${errorMessage(error)}`);
   }
+  if (isPlainObject(value)) return value;
+  throw new CliError(`Error: the npx skills lock ${path} holds no JSON object.`);
 }
 
 function listManagedEntries(document: Record<string, unknown> | undefined): string[] {
   const skills = document?.skills;
   if (!isPlainObject(skills)) return [];
-  return Object.entries(skills)
-    .filter(
-      ([name, entry]) =>
-        MANAGED_SKILLS.includes(name) && isPlainObject(entry) && entry.source === ALIGNFIRST_SOURCE,
-    )
-    .map(([name]) => name);
+  return Object.keys(skills).filter((name) => MANAGED_SKILLS.includes(name));
 }
 
 /**
@@ -82,14 +81,14 @@ function isEditableVersion(version: unknown): boolean {
 
 /**
  * Deletes the entries among `names` and keeps every other entry and key, with its value and order.
- * Writes nothing when there is none. Returns the removed names.
+ * Writes nothing when there is none, and writes through a symlinked lock. Returns the removed names.
  */
 export function removeLockEntries(lock: NpxSkillsLock, names: readonly string[]): string[] {
   const entries = entriesAmong(lock, names);
   const skills = lock.document?.skills;
   if (entries.length === 0 || !isPlainObject(skills)) return [];
   for (const name of entries) delete skills[name];
-  writeFileAtomically(lock.path, `${JSON.stringify(lock.document, undefined, 2)}\n`);
+  writeFileAtomically(realpathSync(lock.path), `${JSON.stringify(lock.document, undefined, 2)}\n`);
   return entries;
 }
 

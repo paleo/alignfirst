@@ -1,9 +1,15 @@
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 
 import { toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { unlinkLauncher } from "../install/launcher.js";
-import { readInstallRecord, type Store, storeOf, withStoreLock } from "../install/store.js";
+import {
+  readInstall,
+  readInstallRecord,
+  type Store,
+  storeOf,
+  withStoreLock,
+} from "../install/store.js";
 import { parseBareCommandArgs } from "../parse-args.js";
 import { updateSettingsFile } from "../settings-write.js";
 import { removeManagedSkills } from "../skills/operations.js";
@@ -19,22 +25,31 @@ export async function runUninstall(ctx: CommandContext, args: string[]): Promise
   const usage = `Usage: ${ctx.form} uninstall\n`;
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
   const store = storeOf(ctx.home);
+  const existed = existsSync(store.root);
   const skills = await withStoreLock(store, () => removeAll(ctx, store)).catch((error: unknown) => {
     throw toPrefixedCliError(error);
   });
-  writeSkillsStep(ctx, skills);
-  ctx.stdout.write(`Uninstalled the CLI: ${store.root} is removed.\n`);
+  if (skills !== undefined) writeSkillsStep(ctx, skills);
+  ctx.stdout.write(
+    existed
+      ? `Uninstalled the CLI: ${store.root} is removed.\n`
+      : `The CLI is not installed: nothing to remove in ${store.root}.\n`,
+  );
   return 0;
 }
 
-/** Requires the store lock. Returns the report of the skills step. */
-function removeAll(ctx: CommandContext, store: Store): SkillsReport {
+/**
+ * Requires the store lock. Returns the report of the skills step, which runs only on an install:
+ * without one, AlignFirst manages no skill.
+ */
+function removeAll(ctx: CommandContext, store: Store): SkillsReport | undefined {
   // First: an invalid settings file fails before any removal.
   updateSettingsFile(
     ctx.home,
     (settings) => Object.hasOwn(settings, "preferInstalled") && delete settings.preferInstalled,
   );
-  const skills = runSkillsStep(() => removeManagedSkills(ctx));
+  const skills =
+    readInstall(store) === undefined ? undefined : runSkillsStep(() => removeManagedSkills(ctx));
   removeStore(store);
   return skills;
 }

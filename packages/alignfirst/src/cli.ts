@@ -40,8 +40,9 @@ import { layoutOf } from "./project-layout.js";
 import { assertSettingsFilesValid } from "./settings.js";
 import { runWatch } from "./watch/watch-cli.js";
 
-// They stay available under any version, to diagnose and repair a pin, or manage the store.
-const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", ...STORE_COMMANDS];
+// They stay available under any version, to diagnose and repair a pin, or manage the store. The
+// `skills` commands check the release they run themselves.
+const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", "skills", ...STORE_COMMANDS];
 
 // Read-only, they diagnose an invalid settings file, or watch the running agents and assistants
 // during its repair; any other command refuses to run on it. The help of every command is exempt
