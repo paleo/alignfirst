@@ -11,6 +11,8 @@ import { callerInvocation, MANAGED_SKILLS, skillsCommand } from "../skills.js";
 import type { LockOutcome } from "./report.js";
 
 const MAX_EDITABLE_VERSION = 3;
+// compat(aligndev): remove in v1
+const LEGACY_SKILL = "aligndev";
 
 /** The global lock of `npx skills`. */
 export interface NpxSkillsLock {
@@ -108,4 +110,20 @@ export function releaseLockEntries(
 
 function entriesAmong(lock: NpxSkillsLock, names: readonly string[]): string[] {
   return lock.managedEntries.filter((name) => names.includes(name));
+}
+
+/**
+ * The warning of a lock that still tracks the former `aligndev` skill. AlignFirst leaves it to
+ * `npx skills`, which also removes its copies for the other agents.
+ */
+export function legacySkillWarnings(ctx: CommandContext, lock: NpxSkillsLock): string[] {
+  const skills = lock.document?.skills;
+  if (!isPlainObject(skills) || !Object.hasOwn(skills, LEGACY_SKILL)) return [];
+  const remove = renderCommand(skillsCommand(callerInvocation(ctx)), [
+    "remove",
+    "--global",
+    LEGACY_SKILL,
+    "--yes",
+  ]);
+  return [`${lock.path} still tracks the former ${LEGACY_SKILL} skill. Remove it: \`${remove}\`.`];
 }

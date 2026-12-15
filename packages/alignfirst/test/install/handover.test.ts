@@ -48,6 +48,23 @@ describe("handover to a release of the store", () => {
     expect(handoverCalls()).toHaveLength(1);
   });
 
+  it("runs the default release over the project pin for the skills commands", async () => {
+    const { home, cwd, bin } = makeStore(TARGET);
+    writeRelease(home, "8.8.8");
+    writeSettings(home, { preferInstalled: true });
+    writeFileSync(
+      join(cwd, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, cliVersion: "8.8.8" }),
+    );
+    const result = await runMain(["skills", "update"], {
+      cwd,
+      home,
+      env: { ...NPX_ENV, PATH: "" },
+    });
+    expect(result.code).toBe(TARGET_EXIT_CODE);
+    expect(handoverCalls().map(({ evidence }) => evidence?.entryPoint)).toEqual([bin]);
+  });
+
   it("keeps the mismatch failure for a runner call without preferInstalled", async () => {
     const { home, cwd } = makeStore(TARGET);
     writeFileSync(
@@ -91,6 +108,18 @@ function makeStore(version: string, defaultVersion = version) {
   const cwd = join(home, "project");
   mkdirSync(cwd);
   const store = join(home, ".alignfirst", "install");
+  const bin = writeRelease(home, version);
+  writeFileSync(join(store, "current-version"), `${defaultVersion}\n`);
+  writeFileSync(
+    join(store, "install.json"),
+    JSON.stringify({ schemaVersion: 1, runtime: { kind: "node", path: process.execPath } }),
+  );
+  return { home, cwd, bin };
+}
+
+/** Adds a release whose stub `main` records its options. Returns its bin. */
+function writeRelease(home: string, version: string): string {
+  const store = join(home, ".alignfirst", "install");
   const tree = join(store, "releases", version, "node_modules", "alignfirst");
   mkdirSync(join(tree, "dist"), { recursive: true });
   mkdirSync(join(tree, "bin"));
@@ -107,12 +136,7 @@ function makeStore(version: string, defaultVersion = version) {
 }
 `,
   );
-  writeFileSync(join(store, "current-version"), `${defaultVersion}\n`);
-  writeFileSync(
-    join(store, "install.json"),
-    JSON.stringify({ schemaVersion: 1, runtime: { kind: "node", path: process.execPath } }),
-  );
-  return { home, cwd, bin: join(tree, "bin", "alignfirst.mjs") };
+  return join(tree, "bin", "alignfirst.mjs");
 }
 
 function handoverCalls(): MainOptions[] {

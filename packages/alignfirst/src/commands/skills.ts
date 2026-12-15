@@ -10,7 +10,11 @@ import {
   type SkillsManagement,
   skillsManagementOf,
 } from "../skills/management.js";
-import { assertLockEditable, releaseLockEntries } from "../skills/npx-skills-lock.js";
+import {
+  assertLockEditable,
+  legacySkillWarnings,
+  releaseLockEntries,
+} from "../skills/npx-skills-lock.js";
 import {
   applySkills,
   isSkillInPlace,
@@ -99,7 +103,9 @@ function installSkills(ctx: CommandContext, names: string[]): SkillsReport {
   const report = applySkills(ctx, names.length === 0 ? DEFAULT_SKILLS : names);
   if (management.state !== "conflict") return report;
   const migrated = management.lock.managedEntries.filter((name) => isSkillInPlace(ctx, name));
-  return { ...report, lock: releaseLockEntries(ctx, management.lock, migrated) };
+  const lock = releaseLockEntries(ctx, management.lock, migrated);
+  const warnings = [...report.warnings, ...legacySkillWarnings(ctx, management.lock)];
+  return { ...report, warnings, lock };
 }
 
 /** The skills follow the release that a global call runs. */

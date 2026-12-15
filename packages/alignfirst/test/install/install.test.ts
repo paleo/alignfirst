@@ -20,7 +20,14 @@ import type { Input } from "../../src/context.js";
 import { releaseBin, releaseCli, type Store, storeOf } from "../../src/install/store.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
 import { DEFAULT_SKILLS } from "../../src/skills.js";
-import { makeTempDir, NPX_ENV, packageVersion, runMain, writeSettings } from "../helpers.js";
+import {
+  makeTempDir,
+  NPX_ENV,
+  packageVersion,
+  runMain,
+  writeInstall,
+  writeSettings,
+} from "../helpers.js";
 
 // The exit code of the stub release: a redirected call returns it.
 const STUB_EXIT_CODE = 42;
@@ -119,6 +126,37 @@ describe("install skills step", () => {
     expect(result.code, result.stderr).toBe(0);
     expect(installedSkills()).toEqual([]);
     expect(readFileSync(lock, "utf8")).toBe(before);
+  });
+});
+
+describe("an older release under a newer default release", () => {
+  const newer = "99.0.0";
+
+  it.each([
+    { args: ["install", "--no-link"], code: 0 },
+    { args: ["install", "--no-link", "--with-skills"], code: 0 },
+    { args: ["skills", "install"], code: 1 },
+    { args: ["skills", "update"], code: 0 },
+  ])("leaves the skills of the default release alone on $args", async ({ args, code }) => {
+    writeStubRelease(packageVersion);
+    writeStubRelease(newer);
+    writeInstall(home);
+    writeFileSync(join(store.root, "current-version"), `${newer}\n`);
+    const skill = join(home, ".agents", "skills", "alspec");
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), "newer\n");
+    // A project pinned to the older release, added with `install <version>`.
+    const project = join(home, "project");
+    mkdirSync(project);
+    writeFileSync(
+      join(project, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, cliVersion: packageVersion }),
+    );
+
+    const result = await runMain(args, { cwd: project, home, env: { PATH: "" } });
+    expect(result.code, result.stderr).toBe(code);
+    expect(installedSkills()).toEqual(["alspec"]);
+    expect(readFileSync(join(skill, "SKILL.md"), "utf8")).toBe("newer\n");
   });
 });
 

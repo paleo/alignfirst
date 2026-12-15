@@ -25,10 +25,9 @@ The CLI manages thirteen skills, in two sets (`DEFAULT_SKILLS` and `OPTIONAL_SKI
 
 An optional skill is installed only when named. Once installed, it is updated like the others. Each skill except `paseo-alignfirst-workspace` runs a command of the `alignfirst` package. `alassistant` starts the AlignFirst Assistant through `alignfirst assistant guide`. `aldispatcher` runs the same command, and its text carries the user's request to dispatch tickets: the entry guide then routes the session to the dispatcher guide.
 
-Two skills stay outside, on `npx skills`:
+`alignfirst-openclaw-setup` stays outside, on `npx skills`. It is hand-written, in `skills/` only. Its assets weigh more than all the templates of the package, and every stored release would carry them. Its freshness gate compares the installed version with `main`, which a skill tied to an npm release cannot follow. See "The OpenClaw Skill" in [setup-guide.md](setup-guide.md).
 
-- `alignfirst-openclaw-setup` is hand-written, in `skills/` only. Its assets weigh more than all the templates of the package, and every stored release would carry them. Its freshness gate compares the installed version with `main`, which a skill tied to an npm release cannot follow. See "The OpenClaw Skill" in [setup-guide.md](setup-guide.md).
-- `aligndev` is the final version of the former assistant skill: it sends the agent to `alignfirst setup guide` to replace it with `alassistant`. The CLI never installs it. It stays in the repository until version 1.
+The former assistant skill `aligndev` is gone from the repository. At a terminal, `npx skills update` therefore offers to remove the copies it installed.
 
 ## Variants
 
@@ -41,25 +40,22 @@ Each skill with a launcher exists in two variants. A skill keeps its `name` and 
 
 The default variant calls the installed CLI (see [cli-installation.md](cli-installation.md)), which installs only that variant. The `npx` variant serves a host without the installed CLI, through `npx skills`. `doctor` counts a skill as runner-free when its `SKILL.md` contains none of `npx`, `bunx`, `pnpm dlx` and `yarn dlx`, anywhere in the text (`findInstalledSkill` in `packages/alignfirst/src/skills.ts`). A default-variant skill must not contain these words, even in prose.
 
-`aligndev` keeps the runner form in both variants, since its reader has not installed the CLI.
-
-A skill that names `npx -y` ends with the line "With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.": the whole `npx` variant, and `aligndev`. Every `npx` launcher carries `-y`. When stdin is a terminal, `npx` asks for confirmation before installing a missing package. Some agent harnesses, such as Antigravity, run commands in a pseudo-terminal.
+Each skill of the `npx` variant ends with the line "With Bun instead of Node.js, replace `npx -y` with `bunx --bun`.". Every `npx` launcher carries `-y`. When stdin is a terminal, `npx` asks for confirmation before installing a missing package. Some agent harnesses, such as Antigravity, run commands in a pseudo-terminal.
 
 The `skills` CLI discovers only `skills/` from the repository root, so `alignfirst-openclaw-setup` installs from `https://github.com/paleo/alignfirst`. The `npx` variant installs from its tree URL, `https://github.com/paleo/alignfirst/tree/main/skills-variants/npx`. `alignfirst setup guide skills` renders the install command of the `npx` variant (`renderNpxSkillsInstall` in `packages/alignfirst/src/setup/topics.ts`).
 
 ## Sources and Generator
 
-The source of a skill is `packages/alignfirst/templates/skills/<name>.md`, which the package publishes. It holds the frontmatter and the body, without the closing line. The name is never `SKILL.md`, so no skill installer discovers a source. The generator renders three placeholders:
+The source of a skill is `packages/alignfirst/templates/skills/<name>.md`, which the package publishes. It holds the frontmatter and the body, without the closing line. The name is never `SKILL.md`, so no skill installer discovers a source. The generator renders two placeholders:
 
 | Placeholder | Default variant | `npx` variant |
 | --- | --- | --- |
 | `{{CLI}}` | `alignfirst` | `npx -y alignfirst` |
-| `{{RUNNER_CLI}}` | `npx -y alignfirst` | `npx -y alignfirst` |
 | `{{RUNTIME}}` | `the AlignFirst CLI` | `Node.js or Bun` |
 
-`{{RUNNER_CLI}}` serves `aligndev`; `{{RUNTIME}}` fills the `compatibility` line. A source without `{{CLI}}` or `{{RUNNER_CLI}}`, such as `paseo-alignfirst-workspace`, calls no CLI: the generator writes it to `skills/` only.
+`{{RUNTIME}}` fills the `compatibility` line. A source without `{{CLI}}`, such as `paseo-alignfirst-workspace`, calls no CLI: the generator writes it to `skills/` only.
 
-`node scripts/generate-skills.mjs` writes the 27 files. With `--check`, it writes nothing and lists each outdated or missing file, and each `SKILL.md` under `skills-variants/` without a source; it then exits 1. `npm run lint` runs the check.
+`node scripts/generate-skills.mjs` writes the 25 files. With `--check`, it writes nothing and lists each outdated or missing file, and each `SKILL.md` under `skills-variants/` without a source; it then exits 1. `npm run lint` runs the check.
 
 The generated files are committed. Never edit one: change its source, then regenerate.
 
@@ -105,11 +101,11 @@ An invalid `manageSkills` never counts as `true`: the `skills` commands fail, an
 
 In the `managed` state, while no command skill is installed, `skills update` and `doctor` warn with the command to install them, and a plain `install` gives it as a next step. This catches a CLI installed without `--with-skills`, or upgraded from a release without the skills step.
 
-The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. An entry of a managed skill has its name as key, whatever its `source`: a same-named skill of another repository is a conflict too. The entries of `alignfirst-openclaw-setup` and `aligndev` create no conflict. Only a missing lock counts as absent: an unreadable or malformed lock fails the `skills` commands, skips the lifecycle steps, and is a warning in `doctor`.
+The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. An entry of a managed skill has its name as key, whatever its `source`: a same-named skill of another repository is a conflict too. The entries of `alignfirst-openclaw-setup` and of the former `aligndev` create no conflict. Only a missing lock counts as absent: an unreadable or malformed lock fails the `skills` commands, skips the lifecycle steps, and is a warning in `doctor`.
 
 ### Takeover
 
-Only `skills install` and `skills remove` edit the `npx skills` lock, after their skill operation. `skills install` deletes the entries of the skills in place: the canonical folder holds the shipped text, and every Claude directory links to it. `skills remove` deletes those of the skills whose folder is gone. A failed migration thus keeps its entry. The command reads the lock again just before the edit, since `npx skills` may have changed it, and keeps an entry whose value differs from the one it selected. The other entries and keys keep their value and order. The file is replaced atomically, at the real path of a symlinked lock. `npx skills update` then leaves the folders alone. The edit applies only to a lock whose `version` is a number up to 3. With another version, a command that would release an entry changes nothing and fails with the `npx skills remove --global <names> --yes` command to run first. `skills remove --all` checks only the entries of the skills present on disk, installed or left aside by an interrupted swap.
+Only `skills install` and `skills remove` edit the `npx skills` lock, after their skill operation. `skills install` deletes the entries of the skills in place: the canonical folder holds the shipped text, and every Claude directory links to it. `skills remove` deletes those of the skills whose folder is gone. A failed migration thus keeps its entry. The command reads the lock again just before the edit, since `npx skills` may have changed it, and keeps an entry whose value differs from the one it selected. The other entries and keys keep their value and order. The file is replaced atomically, at the real path of a symlinked lock. `npx skills update` then leaves the folders alone. The edit applies only to a lock whose `version` is a number up to 3. With another version, a command that would release an entry changes nothing and fails with the `npx skills remove --global <names> --yes` command to run first. `skills remove --all` checks only the entries of the skills present on disk, installed or left aside by an interrupted swap. When the lock still tracks the former `aligndev`, the takeover keeps its entry and warns with the `npx skills remove --global aligndev --yes` command.
 
 `npx skills update` still advertises the skills of `paleo/alignfirst` that are absent from disk, with a `--discover` tip, as long as it tracks `alignfirst-openclaw-setup`. Following the tip brings the conflict back; `doctor` and `update` then warn about it.
 
