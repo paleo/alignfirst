@@ -44,6 +44,7 @@ const ROOT_KEYS = [
   "cliVersion",
   "autoUpdate",
   "preferInstalled",
+  "manageSkills",
   "code",
   "devServer",
   "project",
@@ -76,6 +77,8 @@ export interface Settings extends LoadedSettings {
   autoUpdate?: boolean;
   /** A package-runner call runs the installed CLI. */
   preferInstalled?: boolean;
+  /** AlignFirst installs and updates its skills; absent means `true`. */
+  manageSkills?: boolean;
   /** Present when the file holds the section as an object. */
   code?: CodeSettings;
   devServer?: DevServerSettings;
@@ -317,6 +320,7 @@ function loadSettings(ctx: SettingsContext): Settings {
   const cliVersion = readValue(load, "cliVersion", matching(CLI_VERSION_PATTERN), raw.cliVersion);
   const autoUpdate = readValue(load, "autoUpdate", boolean, raw.autoUpdate);
   const preferInstalled = readValue(load, "preferInstalled", boolean, raw.preferInstalled);
+  const manageSkills = readValue(load, "manageSkills", boolean, raw.manageSkills);
   const code = readCode(load, raw.code);
   const devServer = readSection(load, "devServer", DEV_SERVER_KEYS, raw.devServer);
   const project = readSection(load, "project", PROJECT_KEYS, raw.project);
@@ -328,6 +332,7 @@ function loadSettings(ctx: SettingsContext): Settings {
     ...(cliVersion === undefined ? {} : { cliVersion }),
     ...(autoUpdate === undefined ? {} : { autoUpdate }),
     ...(preferInstalled === undefined ? {} : { preferInstalled }),
+    ...(manageSkills === undefined ? {} : { manageSkills }),
     ...(code === undefined ? {} : { code }),
     ...(devServer === undefined ? {} : { devServer: readDevServer(load, devServer) }),
     ...(project === undefined ? {} : { project: root === undefined ? {} : { root } }),

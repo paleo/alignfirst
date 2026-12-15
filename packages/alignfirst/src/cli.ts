@@ -24,6 +24,7 @@ import { runGuide } from "./commands/guide.js";
 import { runInstall } from "./commands/install.js";
 import { runPlans } from "./commands/plans.js";
 import { runSetup } from "./commands/setup.js";
+import { runSkills } from "./commands/skills.js";
 import { runSync } from "./commands/sync.js";
 import { runDevCommand, runWorkspaceCommand } from "./commands/workspace.js";
 import { runTicket } from "./commands/ticket.js";
@@ -74,6 +75,7 @@ const LAZY_CONFIG_COMMANDS = [
   "code",
   "project",
   "watch",
+  "skills",
   ...STORE_COMMANDS,
 ];
 
@@ -221,6 +223,9 @@ Install:
   ${ctx.runnerForm} install [<version>] [--no-link]
   ${ctx.form} update
   ${ctx.form} uninstall
+  ${ctx.form} skills install [<name>...]
+  ${ctx.form} skills update
+  ${ctx.form} skills remove <name>... | --all
 
   ${ctx.form} --help
   ${ctx.form} --version
@@ -274,6 +279,8 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
       return runUpdate(ctx, args);
     case "uninstall":
       return runUninstall(ctx, args);
+    case "skills":
+      return runSkills(ctx, args);
     default:
       throw new CliError(`Error: unknown command "${command}".\n\n${renderHelp(ctx)}`);
   }
