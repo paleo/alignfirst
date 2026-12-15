@@ -96,8 +96,8 @@ function recoverInterruptedSwaps(home: string, report: SkillsReport): void {
   for (const name of MANAGED_SKILLS) {
     const path = canonicalSkillDir(home, name);
     const previous = siblingPath(path, "previous");
-    if (!isPathHeld(previous)) continue;
     try {
+      if (!isPathHeld(previous)) continue;
       if (isPathHeld(path)) rmSync(previous, { recursive: true, force: true });
       else renameSync(previous, path);
     } catch (error) {
@@ -121,6 +121,12 @@ function writeSkill(home: string, name: string, report: SkillsReport): void {
     return;
   }
   report.skills.push({ name, path, outcome: installed ? "updated" : "installed" });
+}
+
+/** Installed, or left aside by an interrupted swap that the next mutation restores. */
+export function isSkillPresent(home: string, name: string): boolean {
+  const path = canonicalSkillDir(home, name);
+  return isSkillInstalled(home, name) || isPathHeld(siblingPath(path, "previous"));
 }
 
 /** The canonical folder holds exactly the shipped files. */
@@ -179,12 +185,14 @@ function siblingPath(path: string, role: string): string {
   return join(dirname(path), `.${basename(path)}.${role}`);
 }
 
+/** Only a missing path counts as absent: an unreadable directory may hold it. */
 function isPathHeld(path: string): boolean {
   try {
     lstatSync(path);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isNodeError(error) && error.code === "ENOENT") return false;
+    throw error;
   }
 }
 

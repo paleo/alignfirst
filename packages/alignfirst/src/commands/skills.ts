@@ -11,7 +11,13 @@ import {
   skillsManagementOf,
 } from "../skills/management.js";
 import { assertLockEditable, releaseLockEntries } from "../skills/npx-skills-lock.js";
-import { applySkills, isSkillInPlace, refreshSkills, removeSkills } from "../skills/operations.js";
+import {
+  applySkills,
+  isSkillInPlace,
+  isSkillPresent,
+  refreshSkills,
+  removeSkills,
+} from "../skills/operations.js";
 import { type SkillsReport, writeSkillsReport } from "../skills/report.js";
 
 const HELP_WIDTH = 100;
@@ -139,8 +145,10 @@ async function runSkillsRemove(
  */
 function uninstallSkills(ctx: CommandContext, names: string[] | undefined): SkillsReport {
   const management = assertManaging(skillsManagementOf(ctx));
-  if (management.state === "conflict")
-    assertLockEditable(ctx, management.lock, names ?? MANAGED_SKILLS);
+  if (management.state === "conflict") {
+    const present = MANAGED_SKILLS.filter((name) => isSkillPresent(ctx.home, name));
+    assertLockEditable(ctx, management.lock, names ?? present);
+  }
   const report = removeSkills(ctx, names);
   if (management.state !== "conflict") return report;
   const removed = report.skills

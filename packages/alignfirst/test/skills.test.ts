@@ -275,6 +275,20 @@ describe("skills remove", () => {
     expect(readLock(home).skills).toEqual({});
   });
 
+  it("removes every installed skill when the lock of an unknown version tracks only an absent one", async () => {
+    const home = installedHome();
+    writeOutdatedSkill(home, "alspec");
+    const path = writeLock(home, {
+      version: 4,
+      skills: { alignfirst: { source: "paleo/alignfirst" } },
+    });
+    const before = readFileSync(path, "utf8");
+
+    expect((await skills(home, ["remove", "--all"])).code).toBe(0);
+    expect(installedSkills(home)).toEqual([]);
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
   it.runIf(process.getuid?.() !== 0)(
     "keeps a skill whose link stays, so that a retry removes the link",
     async () => {

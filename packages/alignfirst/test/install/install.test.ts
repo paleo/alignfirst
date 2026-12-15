@@ -224,9 +224,12 @@ describe("uninstall", () => {
     },
   );
 
-  it.runIf(process.getuid?.() !== 0)(
-    "keeps the CLI when an interrupted swap cannot be completed, so that a retry completes it",
-    async () => {
+  it.runIf(process.getuid?.() !== 0).each([
+    { access: "unwritable", mode: 0o555 },
+    { access: "unsearchable", mode: 0o444 },
+  ])(
+    "keeps the CLI when an interrupted swap in an $access directory cannot be completed, so that a retry completes it",
+    async ({ mode }) => {
       writeStubRelease(packageVersion);
       expect((await install(["--no-link"])).code).toBe(0);
       const root = join(home, ".agents", "skills");
@@ -234,7 +237,7 @@ describe("uninstall", () => {
       rmSync(join(root, "alspec"), { recursive: true });
       mkdirSync(aside);
       writeFileSync(join(aside, "SKILL.md"), "outdated\n");
-      chmodSync(root, 0o555);
+      chmodSync(root, mode);
       try {
         expect((await runMain(["uninstall"], { cwd: home, home, env: {} })).code).toBe(1);
       } finally {
