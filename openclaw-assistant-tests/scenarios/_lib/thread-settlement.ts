@@ -23,8 +23,8 @@ export async function waitForThreadSettlement(
     if (result.exitCode !== 0) throw new Error(`Session inspection failed: ${result.stderr}`);
     const observation: ThreadObservation = JSON.parse(result.stdout);
     last = observation;
-    // The chained event requests a heartbeat and returns. Its process may exit before the report,
-    // so observe process exit and thread settlement independently.
+    // The chained event queues a session turn and returns. Observe process exit and thread
+    // settlement independently.
     const completionObserved =
       launchId === undefined ||
       (observation.backgroundResultObserved === true && observation.processExited === true);

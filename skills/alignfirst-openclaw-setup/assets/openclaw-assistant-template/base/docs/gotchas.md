@@ -62,13 +62,9 @@ For every skill it updates, `npx skills update` drops a symlink at `~/.openclaw/
 
 `alignfirst config --json` reports the selected absolute registry/runtime paths. Local physical ownership supports main relocation; a genuine main basename change re-keys on the next mutation and warns about old-named resources. Linked paths remain unchanged. Companion runtime uses canonical path-derived identities; unexplained main/storage relocation requires explicit recovery. Clean resources under the old selection before moving paths or changing source/placement. Preserve absolute paths and resource evidence: there is no placement-history registry or automatic discovery of arbitrary manually hidden storage. Moved linked worktrees also need Git's `git worktree repair`.
 
-## Heartbeat cost is a main-session problem
-
-A bill that climbs day after day with near-zero output (the assistant waking, finding nothing) is the heartbeat re-sending an ever-growing main-session transcript; `session.threadBindings` and `resetByType.thread` govern threads only. The slope scales with the tick frequency: it appeared under 30-minute ticks. The seed sets `every: "24h"` and keeps the heartbeat on for the daily tick and the native exec-exit notice. A comment-only scratch on the `heartbeat:main` job skips the model call on periodic ticks entirely. When the cost appears despite it, run `apply-heartbeat-scratch.sh` ([04 § 6](installations/04-openclaw.md#heartbeat-scratch)): it restores the snapshot when the assistant has rewritten the scratch ([06](installations/06-security-hardening.md#configuration-and-workspace-files)).
-
 ## OpenClaw schedules background model runs on its own
 
-Three defaults spend tokens without a user message: the memory-core _dreaming_ sweep (a daily 03:00 isolated turn that rewrites `MEMORY.md`), the weekly _skill collection review_ (`skills.workshop.autonomous.mode` defaults to `auto`, which also lets the assistant rewrite writable skills), and the pre-compaction _memory flush_ (an agentic turn that writes `memory/YYYY-MM-DD.md` when a long session nears its token limit). The seed turns each off: `plugins.slots.memory none`, `skills.workshop.autonomous.mode off`, `agents.defaults.compaction.memoryFlush.enabled false`. After an upgrade, `openclaw cron list --all` must list `heartbeat:main` as the only enabled system-owned job ([update-assistant.md](operations/update-assistant.md#smoke-test)); a new one is a default the release turned on, to opt out of in `seed/common.sh`. A dated note under `workspace/memory/` means the flush is back on.
+The seed keeps `skill-workshop` out of the plugin allowlist and disables the memory slot, pre-compaction memory flush, and idle prompt-cache requests. These opt-outs stop automatic skill reviews, memory learning and writes, cache prewarms, and idle compaction. A dated note under `workspace/memory/` can indicate the memory flush is back on.
 
 ## `plugins.allow` does not govern slot plugins
 

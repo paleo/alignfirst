@@ -25,9 +25,6 @@ configure_surface() {
   openclaw plugins enable discord --accept-capabilities
 
   echo "[seed] Discord channel — single guild channel, DMs by pairing"
-  # A heartbeat report follows the last conversation, which may be a paired DM. The explicit value
-  # (the default) also stops doctor's security check from asking for a pin.
-  set_scalar agents.defaults.heartbeat.directPolicy allow
   set_json channels.discord.enabled true
   set_secret_ref channels.discord.token /DISCORD_BOT_TOKEN
   # The owner is pre-trusted; another DM sender gets a pairing code (operations/pair-dm-sender.md).

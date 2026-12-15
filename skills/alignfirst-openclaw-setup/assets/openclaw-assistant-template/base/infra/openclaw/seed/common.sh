@@ -107,6 +107,10 @@ configure_common() {
     unset_key "models.providers.$RUNTIME_PROVIDER.apiKey"
   fi
 
+  echo "[seed] background model runs — off"
+  # Idle prompt-cache prewarms spend tokens without a user turn and are required for idle compaction.
+  set_json agents.defaults.promptCacheKeepWarm false
+
   echo "[seed] memory — nothing persists across sessions"
   # Semantic recall is unused; disabled so it never binds a provider of its own.
   set_json memory.search.enabled false
@@ -123,30 +127,9 @@ configure_common() {
   set_scalar plugins.slots.memory none
   unset_key plugins.entries.memory-core
 
-  echo "[seed] heartbeat — on, one periodic tick a day"
-  # Heartbeat stays on: the `alignfirst code` completion wake is a heartbeat-sourced turn. `every`
-  # only governs periodic ticks; the gateway derives the system-owned `heartbeat:main` cron job from
-  # it. isolatedSession, lightContext and activeHours would each break the wake (throwaway
-  # session, no workspace bootstrap, deferred run), so they are cleared. Thread handoff itself
-  # does not depend on heartbeat.
-  set_scalar agents.defaults.heartbeat.every "24h"
-  # Explicit target: the implicit owner-DM default prepends a one-time operator-facing
-  # "First heartbeat alert" preamble to the first delivered heartbeat report, and the
-  # owner route never resolves to a group. Heartbeat reports must follow the ticket conversation,
-  # which "last" targets.
-  set_scalar agents.defaults.heartbeat.target "last"
-  # Stock prompt: it follows the job's scratch (04-openclaw.md § 6) and ends in NO_REPLY.
-  unset_key agents.defaults.heartbeat.prompt
-  unset_key agents.defaults.heartbeat.isolatedSession
-  unset_key agents.defaults.heartbeat.lightContext
-  unset_key agents.defaults.heartbeat.activeHours
-
   echo "[seed] skill allowlist"
   # `clawhub` is deliberately absent: the assistant cannot install skills on its own.
   set_json agents.defaults.skills '["sharp-writing"]'
-  # Skill Workshop defaults to "auto": learning saves/updates procedures and archives skills
-  # unused for 30 days. "off" disables learning; the former "propose" mode is retired.
-  set_scalar skills.workshop.autonomous.mode off
 
   echo "[seed] updates — operator-driven (update-assistant.md)"
   # The startup check also sends an anonymous version ping to telemetry.openclaw.ai. Background
@@ -158,6 +141,9 @@ configure_common() {
   set_scalar tools.profile coding
   # The coding profile omits these tools; the playbook needs all three.
   set_json tools.alsoAllow '["message","browser","thread_handoff"]'
+  # These tools can start model runs outside the current turn.
+  set_json tools.deny \
+    '["automations","create_goal","image_generate","sessions_create","sessions_send","sessions_spawn"]'
   # The handoff and reply contract must stay visible on every turn: a tool behind Tool Search or
   # the Code Mode bridge is one the model can forget to call. Both default on.
   set_json tools.toolSearch false
@@ -198,6 +184,8 @@ configure_common() {
   fi
 
   echo "[seed] plugins — explicit allowlist"
+  # Doctor can leave a migrated entry that warns once the allowlist excludes Workshop.
+  unset_key plugins.entries.skill-workshop
   install_plugin_once @alignfirst/service-openclaw-plugin
   openclaw plugins enable alignfirst-service --accept-capabilities
   # A provider served by an additional OpenClaw plugin (a runtime harness, for example) needs

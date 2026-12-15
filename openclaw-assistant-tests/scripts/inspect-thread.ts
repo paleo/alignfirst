@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { zstdDecompressSync } from "node:zlib";
+import { brotliDecompressSync, zstdDecompressSync } from "node:zlib";
 
 const TRANSCRIPT_DATABASE_PATH =
   "/home/assistant/.openclaw/agents/main/agent/openclaw-agent.sqlite";
@@ -169,11 +169,10 @@ function observedNativeCompletion(
 ): boolean {
   const rows = database
     .prepare(`
-    SELECT e.run_id, e.event_json FROM trajectory_runtime_events e
+    SELECT e.run_id, e.event_json, e.event_payload, e.event_codec FROM trajectory_runtime_events e
     JOIN session_windows w ON w.session_id = e.session_id
     WHERE w.session_key = ?
-      AND json_extract(e.event_json, '$.type') IN ('prompt.submitted', 'session.ended')
-    ORDER BY e.created_at
+    ORDER BY e.created_at, e.seq
   `)
     .all(sessionKey);
   const prefixes = ["completed", "failed"].map(
@@ -181,8 +180,8 @@ function observedNativeCompletion(
   );
   const completedRuns = new Set<string>();
   for (const row of rows) {
-    if (typeof row.event_json !== "string" || typeof row.run_id !== "string") continue;
-    const event: RuntimeEvent = JSON.parse(row.event_json);
+    if (typeof row.run_id !== "string") continue;
+    const event: RuntimeEvent = JSON.parse(readTrajectoryEvent(row));
     if (event.type === "prompt.submitted" && typeof event.data?.prompt === "string") {
       if (
         event.data.prompt
@@ -203,4 +202,16 @@ function observedNativeCompletion(
       return true;
   }
   return false;
+}
+
+/** OpenClaw compresses the larger events and leaves their `event_json` empty. */
+function readTrajectoryEvent(row: Record<string, SQLOutputValue>): string {
+  const { event_json: json, event_payload: payload, event_codec: codec } = row;
+  if (codec === null) {
+    if (typeof json !== "string") throw new Error("Invalid trajectory event JSON");
+    return json;
+  }
+  if (codec !== "br" || !(payload instanceof Uint8Array))
+    throw new Error(`Unsupported trajectory event codec: ${codec}`);
+  return brotliDecompressSync(payload).toString("utf8");
 }

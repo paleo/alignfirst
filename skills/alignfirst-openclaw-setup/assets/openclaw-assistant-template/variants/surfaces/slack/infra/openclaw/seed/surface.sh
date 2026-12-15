@@ -26,9 +26,6 @@ configure_surface() {
   openclaw plugins enable slack --accept-capabilities
 
   echo "[seed] Slack channel — Socket Mode, single channel, DMs disabled"
-  # Inbound DMs are disabled, so heartbeat reports never target a DM. The explicit value
-  # also stops doctor's security check from asking for a pin.
-  set_scalar agents.defaults.heartbeat.directPolicy block
   set_json channels.slack.enabled true
   set_secret_ref channels.slack.botToken /SLACK_BOT_TOKEN
   set_secret_ref channels.slack.appToken /SLACK_APP_TOKEN

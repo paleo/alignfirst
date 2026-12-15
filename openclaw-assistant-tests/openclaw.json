@@ -1,4 +1,11 @@
 {
+  "meta": {
+    "migrations": {
+      "modelPolicyAllowlist": true,
+      "skillLibraryToolSplit": true,
+      "skillWorkshopPlugin": true
+    }
+  },
   "gateway": {
     "mode": "local",
     "auth": { "mode": "none" }
@@ -31,15 +38,20 @@
   "memory": {
     "search": { "enabled": false, "rememberAcrossConversations": false }
   },
-  "skills": {
-    "workshop": { "autonomous": { "mode": "off" } }
-  },
   "update": { "checkOnStart": false },
   "tools": {
     "profile": "coding",
     "alsoAllow": ["message", "browser", "thread_handoff"],
     "message": { "crossContext": { "allowAcrossProviders": false } },
-    "deny": ["ask_user"],
+    "deny": [
+      "ask_user",
+      "automations",
+      "create_goal",
+      "image_generate",
+      "sessions_create",
+      "sessions_send",
+      "sessions_spawn"
+    ],
     "toolSearch": false,
     "codeMode": false
   },
@@ -58,12 +70,12 @@
             "contextWindow": 1050000,
             "contextTokens": 272000,
             "maxTokens": 128000,
-            "thinkingLevelMap": { "off": null, "minimal": "low", "xhigh": "xhigh", "max": "max" },
+            "thinkingLevelMap": { "off": "none", "minimal": "low", "xhigh": "xhigh", "max": "max" },
             "compat": {
+              "defaultThinkingLevel": "medium",
               "supportsReasoningEffort": true,
-              "supportedReasoningEfforts": ["low", "medium", "high", "xhigh", "max"],
-              "supportsTemperature": false,
-              "codeMode": "preferred"
+              "supportedReasoningEfforts": ["none", "low", "medium", "high", "xhigh", "max"],
+              "supportsTemperature": false
             }
           }
         ]
@@ -121,11 +133,7 @@
   "agents": {
     "defaults": {
       "skills": [],
-      "heartbeat": {
-        "every": "24h",
-        "target": "last",
-        "directPolicy": "allow"
-      },
+      "promptCacheKeepWarm": false,
       "compaction": { "memoryFlush": { "enabled": false } },
       "silentReply": { "group": "allow" },
       "blockStreamingDefault": "on",

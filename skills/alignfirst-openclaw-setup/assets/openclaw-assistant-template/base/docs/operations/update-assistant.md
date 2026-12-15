@@ -228,6 +228,8 @@ sudo /usr/local/sbin/alignfirst-assistant-maintenance config workspace -- \
 
 Read its output: every imported or removed file is a change to port into the repository.
 
+If the deployment had a heartbeat, run `openclaw doctor --fix` in the same maintenance scope, then find the migrated job with `openclaw automations list --all` and disable or remove it with `openclaw automations disable <id>` or `openclaw automations remove <id>`.
+
 ## Re-seed
 
 Re-seed after a core bump, and whenever the `git pull` above changed anything under `infra/openclaw/`: the seed is the configuration's source of truth, and a release that adds a plugin or a tool ships as a seed change. Re-seed through [configure-assistant.md](configure-assistant.md).
@@ -271,8 +273,7 @@ These are deployment-host acceptance procedures, separate from offline template 
 
 ```sh
 sudo -i -u {{SERVICE_USER}} -- openclaw doctor --non-interactive
-sudo -i -u {{SERVICE_USER}} -- openclaw cron list --all
-sudo -i -u {{SERVICE_USER}} -- /home/{{SERVICE_USER}}/seed/bin/apply-heartbeat-scratch.sh
+sudo -i -u {{SERVICE_USER}} -- openclaw automations list --all
 sudo -H -u {{SERVICE_USER}} bash <<'EOF'
 runtime_prompt='Run this read-only command with exec: PROJECT_SHELL=/opt/{{SERVICE_USER}}/libexec/project-shell DEFAULT_NODE="$(fnm default)" PINNED_NODE=<project-node-version> CODING_AGENT=<claude|codex|pi> /opt/{{SERVICE_USER}}/libexec/check-project-runtimes.sh. Reply exactly RUNTIME_OK when it passes. Otherwise reply RUNTIME_CHECK_FAILED and include the failure output.'
 /opt/{{SERVICE_USER}}/bin/openclaw agent --agent main \
@@ -281,6 +282,6 @@ runtime_prompt='Run this read-only command with exec: PROJECT_SHELL=/opt/{{SERVI
 EOF
 ```
 
-Config-schema warnings here mean a migration that the seed has not ported yet: back to the re-seed step. A repair doctor still proposes after the gateway ran (an orphaned session binding, for instance) needs one more migration window. The job list must show `heartbeat:main` as the only enabled system-owned job; another one is a default the release turned on, to opt out of in `seed/common.sh` ([gotchas.md](../gotchas.md#openclaw-schedules-background-model-runs-on-its-own)). `apply-heartbeat-scratch.sh` reports the scratch unchanged, or pushes `infra/openclaw/heartbeat-scratch.md` back when the release or the assistant rewrote it ([04 § 6](../installations/04-openclaw.md#heartbeat-scratch)). The private gateway turn must return `RUNTIME_OK`; a direct harness pass does not cover OpenClaw's exported shell snapshot.
+Config-schema warnings here mean a migration that the seed has not ported yet: back to the re-seed step. A repair doctor still proposes after the gateway ran (an orphaned session binding, for instance) needs one more migration window. Expect zero enabled automation jobs. Investigate any enabled job before leaving the update window. The private gateway turn must return `RUNTIME_OK`; a direct harness pass does not cover OpenClaw's exported shell snapshot.
 
 Once the release has run for a while, `openclaw update cleanup --dry-run` (gateway stopped) previews the retirement of the archived pre-migration files; run it without `--dry-run` to reclaim the space.

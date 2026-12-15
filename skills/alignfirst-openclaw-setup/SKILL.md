@@ -6,7 +6,7 @@ license: CC0 1.0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.7.1"
+  version: "0.7.2"
   repository: https://github.com/paleo/alignfirst
 ---
 
@@ -104,7 +104,6 @@ OpenClaw runs on fixed system Node through root-owned launchers; projects and th
 `seed.sh` starts from the installed OpenClaw version's defaults and applies every decision through `openclaw config set`, with each credential as a file SecretRef. The seed is the record of the configuration: a rebuild or an upgrade replays it instead of copying state.
 
 - `base/infra/openclaw/seed.sh`, `base/infra/openclaw/seed/common.sh`, `base/infra/openclaw/.env.example`, `base/infra/openclaw/.gitignore`, `base/infra/openclaw/environment.d/common.conf`
-- `base/infra/openclaw/heartbeat-scratch.md`, `base/infra/openclaw/bin/apply-heartbeat-scratch.sh`
 - `base/docs/installations/04-openclaw.md`, `base/docs/configuration.md`, `base/docs/operations/configure-assistant.md`
 
 ### Workspace instructions

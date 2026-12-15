@@ -623,6 +623,13 @@ function buildConfig(params: {
   passiveObserverPath: string;
 }) {
   return {
+    meta: {
+      migrations: {
+        modelPolicyAllowlist: true,
+        skillLibraryToolSplit: true,
+        skillWorkshopPlugin: true,
+      },
+    },
     gateway: { mode: "local", port: params.gatewayPort, auth: { mode: "none" } },
     update: { checkOnStart: false },
     plugins: {

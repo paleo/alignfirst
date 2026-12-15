@@ -18,13 +18,12 @@ infra/openclaw/
 ├── deployment-profiles.mjs # all-profile/native-store and resource inventory
 ├── deployment-policy.mjs   # prepare, harden, maintenance, private backup/recovery
 ├── alignfirst.settings.json  # openclaw profile, coding profiles and native stores
-├── seed.sh             # openclaw setup + openclaw config set …, secret store, environment.d
+├── seed.sh             # baseline setup, config, secret store, environment.d
 ├── seed/               # common.sh, surface.sh, coding-agent.sh — the configuration modules
 ├── environment.d/      # non-secret variables for systemd --user and login shells
 ├── bin/                # OpenClaw launcher, workspace, backup, kill-switch and maintenance scripts
 ├── node-runtime/       # project-shell, fnm initialization, maintenance npm and runtime checks
 ├── workspace/          # curated workspace files (AGENTS.md, IDENTITY.md, …)
-├── heartbeat-scratch.md # the heartbeat job's comment-only checklist (step 6)
 └── coding-agent/       # global instruction file of the delegated coding agent
 ```
 
@@ -66,11 +65,11 @@ The snapshot copies `bin/openclaw`, both deployment helpers and `node-runtime/`.
 
 ## 3. Seed
 
-`seed.sh` runs `openclaw setup` when `openclaw.json` is missing, so the configuration starts from the installed version's defaults, then applies every customization through `openclaw config set`, which validates each key and survives schema migrations. It derives `~/.openclaw/secrets/secrets.json` (0600) from `.env`, registers a file SecretRef provider and writes every credential into `openclaw.json` as a reference to it. It writes `CONTEXT7_API_KEY` alone into `~/.openclaw/.env`, the gateway env file inherited by exec children. It installs `environment.d/*.conf` into `~/.config/environment.d/` and generates `runtime.conf` there with `DOCKER_HOST`. It installs `alignfirst.settings.json` as `~/.alignfirst/settings.json` and validates every enabled coding profile with `ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst assistant guide code --profile <name>`. When AlignFirst rejects a profile, the seed fails and the previous settings stay in place. The inventory includes custom directories and optional quota stores, deduplicates shared stores, and resolves `~/` against the service home and relative paths against the deployed settings directory. Every store needs `configDir: null` for native-default mode or an explicit directory string and must remain isolated beneath the service home. Inventory paths stay absolute; native commands preserve each original null/string mode after shell initialization. Symlinked anchors/non-package resources, escaping package links, padded paths, `file:` URLs, overlapping stores and ambiguous HOME/session overrides fail before writes. It creates `~/.alignfirst/companions/`, which holds the companions and their registry. `openclaw secrets audit` then fails the seed on any plaintext, unresolved or shadowed reference, or store residue (a provider OAuth login shows as an informational legacy-residue finding and passes), before `openclaw config validate` and an interactive `openclaw doctor`.
+`seed.sh` runs `openclaw setup --baseline` when `openclaw.json` is missing. This creates the default configuration without interactive onboarding. The seed then applies each customization through `openclaw config set`, which validates each key. It derives `~/.openclaw/secrets/secrets.json` (0600) from `.env`, registers a file SecretRef provider and writes every credential into `openclaw.json` as a reference to it. It writes `CONTEXT7_API_KEY` alone into `~/.openclaw/.env`, the gateway env file inherited by exec children. It installs `environment.d/*.conf` into `~/.config/environment.d/` and generates `runtime.conf` there with `DOCKER_HOST`. It installs `alignfirst.settings.json` as `~/.alignfirst/settings.json` and validates every enabled coding profile with `ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst assistant guide code --profile <name>`. When AlignFirst rejects a profile, the seed fails and the previous settings stay in place. The inventory includes custom directories and optional quota stores, deduplicates shared stores, and resolves `~/` against the service home and relative paths against the deployed settings directory. Every store needs `configDir: null` for native-default mode or an explicit directory string and must remain isolated beneath the service home. Inventory paths stay absolute; native commands preserve each original null/string mode after shell initialization. Symlinked anchors/non-package resources, escaping package links, padded paths, `file:` URLs, overlapping stores and ambiguous HOME/session overrides fail before writes. It creates `~/.alignfirst/companions/`, which holds the companions and their registry. `openclaw secrets audit` then fails the seed on any plaintext, unresolved or shadowed reference, or store residue (a provider OAuth login shows as an informational legacy-residue finding and passes), before `openclaw config validate` and an interactive `openclaw doctor`.
 
 Deployment settings require exactly one enabled `openclaw` profile. Its `defaultAgentProfile` names the deployment's default coding profile, which must be enabled and provisioned. Flags must be booleans, with at most one true flag per harness across the enabled profiles. Disabled profiles are validated, then ignored. Unknown or obsolete settings keys warn on stderr and are ignored. Retired direct launch fields and `code.defaultProfiles` supply no behavior; convert them manually to preserve intent, keeping profile names unchanged. Recognized invalid fields and deployment safety violations still fail. Inventory never rewrites settings or infers a global selection.
 
-Keep Workshop's mode at `off`; replace a detected legacy `propose` setting with `off`. The seed also disables memory learning/flush, startup telemetry and automatic updates, and keeps Tool Search and Code Mode off so the handoff tools remain visible. Review these policy opt-outs against each upgraded release before re-seeding.
+The seed keeps Skill Workshop out of the plugin allowlist. It also disables idle prompt-cache requests, memory learning and flushes, startup telemetry and automatic updates. Tool Search and Code Mode stay off so the handoff and reply tools remain visible. Review these opt-outs against each release before re-seeding.
 
 The seed reserves managed discovery paths through `deployment-policy.mjs prepare` and merges the selected overlay's instructions into every store of that harness. It preserves text outside managed markers and existing Pi `agents/` profiles. Additional harnesses and quota stores need their own installation, authentication and instruction review; selecting them in settings does not install or authenticate them. Provision only accounts intended to be available to this Linux user.
 
@@ -146,7 +145,7 @@ and defaults change; do not copy values from another deployment.
 
 ## 5. Workspace files
 
-`openclaw setup` populated `~/.openclaw/workspace/` with bare templates. The script backs them up to `~/backups/workspace-backups/<stamp>/` and writes the curated files from `~/seed/workspace/` over them:
+The script backs up any existing files to `~/backups/workspace-backups/<stamp>/` and installs the curated files from `~/seed/workspace/` into `~/.openclaw/workspace/`:
 
 ```sh
 sudo -i -u {{SERVICE_USER}} -- /home/{{SERVICE_USER}}/seed/bin/apply-workspace.sh
@@ -214,16 +213,6 @@ sudo cat "/proc/$gateway_pid/environ" | tr '\0' '\n' | grep -E '^(PATH|SHELL)='
 # Expected: KillMode=mixed; /usr/bin/node; PATH has no fnm entry; SHELL is /opt/{{SERVICE_USER}}/libexec/project-shell
 ```
 
-### Heartbeat scratch
-
-The heartbeat checklist is the scratch of the system-owned `heartbeat:main` cron job, which the gateway creates at its first start from `agents.defaults.heartbeat.every`. `apply-heartbeat-scratch.sh` pushes the comment-only text from the snapshot when the live scratch differs from it:
-
-```sh
-sudo -i -u {{SERVICE_USER}} -- /home/{{SERVICE_USER}}/seed/bin/apply-heartbeat-scratch.sh
-```
-
-A comment-only scratch makes the daily tick skip its model call ([gotchas.md](../gotchas.md#heartbeat-cost-is-a-main-session-problem)). The scratch carries no immutable flag; `06` records the accepted gap.
-
 ## 7. Podman socket
 
 `DOCKER_HOST` is already in `~/.config/environment.d/runtime.conf`; the socket it names comes from the user manager (lingering keeps it across reboots):
@@ -287,6 +276,8 @@ The bearer token grants the pairing scope on first connect, so the browser is pa
 sudo -i -u {{SERVICE_USER}} -- openclaw devices list
 sudo -i -u {{SERVICE_USER}} -- openclaw devices approve <request-id>
 ```
+
+Run `openclaw automations list --all` as the service user. The fresh setup adds a disabled **Proactive check**; the list should have zero enabled jobs.
 
 The desktop apps reach the gateway through the same tunnel, and the mobile apps through Tailscale Serve, set up after the smoke test: [use-the-apps.md](../operations/use-the-apps.md).
 
