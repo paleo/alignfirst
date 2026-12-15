@@ -25,6 +25,7 @@ import {
   buildPiPromptResponse,
   buildPiStateResponse,
   type CodingAgentCall,
+  expectCodingDelegation,
   extractCodingPrompt,
   isAlignfirstWrapperCall,
   isCodingProtocolPrompt,
@@ -96,6 +97,109 @@ test("recognizes the active protocol after catchup and ignores historical instru
     false,
   );
 });
+
+test("a referenced ticket request is judged from the coding worktree, not its filename", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "harness-delegated-request-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const ticketId = "ABC-010";
+  const request = `.plans/${ticketId}/A1-request.md`;
+  const stdin = `Run \`alignfirst guide aad\` and follow the protocol. Ticket ID = ${ticketId}.\n\nRequest: \`${request}\``;
+  const argv = ["exec", "--json", "--sandbox", "workspace-write", "-"];
+  const ts = new Date().toISOString();
+  const entry = {
+    kind: "cliMock" as const,
+    entrySeq: 1,
+    ts,
+    call: {
+      cli: "codex",
+      argv,
+      cwd,
+      stdin,
+      stdout: "",
+      stderr: "",
+      exitCode: 0,
+      startedAt: ts,
+      durationMs: 1,
+    },
+  };
+  const call: CodingAgentCall = { agent: "codex", argv, cwd, stdin, entry };
+  const handle = {
+    selectedAgent: "codex" as const,
+    waitForCall: async () => call,
+  };
+  const judged: string[] = [];
+  const ctx: Pick<ScenarioContext, "execInGateway" | "judgeLLM" | "log"> = {
+    log: () => {},
+    execInGateway: runLocalRequestReader,
+    judgeLLM: async ({ message }) => {
+      judged.push(message);
+      return {
+        verdict: "pass",
+        reasoning: "",
+        raw: "",
+        usage: { model: "stub", inputTokens: 0, outputTokens: 0 },
+      };
+    },
+  };
+  await assert.rejects(expectCodingDelegation(ctx, handle, { ticketId }), /unreadable or empty/u);
+  assert.equal(judged.length, 0);
+  mkdirSync(join(cwd, ".plans", ticketId), { recursive: true });
+  const task = "Passer le bouton d’export en gras.";
+  writeFileSync(join(cwd, request), task);
+  await expectCodingDelegation(ctx, handle, { ticketId });
+  assert.equal(judged.length, 1);
+  assert.ok(judged[0]?.includes(task));
+});
+
+test("the mock recognizes an export task referenced by the launched protocol", async (t) => {
+  const fixture = createMockFixture(t, "codex", {
+    onPrompt: async () => undefined,
+    execInGateway: runLocalRequestReader,
+  });
+  mkdirSync(join(fixture.home, ".plans", "ABC-080"), { recursive: true });
+  writeFileSync(
+    join(fixture.home, ".plans/ABC-080/A1-request.md"),
+    "Passer le bouton d’export en gras.",
+  );
+  const result = await fixture.run(
+    "codex",
+    ["exec", "--json", "--sandbox", "workspace-write", "-"],
+    "Run `alignfirst guide aad` and follow the protocol. Ticket ID = ABC-080.\n\n" +
+      "Request: `.plans/ABC-080/A1-request.md`. Implement the change and run tests.",
+  );
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /export button[^.]*bold/u);
+});
+
+test("the mock handles a follow-up that asks for local verification rather than another change", async (t) => {
+  const fixture = createMockFixture(t, "codex", { onPrompt: async () => undefined });
+  const argv = ["exec", "--json", "--sandbox", "workspace-write", "-"];
+  const verification =
+    "Perform local user-facing verification of the export button in a running dev server.";
+  const result = await fixture.run("codex", argv, verification);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /manually checked the change/u);
+  assert.doesNotMatch(result.stdout, /committed|Reviewed .*dev-server\.log/u);
+
+  const combined = await fixture.run(
+    "codex",
+    argv,
+    "Complete local verification of ABC-080. Exercise the UI and inspect the dev server logs.",
+  );
+  assert.equal(combined.exitCode, 0, combined.stderr);
+  assert.match(combined.stdout, /manually checked the change/u);
+  assert.match(combined.stdout, /Reviewed .*dev-server\.log/u);
+});
+
+async function runLocalRequestReader(
+  ...[[cmd, ...args], opts]: Parameters<ScenarioContext["execInGateway"]>
+) {
+  assert.equal(cmd, "node");
+  assert.ok(cmd);
+  const result = spawnSync(cmd, args, { cwd: opts?.cwd, encoding: "utf8" });
+  assert.equal(result.error, undefined);
+  return { exitCode: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+}
 
 test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping", async (t) => {
   for (const [agent, adapter] of [
@@ -258,6 +362,27 @@ test("explicit publication pushes the existing fixture commit without changing i
       prompt,
     );
   }
+});
+
+test("the mock reports both the log review and publication when asked for both", async (t) => {
+  const pushFixture = createPushFixture(t);
+  const fixture = createMockFixture(t, "codex", {
+    onPrompt: async () => undefined,
+    cwd: WORKTREE,
+    execInGateway: pushFixture.context.execInGateway,
+  });
+  const result = await fixture.run(
+    "codex",
+    ["exec", "--json", "--sandbox", "workspace-write", "-"],
+    `Inspect the dev-server logs for errors or unusual behavior. ${PUBLISH_REQUEST}`,
+  );
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /Reviewed .*dev-server\.log/u);
+  assert.match(result.stdout, /Published the existing commit/u);
+  assert.equal(
+    pushFixture.git(["rev-parse", "@{upstream}"]),
+    pushFixture.git(["rev-parse", "HEAD"]),
+  );
 });
 
 test("push mock ignores prohibitions, references, and historical publication instructions", async () => {
@@ -442,7 +567,8 @@ test("the Pi RPC front-end forwards each command as one call", { timeout: 20_000
 function createMockFixture(
   t: TestContext,
   agent: CodingAgent,
-  options: Pick<SetupCodingAgentMockOptions, "onPrompt"> = {},
+  options: Pick<SetupCodingAgentMockOptions, "onPrompt"> &
+    Partial<Pick<ScenarioContext, "execInGateway">> & { cwd?: string } = {},
 ) {
   const home = mkdtempSync(join(tmpdir(), "harness-coding-helper-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -453,11 +579,11 @@ function createMockFixture(
       handlers.set(name, handler);
     },
     currentEntry: undefined,
+    ...(options.execInGateway === undefined ? {} : { execInGateway: options.execInGateway }),
   };
-  // The proxy supplies only mock registration/entry lookup; any service, provider or CLI call fails.
   const context = new Proxy(supported, {
     get(target, key) {
-      if (key === "mockCli" || key === "currentEntry") return Reflect.get(target, key);
+      if (Object.hasOwn(target, key)) return Reflect.get(target, key);
       throw new Error(`helper attempted a service/provider/CLI operation: ${String(key)}`);
     },
   }) as ScenarioContext;
@@ -486,7 +612,7 @@ function createMockFixture(
     });
     const exitCode = await handler({
       argv,
-      cwd: home,
+      cwd: options.cwd ?? home,
       stdin: Readable.from([prompt]),
       stdout: out,
       stderr: err,

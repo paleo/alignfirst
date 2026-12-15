@@ -79,7 +79,7 @@ Unique tags isolate names, not CPU, RAM, disk or build cache. Agree on a resourc
 
 ## Configuration
 
-Use only Terra for conversation-model tests, with Haiku through OpenRouter as judge, on `OPENROUTER_API_KEY`. Model IDs live only in the git-ignored `.env.local`; committed files hold placeholders. The static catalog of the pinned OpenClaw 2026.10.9 may lack the selected model, so `openclaw.json` declares one model row per provider under `models.providers.<provider>.models`; without it, the first turn fails with `Unknown model`. The Anthropic, OpenRouter and Z.AI providers stay as examples. The runner drops a provider whose key or model ID resolves empty.
+Use only Terra for conversation-model tests, with Haiku through OpenRouter as judge, on `OPENROUTER_API_KEY`. Model IDs live only in the git-ignored `.env.local`; committed files hold placeholders. The harness pins OpenClaw 2026.12.12. Its static catalog includes Terra. The explicit `openclaw.json` model row matches the catalog's input, output, context and reasoning capabilities while keeping the model ID configurable. The Anthropic, OpenRouter and Z.AI providers stay as examples. The runner drops a provider whose key or model ID resolves empty.
 
 - `OPENCLAW_TEST_OPENAI_MODEL`, `OPENCLAW_TEST_ANTHROPIC_MODEL`, `OPENCLAW_TEST_OPENROUTER_MODEL`, `OPENCLAW_TEST_ZAI_MODEL` — the model ID of each `openclaw.json` provider. Terra needs only the OpenAI one.
 - `OPENCLAW_TEST_MODELS`, `OPENCLAW_DEFAULT_TEST_MODEL` — the agent model catalog and its default. `env up` and a run without `--model` use the default, as the commands below do.
@@ -99,7 +99,7 @@ Use only Terra for conversation-model tests, with Haiku through OpenRouter as ju
 
   Since 2026.9.6, OpenClaw does not use the mounted Codex `auth.json` directly for the OpenClaw runtime. The image's `gateway-entrypoint` copies the credential to a temporary writable directory, imports it with `openclaw migrate apply codex`, deletes the copy, then starts the gateway. Without `auth.json` it skips the import, so other providers need no Codex login. A failed import is reported and the gateway still starts. For Terra acceptance, investigate and fix that failure before running scenarios. `openclaw.json` routes the subscription credential through the ChatGPT Codex endpoint.
 
-  The image build runs `openclaw update repair` followed by `openclaw doctor --fix` to settle deferred plugin state in this OpenClaw release. Recheck this workaround when changing the pinned OpenClaw version.
+  The image build runs `openclaw update repair`, then retries `openclaw doctor --fix` to settle deferred plugin state. On 2026.12.12 the image also needs Alpine's `util-linux-misc` for `/usr/bin/prlimit`: without it a model's `exec` fails before launching the command. A scripted turn verified background `exec` and the chained wake with it installed. Recheck the repair and import when changing the pin.
 
   The plugin installs, the repair and Doctor share one image layer, which then drops the plugin captures they left. Since 2026.10, loading a plugin with native binaries (Codex) hardlinks its files and checks the link's inode. Overlayfs gives a new inode to a lower-layer file with several links when the link copies it up, so a split layer or a leftover capture makes Codex fail to load: `Native plugin artifact changed during admission`.
 - `ALIGNFIRST_REPO_DIR` — host path to the monorepo root (build it first). Live-mounted read-only at `/opt/alignfirst`; the `alignfirst` wrapper runs the CLI from the checkout. `alignfirst code` runs for real, while `claude`, `codex` and `pi` resolve to the mock through PATH. `pi` is the RPC front-end [`scripts/pi-rpc-mock.mjs`](../../openclaw-assistant-tests/scripts/pi-rpc-mock.mjs), which forwards each RPC command to the mock as one call. `alignfirst assistant guide` reads its templates at runtime, so edits iterate live: the playbook comes from `packages/alignfirst/templates/assistant/playbook/`, and the delegation instructions (`alignfirst assistant guide code`) from `packages/alignfirst/templates/assistant/code.md`.
@@ -166,7 +166,7 @@ Scenario numbers are contiguous and describe the suite as it stands. Dated refer
 
 Starter values, canonical paths, full detailed requests, and actual session ownership are checked structurally. Scenario-specific judges cover meaning where needed, including missing-information questions and A18’s request fidelity. The former generic starter judge repeated these checks at every thread bootstrap and rejected valid summaries; it is removed.
 
-The fresh-session reaction helper observes a claim, history read, and lobster reaction in that order. It verifies that the reaction targets the newest visible message from the read snapshot and is the first surface mutation. The quiet-takeover helper then waits for a terminal turn before checking that the starter's question was not repeated. A17 applies the structural reaction assertion to an active takeover and checks the approved readiness meaning. A23 applies it to a human-created thread whose claim returns `none`. The helper does not require an ID in the nudge, a particular silent token, or a fixed 90-second delay. Completion checks require the real chained process to exit, its report to arrive, and the target thread to settle for three seconds without more messages. The only system event is the guide's chained completion command, run by the agent; the suite injects none itself. Native notices are recorded when observed; OpenClaw may defer them until its next scheduled tick, so the suite does not promise to exercise every later notice or count unrelated finalizers in gateway-wide logs.
+The fresh-session reaction helper observes a claim, history read, and lobster reaction in that order. It verifies that the reaction targets the newest visible message from the read snapshot and is the first surface mutation. The quiet-takeover helper then waits for a terminal turn before checking that the starter's question was not repeated. A17 applies the structural reaction assertion to an active takeover and checks the approved readiness meaning. A23 applies it to a human-created thread whose claim returns `none`. The helper does not require an ID in the nudge, a particular silent token, or a fixed 90-second delay. Completion checks require the real chained process to exit, its report to arrive, and the target thread to settle for three seconds without more messages. The only system event is the guide's chained completion command, run by the agent; the suite injects none itself. Native exec-completion notices arrive through ordinary session turns on 2026.12.12. The suite records the ones observed during settlement and does not count unrelated finalizers in gateway-wide logs.
 
 ### Scenario selection
 
@@ -203,6 +203,23 @@ CODING_AGENT=codex npm run e2e -- --channel slack-mock A09-code-agent-contract
 Select `CODING_AGENT=claude` or `CODING_AGENT=pi` for the other children as needed; channel/model repetition adds no coverage to that contract. Clear a previous `CODING_AGENT_MODELS` override or set it to include the selected child's contract model.
 
 **Ticket-id convention:** scenario `A<S>` uses `ABC-0<S>N` (`A1` → `ABC-010`, `A2` → `ABC-020`, …; `A11` → `ABC-0110`). The mechanical mapping is a leak signal: while running `A<S>`, any `ABC-0<X>N` with `X ≠ S` is bleed from another scenario. The test sender is `ROBIN01`, listed in [`workspace/USER.md`](../../openclaw-assistant-tests/workspace/USER.md). A5's `aurora` is deliberately **not** a fixture name (unknown-project path).
+
+### side-68 acceptance — 2026-12-15
+
+OpenClaw 2026.12.12, Terra, Haiku through OpenRouter as judge, and a mocked Codex child. Each cell ran separately with one worker and one iteration.
+
+| Cell | Result | Artifact run under `openclaw-assistant-tests/artifacts/` |
+| --- | --- | --- |
+| A01 Slack | Passed | `2026-12-15T19-31-38-236Z` |
+| A01 Discord | Passed | `2026-12-15T20-09-15-908Z` |
+| A08 Slack | Failed: first workflow-report assertion timed out | `2026-12-15T20-20-25-827Z` |
+| A26 WebChat | Passed | `2026-12-15T20-15-24-917Z` |
+
+Both passing A01 cells queued the handoff after a non-final starter. The new session claimed and ended on `HEARTBEAT_OK` before the next human message. On Discord the later rename was also non-final, and the same turn continued through setup and delegation. The Discord takeover's history read was rejected; the reaction still landed on the starter.
+
+A08 held coding until approval. The first coding run and its two follow-up runs delivered their chained wakes and native notices in the working thread. The three native turns ended on `HEARTBEAT_OK`. The assistant reported implementation, passing tests and local verification, but said lint was unconfirmed. The judge did not accept a final workflow report, so A08 did not reach its second user-requested change. Earlier attempts exposed fixture gaps in request-file handling and combined verification tasks; those gaps were corrected without changing the report criterion.
+
+A26 redirected from Home without starting work. In the new conversation, both the coding run and the verification run delivered their chained wake before the native notice. Both native turns ended on `NO_REPLY`. The final report stayed in the new conversation.
 
 ### side-41 acceptance — 2026-11-24
 
@@ -312,6 +329,8 @@ This harness vendors the **local** sources of the four generic `@alignfirst/open
 
 The dependencies are `file:vendor/<pkg>.tgz`; [`scripts/vendor-packages.mjs`](../../openclaw-assistant-tests/scripts/vendor-packages.mjs) builds each package and `npm pack`s it into `vendor/` (gitignored). The Docker build context is `openclaw-assistant-tests/`, so the tarballs must live in `openclaw-assistant-tests/vendor/`.
 
+The base image installs the IPC watcher with mode `0755` independently of the packaging umask. The consumer answers OpenClaw's startup `gh auth status` and `gh auth token` probes for `github.com` as signed out, without a real credential or a running scenario. Other `gh` calls go to the scenario mock. The consumer pins a per-container gateway log file for the runner to archive, rather than appending to the persistent state directory's default log.
+
 `npm run env:build` chains `vendor` → `npm install` (refreshing `package-lock.json`) → `openclaw-test env build`, so a source edit in any vendored package is picked up on the next build. Run `npm run vendor` before a standalone `npm install`; the tarballs must exist for resolution. For offline helper checks only, run these two steps without `env:build`, Docker or credential access. Use cached packages with `npm install --offline` when available. Gateway acceptance uses this checkout's built CLIs, which also serve the setup guide, never a GitHub-fetched guide or published older workspace dependency.
 
 The plugin is explicitly allowlisted, loaded from its installed package path, and exposes optional tool `thread_handoff`. Slack uses `replyToMode: "off"`; Discord remains non-automatic. Both surface IDs map to their native receipt contract in `plugins.entries.alignfirst-service.config.channelSurfaces`.
@@ -322,7 +341,7 @@ The complementary deterministic suite makes no model calls and runs outside Dock
 KEEP_THREAD_HANDOFF_ARTIFACTS=1 npm run test:openclaw-integration --workspace @alignfirst/service-openclaw-plugin --prefix ..
 ```
 
-It retains test-owned gateway logs, scripted-provider requests, configuration, and SQLite restart state under `/tmp/thread-handoff-*`. Omit the environment variable to clean fixtures automatically. Most tests share one Slack and one Discord gateway. A dedicated Slack gateway covers abrupt pending and post-claim restarts, exact canonical session keys and continuation after restart; recovery records a second attempt.
+It retains test-owned gateway logs, scripted-provider requests, configuration, and SQLite restart state under `/tmp/thread-handoff-*`. Omit the environment variable to clean fixtures automatically. Most tests share one Slack and one Discord gateway. A dedicated Slack gateway covers abrupt pending and post-claim restarts, canonical keys and continuation. A startup recovery attempt refused during database preparation can defer the nudge until the next retry.
 
 To repeat that suite against a clean standalone packed install outside Docker, set `THREAD_HANDOFF_PACKED_ROOT` to its absolute consumer directory. The fixture selects that install's OpenClaw executable and installed channel/service plugins instead of repository package paths. Provision that consumer separately; the root build does not install it. Its scripted local provider makes no external model requests. This supplements image loading; it does not certify official plugin capture, credential import or Terra behavior.
 

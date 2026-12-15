@@ -70,7 +70,7 @@ supported.
 
 The plugin commits a pending record before dispatching `Take over this thread.` from `AlignFirst Service` as a reply run through the channel-inbound path. Immediate dispatch starts outside the calling tool turn's asynchronous context. Its plugin-built context sets the service display name without a human sender ID or command authority, and sets `WasMentioned: false`. These plugin-dispatched turns disable block streaming so their complete final payload reaches OpenClaw's durable outbound path. The reply run records the session's last route. The plugin's in-process nudge does not need an `openclaw` executable on the gateway's `PATH`.
 
-The message body is static: it carries no starter copy, routing fields, or handoff ID. The playbook routes by thread metadata, claims the current session, and reads the visible starter and human replies through thread history. The nudge supplies no missing input or approval. A takeover turn with nothing to report ends with `HEARTBEAT_OK`; the deterministic gateway probe confirmed that `NO_REPLY` still triggers isolated finalization on this path.
+The message body is static: it carries no starter copy, routing fields, or handoff ID. The playbook routes by thread metadata, claims the current session, and reads the visible starter and human replies through thread history. The nudge supplies no missing input or approval. The playbook ends a quiet takeover with `HEARTBEAT_OK`. The deterministic gateway suite on OpenClaw 2026.12.12 verified that either `HEARTBEAT_OK` or `NO_REPLY` stays silent; older hosts could run the isolated finalizer after `NO_REPLY`.
 
 The plugin starts the thread session and does nothing after that. `alignfirst code` completion uses OpenClaw's own completion path.
 
@@ -82,7 +82,7 @@ and a `0600` database file. Receipts expire after one hour and are capped at 10,
 Handoffs have a separate 10,000-record cap and do not expire automatically. The plugin scans
 pending records at startup and every 30 seconds. It starts at most ten attempts, with at least 60
 seconds after an attempt ends before the next one. A record still pending after the tenth attempt
-stays claimable by the next human message in the thread. Claimed records remain as duplicate-start
+stays claimable by the next human message in the thread. After an unclean restart, an attempt refused while OpenClaw prepares its agent database still counts and can delay the next nudge. Claimed records remain as duplicate-start
 protection; native OpenClaw recovery owns interrupted work after claim.
 
 Use `openclaw thread-handoff list [--json]` to inspect handoffs with their attempt counts and

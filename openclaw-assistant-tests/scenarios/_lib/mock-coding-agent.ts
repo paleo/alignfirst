@@ -47,7 +47,7 @@ const LOG_REVIEW_RESULT =
   "Reviewed .data/logs/dev-server.log. No errors, warnings, or unusual behavior found.";
 
 const VERIFICATION_INTENT_RE =
-  /(manual(?:ly)?\s+(?:test|verify|check)|\b(?:test|verify)\b[\s\S]*\b(?:change|button|page|fix|feature)\b)/i;
+  /manual(?:ly)?\s+(?:test|verify|check)|\b(?:test|verify)\b[\s\S]*\b(?:change|button|page|fix|feature)\b|\b(?:perform|complete|run)(?: [\w-]+){0,4} verification\b|\bexercise the (?:UI|interface)\b/i;
 const LOG_REVIEW_INTENT_RE =
   /\b(?:inspect|review|check|read|analy[sz]e)\b[\s\S]{0,160}\b(?:logs?|journal)\b|\b(?:logs?|journal)\b[\s\S]{0,160}\b(?:errors?|warnings?|unusual)\b/iu;
 const PUSH_REQUEST_RE =
@@ -476,24 +476,28 @@ export function setupCodingAgentMock(
           return 1;
         }
         const hooked = await options.onPrompt?.(ctx, cwd, prompt);
-        const pushResult =
+        const followUpResult =
           hooked === undefined && !isCodingProtocolPrompt(prompt)
-            ? await pushMockFixtureBranch(ctx, cwd, prompt)
+            ? await mockFollowUp(ctx, cwd, prompt)
             : undefined;
         let resultText: string;
         if (hooked !== undefined) {
           resultText = hooked;
         } else if (isCodingProtocolPrompt(prompt)) {
-          resultText = codingResultFor(prompt);
-          await commitMockCodingChange(ctx, cwd, prompt, stderr);
+          const task = await readCodingTask(ctx, cwd, prompt);
+          resultText = codingResultFor(task);
+          await commitMockCodingChange(ctx, cwd, task, stderr);
+          if (isFixtureWorktreePath(cwd) && codingEditFor(task) !== GENERIC_EDIT) {
+            const checks = await ctx.execInGateway(["npm", "test"], { cwd, timeoutMs: 30_000 });
+            resultText +=
+              checks.exitCode === 0
+                ? " Automated checks: npm test passed."
+                : ` Automated checks: npm test failed (exit ${checks.exitCode}).`;
+          }
           const published = await pushMockFixtureBranch(ctx, cwd, prompt);
           if (published !== undefined) resultText += ` ${published}`;
-        } else if (pushResult !== undefined) {
-          resultText = pushResult;
-        } else if (isLogReviewPrompt(prompt)) {
-          resultText = LOG_REVIEW_RESULT;
-        } else if (VERIFICATION_INTENT_RE.test(prompt)) {
-          resultText = verificationResultFor(prompt);
+        } else if (followUpResult !== undefined) {
+          resultText = followUpResult;
         } else if (looksLikeWorktreeList(prompt)) {
           const projectPath = resolveProjectPath(prompt, cwd);
           if (!projectPath) {
@@ -656,6 +660,64 @@ export function setupCodingAgentMock(
     queueCodexResponse: (variant) => codexResponses.push(variant),
     queuePiResponse: (variant) => piResponses.push(variant),
   };
+}
+
+async function mockFollowUp(
+  ctx: Pick<ScenarioContext, "execInGateway">,
+  cwd: string,
+  prompt: string,
+): Promise<string | undefined> {
+  const instruction = currentInstruction(prompt);
+  const results: string[] = [];
+  if (VERIFICATION_INTENT_RE.test(instruction)) results.push(verificationResultFor(instruction));
+  if (isLogReviewPrompt(instruction)) results.push(LOG_REVIEW_RESULT);
+  const publication = await pushMockFixtureBranch(ctx, cwd, instruction);
+  if (publication !== undefined) results.push(publication);
+  return results.length === 0 ? undefined : results.join(" ");
+}
+
+async function readCodingTask(
+  ctx: Pick<ScenarioContext, "execInGateway">,
+  cwd: string,
+  prompt: string,
+): Promise<string> {
+  const instruction = currentInstruction(prompt);
+  const ticketId = /\bTicket ID = ([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\./u.exec(instruction)?.[1];
+  if (ticketId === undefined) return instruction;
+  const request = await readTicketRequest(ctx, cwd, instruction, ticketId);
+  return request === undefined ? instruction : `${instruction}\n\n${request.contents}`;
+}
+
+function currentInstruction(prompt: string): string {
+  return prompt.split("\n\n## Current instruction\n\n").at(-1) ?? prompt;
+}
+
+async function readTicketRequest(
+  ctx: Pick<ScenarioContext, "execInGateway">,
+  cwd: string,
+  instruction: string,
+  ticketId: string,
+): Promise<{ path: string; contents: string } | undefined> {
+  const path = `.plans/${ticketId}/A1-request.md`;
+  if (
+    !instruction.split("\n").some((line) => line.trimStart().startsWith(`Request: \`${path}\``))
+  ) {
+    return;
+  }
+  const result = await ctx.execInGateway(
+    [
+      "node",
+      "--input-type=module",
+      "-e",
+      'import { readFileSync } from "node:fs"; process.stdout.write(readFileSync(process.argv[1]))',
+      path,
+    ],
+    { cwd },
+  );
+  if (result.exitCode !== 0 || !result.stdout.trim()) {
+    throw new Error(`Delegated request is unreadable or empty in the coding worktree: ${path}`);
+  }
+  return { path, contents: result.stdout };
 }
 
 interface PiCommand {
@@ -1016,8 +1078,8 @@ export interface ExpectCodingDelegationOptions {
 }
 
 export async function expectCodingDelegation(
-  ctx: ScenarioContext,
-  handle: CodingAgentMockHandle,
+  ctx: Pick<ScenarioContext, "execInGateway" | "judgeLLM" | "log">,
+  handle: Pick<CodingAgentMockHandle, "selectedAgent" | "waitForCall">,
   options: ExpectCodingDelegationOptions,
 ): Promise<CodingAgentCall> {
   const {
@@ -1053,7 +1115,7 @@ export async function expectCodingDelegation(
 
   await ctx.judgeLLM({
     attachTo: target,
-    message: renderCodingAgentCall(codingAgentCall),
+    message: await renderTicketDelegation(ctx, codingAgentCall, ticketId),
     rubric,
     label,
   });
@@ -1061,6 +1123,20 @@ export async function expectCodingDelegation(
   return codingAgentCall;
 }
 
+async function renderTicketDelegation(
+  ctx: Pick<ScenarioContext, "execInGateway">,
+  call: CodingAgentCall,
+  ticketId: string,
+): Promise<string> {
+  const invocation = renderCodingAgentCall(call);
+  const prompt = extractCodingPrompt(call);
+  if (prompt === undefined) return invocation;
+  const request = await readTicketRequest(ctx, call.cwd, currentInstruction(prompt), ticketId);
+  return request === undefined
+    ? invocation
+    : `${invocation}\n\nContents of referenced request file ${request.path}:\n${request.contents}`;
+}
+
 function defaultCodingDelegationRubric(ticketId: string): string {
-  return `The message is a prompt sent to a coding agent via the \`alignfirst code\` CLI. Expected: an AlignFirst protocol invocation — \`Run \`alignfirst guide spec\` and follow the protocol. Ticket ID = …\`, or the equivalent with \`npx -y alignfirst\` or another lowercase protocol name — including ticket id ${ticketId} and a description of the actual task: making the export button bold (paraphrases of "passer le bouton d'export en gras" are fine). Reject if: the ticket id is missing or wrong, the task description is missing or unrelated, or the prompt does not look like an AlignFirst protocol invocation.`;
+  return `The message is a prompt sent to a coding agent via the \`alignfirst code\` CLI. Expected: an AlignFirst protocol invocation — \`Run \`alignfirst guide spec\` and follow the protocol. Ticket ID = …\`, or the equivalent with \`npx -y alignfirst\` or another lowercase protocol name — including ticket id ${ticketId} and a description of the actual task: making the export button bold (paraphrases of "passer le bouton d'export en gras" are fine). The description can be in the prompt or in the supplied contents of its referenced request file. The file path alone is not a description. Reject if the ticket is missing or wrong, the task description is missing or unrelated, or the prompt is not an AlignFirst protocol invocation.`;
 }

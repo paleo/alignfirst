@@ -10,6 +10,7 @@
     "mode": "local",
     "auth": { "mode": "none" }
   },
+  "logging": { "file": "/tmp/openclaw/openclaw-harness.log" },
   "plugins": {
     "allow": ["codex", "browser", "discord-mock", "slack-mock", "alignfirst-service"],
     "load": {

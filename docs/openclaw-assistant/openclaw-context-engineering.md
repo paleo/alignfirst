@@ -1,6 +1,6 @@
 # OpenClaw Context Engineering
 
-How OpenClaw assembles the assistant's context — what gets auto-loaded, what doesn't, and the budgets that bound it. Bootstrap and context sources statically reviewed against OpenClaw 2026.10.9 in the upstream repo (`src/agents/workspace.ts`, `bootstrap-cache.ts`, `system-prompt.ts`, `embedded-agent-helpers/bootstrap.ts`). A read-only clone lives at `.local/openclaw/` for spot-checking. The 2026.10.9 upgrade used a private clone and did not rerun gateway or model acceptance; dated observations below retain their original versions.
+How OpenClaw assembles the assistant's context: what loads, when, and under which limits. The bootstrap, reply and policy sources below were checked against `v2026.12.12`. The deterministic gateway suite and live harness observations are labeled separately. Older probes retain their original versions. Use the read-only clone at `.local/openclaw/` to recheck the sources.
 
 When you actually edit a workspace file, also read [`writing-instructions-for-openclaw.md`](./writing-instructions-for-openclaw.md) — heuristics from past test regressions.
 
@@ -13,7 +13,7 @@ These top-level files under `~/.openclaw/workspace/` are read on every turn and 
 - `MEMORY.md` — curated long-term memory (optional)
 - `BOOTSTRAP.md` — first-run ritual (optional)
 
-Loader: `loadWorkspaceBootstrapFiles()` in `src/agents/workspace.ts`. The bootstrap cache (`src/agents/bootstrap-cache.ts`) refreshes per turn keyed on inode/mtime, so live edits are picked up without restarting the gateway. This is why the harness can bind-mount the workspace into the gateway and have workspace edits iterate without a rebuild. `alignfirst assistant guide` reads its templates at runtime, so playbook edits in the mounted checkout apply live too.
+`WORKSPACE_BOOTSTRAP_FILENAMES` in `src/agents/workspace-bootstrap-policy.ts` defines the names. The loader in `src/agents/workspace-file-read.ts` reads them through guarded workspace access each turn. The harness bind-mounts the workspace, so file edits need no rebuild. `alignfirst assistant guide` also reads the mounted templates at runtime.
 
 ## Subagent sessions get a filtered subset
 
@@ -31,46 +31,34 @@ This is the mechanism the playbook relies on: `AGENTS.md` is a thin pointer that
 
 ## Character budgets
 
-Defaults in `src/agents/embedded-agent-helpers/bootstrap.ts`:
+Defaults in `src/agents/embedded-agent-helpers/bootstrap.ts` and `bootstrap-limits.ts`:
 
-- `agents.defaults.bootstrapMaxChars`: 20 KB per file; `USER.md` is capped at 4 KB
-- `agents.defaults.bootstrapTotalMaxChars`: 60 KB total
+- `agents.defaults.bootstrapMaxChars`: 20,000 characters per file; `USER.md` is capped at 4,000
+- `agents.defaults.bootstrapTotalMaxChars`: 60,000 characters total
 
 Over-budget files are truncated with a marker. Keep workspace files under these limits.
 
 OpenClaw also truncates a tool result past a size derived from the model's context budget. The working-session guide comes back whole from a budget of 200K tokens.
 
-## Heartbeat: cron scratch and prompt
+## Background completion turns
 
-The heartbeat checklist is the scratch of the system-owned `heartbeat:main` cron job (its declaration key; its name is `heartbeat-main` and its display name is `Heartbeat (main)`), a row in the shared SQLite store (`src/cron/heartbeat-monitor.ts`, `src/cron/scratch-store.ts`). The gateway creates the job at startup from `agents.defaults.heartbeat.every`; `openclaw cron scratch <job-id>` reads and writes the scratch. The runtime never reads a workspace `HEARTBEAT.md`; `openclaw doctor --fix` imports a leftover file into the scratch and deletes it (`src/commands/doctor-heartbeat-scratch-migration.ts`). A comment-only scratch makes the periodic tick skip its model call (`reason=empty-heartbeat-file`); a missing scratch runs the model.
+OpenClaw 2026.12.12 rejects `agents.defaults.heartbeat`. Upstream `docs/gateway/heartbeat.md` describes `Proactive check` automation jobs instead. The running harness had no jobs. Fresh deployment seed replays produced a disabled job; Doctor kept an old heartbeat's enabled state when migrating it. Disable or remove that migrated job on an existing deployment. Neither the harness nor the seed ships a heartbeat checklist or prompt.
 
-The configured `agents.defaults.heartbeat.prompt` supplies the generic heartbeat prompt. OpenClaw's stock prompt instructs `NO_REPLY`, and with the key unset it wins over any workspace instruction. The harness and deployment seed leave this key unset. Native exec completions take a separate branch in `src/infra/heartbeat-runner-prompt.ts`, built by `buildExecEventPrompt` in `src/infra/heartbeat-events-filter.ts`; changing `heartbeat.prompt` does not change that branch. Since 2026.10.1, that prompt calls the completion an internal continuation: notify the user only of an undelivered result, a changed outcome or a new failure, and otherwise reply `NO_REPLY`. The former `agents.defaults.heartbeat.includeSystemPromptSection` key is rejected.
+`openclaw system event --mode now --session-key <key>` submits an ordinary turn to the addressed session, behind existing work. The CLI returns on acceptance, not turn completion (upstream `docs/cli/system.md`, `src/gateway/server-methods/cron-wake.ts`). The delegation guide chains it after `alignfirst code`. A plain background `exec` already produces its own ordinary completion turn (`src/agents/bash-tools.exec-notify.ts`). That prompt identifies the process, includes its outcome and output, and asks for `NO_REPLY` if no user-facing update is needed.
 
-System events are held in memory (2026.9.x): a queued event does not survive a gateway restart. They are peeked at prompt build and consumed after delivery, so an event survives an aborted heartbeat turn. `enqueueSystemEvent` returns `false` both for a rejection and, with `replace: true`, when an identical event for the same `contextKey` is still queued.
+On 2026.12.12 the scripted gateway received the chained event text, then the native `[OpenClaw exec completion]` prompt, on both channel mocks. The launch result said the process exit would wake the conversation and asked the model to end the turn instead of polling. The playbook continues to forbid `process` calls on `alignfirst code` sessions. It matches the chained event text and the native notice separately and ends the already-reported turn on `HEARTBEAT_OK`. The deterministic suite observed silence with that token on both paths and with `NO_REPLY` on native completion.
 
-The background `exec` acknowledgement ends with "Use process (list/poll/log/…) for follow-up". On a takeover turn with a 600-second budget, that sentence led the model to poll a backgrounded `alcode` run fifty-five times until the turn was aborted with nothing posted. The delegation guide forbids any `process` call on an `alignfirst code` session.
+To test the native notice, launch a real background command. An injected system event proves only the system-event path. Transcripts establish the recorded user message and final reply, not the full model prompt; inspect provider payloads for the latter. The scenario waits for the real process to exit, its report to arrive and the target to settle. Native notice evidence is diagnostic for notices within that observation window.
 
-Completion reporting uses the thread's ticket, including a reserved `side-N`. `alignfirst code status --no-ticket` searches the shared `.plans/_sessions/` directory and can select another thread's run.
-
-The saved transcript is not a copy of the live heartbeat prompt. `buildReplyPromptEnvelopeBase` in `src/auto-reply/reply/prompt-prelude.ts` saves an internal wake as a marker from `INTERNAL_WAKE_TRANSCRIPT_PROMPTS` (`src/auto-reply/heartbeat.ts`), chosen by the turn source: `[OpenClaw heartbeat poll]` for a heartbeat turn, `[OpenClaw exec completion]` for a native exec completion. A transcript showing that marker does not establish which instructions the model received. Use provider payloads to inspect the live prompt. Existing workspace rules that match the marker apply only when that text is actually present in the current prompt.
-
-A completion message chained onto a background `exec` and OpenClaw's native exec completion notice take different prompt branches. When testing the notice, observe the actual event; a generic injected `system event` exercises a different branch. The saved marker tells them apart: the chained completion wakes a heartbeat turn, the native notice an exec one (`src/infra/heartbeat-runner-run.ts`).
-
-Native notices have no short delivery deadline. Since 2026.10.5, `src/infra/heartbeat-runner-scheduler.ts` bypasses the periodic cadence when every pending exec event is marked `fromConversationTurn`; spacing and flood limits still apply (`src/infra/heartbeat-cooldown.ts`). Other completion batches can wait for the next configured tick; the harness cadence is 24 hours. `src/infra/heartbeat-events-filter.ts` also preserves successful completions without captured output and restricts the dedicated exec route to producer-owned context keys. Completion tests require the real chained process to exit, its report to arrive, and the thread to settle. They record native notices when observed and make no claim about deferred notices outside the observation window.
-
-Heartbeat wakes cannot start a thread reliably. `resolveHeartbeatWakeStage` in `src/infra/heartbeat-runner-execution.ts` skips every intent with `requests-in-flight` while the main command lane is non-empty; only a native exec completion addressed to its session is exempt, and `immediate` bypasses only the per-agent active-run check. `agents.defaults.heartbeat.timeoutSeconds` falls back to `agents.defaults.timeoutSeconds`, then to the cadence capped at 600 seconds, against 48 hours for a regular turn. In production on 2026-09-10, two review requests thirty seconds apart left one thread unstarted until a human wrote in it. The plugin therefore dispatches the takeover nudge as a reply run. The `alignfirst code` completion path stays OpenClaw's own; see [`openclaw-plugin.md`](./openclaw-plugin.md).
+Completion reporting uses the run's retained file or the thread's ticket, including a reserved `side-N`. `alignfirst code status --no-ticket` searches the shared `.plans/_sessions/` directory and can select another thread's run. Thread starts are separate: the plugin dispatches a channel reply run rather than a system event.
 
 ## Silent replies
 
-OpenClaw decides at admission whether a turn owes a reply (`resolveSourceReplyExpectation` in `src/auto-reply/reply/source-reply-delivery-mode.ts`). Heartbeat, inter-session and internal-system turns are optional. A group or channel message is optional only when `silentReply.group` is `"allow"` and the message does not mention the bot; an implicit mention counts. The group default changed from `"allow"` to `"disallow"` in 2026.9.6, and `"disallow"` also drops the `NO_REPLY` line from the group prompt (`src/auto-reply/reply/groups.ts`). Since 2026.9.8, `group` is the only configurable key; direct and internal conversations resolve to `"disallow"` (`src/shared/silent-reply-policy.ts`). The harness config, the deterministic gateway and the seed set `agents.defaults.silentReply.group: "allow"`: the channels are always-on (`requireMention: false`), and most of their messages need no answer.
+OpenClaw decides at admission whether the turn owes a reply (`resolveSourceReplyExpectation` in `src/auto-reply/reply/source-reply-delivery-mode.ts`). Scheduled turns and native exec completions can be silent. Ordinary group or channel chat can be silent under `silentReply.group: "allow"` unless the bot was explicitly mentioned; implicit thread participation is not an explicit mention. The group policy defaults to `"disallow"`; direct and internal conversations have no configurable policy (`src/shared/silent-reply-policy.ts`). The harness, deterministic fixture and seed set the group policy to `"allow"` for always-on channels (`requireMention: false`).
 
-These source-reply and silent-takeover contracts were reverified on both surfaces against OpenClaw 2026.10.5, from repository paths and a clean standalone packed install with a scripted local provider. Terra instruction behavior remains a separate acceptance gate.
+Reply expectation and the terminal answer are separate. On 2026.12.12 an explicit `NO_REPLY` on a final stop can end a required turn silently even without a source reply (`shouldTreatEmptyAssistantReplyAsSilent` in `incomplete-turn-recovery.ts`). The deterministic suite verified this on both mocks. An empty final still invoked the isolated finalizer in the Discord control; its answer landed in the adopted thread (`settled-turn-finalization.ts`). The same suite verified silent takeovers on either `NO_REPLY` or `HEARTBEAT_OK`. Older hosts could finalize on `NO_REPLY` during takeover, so the playbook keeps `HEARTBEAT_OK` there.
 
-A required turn that ends on a silent token with no reply delivered gets an isolated finalization: no system prompt, no tools, an order to produce the final answer now. Its output posts to the turn's route; an empty one becomes `The tool run finished, but no final summary was produced. I did not repeat any completed actions.` (`src/agents/embedded-agent-runner/run/settled-turn-finalization.ts`). A `message` action that the channel tags `sourceReplyRoute: "current-source"` counts as the delivered reply (`src/agents/embedded-agent-message-tool-source-reply.ts`), and the turn may then end silent (`src/agents/embedded-agent-runner/run/terminal-resolution.ts`).
-
-The channel turn that calls `thread_handoff start` relies on that tag: its starter is its reply, and it ends on `NO_REPLY`. Slack tags a `send` whose `threadId` is the triggering message timestamp, since a top-level message's current thread is its own timestamp (`extensions/slack/src/threading-tool-context.ts`). Discord adopts a thread that `thread-create` opens on the triggering message: the turn's final reply moves into it, and a `thread-reply` into it is tagged (`extensions/discord/src/active-turn-thread-route.ts`, `withAdoptedThreadReplyRoute` in `extensions/discord/src/actions/handle-action.ts`). Discord tags neither the content of `thread-create` nor a plain `send` into the thread, which core delivers and compares with the parent channel. Before this flow, the turn ended on a one-line pointer to the thread, and Discord posted it inside the thread.
-
-The plugin's nudge is an unmentioned group message, so its reply run is optional. It ends on `HEARTBEAT_OK` when it has nothing to report. On 2026.9.5 the deterministic gateway suite established this token on both surfaces: six `NO_REPLY` probes invoked isolated finalization, while six `HEARTBEAT_OK` probes produced neither a finalizer nor an outbound reply. Disabling block streaming did not avoid the `NO_REPLY` defect. Other turns with nothing to report stay on `NO_REPLY`.
+The channel turn intentionally delivers a source reply before starting the handoff. Slack matches its threaded `send` to the triggering timestamp. Discord adopts the thread opened on the triggering message and tags `thread-reply` into it as `sourceReplyRoute: "current-source"`. Neither Discord's `thread-create` content nor a plain `send` into the adopted thread gets that tag. Use `final: false` on the starter so the model can call `thread_handoff start` before ending on `NO_REPLY`. Upstream `resolveMessageToolSourceReplyFinal` and `installMessageToolTerminalHook` apply this default across reply modes. The suite's Slack control omitted the flag and ended on the starter without a handoff.
 
 ## Webchat surface
 
@@ -118,11 +106,15 @@ No fallback applies: the app adopts managed worktrees in place, attaches screens
 
 ## Background model runs disabled by the harness and the seed
 
-Three defaults can perform background learning or model work: the memory-core dreaming sweep (daily, rewrites `MEMORY.md`), Skill Workshop learning (`skills.workshop.autonomous.mode` defaults to `auto`) and the pre-compaction memory flush (`agents.defaults.compaction.memoryFlush`, writes `memory/YYYY-MM-DD.md`). Since 2026.10.5, Workshop's help describes saving procedures after substantial work and archiving skills unused for 30 days; `off` disables learning, and `propose` is retired. `memory-core` owns the `memory` plugin slot and loads regardless of `plugins.allow`; `plugins.slots.memory: "none"` removes it along with the `memory_search`/`memory_get` tools. The harness config and the deployment seed set the same opt-outs, plus `update.checkOnStart: false` (the startup update check is also an anonymous version ping).
+The harness and the seed disable paid idle prompt-cache prewarms with `agents.defaults.promptCacheKeepWarm: false`. On 2026.12.12 this also prevents the default idle compaction that depends on two prewarms; foreground compaction remains available. `agents.defaults.compaction.memoryFlush.enabled: false` disables the pre-compaction memory flush. `plugins.slots.memory: "none"` removes memory-core, its search tools and its dreaming jobs. `update.checkOnStart: false` also disables startup update telemetry.
+
+Skill Workshop is now the `skill-workshop` plugin, excluded from the exclusive allowlist. On 2026.12.12 the `skillWorkshopPlugin` migration marker prevents Doctor from silently adding it back. The running harness showed it disabled, and the seed's baseline setup and config writes stamp the marker before setting the final allowlist. The old `skills.workshop` key is rejected.
 
 ## Tool surface pinned by the harness and the seed
 
-Since 2026.9.6, two defaults hide tool schemas from the model. Tool Search (`tools.toolSearch`, `src/agents/tool-search-config.ts`) leaves only the core file and shell tools direct and moves `message`, `browser` and `thread_handoff` behind search, describe and call tools. Code Mode (`tools.codeMode`, default `"auto"` in `src/agents/code-mode-runtime.ts`) engages models the catalog marks `codeMode: "preferred"` and exposes only a JavaScript `exec` and `wait`; every other tool goes through its bridge. Code Mode takes precedence over Tool Search (`src/agents/tool-surface-plan.ts`). The harness config and the seed set both to `false`: the playbook's handoff and reply contract must stay visible on every turn.
+Tool Search can move tool schemas out of the direct list. Code Mode can give preferred models a JavaScript bridge in place of direct tools. On 2026.12.12 `src/agents/tool-surface-plan.ts` still resolves Code Mode before Tool Search. The harness and seed set `tools.toolSearch` and `tools.codeMode` to `false` so turn-critical schemas such as `message` and `thread_handoff` stay visible.
+
+The shared deny list removes `automations`, `create_goal`, `image_generate`, `sessions_create`, `sessions_send` and `sessions_spawn` to prevent autonomous model work. The 2026.12.12 tool preview and a scripted provider capture confirmed those removals. The provider-facing capture included `skill_library`, which the preview omitted. That tool requires a user grant for library operations; it is separate from the disabled Workshop.
 
 ## Practical implications
 
@@ -157,11 +149,9 @@ A Discord thread is its own channel route: its session key is `agent:main:discor
 Two regimes coexist:
 
 - **Channel / DM / thread sessions** auto-stream their model text to their bound surface (block-streaming per `channels.discord.streaming`/`channels.slack.streaming`). Just generating text replies works — no tool call needed. For _cross-surface_ posting (open a thread, post into a different channel than the bound one, send attachments, react), the session uses the `message` tool with explicit targets.
-- **Subagent sessions** do **not** auto-stream. OpenClaw defaults `requireExplicitMessageTarget=true` for subagent sessions (`src/agents/command/attempt-execution.ts`) and always denies their `message` tool (`src/agents/agent-tools.policy.ts`). Their model output remains internal until completion routing.
+- **Hidden subagents** default to an explicit message target (`src/agents/command/attempt-execution.ts`) and lose the `message` tool (`src/agents/agent-tools.policy.ts`). The parent receives a completion announcement and can relay the result. The earlier thread-bound probe used this path and saw no intermediate Discord posts.
 
-So a thread-bound subagent's intermediate turns produce **no** Discord posts. The only delivery is the **announce-relay**: when the subagent finishes a turn, OpenClaw re-prompts the _parent_ in-process with a synthetic `[Internal task completion event]` that asks for parent review and a truthful user-facing update (`src/agents/subagents/announce/subagent-announce.ts`). **One relay per subagent lifecycle.** Anything the subagent emitted along the way is invisible to the user.
-
-This is why "a subagent talks to the user directly" doesn't work — the architecture is **subagent → parent → user**, not **subagent → user**. To get live, multi-turn thread interactivity, don't use a subagent at all (Path 2 below) — use a regular thread session, which has auto-stream.
+Upstream 2026.12.12 distinguishes persistent `visible: true` spawned sessions: they are interactive and skip the built-in hidden-subagent denies. Configured tool policy still applies. AlignFirst uses a regular canonical thread session instead of either spawn path.
 
 ### Auto-stream delivers turn finals only on Anthropic (the commentary phase)
 
@@ -176,9 +166,9 @@ Practical consequences, verified on the harness (2026-07-28, trajectory-vs-bus d
 
 ### Patterns for thread work
 
-Two supported shapes handle a Discord thread:
+Two shapes were investigated for a Discord thread:
 
-1. **Parent-relayed subagent** (matches defaults). Spawn a thread-bound subagent; it works headless; the parent relays its single final summary into the thread. No live progress.
+1. **Parent-relayed hidden subagent.** A thread-bound worker runs headless; the parent relays its final summary into the thread. The probe saw no live progress.
 2. **Explicit thread plus plugin-dispatched reply run — no subagent**. Deliver a native starter only when the channel triage selects project work, then dispatch a reply run on the canonical thread session. Channel and thread sessions are siblings, each owning its surface.
 
 **Chosen for the AlignFirst Assistant:** Path 2. Discord keeps channel `autoThread: false` and uses anchored `message thread-create`. Slack keeps `replyToMode: "off"` and uses `message send` with an explicit root timestamp. `@alignfirst/service-openclaw-plugin` observes the confirmed native result, persists a pending handoff in its own SQLite database, and calls `runtime.channel.inbound.dispatchReply` from a clean asynchronous context owned by the handoff service. The plugin-built context sets `SenderName: "AlignFirst Service"`, no human sender ID, `WasMentioned: false`, and suppresses command interpretation. Its exact message body is `Take over this thread.`; routing and identity stay in context metadata. Core owns final delivery through the adapter's `durable` option with `to`, `threadId`, and `replyToId: null`. The turn's budget is `agents.defaults.timeoutSeconds`. This starts the session without `sessions_send`, a bound subagent, a human nudge, or an official-plugin trust exception.
@@ -214,11 +204,11 @@ When a fresh thread session activates on Discord, its transcript starts **empty*
 
 The channel therefore posts the complete request in the visible starter. After the static takeover message, the playbook claims the current session and reads that starter through `message action: "read"`, combining it with human replies and its transcript. Immediately before its first coding delegation, the takeover turn reads again to catch human instructions that arrived during setup. Human turns also read history to recover answers and `[WORKSPACE]` state. The `message` tool description supports the same read path: it ends with `Missing thread context: action="read" + threadId.` when the channel supports reads (`buildMessageToolDescription` in `src/agents/tools/message-tool-discovery.ts`).
 
-### Heartbeat and `agent`-method turns deny external-plugin reads
+### External-plugin reads require a channel-turn capability
 
-A heartbeat turn and a turn started by the `agent` method mint no message-action capability. The host gate in `src/channels/plugins/message-action-dispatch.ts` then rejects every conversation-read action (`read`, `search`, `react`, …) of an **external** channel plugin, whatever target the model passes: `Delegated <channel>:read requires the exact current conversation and account for this plugin.` Bundled Slack and Discord declare `providerOwnedReadGates: true`, skip that gate, and fall back to their own channel allow policy. The deterministic suite verifies the gate for the `agent` method.
+The 2026.12.12 deterministic suite verifies that a generic `agent`-method probe cannot read through an external channel mock. The upstream reply runner also skips minting a message-action turn capability for session-event runs (`mintReplyMessageActionTurnCapability` in `src/auto-reply/reply/agent-runner-utils.ts`). A captured delivery route is not a new trusted channel turn. The host checks exact conversation and account in `src/channels/plugins/message-action-dispatch.ts`. Bundled Slack and Discord declare `providerOwnedReadGates: true` and apply their own read policy; the mocks cannot establish that policy's outcome.
 
-The `agent` method has a second defect for a thread start: its turn is not a channel reply run. A human message posted in the thread while that turn runs finds no run to queue behind, falls into durable turn admission, fails the session-entry claim in `restart-recovery-claim.ts` (`inbound dispatch failed … restart recovery claim changed before agent adoption`) and is lost. Five model runs showed zero occurrences of the human text in the thread transcript. A turn dispatched through `runtime.channel.inbound.dispatchReply` queues the human message normally.
+The earlier `agent`-method takeover probe was not a channel reply run. A human message posted during that turn found no run to queue behind, failed the session-entry claim and was lost. Five model runs showed zero occurrences of the human text in the thread transcript. A turn dispatched through `runtime.channel.inbound.dispatchReply` queues the human message normally.
 
 The plugin's reply runs mint the message-action turn capability without a sender ID. A takeover turn can therefore recover its request through a thread-history read, just as a human turn can. The read uses the current channel, full `chat_id` as `target`, and bare thread ID. The later pre-coding read catches a hold or scope correction queued during setup.
 
@@ -235,9 +225,7 @@ user-facing update.
 
 The reply instruction is hardcoded in `src/agents/subagents/announce/subagent-announce.ts` (`buildAnnounceReplyInstruction()`). It asks the parent to review the result and send a truthful user-facing update.
 
-Pass `expectsCompletionMessage: false` only for fire-and-forget work. It suppresses the parent handoff, and the subagent has no direct user-facing delivery path.
-
-Per-session, runtime-configurable knob only — no global setting. There's an `agents.defaults.subagent.announceTimeoutMs` for delivery timeout, but nothing to disable the action text or switch defaults.
+`expectsCompletionMessage: false` suppresses the completion handoff and still runs child cleanup. The `collect: true` mode also disables the handoff. These are spawn options. `agents.defaults.subagents.announceTimeoutMs` sets the delivery timeout, not the default completion policy.
 
 ### Announce-reply routing — by subagent binding, not parent session
 
@@ -256,7 +244,7 @@ The agent is otherwise a black box. A handful of env vars unlock raw introspecti
 | `OPENCLAW_CACHE_TRACE=1` (+ `OPENCLAW_CACHE_TRACE_SYSTEM=1`, `OPENCLAW_CACHE_TRACE_PROMPT=1`) | Anthropic prompt-cache breakpoints and reuse. Useful to verify the bootstrap files land in a cached prefix. | `~/.openclaw/logs/cache-trace.jsonl` |
 | `OPENCLAW_DEBUG_MODEL_PAYLOAD=tools\|summary\|full-redacted` | Stderr summary of each model call. Lighter than the payload log. | stderr / journal |
 
-Trajectory capture is default-on (disable with `OPENCLAW_TRAJECTORY=0`). Since 2026.8, the events are SQLite rows in the per-agent store (`~/.openclaw/agents/<id>/agent/openclaw-agent.sqlite`, table `trajectory_runtime_events`); `OPENCLAW_TRAJECTORY_DIR` per-session files are a legacy read path the gateway no longer writes. Extract a session with `openclaw sessions export-trajectory --session-key <key>`. Caveat: trajectory payloads run through the diagnostic projection, which caps the whole payload at ~64 nodes — a `model.completed` snapshot keeps only its first few messages, the rest become `"[Truncated]"`.
+Trajectory capture is default-on (disable with `OPENCLAW_TRAJECTORY=0`). Events live in `trajectory_runtime_events` in the per-agent SQLite store (`~/.openclaw/agents/<id>/agent/openclaw-agent.sqlite`). On 2026.12.12 large payloads can use Brotli in `event_payload` with `event_codec` and empty `event_json`. Extract a session with `openclaw sessions export-trajectory --session-key <key>`. The diagnostic projection caps payloads near 64 nodes, so `model.completed` snapshots can lose most messages to `"[Truncated]"`.
 
 That cap is why the test harness reads the **session transcripts** instead (`transcript_events` in the same store — the conversation record the gateway replays, appended per message). The scenario runner extracts a conversation's transcripts through the exec-watcher RPC (`transcript-dump.js`) to attribute per-turn tool calls and cost (provider-neutral — works under any LiteLLM provider), and archives them as `transcripts.json` in each cell's artifact dir. If no agent store exists yet, the runner logs `agentToolCall parsing skipped: no agent session store found in the gateway` and reports `agentTurns: 0`.
 

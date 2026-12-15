@@ -160,11 +160,11 @@ The entry guide once keyed thread routing on `thread_label`. Every message block
 
 ## A configured runtime prompt beats instruction order
 
-OpenClaw's stock heartbeat prompt instructs `NO_REPLY`. With `agents.defaults.heartbeat.prompt` unset, that prompt won over the workspace's `HEARTBEAT_OK` rule in three Discord runs out of three, and moving the rule to the top of `AGENTS.md` changed nothing. A prompt that OpenClaw sends as the user message can only be overridden by configuring that prompt.
+Before OpenClaw 2026.12 retired the heartbeat, its stock heartbeat prompt told the model to use `NO_REPLY`. With `agents.defaults.heartbeat.prompt` unset, that prompt won over the workspace's `HEARTBEAT_OK` rule in three Discord runs out of three. Moving the rule to the top of `AGENTS.md` changed nothing. Check how a runtime prompt enters the turn before trying to fix instruction order.
 
 ## Inspect the live prompt before changing instructions
 
-OpenClaw saves heartbeat user messages as `[OpenClaw heartbeat poll]`, even when the live prompt contains different instructions. The former A29 injected a generic system event to imitate a native exec completion; those events use different prompt branches. Repeated wording changes against the transcript marker could not establish a fix for the real completion notice. Inspect provider payloads and reproduce the actual event before revising operating instructions.
+Older OpenClaw releases saved heartbeat user messages as `[OpenClaw heartbeat poll]`, even when the live prompt contained other instructions. The former A29 injected a generic system event to imitate a native exec completion. Those events still start different turns in 2026.12. Repeated wording changes against the transcript marker could not establish a fix for the real completion notice. Inspect provider payloads and reproduce the actual event before revising operating instructions.
 
 ## Name who supplies a value
 

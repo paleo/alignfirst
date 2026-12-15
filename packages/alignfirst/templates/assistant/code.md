@@ -135,15 +135,7 @@ The report relays the agent's claim and what you verified. Report a failed run o
 {{#oc}}
 ### The completion wake
 
-Recognize the chained wake by its `alignfirst code run finished` text and the native exec-completion turn by its `[OpenClaw exec completion]` header. Both are ordinary turns.
-{{#ocThread}}
-
-In a thread, the chained wake arrives first. OpenClaw's own exec-completion notice can follow a few seconds later.
-{{/ocThread}}
-{{#ocApp}}
-
-In this conversation, the run's exit brings two turns about ten seconds apart: OpenClaw's own exec-completion notice, then the chained wake.
-{{/ocApp}}
+Recognize the chained wake by its `alignfirst code run finished` text and the native exec-completion turn by its `[OpenClaw exec completion]` header. Both are ordinary turns. On OpenClaw 2026.12.12 the chained wake arrived first in tested threads and app conversations; the native notice followed.
 
 **First, check which run the wake is for.** If the outcome was already reported, end on exactly `HEARTBEAT_OK`, alone. Either wake can handle a run that is **still pending**:
 
