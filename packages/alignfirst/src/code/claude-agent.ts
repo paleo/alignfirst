@@ -1,3 +1,4 @@
+import { asString, isRecord, parseEventLine, renderMessageContent } from "./message-stream.js";
 import { captureNativeSession, isCompacted } from "./run-agent.js";
 import type { AgentAdapter, AgentProtocolState, RunConfig } from "./run-agent.js";
 
@@ -123,73 +124,12 @@ function captureContextTokens(event: Record<string, unknown>, state: AgentProtoc
   state.peakContextTokens = Math.max(state.peakContextTokens ?? 0, total);
 }
 
-function parseEventLine(line: string): unknown {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return { type: "unparsed", raw: line };
-  }
+function asCount(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 function captureSessionId(event: Record<string, unknown>, state: AgentProtocolState): void {
   if (event.session_id !== undefined || (event.type === "system" && event.subtype === "init")) {
     captureNativeSession(state, event.session_id, "Claude");
   }
-}
-
-function renderMessageContent(event: Record<string, unknown>): string | undefined {
-  const message = event.message;
-  if (!isRecord(message) || !Array.isArray(message.content)) return;
-  const parts: string[] = [];
-  for (const block of message.content) {
-    const rendered = renderBlock(block);
-    if (rendered !== undefined && rendered !== "") parts.push(rendered);
-  }
-  return parts.length > 0 ? parts.join("\n") : undefined;
-}
-
-function renderBlock(block: unknown): string | undefined {
-  if (!isRecord(block)) return;
-  switch (block.type) {
-    case "text":
-      return asString(block.text);
-    case "tool_use":
-      return `[tool: ${asString(block.name) ?? "?"}] ${compactJson(block.input)}`;
-    case "tool_result":
-      return `[tool result] ${truncate(renderToolResult(block.content), 500)}`;
-    default:
-      return;
-  }
-}
-
-function renderToolResult(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content.map((block) => (isRecord(block) ? (asString(block.text) ?? "") : "")).join("");
-  }
-  return compactJson(content);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function asString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-function asCount(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
-}
-
-function compactJson(value: unknown): string {
-  try {
-    return truncate(JSON.stringify(value) ?? "", 500);
-  } catch {
-    return "";
-  }
-}
-
-function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
 }

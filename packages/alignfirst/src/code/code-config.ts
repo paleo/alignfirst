@@ -28,7 +28,7 @@ export interface CodeConfig extends CodingProfile {
   childEnv: NodeJS.ProcessEnv;
 }
 
-export type QuotaSource = "claude" | "codex" | "agy";
+export type QuotaSource = "claude" | "codex" | "agy" | "grok";
 
 export type ResolvedQuota = { source: "none" } | { source: QuotaSource; env: NodeJS.ProcessEnv };
 
@@ -39,7 +39,7 @@ export function resolveQuotaConfig(code: CodeConfig, callerEnv: NodeJS.ProcessEn
     if (code.harness === "pi") {
       throw new Error(
         "Pi account quota is unsupported without explicit configuration: " +
-          "set quota.source to claude, codex or agy, or none to disable it.",
+          "set quota.source to claude, codex, agy or grok, or none to disable it.",
       );
     }
     return { source: code.harness, env: code.childEnv };
@@ -238,8 +238,8 @@ function checkAssistantHarness(profile: CodingProfile, name: string | undefined)
     name === undefined ? "the built-in codex profile" : `profile ${JSON.stringify(name)}`;
   throw new Error(
     `Error: an AlignFirst Assistant cannot run under ${label}: \`codex exec\` exits when its ` +
-      "turn ends, which kills the background runs an assistant depends on. Select a claude, pi " +
-      "or agy profile with --profile.",
+      "turn ends, which kills the background runs an assistant depends on. Select a claude, pi, " +
+      "agy or grok profile with --profile.",
   );
 }
 

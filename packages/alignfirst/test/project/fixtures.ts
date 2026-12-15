@@ -88,6 +88,7 @@ export async function runAlignfirst(
     PI_CODING_AGENT: _pi,
     AI_AGENT: _agent,
     ANTIGRAVITY_AGENT: _agy,
+    GROK_AGENT: _grok,
     OPENCLAW_SHELL: _openclaw,
     ALIGNFIRST_ASSISTANT_HARNESS: _harness,
     ALIGNDEV_ASSISTANT_HARNESS: _legacyHarness,

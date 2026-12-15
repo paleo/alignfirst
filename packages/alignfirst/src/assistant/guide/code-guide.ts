@@ -55,6 +55,8 @@ function permissions(harness: CodingAgent): string {
       return "Pi uses ordinary OS permissions, including companion access. `profile.skipPermissions` has no effect. Saved project trust is honored; no forced approval is passed";
     case "agy":
       return "Normal runs use Antigravity's auto mode with its terminal sandbox, plus `--add-dir <companion>` for a project with a companion directory and `--add-dir <git common directory>` in a linked worktree. `profile.skipPermissions: true` in `~/.alignfirst/settings.json` selects `--dangerously-skip-permissions`";
+    case "grok":
+      return "Normal runs use `--permission-mode auto`. New sessions in that mode add the companion with `--add-dir`; resumes keep their folders. `profile.skipPermissions: true` in `~/.alignfirst/settings.json` selects `--always-approve`. Saved folder trust is honored";
   }
 }
 

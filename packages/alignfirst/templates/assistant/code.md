@@ -101,6 +101,19 @@ Retain the initial `Session file: <path>` control line. End the launch turn with
 {{/nonInteractive}}
 {{/claude}}
 
+{{#grok}}
+### Your harness: Grok Build
+
+Launch `{{CMD}} code … --quiet` with `run_terminal_command` and `block_until_ms: 0`. Retain the `Session file: <path>` line when it appears. If launch returns only a task ID, keep it and read that task's output on wake to recover the path. If the launch failed before printing a path, report that failure.
+
+{{#interactive}}
+End the launch turn on its acknowledgement without polling. When Grok Build wakes you on exit, run `{{CMD}} code status <session-file> --result` and report here.
+{{/interactive}}
+{{#nonInteractive}}
+End the launch turn without polling. When Grok Build wakes you on exit, run `{{CMD}} code status <session-file> --result` and continue.
+{{/nonInteractive}}
+{{/grok}}
+
 {{#codex}}
 ### Your harness: Codex
 
@@ -206,7 +219,7 @@ The current coding agent is `{{AGENT}}`, profile `{{PROFILE}}`.
 
 Profile selection, native configuration directories, quota sources and settings migration are configured outside this guide: `{{CMD}} setup guide settings` documents them. A selection or settings error fails with the CLI's own diagnostic: report it, and never retry against another account.
 
-`contextTokens` is what the run left in the agent's context window, measured from its last model response. It describes the conversation, so resuming a session carries the figure forward and each run reports a larger one.
+`contextTokens` is the occupancy of the agent's context window after its last model response. Grok Build reports cumulative usage instead, so its `contextTokens` is blank.
 
 The agent runs `{{CMD}} guide <protocol>` in the project.
 

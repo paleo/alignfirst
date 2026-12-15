@@ -41,7 +41,7 @@ const LOCKFILES = [
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
 ] as const;
-const CODING_AGENT_EXECUTABLES = ["claude", "codex", "pi", "agy"];
+const CODING_AGENT_EXECUTABLES = ["claude", "codex", "pi", "agy", "grok"];
 
 interface LegacySignal {
   signal: string;

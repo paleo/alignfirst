@@ -86,15 +86,16 @@ function escapeAnsiC(character: string): string {
 }
 
 function loginCommand(harness: CodingAgent): string {
-  return harness === "codex" ? "codex login" : harness;
+  return harness === "codex" || harness === "grok" ? `${harness} login` : harness;
 }
 
-// What follows the command; `codex login` is the whole login.
+// Codex and Grok Build complete sign-in from the login command alone.
 function loginStep(harness: CodingAgent): string[] {
   switch (harness) {
     case "claude":
       return ["Then run `/login` in Claude Code."];
     case "codex":
+    case "grok":
       return [];
     case "pi":
       return [

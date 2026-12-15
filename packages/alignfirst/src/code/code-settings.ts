@@ -76,7 +76,7 @@ export interface OpenclawProfile {
 }
 
 export interface QuotaSettings {
-  source: "claude" | "codex" | "agy" | "none";
+  source: "claude" | "codex" | "agy" | "grok" | "none";
   configDir?: string | null;
   env?: Record<string, string>;
   unset?: string[];
@@ -92,7 +92,7 @@ export type UnknownSettingHandler = (path: string, key: string) => void;
 export function profileShape(warn: UnknownSettingHandler, label: string): Check<Profile> {
   const quotaShape = object<QuotaSettings>(
     {
-      source: literal("claude", "codex", "agy", "none"),
+      source: literal("claude", "codex", "agy", "grok", "none"),
       configDir: optional(directoryValue),
       env: optional(environmentShape),
       unset: optional(arrayOf(environmentName)),

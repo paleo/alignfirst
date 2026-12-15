@@ -268,6 +268,7 @@ describe("watch --guide", () => {
     ["codex", { CODEX_THREAD_ID: "thread" }],
     ["pi", { PI_CODING_AGENT: "true" }],
     ["agy", { ANTIGRAVITY_AGENT: "1" }],
+    ["grok", { GROK_AGENT: "1" }],
     ["openclaw", { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" }],
   ])("renders for %s without a placeholder, under 6,000 characters", async (_name, env) => {
     const result = await run(["--guide"], env);

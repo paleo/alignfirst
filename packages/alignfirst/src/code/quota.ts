@@ -92,6 +92,8 @@ function readSourceQuota(
       return readCodexQuota(context, adapter, timeoutMs);
     case "agy":
       return readAgyQuota(context, adapter, timeoutMs);
+    case "grok":
+      return readGrokQuota(context, adapter, timeoutMs);
   }
 }
 
@@ -333,6 +335,42 @@ function formatAgyBucket(
     typeof bucket.reset_time === "string" ? Date.parse(bucket.reset_time) : Number.NaN;
   const reset = Number.isNaN(resetMs) ? "" : ` · resets ${formatTime(resetMs / 1000)}`;
   return `  ${label}: ${usedPercent}% used${reset}`;
+}
+
+async function readGrokQuota(
+  context: QuotaContext,
+  adapter: QuotaProcessAdapter,
+  timeoutMs: number,
+): Promise<string> {
+  const { stdout } = await adapter.execute("grok", ["usage", "--json"], {
+    cwd: context.cwd,
+    env: context.env,
+    timeout: timeoutMs,
+    source: CODING_AGENT_NAMES.grok,
+  });
+  return formatGrokQuota(stdout);
+}
+
+function formatGrokQuota(stdout: string): string {
+  let value: unknown;
+  try {
+    value = JSON.parse(stdout);
+  } catch {
+    throw new Error("Grok Build returned malformed usage JSON.");
+  }
+  if (!isRecord(value)) throw new Error("Grok Build returned an unexpected usage response.");
+  const { status, plan, period, usedPercent, resetsAt } = value;
+  if (status !== "ok" || !finiteNumber(usedPercent)) {
+    throw new Error("Grok Build could not read the current usage limits.");
+  }
+  const resetMs = typeof resetsAt === "string" ? Date.parse(resetsAt) : Number.NaN;
+  const reset = Number.isNaN(resetMs) ? "" : ` · resets ${formatLocalTime(resetMs / 1000)}`;
+  return [
+    "Grok Build quota",
+    "",
+    ...(typeof plan === "string" ? [`Plan: ${plan}`] : []),
+    `${typeof period === "string" ? period : "Usage"}: ${usedPercent}% used${reset}`,
+  ].join("\n");
 }
 
 export function formatCodexQuota(

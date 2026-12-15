@@ -13,6 +13,7 @@ import { writeSettings } from "../helpers.js";
 interface LoginCase {
   name: string;
   profile: object;
+  args?: string[];
   // The native directory variable, absent for Antigravity.
   variable?: string;
   // The assistant's session holds the variable.
@@ -38,6 +39,7 @@ const CASES: LoginCase[] = [
   {
     name: "a null configDir",
     profile: { harness: "codex", configDir: null },
+    args: ["login"],
     variable: "CODEX_HOME",
     inherited: true,
   },
@@ -49,6 +51,13 @@ const CASES: LoginCase[] = [
   },
   { name: "no directory variable", profile: { harness: "claude" }, variable: "CLAUDE_CONFIG_DIR" },
   { name: "Antigravity's fixed store", profile: { harness: "agy" } },
+  {
+    name: "a dedicated Grok Build store",
+    profile: { harness: "grok", configDir: "~/grok store" },
+    args: ["login"],
+    variable: "GROK_HOME",
+    inherited: true,
+  },
 ];
 
 describe("login instructions", () => {
@@ -80,7 +89,7 @@ describe("login instructions", () => {
 
     expect(observed).toEqual({
       executable: code.harness,
-      args: code.harness === "codex" ? ["login"] : [],
+      args: loginCase.args ?? [],
       cwd,
       ...(variable === undefined ? {} : { directory: code.childEnv[variable] }),
     });
@@ -176,6 +185,7 @@ describe("login instructions", () => {
 if [ -n "\${CLAUDE_CONFIG_DIR+x}" ]; then directory="d$CLAUDE_CONFIG_DIR"
 elif [ -n "\${CODEX_HOME+x}" ]; then directory="d$CODEX_HOME"
 elif [ -n "\${PI_CODING_AGENT_DIR+x}" ]; then directory="d$PI_CODING_AGENT_DIR"
+elif [ -n "\${GROK_HOME+x}" ]; then directory="d$GROK_HOME"
 else directory=-; fi
 if [ -n "\${TOKEN+x}" ]; then token="t$TOKEN"; else token=-; fi
 printf '%s\\0' ${agent} "$(pwd)" "$directory" "$token" "$@"

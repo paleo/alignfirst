@@ -49,6 +49,12 @@ const MODEL_PATTERN_HELP: Readonly<Record<CatalogAgent, ModelPatternHelp>> = {
       "Check the pattern against `agy models`, update Antigravity, check its sign-in, or pin a " +
       "full model name in the profile's `modelAliases`.",
   },
+  grok: {
+    label: "Grok Build",
+    remedy:
+      "Check the pattern against `grok models`, update Grok Build, check its sign-in, or pin a " +
+      "full model name in the profile's `modelAliases`.",
+  },
 };
 const VERSION_EXPRESSION = "(\\d{1,3})(?:[.-](\\d{1,3}))?";
 const CATALOG_MAX_BUFFER = 8 * 1024 * 1024;
@@ -58,7 +64,7 @@ const PI_REQUEST_ID = "alignfirst-models";
 const PI_DIALOG_METHODS: ReadonlySet<unknown> = new Set(["select", "confirm", "input", "editor"]);
 const LF = 0x0a;
 
-export type CatalogAgent = "codex" | "pi" | "agy";
+export type CatalogAgent = "codex" | "pi" | "agy" | "grok";
 
 interface ModelFamily {
   aliases: readonly string[];
@@ -184,6 +190,8 @@ function builtInAliases(profile: ModelSettings): ReadonlyMap<string, string> {
       return new Map(
         familyAliases("gemini").filter(([alias]) => AGY_MODEL_ALIASES.includes(alias)),
       );
+    case "grok":
+      return new Map([["grok", `grok-${LATEST}`]]);
     case "pi":
       return new Map(
         Object.entries(profile.modelFamilies ?? {}).flatMap(([family, prefix]) =>
@@ -328,6 +336,13 @@ function createCatalogEntries(
         runners.agy ?? ((context) => runCatalogCommand({ name: "agy", args: ["models"] }, context)),
       isSignInRequired: isAgyCatalogSignInRequired,
       parse: parseAgyModelIds,
+    },
+    grok: {
+      run:
+        runners.grok ??
+        ((context) => runCatalogCommand({ name: "grok", args: ["models"] }, context)),
+      isSignInRequired: isGrokCatalogSignInRequired,
+      parse: parseGrokModelIds,
     },
   };
 }
@@ -565,6 +580,25 @@ function isAgyCatalogSignInRequired(output: CatalogOutput): boolean {
       .split("\n")
       .some((line) => /^Error: (?:Please sign in\b|authentication required)/.test(line.trim()))
   );
+}
+
+function isGrokCatalogSignInRequired(output: CatalogOutput): boolean {
+  return [output.stdout, output.stderr].some((stream) =>
+    nonblankLines(stream).some((line) => line.trim() === "You are not authenticated."),
+  );
+}
+
+function parseGrokModelIds(stdout: string): readonly string[] {
+  const lines = nonblankLines(stdout);
+  const header = lines.findIndex((line) => line.trim() === "Available models:");
+  if (header === -1 || header === lines.length - 1) {
+    throw new Error("Grok Build returned no model list.");
+  }
+  return lines.slice(header + 1).map((line) => {
+    const match = /^[*-]\s+([A-Za-z0-9][A-Za-z0-9._-]*)(?:\s+\(default\))?$/.exec(line.trim());
+    if (match === null) throw new Error("Grok Build returned a malformed model line.");
+    return match[1];
+  });
 }
 
 function nonblankLines(output: string): string[] {

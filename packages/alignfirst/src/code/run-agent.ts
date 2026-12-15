@@ -53,8 +53,8 @@ export interface RunConfig {
   executableModel: string | undefined;
   effort: string | undefined;
   skipPermissions: boolean;
-  // As few tools as the harness reliably allows. Claude Code and Pi run without any tool, MCP
-  // server, extension or hook; Codex and Antigravity keep some.
+  // As few tools as the harness reliably allows. Claude Code and Pi run without tools;
+  // Codex, Antigravity and Grok Build keep some.
   restrictTools?: boolean;
   // Aborting kills the agent's process group; the run then fails.
   signal?: AbortSignal;
