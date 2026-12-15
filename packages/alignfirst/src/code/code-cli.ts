@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
-import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
-import type { GitContext } from "@alignfirst/workspace/git";
+import { canonicalPath, type GitContext } from "@alignfirst/workspace/git";
 
 import { openActivity } from "../activity.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
@@ -206,13 +206,10 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   }
   if (command.kind === "models") return await showModels(ctx, settings, command);
   const report = readReport(ctx);
-  if (command.kind === "session") validateEffectivePlans(ctx);
-  const tree = command.kind === "session" ? sessionTreeOf(report, ctx) : undefined;
-  const allRecords = tree === undefined ? [] : listSessionRecords(tree.sessionsDir, tree.machineId);
-  const records = allRecords.filter((record) => record.frontmatter.role === ctx.role);
   const args = command.kind === "session" ? command.args : undefined;
-  const previous =
-    args?.resume === undefined ? undefined : resumedRecord(args.resume, allRecords, ctx.role);
+  if (args !== undefined) validateEffectivePlans(ctx);
+  const resumed = args?.resume === undefined ? undefined : readResume(report, ctx, args.resume);
+  const previous = resumed?.previous;
   const assistant =
     args === undefined || ctx.role === "agent" ? undefined : assistantLaunch(args, previous);
   const code = resolveCodeConfig(settings, ctx.env, {
@@ -234,8 +231,20 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
     ctx.stderr.write(`${validationError}\n`);
     return 1;
   }
-  if (tree === undefined) throw new Error("Missing session tree.");
+  assertGrokCompanionPlacement(command.args, code, report, ctx.cwd);
+  const { tree, allRecords } = resumed ?? readSessionState(report, ctx);
+  const records = allRecords.filter((record) => record.frontmatter.role === ctx.role);
   return await runSession(command.args, code, ctx, report, tree, records, previous, assistant);
+}
+
+function readResume(report: ConfigReport, ctx: CodeContext, resume: string) {
+  const state = readSessionState(report, ctx);
+  return { ...state, previous: resumedRecord(resume, state.allRecords, ctx.role) };
+}
+
+function readSessionState(report: ConfigReport, ctx: CodeContext) {
+  const tree = sessionTreeOf(report, ctx);
+  return { tree, allRecords: listSessionRecords(tree.sessionsDir, tree.machineId) };
 }
 
 // The latest record of the resumed session among the records of the role. A session of the other
@@ -284,6 +293,22 @@ function assistantLaunch(args: SessionArgs, previous: SessionRecord | undefined)
     );
   }
   return { id: assistantId, dispatcher };
+}
+
+function assertGrokCompanionPlacement(
+  args: SessionArgs,
+  { harness, skipPermissions }: CodeConfig,
+  { companion }: ConfigReport,
+  cwd: string,
+): void {
+  if (harness !== "grok" || skipPermissions || args.resume !== undefined || companion === null)
+    return;
+  const realCwd = realpathSync(cwd);
+  if (dirname(canonicalPath(companion.dir)) !== dirname(realCwd)) return;
+  throw new Error(
+    `Error: Grok Build auto mode cannot add the companion ${companion.dir} beside ${realCwd}. ` +
+      "Move the companion under a different parent directory and update its registration.",
+  );
 }
 
 function renderSubcommandHelp(subcommand: "status" | "models", form: string): string {

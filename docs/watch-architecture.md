@@ -82,7 +82,7 @@ A summary names what changed, never the content: a comment event names its autho
 
 ## The Judge
 
-A command watch added with `--judge "<condition>"` stores the condition in `judge`, and its default interval is `5m`. `--judge-profile <name>`, with an optional `--judge-model <model>`, is stored in `judgeChoice`; a watch added without it stores none. `watch add` first resolves the judge's profile and model, and adds nothing when they do not resolve. It warns when the judge runs on Codex, Antigravity or Grok Build because some tools and hooks remain available. In `watch next`, the judge runs only when the output differs from the snapshot; `watch add` stores its baseline unjudged.
+A command watch added with `--judge "<condition>"` stores the condition in `judge`, and its default interval is `5m`. `--judge-profile <name>`, with an optional `--judge-model <model>`, is stored in `judgeChoice`; a watch added without it stores none. `watch add` first resolves the judge's profile and model, and adds nothing when they do not resolve. It warns when the judge runs on Codex, Antigravity or Grok Build because those harnesses keep some tools and hooks and can start configured MCP servers. The warning does not restrict profile selection. In `watch next`, the judge runs only when the output differs from the snapshot; `watch add` stores its baseline unjudged.
 
 `resolveJudgeProfile` (`judge.ts`) chooses the profile and the model, in this order:
 
@@ -107,7 +107,7 @@ Each harness restricts its tools with its own flags:
 | Pi | `--no-tools --no-extensions --no-skills --no-mcp` | Nothing. |
 | Codex | `--sandbox read-only --disable shell_tool --disable unified_exec --ephemeral --skip-git-repo-check` | Its other tools, such as `apply_patch`, sub-agents, image generation and the ChatGPT Apps connectors, and the MCP servers and trusted hooks of its configuration. |
 | Antigravity | `--settings` that denies `command(*)`, `read_file(*)`, `write_file(*)`, `read_url(*)`, `execute_url(*)`, `download_url(*)` and `mcp(*)` | The tools outside these actions, such as `search_web`, sub-agents and `send_message`, and the hooks of `~/.gemini/config/hooks.json` and `<workspace>/.agents/hooks.json`. |
-| Grok Build | `--permission-mode auto --no-subagents --disable-web-search --no-memory`, with separate `--deny` rules for `Bash`, `Read`, `Edit`, `Write`, `Grep`, `WebFetch` and `MCPTool` | Other tools and hooks. MCP calls are denied. |
+| Grok Build | `--permission-mode auto --no-subagents --disable-web-search --no-memory`, with separate `--deny` rules for `Bash`, `Read`, `Edit`, `Write`, `Grep`, `WebFetch` and `MCPTool` | Other tools and hooks. The deny rules block MCP tool calls, but Grok can still start local servers or connect to remote servers at startup. |
 
 Without a shell or writes, the Codex repository check protects nothing, so `--skip-git-repo-check` lets a watch judge from any directory. The restrictions for Codex, Antigravity and Grok Build leave some tools available. The other Codex feature flags stay out: the list changes with each release. `--ignore-user-config` stays out too: it drops the provider and model settings that a run may need.
 

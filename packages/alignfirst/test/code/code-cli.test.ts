@@ -1000,6 +1000,24 @@ describe("launches", () => {
     });
   });
 
+  it("sends slash-prefixed Grok messages literally on new and resume", async () => {
+    writeConfig(home, { code: { harness: "grok" } });
+    const sessionId = "grok-session";
+    const fake = installFakeAgent(
+      base,
+      "grok",
+      printJsonLines({ type: "result", session_id: sessionId, is_error: false, result: "Done." }),
+    );
+    const message = "/compact";
+    for (const command of [["new"], ["resume", sessionId]]) {
+      const result = await launch([...command, "--message", message], { env: { PATH: fake.path } });
+      expect(result.code, result.stderr).toBe(0);
+      const { args, prompt } = fake.received();
+      expect(prompt).toBe(message);
+      expect(args).toContain("--verbatim");
+    }
+  });
+
   it("hands a catalog sign-in over to the login instructions with exit 2", async () => {
     const result = await launch(["new", "-m", "go"], {
       modelResolver: async () => {
@@ -1190,6 +1208,26 @@ describe("launches", () => {
       expect(started.code, started.stderr).toBe(0);
       expect(existsSync(companion())).toBe(true);
       expect(fake.received().args).toEqual(expect.arrayContaining(["--add-dir", companion()]));
+    });
+
+    it("rejects a sibling companion for a new Grok auto-mode run without reserving a ticket or writing a session", async () => {
+      registerCompanion({ ".plans": "project", _sessions: "companion" });
+      writeConfig(home, { code: { harness: "grok", defaultModel: "grok" } });
+      const modelResolver = vi.fn<ExecutableModelResolver>(async () => {
+        throw new ModelSignInRequiredError("unexpected catalog call");
+      });
+
+      const result = await launch(
+        ["new", "--protocol", "aad", "--no-ticket", "--profile", "test", "-m", "go"],
+        { modelResolver },
+      );
+
+      expect(existsSync(join(plans, "side-1"))).toBe(false);
+      expect(existsSync(companion())).toBe(false);
+      expect(existsSync(join(home, ".alignfirst", "machine-id"))).toBe(false);
+      expect(modelResolver).not.toHaveBeenCalled();
+      expect(result.code, result.stderr).toBe(1);
+      expect(result.stderr).toContain(companion());
     });
   });
 

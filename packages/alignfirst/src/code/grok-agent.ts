@@ -4,6 +4,8 @@ import type { AgentAdapter, AgentAssessment, AgentProtocolState, RunConfig } fro
 
 const DENIED_TOOLS = ["Bash", "Read", "Edit", "Write", "Grep", "WebFetch", "MCPTool"];
 const AUTHENTICATION_PREFIX = /^(?:Error: )?Not signed in\b/;
+const MISSING_IDENTITY =
+  "Grok Build reported no native session identity in the selected native configuration.";
 
 export function createGrokAdapter(): AgentAdapter {
   return {
@@ -20,6 +22,7 @@ export function createGrokAdapter(): AgentAdapter {
 function buildGrokArgs(config: RunConfig): string[] {
   const args = [
     "-p",
+    "--verbatim",
     "--output-format",
     "streaming-messages-json",
     "--background-wait-timeout",
@@ -105,10 +108,7 @@ function assessGrokState(state: AgentProtocolState): AgentAssessment {
     error:
       state.identityFailure ??
       state.failure ??
-      (state.sessionId === undefined &&
-      (state.protocolComplete || state.expectedSessionId !== undefined)
-        ? "Grok Build reported no native session identity in the selected native configuration."
-        : undefined),
+      (state.sessionId === undefined && state.protocolComplete ? MISSING_IDENTITY : undefined),
     authEvidence: state.authEvidence,
     contextTokensError: state.contextTokensError,
   };
@@ -119,7 +119,11 @@ function isGrokAuthenticationError(message: string): boolean {
 }
 
 function missingGrokOutcome(state: AgentProtocolState): string {
-  if (!state.protocolComplete) return "Grok Build stream ended before its result.";
+  if (!state.protocolComplete) {
+    if (state.sessionId === undefined && state.expectedSessionId !== undefined)
+      return MISSING_IDENTITY;
+    return "Grok Build stream ended before its result.";
+  }
   if (state.protocolFailed) return "Grok Build reported a failed run without an error message.";
   return "Grok Build completed without a response.";
 }

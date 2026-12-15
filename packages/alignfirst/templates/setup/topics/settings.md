@@ -19,7 +19,7 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 - `sync.retryMs` — how long `{{CMD}} sync` retries a busy or changing synchronization, in milliseconds, 0 or more. Default 30000.
 - `watch.judge` — the judge of command watches added without `--judge-profile`: `profile`, an enabled coding-agent profile, and an optional `model` that it accepts. Without `model`, the judge uses the profile's smallest model. Without `watch.judge`, it uses the profile of a new session in the watch's directory. See `{{CMD}} watch --guide`.
 
-  A Claude Code or Pi profile with a small model is recommended. Because the judge reads untrusted command output, Pi runs without tools, extensions, skills or MCP servers, and Claude Code disables tools, MCP servers and user, project and plugin hooks (managed hooks remain enabled). Codex and Antigravity retain some tools, MCP servers and hooks. Grok Build retains some tools and hooks but denies MCP calls. A small model keeps each judgment cheap. This recommendation sets no default and refuses no harness.
+  A Claude Code or Pi profile with a small model is recommended. Because the judge reads untrusted command output, Pi runs without tools, extensions, skills or MCP servers, and Claude Code disables tools, MCP servers and user, project and plugin hooks (managed hooks remain enabled). Codex, Antigravity and Grok Build retain some tools and hooks and can start configured MCP servers. Grok Build denies MCP tool calls, but local servers can still launch and remote servers can still receive connections at startup. A small model keeps each judgment cheap. This recommendation sets no default and refuses no harness.
 
 ```json
 {
@@ -221,6 +221,8 @@ A selector that holds `{latest}` is a pattern, in a `modelAliases` target or a `
 The memory keeps the model list of each harness and profile, so a `{latest}` pattern needs no catalog command at each launch. A Pi extension can add models, and Pi loads the project extensions from `.pi` in its working directory. So a working directory that holds `.pi` has its own Pi lists. A launch reads the native CLI version (`codex --version`, `pi --version`, `agy --version` or `grok --version`), then resolves from the remembered list. The catalog command runs again when the list is missing, on the first use of a day, after an upgrade of the native CLI or a change of its native directory, and when the list cannot resolve the pattern. When the command fails, the list of the same native directory still serves if it resolves the pattern.
 
 `{{CMD}} code models [--profile <name>] [--refresh]` shows the accepted names of each enabled profile, or of the given one, and the model each name selects in the remembered list. `--refresh` looks the lists up again first, and exits with 1 when a pattern has no single match. A fixed selector is shown as written: the first launch checks it.
+
+After switching Grok teams in the same `GROK_HOME`, run `{{CMD}} code models --profile <name> --refresh` for the affected profile. The remembered list can still contain the previous team's models that day. Omit `--profile` if you use the built-in profile.
 
 The CLI works without the memory. When the file cannot be opened, read or written, or comes from a newer CLI, the CLI leaves it untouched and runs the catalog command at each launch. `{{CMD}} code models` reports the reason.
 

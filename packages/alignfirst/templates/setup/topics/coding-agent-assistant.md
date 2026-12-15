@@ -54,7 +54,7 @@ Check a declaration with `{{CMD}} code models --refresh --profile <name>`: it lo
 
 ### The judge of command watches
 
-Propose `watch.judge` to the developer, with a Claude Code or Pi profile and a small model, such as `"watch": { "judge": { "profile": "claude-personal", "model": "haiku" } }`. The judge reads untrusted command output. Codex, Antigravity and Grok Build retain some tools and hooks. The developer decides; see `watch.judge` in `{{CMD}} setup guide settings`.
+Propose `watch.judge` to the developer, with a Claude Code or Pi profile and a small model, such as `"watch": { "judge": { "profile": "claude-personal", "model": "haiku" } }`. The judge reads untrusted command output. The developer decides; see the tool, MCP and hook limits under `watch.judge` in `{{CMD}} setup guide settings`.
 
 ### Credentials
 
@@ -265,4 +265,4 @@ A delegated run uses `--permission-mode auto`: Grok evaluates tool calls without
 
 In the main checkout, have the developer run `grok inspect` under the agent's effective configuration and check `Project trusted`. If the developer trusts the checkout, they can grant trust there with `grok --trust` or `/hooks-trust` in a Grok session. Trust in the main checkout covers its linked worktrees. Trust in their parent directory does not. Without saved trust, Grok skips `AGENTS.md`, project skills, project hooks and project MCP servers. AlignFirst neither checks nor grants trust at launch.
 
-A new run in auto mode adds its companion with `--add-dir`. Grok rejects the launch if the working directory and all added folders are siblings. Put the companion under a different parent. Resumes keep the directories from the original native session: start a new session to include a companion added later.
+A new run in auto mode adds its companion with `--add-dir`. AlignFirst rejects sibling companions before reserving a ticket or writing a session record because Grok requires different parent directories. Put the companion under a different parent and update its registration. Resumes keep the directories from the original native session: start a new session to include a companion added later.

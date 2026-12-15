@@ -17,6 +17,7 @@ const BASE: RunConfig = {
 };
 const START = [
   "-p",
+  "--verbatim",
   "--output-format",
   "streaming-messages-json",
   "--background-wait-timeout",
