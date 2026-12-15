@@ -39,8 +39,10 @@ import { compareVersions } from "../install/version-order.js";
 import { parseCommandArgs } from "../parse-args.js";
 import { CLI_VERSION_PATTERN } from "../settings.js";
 import { updateSettingsFile } from "../settings-write.js";
-import { renderSkillsInstall } from "../setup/topics.js";
-import { callerInvocation, skillsCommand } from "../skills.js";
+import { DEFAULT_SKILLS } from "../skills.js";
+import { refreshSkills } from "../skills/operations.js";
+import { type SkillsReport, skippedReport } from "../skills/report.js";
+import { runSkillsStep, writeSkillsStep } from "../skills/step.js";
 
 const ENABLED_SETTINGS = ["autoUpdate", "preferInstalled"];
 const YES_ANSWERS = ["", "y", "yes"];
@@ -49,16 +51,17 @@ const NO_ANSWERS = ["n", "no"];
 interface InstallOptions {
   version?: string;
   noLink: boolean;
+  noSkills: boolean;
 }
 
 export async function runInstall(ctx: CommandContext, args: string[]): Promise<number> {
-  const usage = `Usage: ${ctx.runnerForm} install [<version>] [--no-link]\n`;
+  const usage = `Usage: ${ctx.runnerForm} install [<version>] [--no-link] [--no-skills]\n`;
   const options = parseInstallArgs(ctx, args, usage);
   if (options === undefined) return 0;
   try {
     assertSupportedPlatform();
     const store = storeOf(ctx.home);
-    if (options.version === undefined) await setUpInstall(ctx, store, options.noLink);
+    if (options.version === undefined) await setUpInstall(ctx, store, options);
     else await addVersion(ctx, store, options.version);
   } catch (error) {
     throw toPrefixedCliError(error);
@@ -77,6 +80,7 @@ function parseInstallArgs(
       options: {
         help: { type: "boolean", short: "h", default: false },
         "no-link": { type: "boolean", default: false },
+        "no-skills": { type: "boolean", default: false },
       },
       strict: true,
       allowPositionals: true,
@@ -91,7 +95,7 @@ function parseInstallArgs(
   const [version] = positionals;
   if (version !== undefined && !CLI_VERSION_PATTERN.test(version))
     throw new CliError(`Error: ${version} is not an exact version, such as 1.2.3.\n\n${usage}`);
-  return { version, noLink: values["no-link"] };
+  return { version, noLink: values["no-link"], noSkills: values["no-skills"] };
 }
 
 function assertSupportedPlatform(): void {
@@ -104,13 +108,17 @@ function assertSupportedPlatform(): void {
 
 /**
  * In one hold of the store lock: enables the installed CLI in the settings, adds the running
- * release, makes it the default unless a newer complete release is, links it, then writes the
- * install record, which completes the install.
+ * release, makes it the default unless a newer complete release is, links it, writes the install
+ * record, which completes the install, then installs the skills of the running release.
  */
-async function setUpInstall(ctx: CommandContext, store: Store, noLink: boolean): Promise<void> {
+async function setUpInstall(
+  ctx: CommandContext,
+  store: Store,
+  { noLink, noSkills }: InstallOptions,
+): Promise<void> {
   const runtime = runningRuntime();
   const installed: RuntimeRecord = { kind: runtime.kind, path: realpathSync(runtime.path) };
-  const { defaultVersion, entry } = await withStoreLock(store, () => {
+  const { defaultVersion, entry, skills } = await withStoreLock(store, () => {
     // First: an invalid settings file fails before any change to the store. Without a complete
     // install, both settings have no effect.
     enableInstalledCli(ctx.home);
@@ -126,9 +134,10 @@ async function setUpInstall(ctx: CommandContext, store: Store, noLink: boolean):
       runtime: installed,
       ...(entry === undefined ? {} : { pathEntry: entry }),
     });
-    return { defaultVersion, entry };
+    return { defaultVersion, entry, skills: installDefaultSkills(ctx, noSkills) };
   });
-  writeInstalled(ctx, store, defaultVersion, installed, entry, noLink);
+  writeInstalled(ctx, store, { defaultVersion, runtime: installed, entry, noLink, noSkills });
+  writeSkillsStep(ctx, skills);
   const pathStep = await preparePathStep(ctx, store, entry);
   writeNextSteps(ctx, pathStep);
 }
@@ -172,21 +181,34 @@ function enableInstalledCli(home: string): void {
   });
 }
 
+/** Requires the store lock and the install record. */
+function installDefaultSkills(ctx: CommandContext, noSkills: boolean): SkillsReport {
+  if (noSkills) return skippedReport("--no-skills was given");
+  return runSkillsStep(() => refreshSkills(ctx, DEFAULT_SKILLS));
+}
+
+interface InstalledSummary {
+  defaultVersion: string;
+  runtime: RuntimeRecord;
+  entry: string | undefined;
+  noLink: boolean;
+  noSkills: boolean;
+}
+
 function writeInstalled(
   ctx: CommandContext,
   store: Store,
-  defaultVersion: string,
-  runtime: RuntimeRecord,
-  entry: string | undefined,
-  noLink: boolean,
+  { defaultVersion, runtime, entry, noLink, noSkills }: InstalledSummary,
 ): void {
   const lines = [`Installed alignfirst ${ctx.version} in ${store.root}.`];
   if (defaultVersion !== ctx.version)
     lines.push(`The default release stays ${defaultVersion}, the newer one.`);
   lines.push(`Launcher: ${store.launcher}`);
   lines.push(formatRuntimeLine(runtime));
-  if (ctx.invocation?.manager === "bun" && runtime.kind === "node")
-    lines.push(`To run it on Bun: bunx --bun alignfirst install${noLink ? " --no-link" : ""}`);
+  if (ctx.invocation?.manager === "bun" && runtime.kind === "node") {
+    const options = `${noLink ? " --no-link" : ""}${noSkills ? " --no-skills" : ""}`;
+    lines.push(`To run it on Bun: bunx --bun alignfirst install${options}`);
+  }
   if (entry !== undefined) lines.push(`Linked as ${entry}.`);
   ctx.stdout.write(`${lines.join("\n")}\n`);
 }
@@ -269,15 +291,8 @@ async function confirm(ctx: CommandContext, question: string): Promise<boolean> 
 }
 
 function writeNextSteps(ctx: CommandContext, pathStep: string[]): void {
-  const skillsInstall = renderSkillsInstall(skillsCommand(callerInvocation(ctx)));
-  const lines = [
-    "",
-    "Next steps:",
-    ...pathStep,
-    "- Install the skills:",
-    `  ${skillsInstall.replaceAll("\n", "\n  ")}`,
-  ];
-  ctx.stdout.write(`${lines.join("\n")}\n`);
+  if (pathStep.length === 0) return;
+  ctx.stdout.write(`${["", "Next steps:", ...pathStep].join("\n")}\n`);
 }
 
 /** Adds one exact release to an existing install, and changes nothing else. */

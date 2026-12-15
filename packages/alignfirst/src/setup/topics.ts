@@ -168,7 +168,7 @@ function readSetupTemplate(path: string): string {
 }
 
 /** Installs the default variant of the skills. */
-export function renderSkillsInstall(launcher: InvocationCommand): string {
+function renderSkillsInstall(launcher: InvocationCommand): string {
   const install = renderCommand(launcher, ["add", SKILLS_SOURCE, "--global", "--yes"]);
   const skills = [...COMMAND_SKILLS, ASSISTANT_SKILL, DISPATCHER_SKILL].map(
     (name) => `--skill ${name}`,

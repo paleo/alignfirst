@@ -14,7 +14,6 @@ import { basename, dirname, join, relative } from "node:path";
 
 import type { CommandContext } from "../context.js";
 import { isNodeError } from "../errors.js";
-import { settingsFilePath } from "../settings.js";
 import { COMMAND_SKILLS, MANAGED_SKILLS } from "../skills.js";
 import {
   type ClaudeDirectory,
@@ -23,7 +22,12 @@ import {
   isSkillInstalled,
   resolveClaudeDirectories,
 } from "./locations.js";
-import { type SkillsManagement, skillsManagementOf } from "./management.js";
+import {
+  describeConflict,
+  skillsManagementOf,
+  type UnmanagedState,
+  unmanagedReason,
+} from "./management.js";
 import {
   type ClaudeDirectoryOutcome,
   emptyReport,
@@ -47,19 +51,11 @@ export function refreshSkills(ctx: CommandContext, names: readonly string[]): Sk
   return applySkills(ctx, names);
 }
 
-/** Why the skills stay as they are, in the `disabled` and `conflict` states. */
-function unmanagedReport(
-  ctx: CommandContext,
-  management: Exclude<SkillsManagement, { state: "managed" }>,
-): SkillsReport {
-  if (management.state === "disabled")
-    return skippedReport(`manageSkills is false in ${management.settingsPath}`);
-  const { lock } = management;
-  return skippedReport(`the npx skills lock ${lock.path} tracks AlignFirst skills`, [
-    `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them. ` +
-      `Run \`${ctx.form} skills install\` to let AlignFirst take them over, or set ` +
-      `manageSkills: false in ${settingsFilePath(ctx.home)} to keep npx skills.`,
-  ]);
+/** In the `disabled` and `conflict` states, the skills stay as they are; a conflict warns. */
+function unmanagedReport(ctx: CommandContext, management: UnmanagedState): SkillsReport {
+  const reason = unmanagedReason(management);
+  if (management.state === "disabled") return skippedReport(reason);
+  return skippedReport(reason, [describeConflict(ctx, management.lock)]);
 }
 
 /**
@@ -203,6 +199,20 @@ function listUntouched(
         ? `missing, install it with \`${ctx.form} skills install\``
         : "not installed",
   }));
+}
+
+/**
+ * The skills step of `uninstall`: removes every installed managed skill in the `managed` state
+ * only. Requires the store lock; leaves the `npx skills` lock alone.
+ */
+export function removeManagedSkills(ctx: CommandContext): SkillsReport {
+  const management = skillsManagementOf(ctx);
+  if (management.state !== "managed")
+    return skippedReport(`${unmanagedReason(management)}, so the skills stay`);
+  return removeSkills(
+    ctx,
+    MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name)),
+  );
 }
 
 /**

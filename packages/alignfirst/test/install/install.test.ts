@@ -2,6 +2,7 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -17,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Input } from "../../src/context.js";
 import { releaseBin, releaseCli, type Store, storeOf } from "../../src/install/store.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
+import { DEFAULT_SKILLS } from "../../src/skills.js";
 import { makeTempDir, NPX_ENV, packageVersion, runMain, writeSettings } from "../helpers.js";
 
 // The exit code of the stub release: a redirected call returns it.
@@ -81,6 +83,37 @@ describe("install", () => {
     expect(runtimeLine).toContain(realpathSync(process.execPath));
     const hintLine = lines.find((line) => line.startsWith("To run it on Bun:"));
     expect(hintLine).toBe(expectedHint);
+  });
+});
+
+describe("install skills step", () => {
+  it("installs the default set and no optional skill", async () => {
+    writeStubRelease(packageVersion);
+    const result = await install(["--no-link"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(installedSkills()).toEqual([...DEFAULT_SKILLS].sort());
+  });
+
+  it("writes no skill with --no-skills", async () => {
+    writeStubRelease(packageVersion);
+    const result = await install(["--no-link", "--no-skills"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(installedSkills()).toEqual([]);
+  });
+
+  it("leaves the skills and the npx skills lock alone when the lock tracks a managed skill", async () => {
+    writeStubRelease(packageVersion);
+    const lock = join(home, ".agents", ".skill-lock.json");
+    mkdirSync(join(home, ".agents"), { recursive: true });
+    writeFileSync(
+      lock,
+      JSON.stringify({ version: 3, skills: { alspec: { source: "paleo/alignfirst" } } }),
+    );
+    const before = readFileSync(lock, "utf8");
+    const result = await install(["--no-link"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(installedSkills()).toEqual([]);
+    expect(readFileSync(lock, "utf8")).toBe(before);
   });
 });
 
@@ -154,7 +187,40 @@ describe("uninstall", () => {
     expect((await uninstall).code).toBe(0);
     expect(readSettings().preferInstalled).toBeUndefined();
   });
+
+  it("removes the managed skills and keeps a foreign one", async () => {
+    writeStubRelease(packageVersion);
+    expect((await install(["--no-link"])).code).toBe(0);
+    const foreign = join(home, ".agents", "skills", "foreign");
+    mkdirSync(foreign);
+    writeFileSync(join(foreign, "SKILL.md"), "foreign\n");
+    const result = await runMain(["uninstall"], { cwd: home, home, env: {} });
+    expect(result.code, result.stderr).toBe(0);
+    expect(installedSkills()).toEqual(["foreign"]);
+  });
+
+  it("keeps every skill when manageSkills is false", async () => {
+    writeStubRelease(packageVersion);
+    expect((await install(["--no-link"])).code).toBe(0);
+    writeSettings(home, { manageSkills: false });
+    const result = await runMain(["uninstall"], { cwd: home, home, env: {} });
+    expect(result.code, result.stderr).toBe(0);
+    expect(installedSkills()).toEqual([...DEFAULT_SKILLS].sort());
+  });
 });
+
+function install(args: string[]) {
+  return runMain(["install", ...args], { cwd: home, home, env: { PATH: "" } });
+}
+
+/** The folders of `~/.agents/skills` that hold a `SKILL.md`. */
+function installedSkills(): string[] {
+  const root = join(home, ".agents", "skills");
+  if (!existsSync(root)) return [];
+  return readdirSync(root)
+    .filter((name) => existsSync(join(root, name, "SKILL.md")))
+    .sort();
+}
 
 function terminal(answer: string): Input {
   return Object.assign(Readable.from([answer]), { isTTY: true });

@@ -1,5 +1,5 @@
 import type { CommandContext } from "../context.js";
-import { assertSettingValid, settingsOf } from "../settings.js";
+import { assertSettingValid, settingsFilePath, settingsOf } from "../settings.js";
 import { type NpxSkillsLock, readNpxSkillsLock } from "./npx-skills-lock.js";
 
 /** Who manages the skills. Every skill flow obeys it. */
@@ -8,6 +8,8 @@ export type SkillsManagement =
   | { state: "disabled"; settingsPath: string }
   | { state: "conflict"; lock: NpxSkillsLock };
 
+export type UnmanagedState = Exclude<SkillsManagement, { state: "managed" }>;
+
 /** Fails on an invalid `manageSkills`: it never counts as `true`. */
 export function skillsManagementOf(ctx: CommandContext): SkillsManagement {
   const settings = settingsOf(ctx);
@@ -15,4 +17,23 @@ export function skillsManagementOf(ctx: CommandContext): SkillsManagement {
   if (settings.manageSkills === false) return { state: "disabled", settingsPath: settings.path };
   const lock = readNpxSkillsLock(ctx);
   return lock.managedEntries.length > 0 ? { state: "conflict", lock } : { state: "managed" };
+}
+
+/** Why AlignFirst leaves the skills alone. */
+export function unmanagedReason(management: UnmanagedState): string {
+  return management.state === "disabled"
+    ? `manageSkills is false in ${management.settingsPath}`
+    : `the npx skills lock ${management.lock.path} tracks AlignFirst skills`;
+}
+
+/** The two ways out of a conflict. */
+export function describeConflict(
+  ctx: Pick<CommandContext, "form" | "home">,
+  lock: NpxSkillsLock,
+): string {
+  return (
+    `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them. ` +
+    `Run \`${ctx.form} skills install\` to let AlignFirst take them over, or set ` +
+    `manageSkills: false in ${settingsFilePath(ctx.home)} to keep npx skills.`
+  );
 }

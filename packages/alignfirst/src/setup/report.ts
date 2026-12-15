@@ -27,7 +27,7 @@ import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import { layoutOf, type ProjectLayout, projectRoot, registryPath } from "../project-layout.js";
 import { loadAssistantSettings } from "../settings.js";
-import { findInstalledSkill, resolveSkillRoots } from "../skills.js";
+import { resolveSkillRoots } from "../skills.js";
 import {
   describeInstructions,
   describeLegacySections,
@@ -41,7 +41,6 @@ const LOCKFILES = [
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
 ] as const;
-const PASEO_SKILL = "paseo-alignfirst-workspace";
 const CODING_AGENT_EXECUTABLES = ["claude", "codex", "pi", "agy"];
 
 interface LegacySignal {
@@ -302,15 +301,9 @@ function legacyRuntimeSignals(ctx: CommandContext): LegacySignal[] {
 }
 
 function inspectSkillsState(ctx: CommandContext): string[] {
-  const paseo = findInstalledSkill(resolveSkillRoots(ctx), PASEO_SKILL);
-  const paseoText =
-    paseo === undefined
-      ? `${PASEO_SKILL} none`
-      : `${PASEO_SKILL} ${paseo.version ?? "unknown"} (${paseo.root})`;
   return [
     "on disk; the session's skill list shows availability",
     ...inspectGlobalSkills(ctx).map(({ text }) => text),
-    paseoText,
   ];
 }
 

@@ -7,8 +7,10 @@ import { writeLauncher } from "../install/launcher.js";
 import { readLatestVersion, runningRuntime } from "../install/package-manager.js";
 import { pruneStore } from "../install/prune.js";
 import {
+  releaseBin,
   requireInstall,
   type RuntimeRecord,
+  type Store,
   storeOf,
   withStoreLock,
   writeDefaultVersion,
@@ -16,6 +18,8 @@ import {
 } from "../install/store.js";
 import { parseBareCommandArgs } from "../parse-args.js";
 import { CLI_VERSION_PATTERN, peekReleaseSettings } from "../settings.js";
+import { skippedReport, writeSkillsReport } from "../skills/report.js";
+import { runSkillsUpdate } from "../skills/update-child.js";
 
 export async function runUpdate(ctx: CommandContext, args: string[]): Promise<number> {
   const usage = `Usage: ${ctx.form} update\n`;
@@ -31,7 +35,7 @@ export async function runUpdate(ctx: CommandContext, args: string[]): Promise<nu
 /**
  * Adds the `latest` release, makes it the default, records the runtime again, then prunes, in one
  * hold of the store lock: no concurrent `uninstall` or pruning can remove the release before it
- * becomes the default.
+ * becomes the default. Then, with the lock released, updates the skills through the new release.
  */
 async function update(ctx: CommandContext): Promise<void> {
   const store = storeOf(ctx.home);
@@ -61,10 +65,33 @@ async function update(ctx: CommandContext): Promise<void> {
       : `alignfirst ${latest} is the default release, after ${previous}.\n`,
   );
   if (pruned.length > 0) ctx.stdout.write(`Pruned: ${pruned.join(", ")}.\n`);
-  if (machinePin !== undefined)
-    ctx.stderr.write(
-      `Warning: cliVersion ${machinePin} in ~/.alignfirst/settings.json still selects the pinned release.\n`,
-    );
+  updateSkills(ctx, store, { runtime: installed, latest, machinePin });
+}
+
+interface SkillsUpdateSource {
+  runtime: RuntimeRecord;
+  latest: string;
+  machinePin: string | undefined;
+}
+
+/** A machine pin keeps the pinned release running: its skills stay. */
+function updateSkills(
+  ctx: CommandContext,
+  store: Store,
+  { runtime, latest, machinePin }: SkillsUpdateSource,
+): void {
+  if (machinePin === undefined) {
+    runSkillsUpdate(ctx, {
+      runtime: runtime.path,
+      bin: releaseBin(store, latest),
+      cwd: store.root,
+    });
+    return;
+  }
+  writeSkillsReport(ctx, skippedReport(`cliVersion ${machinePin} pins the CLI release`));
+  ctx.stderr.write(
+    `Warning: cliVersion ${machinePin} in ~/.alignfirst/settings.json still selects the pinned release.\n`,
+  );
 }
 
 /** The output of a failed update ends with a line that starts with `Error:`, for the diagnosis. */
