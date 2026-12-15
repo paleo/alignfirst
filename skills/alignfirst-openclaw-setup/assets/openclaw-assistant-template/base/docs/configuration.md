@@ -40,7 +40,7 @@ Save trust manually in `<agent-dir>/trust.json` for one approved parent containi
 
 ## Module contract
 
-`seed.sh` sources the three modules and calls, in order, `validate_common`, `validate_surface`, `validate_coding_agent`, then `configure_common`, `configure_surface`, `configure_coding_agent`. Each module declares its required variables (`required_*`) and its secret variables (`secret_variables_*`); the surface module also declares `surface_plugin_id`. Every setting goes through `openclaw config set`; every credential through `set_secret_ref`.
+`seed.sh` sources the three modules and calls, in order, `validate_common`, `validate_surface`, `validate_coding_agent`, then `configure_common`, `configure_surface`, `configure_coding_agent`. Each module declares its required variables (`required_*`) and its secret variables (`secret_variables_*`); the surface module also declares `surface_plugin_id`. Every setting goes through `openclaw config set`; every credential through `set_secret_ref`. The seed adds its required denials to `tools.deny` and keeps the operator's existing denials. If the seed cannot read the list, it stops rather than replacing it.
 
 The seed validates every enabled coding profile with explicit `--profile`, so a registry entry for its cwd cannot redirect validation. At runtime, `--profile` and project selection override the `openclaw` profile's `defaultAgentProfile`; provision only profiles intended to be available to this service account. Registry routing is not account authorization.
 

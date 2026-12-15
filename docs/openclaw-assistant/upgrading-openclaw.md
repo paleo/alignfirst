@@ -59,7 +59,7 @@ git clone --quiet --depth=1 --branch v<version> https://github.com/openclaw/open
 - `packages/openclaw-{test,channel-mock-core,discord-mock,slack-mock}/package.json` and `packages/service-openclaw-plugin/package.json` — the exact dev dependencies. Set them to the new version, then run `npm install` at the root: the root `package-lock.json` holds the executable the deterministic suite runs. An exact version keeps npm off the `extended-stable` line.
 - [`scripts/cli-runtimes.mjs`](../../scripts/cli-runtimes.mjs) — the OpenClaw installed by the CLI runtime acceptance.
 - [`openclaw-assistant-tests/openclaw.json`](../../openclaw-assistant-tests/openclaw.json) — the OpenAI model row under `models.providers.openai.models`. It declares the Terra model whose ID comes from `OPENCLAW_TEST_OPENAI_MODEL`. OpenClaw 2026.12.12 includes Terra in its catalog; the harness keeps the explicit row with matching input, output, context and reasoning fields. Recheck those fields against the new catalog.
-- The `peerDependencies` ranges of `service-openclaw-plugin` and `openclaw-channel-mock-core` cap the month. Read the manifests and move the cap when the release starts a new month; a peer range change needs a changeset.
+- The `peerDependencies` ranges of `service-openclaw-plugin` and the three channel mock packages cap the month. Read the manifests and move the cap when the release starts a new month. The mock ranges must also exclude hosts with a different Zod pin. A peer range change needs a changeset.
 
 The official plugins require the OpenClaw version they ship with, so the Dockerfile installs and the `openclaw` pin move together.
 
@@ -107,7 +107,7 @@ docker logs openclaw-assistant-tests-w1-gateway-1 2>&1 | grep 'failed during loa
 
 Poll the automation list to convergence with a bounded deadline. On the running 2026.12.12 harness it stabilized at `[]`. The enabled plugin list matched `plugins.allow`: `alignfirst-service`, `browser`, `codex`, `discord-mock` and `slack-mock`. The unfiltered inventory also includes disabled bundled plugins, including `skill-workshop` (`enabled: false`). A new enabled job or plugin needs investigation. The load-error check must print nothing: gateway health alone does not establish that a plugin loaded. For the Codex image constraint, see [Running the OpenClaw Tests](./running-openclaw-tests.md#configuration).
 
-Fresh deployment seed replays on 2026.12.12 created one disabled `Proactive check (main)`. Doctor migrated a previously enabled heartbeat to an enabled automation; disable or remove it on an existing deployment. The expected deployment state is no enabled automation.
+Fresh deployment seed replays on 2026.12.12 created one disabled `Proactive check (main)`. Doctor migrated a previously enabled heartbeat to an enabled automation. On an existing deployment, follow the [suppressed gateway start](../../skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/docs/operations/update-assistant.md#gateway-unit-and-suppressed-start) and verify zero enabled jobs before restarting normally.
 
 The deterministic gateway suite emitted no mock SDK deprecations. The Docker acceptance log did record an SDK warning for `loadAuthProfileStoreWithoutExternalProfiles` during Codex credential import. The call is in OpenClaw's own `extensions/codex/src/migration/auth.ts`, not in an AlignFirst mock. Recheck the upstream importer before its synchronous SDK API is removed.
 

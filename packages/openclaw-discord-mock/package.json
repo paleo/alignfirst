@@ -63,7 +63,7 @@
     "test:openclaw": "vitest run"
   },
   "peerDependencies": {
-    "openclaw": "*"
+    "openclaw": ">=2026.11.5 <2027.1.0"
   },
   "dependencies": {
     "@alignfirst/openclaw-channel-mock-core": "0.12.0"

@@ -2,6 +2,9 @@
   "gateway": {
     "mode": "local"
   },
+  "logging": {
+    "file": "/tmp/openclaw/openclaw-harness.log"
+  },
   "plugins": {
     "load": {
       "paths": [

@@ -40,7 +40,7 @@
     "test:openclaw": "vitest run"
   },
   "peerDependencies": {
-    "openclaw": ">=2026.10.5 <2027.1.0",
+    "openclaw": ">=2026.11.5 <2027.1.0",
     "zod": "4.6.7"
   },
   "dependencies": {

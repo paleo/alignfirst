@@ -113,6 +113,5 @@ RUN cd /opt/openclaw-assistant-tests/fixtures/template && \
     pnpm install --frozen-lockfile
 
 USER root
-# Agent exec uses prlimit to disable core dumps in the command and its descendants.
-RUN apk add --no-cache util-linux-misc && corepack install --global pnpm@12.14.0
+RUN corepack install --global pnpm@12.14.0
 USER assistant

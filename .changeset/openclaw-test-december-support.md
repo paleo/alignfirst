@@ -2,4 +2,4 @@
 "@alignfirst/openclaw-test": patch
 ---
 
-Updated the OpenClaw development host to 2026.12.12 and fixed gateway exec RPC startup when the package was installed with a private umask.
+Fixed agent exec and gateway log archiving for new OpenClaw 2026.12.12 harnesses. Existing configs should set `logging.file` to `/tmp/openclaw/openclaw-harness.log`.

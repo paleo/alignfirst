@@ -114,7 +114,7 @@ grep -qxF "$hook" "$HOME/.bashrc" || printf '\n%s\n' "$hook" >> "$HOME/.bashrc"
 EOS
 ```
 
-The login hook must remain after the environment bridge and any PATH assignments. The [gateway step](#gateway-unit-and-restart) installs or refreshes the systemd drop-in before restarting.
+The login hook must remain after the environment bridge and any PATH assignments. The [gateway step](#gateway-unit-and-suppressed-start) refreshes the runtime drop-in before restarting.
 
 ## AlignFirst CLI
 
@@ -138,6 +138,28 @@ sudo -i -u {{SERVICE_USER}} -- alignfirst update
 # Pinned:
 sudo -i -u {{SERVICE_USER}} -- alignfirst install <version>
 ```
+
+## Suppress scheduling during the update
+
+The deployment runs no scheduled jobs. Install this temporary gateway-only drop-in while the account is contained. Run this block before any OpenClaw update, repair or gateway install that could start the service. Resolve any custom unit or environment-file settings that override or unset `OPENCLAW_SKIP_CRON` before proceeding.
+
+```sh
+(
+  set -euo pipefail
+  sudo -H -u {{SERVICE_USER}} bash -s <<'EOS'
+set -eu
+unit_dir="$HOME/.config/systemd/user/openclaw-gateway.service.d"
+mkdir -p -m 755 "$unit_dir"
+printf '%s\n' '[Service]' 'Environment=OPENCLAW_SKIP_CRON=1' \
+  > "$unit_dir/90-alignfirst-maintenance-no-scheduling.conf"
+EOS
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reload
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user show -p Environment --value openclaw-gateway.service |
+    grep -E '(^| )OPENCLAW_SKIP_CRON=1( |$)' >/dev/null
+)
+```
+
+Proceed only if the block succeeds. Leave the drop-in in place until the live inventory confirms zero enabled jobs.
 
 ## npm packages
 
@@ -228,11 +250,11 @@ sudo /usr/local/sbin/alignfirst-assistant-maintenance config workspace -- \
 
 Read its output: every imported or removed file is a change to port into the repository.
 
-If the deployment had a heartbeat, run `openclaw doctor --fix` in the same maintenance scope, then find the migrated job with `openclaw automations list --all` and disable or remove it with `openclaw automations disable <id>` or `openclaw automations remove <id>`.
+If the deployment had a heartbeat, complete any pending heartbeat migration with `openclaw doctor --fix` in the same maintenance scope. Doctor can migrate an enabled heartbeat into an enabled automation. Retire it during the [suppressed gateway start](#gateway-unit-and-suppressed-start), since the automation commands require a live gateway.
 
 ## Re-seed
 
-Re-seed after a core bump, and whenever the `git pull` above changed anything under `infra/openclaw/`: the seed is the configuration's source of truth, and a release that adds a plugin or a tool ships as a seed change. Re-seed through [configure-assistant.md](configure-assistant.md).
+Re-seed after a core bump, and whenever the `git pull` above changed anything under `infra/openclaw/`: the seed is the configuration's source of truth, and a release that adds a plugin or a tool ships as a seed change. Follow [configure-assistant.md](configure-assistant.md) through profile verification. Skip its Apply section; the gateway stays stopped until the next section.
 
 A new OpenClaw release can retire keys the seed sets, change defaults and widen the channel plugin's declared capabilities. `config set` under the new binary rewrites the config in the current schema, and the surface module re-records the plugin consent. A `config set` that fails names a retired key: port its replacement into the seed modules before starting the gateway. The trailing interactive `openclaw doctor` shows the changed defaults; adopt them and record each one in [configuration.md](../configuration.md#stock-defaults).
 
@@ -242,21 +264,66 @@ Then check the current AlignFirst against the service settings, with or without 
 sudo -i -u {{SERVICE_USER}} -- bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst code --help >/dev/null && echo alignfirst-ok'
 ```
 
-## Gateway unit and restart
+## Gateway unit and suppressed start
 
-After an OpenClaw version bump, doctor may report a unit installed by an older version. Refresh the unit and drop-in, then restart the contained gateway. `gateway install --force` may start it early, so `start` would preserve the old process environment. The installer refuses group-writable paths ([gotchas.md](../gotchas.md#gateway-install-refuses-group-writable-systemd-paths)), hence the `chmod`:
+Refresh the unit and the permanent runtime drop-in. `gateway install --force` can start the gateway before the maintenance wrapper contains it again. Keep the scheduling drop-in loaded for both the installer and the restart. The installer [refuses group-writable paths](../gotchas.md#gateway-install-refuses-group-writable-systemd-paths).
 
 ```sh
-sudo install -d -m 755 -o {{SERVICE_USER}} -g {{SERVICE_USER}} \
-  /home/{{SERVICE_USER}}/.config/systemd/user/openclaw-gateway.service.d
-sudo -H -u {{SERVICE_USER}} bash -lc 'chmod go-w ~/.config ~/.config/systemd ~/.config/systemd/user ~/.config/systemd/user/openclaw-gateway.service ~/.config/systemd/user/openclaw-gateway.service.d'
-sudo /usr/local/sbin/alignfirst-assistant-maintenance config -- \
-  openclaw gateway install --force
-sudo install -m 644 -o {{SERVICE_USER}} -g {{SERVICE_USER}} \
-  ~/{{ADMIN_REPOSITORY_NAME}}/infra/openclaw/node-runtime/gateway-path.conf \
-  /home/{{SERVICE_USER}}/.config/systemd/user/openclaw-gateway.service.d/20-system-node-path.conf
-sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reload
-sudo -i -u {{SERVICE_USER}} -- systemctl --user restart openclaw-gateway
+(
+  set -euo pipefail
+  sudo -H -u {{SERVICE_USER}} bash -lc 'chmod go-w ~/.config ~/.config/systemd ~/.config/systemd/user ~/.config/systemd/user/openclaw-gateway.service ~/.config/systemd/user/openclaw-gateway.service.d'
+  sudo /usr/local/sbin/alignfirst-assistant-maintenance config -- \
+    openclaw gateway install --force
+  sudo install -m 644 -o {{SERVICE_USER}} -g {{SERVICE_USER}} \
+    ~/{{ADMIN_REPOSITORY_NAME}}/infra/openclaw/node-runtime/gateway-path.conf \
+    /home/{{SERVICE_USER}}/.config/systemd/user/openclaw-gateway.service.d/20-system-node-path.conf
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reexec
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reload
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user restart openclaw-gateway.service
+)
+```
+
+Once the gateway is ready, check that the live scheduler is disabled. A failed check contains the account and leaves the drop-in in place. Resolve the cause and restart with the drop-in before proceeding.
+
+```sh
+(
+  set -euo pipefail
+  if ! sudo -i -u {{SERVICE_USER}} -- openclaw automations status --json |
+      jq -es 'length == 1 and (.[0].enabled == false)'; then
+    sudo /usr/local/sbin/alignfirst-assistant-kill
+    exit 1
+  fi
+  sudo -i -u {{SERVICE_USER}} -- openclaw automations list --all
+)
+```
+
+Disable the migrated job with `sudo -i -u {{SERVICE_USER}} -- openclaw automations disable <id>`, or remove it with `sudo -i -u {{SERVICE_USER}} -- openclaw automations rm <id>`. Investigate any other enabled job and resolve it before resuming normal operation.
+
+## Verify and restart normally
+
+Recheck the live scheduler and inventory in the same block that removes the temporary drop-in. An unavailable or unrecognized inventory, or any enabled job, blocks the normal restart. Keep scheduling suppressed while investigating. If the scheduler check itself fails, contain the account before investigating.
+
+```sh
+(
+  set -euo pipefail
+  if ! sudo -i -u {{SERVICE_USER}} -- openclaw automations status --json |
+      jq -es 'length == 1 and (.[0].enabled == false)' >/dev/null; then
+    sudo /usr/local/sbin/alignfirst-assistant-kill
+    exit 1
+  fi
+  sudo -i -u {{SERVICE_USER}} -- openclaw automations list --all --json |
+    jq -es 'length == 1 and (.[0].jobs | type == "array" and all(.[]; .enabled == false))'
+  sudo /usr/local/sbin/alignfirst-assistant-kill
+  sudo -i -u {{SERVICE_USER}} -- rm -- \
+    /home/{{SERVICE_USER}}/.config/systemd/user/openclaw-gateway.service.d/90-alignfirst-maintenance-no-scheduling.conf
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reload
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user restart openclaw-gateway.service
+)
+```
+
+After a successful normal restart, verify the runtime:
+
+```sh
 sudo -i -u {{SERVICE_USER}} -- systemctl --user cat openclaw-gateway.service
 sudo -i -u {{SERVICE_USER}} -- systemctl --user show -p KillMode --value openclaw-gateway.service
 gateway_pid=$(sudo -i -u {{SERVICE_USER}} -- systemctl --user show -p MainPID --value openclaw-gateway.service)

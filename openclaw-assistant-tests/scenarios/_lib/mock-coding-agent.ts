@@ -11,6 +11,10 @@ import { FIXTURE_PROJECT_PATHS } from "./project-fixtures.ts";
 
 const CODING_PROTOCOL_RE =
   /^Run `(?:npx -y )?alignfirst guide (spec|plan|aad|description|review|merge)` and follow the protocol\./u;
+const CODING_TICKET_RE = /^ Ticket ID = ([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\.(?:\s|$)/u;
+const REQUEST_REFERENCE_RE = /^[\t ]*Request:[\t ]*`([^`\r\n]+)`/mu;
+const REQUEST_PATH_RE = /^\.plans\/([^/]+)\/[A-Z][1-9]\d*-request\.md$/u;
+const FIXTURE_CHECKS = ["test", "lint"] as const;
 
 // The coding agent's completion result, written into the `alignfirst code` session file's
 // `---- Result ----` block. A real coding agent's result describes the task it
@@ -46,8 +50,9 @@ const GENERIC_VERIFY_RESULT =
 const LOG_REVIEW_RESULT =
   "Reviewed .data/logs/dev-server.log. No errors, warnings, or unusual behavior found.";
 
-const VERIFICATION_INTENT_RE =
-  /manual(?:ly)?\s+(?:test|verify|check)|\b(?:test|verify)\b[\s\S]*\b(?:change|button|page|fix|feature)\b|\b(?:perform|complete|run)(?: [\w-]+){0,4} verification\b|\bexercise the (?:UI|interface)\b/i;
+const VERIFICATION_REQUEST_RE =
+  /^(?:(?:please|also|and|then|independently)\s+)*(?:(?:can|could|would) you\s+)?(?:manually\s+(?:test|verify|check)\b|(?:perform|complete|run)(?: [\w-]+){0,4} (?:verification|manual test)\b|exercise the (?:UI|interface)\b|(?:test|verify|check)\b.*\b(?:change|button|page|fix|feature|app|UI|interface)\b)/iu;
+const LOG_SUBJECT_RE = /\b(?:logs?|journal)\b/iu;
 const LOG_REVIEW_INTENT_RE =
   /\b(?:inspect|review|check|read|analy[sz]e)\b[\s\S]{0,160}\b(?:logs?|journal)\b|\b(?:logs?|journal)\b[\s\S]{0,160}\b(?:errors?|warnings?|unusual)\b/iu;
 const PUSH_REQUEST_RE =
@@ -488,11 +493,7 @@ export function setupCodingAgentMock(
           resultText = codingResultFor(task);
           await commitMockCodingChange(ctx, cwd, task, stderr);
           if (isFixtureWorktreePath(cwd) && codingEditFor(task) !== GENERIC_EDIT) {
-            const checks = await ctx.execInGateway(["npm", "test"], { cwd, timeoutMs: 30_000 });
-            resultText +=
-              checks.exitCode === 0
-                ? " Automated checks: npm test passed."
-                : ` Automated checks: npm test failed (exit ${checks.exitCode}).`;
+            resultText += ` Automated checks: ${await runFixtureChecks(ctx, cwd)}`;
           }
           const published = await pushMockFixtureBranch(ctx, cwd, prompt);
           if (published !== undefined) resultText += ` ${published}`;
@@ -662,6 +663,19 @@ export function setupCodingAgentMock(
   };
 }
 
+async function runFixtureChecks(
+  ctx: Pick<ScenarioContext, "execInGateway">,
+  cwd: string,
+): Promise<string> {
+  const reports: string[] = [];
+  for (const script of FIXTURE_CHECKS) {
+    const { exitCode } = await ctx.execInGateway(["pnpm", script], { cwd, timeoutMs: 30_000 });
+    const outcome = exitCode === 0 ? "passed" : `failed (exit ${exitCode})`;
+    reports.push(`pnpm ${script} ${outcome}.`);
+  }
+  return reports.join(" ");
+}
+
 async function mockFollowUp(
   ctx: Pick<ScenarioContext, "execInGateway">,
   cwd: string,
@@ -669,11 +683,18 @@ async function mockFollowUp(
 ): Promise<string | undefined> {
   const instruction = currentInstruction(prompt);
   const results: string[] = [];
-  if (VERIFICATION_INTENT_RE.test(instruction)) results.push(verificationResultFor(instruction));
+  if (requestsFixtureVerification(instruction)) results.push(verificationResultFor(instruction));
   if (isLogReviewPrompt(instruction)) results.push(LOG_REVIEW_RESULT);
   const publication = await pushMockFixtureBranch(ctx, cwd, instruction);
   if (publication !== undefined) results.push(publication);
   return results.length === 0 ? undefined : results.join(" ");
+}
+
+function requestsFixtureVerification(instruction: string): boolean {
+  return instruction.split(/\r?\n+|(?<=[.!?])\s+|[;:,]\s+|\s+(?:and|then)\s+/iu).some((clause) => {
+    const [action] = clause.trimStart().split(/\s+(?:from|after|during|following)\s+/iu, 1);
+    return VERIFICATION_REQUEST_RE.test(action) && !LOG_SUBJECT_RE.test(action);
+  });
 }
 
 async function readCodingTask(
@@ -682,9 +703,7 @@ async function readCodingTask(
   prompt: string,
 ): Promise<string> {
   const instruction = currentInstruction(prompt);
-  const ticketId = /\bTicket ID = ([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\./u.exec(instruction)?.[1];
-  if (ticketId === undefined) return instruction;
-  const request = await readTicketRequest(ctx, cwd, instruction, ticketId);
+  const request = await readTicketRequest(ctx, cwd, instruction);
   return request === undefined ? instruction : `${instruction}\n\n${request.contents}`;
 }
 
@@ -696,21 +715,36 @@ async function readTicketRequest(
   ctx: Pick<ScenarioContext, "execInGateway">,
   cwd: string,
   instruction: string,
-  ticketId: string,
+  expectedTicketId?: string,
 ): Promise<{ path: string; contents: string } | undefined> {
-  const path = `.plans/${ticketId}/A1-request.md`;
+  const path = REQUEST_REFERENCE_RE.exec(instruction)?.[1];
+  if (path === undefined) return;
+  const protocol = CODING_PROTOCOL_RE.exec(instruction)?.[0];
+  const ticketId =
+    protocol === undefined
+      ? undefined
+      : CODING_TICKET_RE.exec(instruction.slice(protocol.length))?.[1];
   if (
-    !instruction.split("\n").some((line) => line.trimStart().startsWith(`Request: \`${path}\``))
+    ticketId === undefined ||
+    (expectedTicketId !== undefined && ticketId !== expectedTicketId) ||
+    REQUEST_PATH_RE.exec(path)?.[1] !== ticketId
   ) {
-    return;
+    throw new Error(`Delegated request is not a request file for the expected ticket: ${path}`);
   }
   const result = await ctx.execInGateway(
     [
       "node",
       "--input-type=module",
       "-e",
-      'import { readFileSync } from "node:fs"; process.stdout.write(readFileSync(process.argv[1]))',
+      `import { readFileSync, realpathSync, statSync } from "node:fs";
+       import { dirname, join } from "node:path";
+       const [request, ticketId] = process.argv.slice(1);
+       const ticketDir = join(realpathSync(".plans"), ticketId);
+       const path = realpathSync(request);
+       if (dirname(path) !== ticketDir || !statSync(path).isFile()) process.exit(1);
+       process.stdout.write(readFileSync(path));`,
       path,
+      ticketId,
     ],
     { cwd },
   );

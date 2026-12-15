@@ -139,11 +139,11 @@ configure_common() {
 
   echo "[seed] tools"
   set_scalar tools.profile coding
-  # The coding profile omits these tools; the playbook needs all three.
-  set_json tools.alsoAllow '["message","browser","thread_handoff"]'
   # These tools can start model runs outside the current turn.
-  set_json tools.deny \
+  merge_tool_denials \
     '["automations","create_goal","image_generate","sessions_create","sessions_send","sessions_spawn"]'
+  # The coding profile omits these tools; the playbook needs all three unless the operator denies them.
+  set_json tools.alsoAllow '["message","browser","thread_handoff"]'
   # The handoff and reply contract must stay visible on every turn: a tool behind Tool Search or
   # the Code Mode bridge is one the model can forget to call. Both default on.
   set_json tools.toolSearch false
@@ -193,4 +193,17 @@ configure_common() {
   # the runbook 04 shows the form.
   set_json plugins.allow \
     "[\"$surface_plugin_id\",\"$RUNTIME_PROVIDER\",\"browser\",\"alignfirst-service\"]"
+}
+
+merge_tool_denials() {
+  local tools merged
+  # tools.profile was just set, so tools must exist; only a missing deny key means no denials.
+  tools=$(openclaw config get tools --json) || return 1
+  merged=$(jq -cs --argjson required "$1" '
+    if length != 1 or (.[0] | type) != "object" then error("Expected one tools object") else .[0] end
+    | if has("deny") then .deny else [] end
+    | if type != "array" or any(.[]; type != "string") then error("Invalid tools.deny list")
+      else . + ($required - .) end
+  ' <<< "$tools") || return 1
+  set_json tools.deny "$merged"
 }

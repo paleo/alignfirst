@@ -1,14 +1,14 @@
 # Consumer-agnostic base for the openclaw-test runner stack. Built locally by the CLI
 # (`openclaw-test env build`) and tagged `paleo/openclaw-test-base:<pkg-version>`.
-# Ships: Node + `shadow` (for the UID/GID dance), the mock-cli shim binary (no
-# per-command symlinks — consumers add their own), and the exec RPC watcher.
+# Ships Node, `shadow` for UID/GID setup, `prlimit` for OpenClaw agent exec,
+# the mock-cli shim (consumers add per-command symlinks), and the exec RPC watcher.
 # The consumer's project `Dockerfile` does `FROM paleo/openclaw-test-base:${OPENCLAW_TEST_BASE_TAG}`
 # and adds whatever else the fixture needs (e.g. git, pnpm via corepack, mock symlinks).
 # Build context: this package's directory (so `dist/mock-cli-shim.js` is COPY-able).
 
 FROM node:26-alpine
 
-RUN apk add --no-cache shadow
+RUN apk add --no-cache shadow util-linux-misc
 
 ARG ASSISTANT_UID=1000
 ARG ASSISTANT_GID=1000

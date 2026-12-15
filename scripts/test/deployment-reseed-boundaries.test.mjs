@@ -96,6 +96,38 @@ for (const agent of Object.keys(agents)) {
   });
 }
 
+test("the seed adds required tool denials without removing the operator's denials", () => {
+  withFixture("pi", (f) => {
+    const required = [
+      "automations",
+      "create_goal",
+      "image_generate",
+      "sessions_create",
+      "sessions_send",
+      "sessions_spawn",
+    ];
+    const operator = ["browser", "sessions_send"];
+    const initial = f.seedToolDenials(JSON.stringify({ deny: operator }));
+    assert.deepEqual(initial, [
+      ...operator,
+      ...required.filter((tool) => !operator.includes(tool)),
+    ]);
+    assert.deepEqual(f.seedToolDenials(JSON.stringify({ deny: initial })), initial);
+    assert.deepEqual(f.seedToolDenials("{}"), required);
+  });
+});
+
+test("the seed never writes tool denials from a failed read or an invalid list", () => {
+  withFixture("pi", (f) => {
+    for (const [payload, readStatus] of [
+      ['{"deny":["browser"]}', 1],
+      ['{"deny":["browser",false]}', 0],
+    ]) {
+      assert.equal(f.seedToolDenials(payload, readStatus, 1), undefined);
+    }
+  });
+});
+
 test("Pi rejects reserved fnm overlaps before any mutation", () => {
   for (const declaration of [
     "~/.local/share/fnm",
@@ -188,7 +220,18 @@ function withFixture(agent, callback) {
       }),
     );
     writeFileSync(journal, "");
-    for (const name of ["bash", "dirname", "sed", "tr", "cmp", "mktemp", "rm", "jq"])
+    for (const name of [
+      "bash",
+      "dirname",
+      "sed",
+      "tr",
+      "cmp",
+      "mktemp",
+      "rm",
+      "jq",
+      "find",
+      "grep",
+    ])
       symlinkSync(`/usr/bin/${name}`, join(bin, name));
     symlinkSync(process.execPath, join(bin, "node"));
     installStandIns(bin, ["id", ["install", "install.mjs"], "chown", "chmod", "chattr"]);
@@ -230,6 +273,35 @@ function withFixture(agent, callback) {
         "service",
         expected,
       );
+    f.seedToolDenials = (payload, readStatus = 0, expected = 0) => {
+      const written = join(home, "written-denials.json");
+      rmSync(written, { force: true });
+      f.run(
+        "/bin/bash",
+        [
+          "-euo",
+          "pipefail",
+          "-c",
+          `source "$1"
+          payload=$2 read_status=$3
+          openclaw() {
+            case "$1 $2 $3" in
+              'config get tools') printf '%s' "$payload"; return "$read_status" ;;
+              'config set tools.deny') printf '%s' "$5" > "$HOME/written-denials.json" ;;
+            esac
+          }
+          RUNTIME_PROVIDER=fixture RUNTIME_MODEL=fixture surface_plugin_id=fixture \\
+            GATEWAY_DASHBOARD_ORIGIN=http://localhost configure_common`,
+          "fixture",
+          join(infra, "seed/common.sh"),
+          payload,
+          String(readStatus),
+        ],
+        "service",
+        expected,
+      );
+      if (existsSync(written)) return JSON.parse(readFileSync(written, "utf8"));
+    };
     callback(f);
   } finally {
     rmSync(root, { recursive: true, force: true });

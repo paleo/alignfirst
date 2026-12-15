@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -98,77 +98,85 @@ test("recognizes the active protocol after catchup and ignores historical instru
   );
 });
 
-test("a referenced ticket request is judged from the coding worktree, not its filename", async (t) => {
-  const cwd = mkdtempSync(join(tmpdir(), "harness-delegated-request-"));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+test("the judge reads the allocated request through the worktree's shared plans link", async (t) => {
+  const { cwd, judged, judge } = createRequestFixture(t);
   const ticketId = "ABC-010";
-  const request = `.plans/${ticketId}/A1-request.md`;
-  const stdin = `Run \`alignfirst guide aad\` and follow the protocol. Ticket ID = ${ticketId}.\n\nRequest: \`${request}\``;
-  const argv = ["exec", "--json", "--sandbox", "workspace-write", "-"];
-  const ts = new Date().toISOString();
-  const entry = {
-    kind: "cliMock" as const,
-    entrySeq: 1,
-    ts,
-    call: {
-      cli: "codex",
-      argv,
-      cwd,
-      stdin,
-      stdout: "",
-      stderr: "",
-      exitCode: 0,
-      startedAt: ts,
-      durationMs: 1,
-    },
-  };
-  const call: CodingAgentCall = { agent: "codex", argv, cwd, stdin, entry };
-  const handle = {
-    selectedAgent: "codex" as const,
-    waitForCall: async () => call,
-  };
-  const judged: string[] = [];
-  const ctx: Pick<ScenarioContext, "execInGateway" | "judgeLLM" | "log"> = {
-    log: () => {},
-    execInGateway: runLocalRequestReader,
-    judgeLLM: async ({ message }) => {
-      judged.push(message);
-      return {
-        verdict: "pass",
-        reasoning: "",
-        raw: "",
-        usage: { model: "stub", inputTokens: 0, outputTokens: 0 },
-      };
-    },
-  };
-  await assert.rejects(expectCodingDelegation(ctx, handle, { ticketId }), /unreadable or empty/u);
+  const request = `.plans/${ticketId}/B3-request.md`;
+  mkdirSync(join(cwd, ".plans", ticketId));
+  const earlierTask = "Passer le bouton d’export en gras.";
+  writeFileSync(join(cwd, ".plans", ticketId, "A1-request.md"), earlierTask);
+  await assert.rejects(judge(ticketId, request));
   assert.equal(judged.length, 0);
-  mkdirSync(join(cwd, ".plans", ticketId), { recursive: true });
-  const task = "Passer le bouton d’export en gras.";
+
+  const task = "Ajouter une infobulle au bouton d’export.";
   writeFileSync(join(cwd, request), task);
-  await expectCodingDelegation(ctx, handle, { ticketId });
+  await judge(ticketId, request);
   assert.equal(judged.length, 1);
   assert.ok(judged[0]?.includes(task));
+  assert.ok(!judged[0]?.includes(earlierTask));
 });
 
-test("the mock recognizes an export task referenced by the launched protocol", async (t) => {
+test("the judge rejects request references outside the expected ticket", async (t) => {
+  const { cwd, judged, judge } = createRequestFixture(t);
+  const ticketId = "ABC-010";
+  const otherTicket = "ABC-0100";
+  mkdirSync(join(cwd, ".plans", ticketId));
+  mkdirSync(join(cwd, ".plans", otherTicket));
+  const otherRequest = `.plans/${otherTicket}/A1-request.md`;
+  writeFileSync(join(cwd, otherRequest), "Unrelated task.");
+  const symlink = `.plans/${ticketId}/A2-request.md`;
+  symlinkSync(join(cwd, otherRequest), join(cwd, symlink));
+
+  await assert.rejects(judge(otherTicket, otherRequest, ticketId), "unexpected protocol ticket");
+  await assert.rejects(judge(ticketId, otherRequest), "reference to another ticket");
+  await assert.rejects(
+    judge(ticketId, `.plans/${ticketId}/../${otherTicket}/A1-request.md`),
+    "traversal to another ticket",
+  );
+  await assert.rejects(judge(ticketId, symlink), "symlink to another ticket");
+  assert.equal(judged.length, 0);
+});
+
+test("the mock selects the A08 follow-up task from its later request, not the initial one", async (t) => {
   const fixture = createMockFixture(t, "codex", {
     onPrompt: async () => undefined,
     execInGateway: runLocalRequestReader,
   });
-  mkdirSync(join(fixture.home, ".plans", "ABC-080"), { recursive: true });
-  writeFileSync(
-    join(fixture.home, ".plans/ABC-080/A1-request.md"),
-    "Passer le bouton d’export en gras.",
-  );
+  const ticketDir = join(fixture.home, ".plans", "ABC-080");
+  mkdirSync(ticketDir, { recursive: true });
+  writeFileSync(join(ticketDir, "A1-request.md"), "Passer le bouton d’export en gras.");
+  writeFileSync(join(ticketDir, "A5-request.md"), "Ajouter une infobulle au bouton d’export.");
   const result = await fixture.run(
     "codex",
     ["exec", "--json", "--sandbox", "workspace-write", "-"],
-    "Run `alignfirst guide aad` and follow the protocol. Ticket ID = ABC-080.\n\n" +
-      "Request: `.plans/ABC-080/A1-request.md`. Implement the change and run tests.",
+    delegatedRequestPrompt("ABC-080", ".plans/ABC-080/A5-request.md"),
   );
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.match(result.stdout, /export button[^.]*bold/u);
+  assert.match(result.stdout, /Exporter les données/u);
+  assert.doesNotMatch(result.stdout, /export button[^.]*bold/u);
+});
+
+test("the A08 coding result reports both fixture checks using their actual exit codes", async (t) => {
+  const fixture = createMockFixture(t, "codex", {
+    cwd: WORKTREE,
+    onPrompt: async () => undefined,
+    execInGateway: async ([cmd, script], options) => {
+      if (cmd === "sh") return { exitCode: 0, stdout: "", stderr: "" };
+      assert.equal(cmd, "pnpm");
+      assert.equal(options?.cwd, WORKTREE);
+      assert.ok(script === "test" || script === "lint");
+      return { exitCode: script === "lint" ? 9 : 0, stdout: "", stderr: "" };
+    },
+  });
+  const result = await fixture.run(
+    "codex",
+    ["exec", "--json", "--sandbox", "workspace-write", "-"],
+    "Run `alignfirst guide aad` and follow the protocol. Ticket ID = ABC-0120.\n\n" +
+      "Make the export button bold.",
+  );
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /pnpm test passed/u);
+  assert.match(result.stdout, /pnpm lint failed \(exit 9\)/u);
 });
 
 test("the mock handles a follow-up that asks for local verification rather than another change", async (t) => {
@@ -180,26 +188,22 @@ test("the mock handles a follow-up that asks for local verification rather than 
   assert.equal(result.exitCode, 0, result.stderr);
   assert.match(result.stdout, /manually checked the change/u);
   assert.doesNotMatch(result.stdout, /committed|Reviewed .*dev-server\.log/u);
-
-  const combined = await fixture.run(
-    "codex",
-    argv,
-    "Complete local verification of ABC-080. Exercise the UI and inspect the dev server logs.",
-  );
-  assert.equal(combined.exitCode, 0, combined.stderr);
-  assert.match(combined.stdout, /manually checked the change/u);
-  assert.match(combined.stdout, /Reviewed .*dev-server\.log/u);
 });
 
-async function runLocalRequestReader(
-  ...[[cmd, ...args], opts]: Parameters<ScenarioContext["execInGateway"]>
-) {
-  assert.equal(cmd, "node");
-  assert.ok(cmd);
-  const result = spawnSync(cmd, args, { cwd: opts?.cwd, encoding: "utf8" });
-  assert.equal(result.error, undefined);
-  return { exitCode: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
-}
+test("log review reports UI verification only if the follow-up asks to perform it", async (t) => {
+  const fixture = createMockFixture(t, "codex", { onPrompt: async () => undefined });
+  const argv = ["exec", "--json", "--sandbox", "workspace-write", "-"];
+  const review = "Review the dev-server logs from the manual test of the export button";
+  for (const [prompt, verifiesUi] of [
+    [`${review}.`, false],
+    [`${review}, and exercise the UI again.`, true],
+  ] as const) {
+    const result = await fixture.run("codex", argv, prompt);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.match(result.stdout, /Reviewed .*dev-server\.log/u);
+    assert.equal(/manually checked the change/u.test(result.stdout), verifiesUi, prompt);
+  }
+});
 
 test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping", async (t) => {
   for (const [agent, adapter] of [
@@ -563,6 +567,71 @@ test("the Pi RPC front-end forwards each command as one call", { timeout: 20_000
   assert.equal(crashed.result.status, "failed");
   assert.equal(crashed.exitCode, 1);
 });
+
+function createRequestFixture(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "harness-delegated-request-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = join(root, "worktree");
+  const sharedPlans = join(root, "shared-plans");
+  mkdirSync(cwd);
+  mkdirSync(sharedPlans);
+  symlinkSync(sharedPlans, join(cwd, ".plans"));
+  const judged: string[] = [];
+  const ctx: Pick<ScenarioContext, "execInGateway" | "judgeLLM" | "log"> = {
+    log: () => {},
+    execInGateway: runLocalRequestReader,
+    judgeLLM: async ({ message }) => {
+      judged.push(message);
+      return {
+        verdict: "pass",
+        reasoning: "",
+        raw: "",
+        usage: { model: "stub", inputTokens: 0, outputTokens: 0 },
+      };
+    },
+  };
+  async function judge(ticketId: string, request: string, expectedTicketId = ticketId) {
+    const stdin = delegatedRequestPrompt(ticketId, request);
+    const argv = ["exec", "--json", "--sandbox", "workspace-write", "-"];
+    const ts = new Date().toISOString();
+    const entry = {
+      kind: "cliMock" as const,
+      entrySeq: 1,
+      ts,
+      call: {
+        cli: "codex",
+        argv,
+        cwd,
+        stdin,
+        stdout: "",
+        stderr: "",
+        exitCode: 0,
+        startedAt: ts,
+        durationMs: 1,
+      },
+    };
+    const call: CodingAgentCall = { agent: "codex", argv, cwd, stdin, entry };
+    return expectCodingDelegation(
+      ctx,
+      { selectedAgent: "codex", waitForCall: async () => call },
+      { ticketId: expectedTicketId },
+    );
+  }
+  return { cwd, judged, judge };
+}
+
+function delegatedRequestPrompt(ticketId: string, request: string): string {
+  return `Run \`alignfirst guide aad\` and follow the protocol. Ticket ID = ${ticketId}.\n\nRequest: \`${request}\``;
+}
+
+async function runLocalRequestReader(
+  ...[[cmd, ...args], opts]: Parameters<ScenarioContext["execInGateway"]>
+) {
+  assert.equal(cmd, "node");
+  const result = spawnSync(cmd, args, { cwd: opts?.cwd, encoding: "utf8" });
+  assert.equal(result.error, undefined);
+  return { exitCode: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+}
 
 function createMockFixture(
   t: TestContext,
