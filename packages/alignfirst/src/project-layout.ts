@@ -729,8 +729,7 @@ export function previewCompanionRegistration(
 }
 
 type LockedRegistration =
-  | { registration: CompanionRegistration }
-  | { storageMoveFrom: WorkspaceStorage };
+  { registration: CompanionRegistration } | { storageMoveFrom: WorkspaceStorage };
 
 /**
  * Writes nothing and returns the current storage when the selections move the workspace storage

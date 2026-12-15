@@ -119,6 +119,8 @@ test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping
         },
       ]) {
         const prompt = buildPrompt({
+          role: "agent",
+          harness: agent,
           ...wrapping,
           form,
           protocol: "review",
@@ -144,6 +146,8 @@ test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping
       }
     }
     const prompt = buildPrompt({
+      role: "agent",
+      harness: agent,
       form: "alignfirst",
       newSession: true,
       contextContent: REVIEW_INSTRUCTION,
@@ -164,6 +168,8 @@ test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping
 
 test("review matcher rejects history, context, quotations, and other active instructions", () => {
   const nonReview = buildPrompt({
+    role: "agent",
+    harness: "claude",
     form: "alignfirst",
     newSession: true,
     protocol: "aad",
@@ -178,6 +184,8 @@ test("review matcher rejects history, context, quotations, and other active inst
     "",
     nonReview,
     buildPrompt({
+      role: "agent",
+      harness: "claude",
       form: "alignfirst",
       newSession: true,
       contextContent: REVIEW_INSTRUCTION,
@@ -190,6 +198,8 @@ test("review matcher rejects history, context, quotations, and other active inst
     "Run `alignfirst guide review` but do not follow the protocol.",
     "Run `alignfirst guide review-extra` and follow the protocol.",
     `${buildPrompt({
+      role: "agent",
+      harness: "claude",
       form: "alignfirst",
       newSession: true,
       protocol: "review",
@@ -500,8 +510,13 @@ function piCommand(type: string, message?: string): string {
   return JSON.stringify({ type, message });
 }
 
-function mockRunConfig(home: string, resume?: string): RunConfig {
+interface MockRunConfig extends RunConfig {
+  sessionFilePath: string;
+}
+
+function mockRunConfig(home: string, resume?: string): MockRunConfig {
   return {
+    role: "agent",
     prompt: PROMPT,
     cwd: home,
     sessionFilePath: join(home, "run.md"),
@@ -549,7 +564,7 @@ async function serveMockCli(
 async function runPiFrontEnd(
   t: TestContext,
   runnerUrl: string,
-  config: RunConfig,
+  config: MockRunConfig,
 ): Promise<{ result: RunResult; exitCode: number | null }> {
   writeFileSync(config.sessionFilePath, "---\nstatus: running\n---\n");
   const children: ChildProcess[] = [];

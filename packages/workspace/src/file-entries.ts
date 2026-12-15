@@ -48,9 +48,7 @@ export interface GitignoredFileEntry {
  * source.
  */
 export type GitignoredFileSource<C extends SetupContextBase = PatchContext> =
-  | MainWorktreeSource
-  | CommittedSource
-  | ContentSource<C>;
+  MainWorktreeSource | CommittedSource | ContentSource<C>;
 
 /** Copies the entry path from the main worktree, or a committed fallback when it is absent. */
 export interface MainWorktreeSource {
