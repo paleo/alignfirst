@@ -4,17 +4,17 @@ Companion products for AI-assisted software work. They can be used independently
 
 Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
-## From AlignDev to AlignFirst Assistant - HOW TO UPGRADE
+## How to upgrade
 
-> The _AlignDev_ CLI is merged into the _AlignFirst_ CLI, now the only CLI. AlignDev is renamed _AlignFirst Assistant_, and the `/aligndev` skill is renamed `/alassistant`.
-
-Remove the skills that `npx skills` installed from this repository, `aligndev` included:
+If you installed the AlignFirst skills with `npx skills`, including the former AlignDev, remove them:
 
 ```sh
 npx skills remove --global --yes paleo/alignfirst
 ```
 
 Then follow [Install](#install).
+
+> AlignDev is renamed _AlignFirst Assistant_, and its CLI is merged into the _AlignFirst_ CLI, now the only CLI. The `/aligndev` skill is renamed `/alassistant`.
 
 ## Install
 
