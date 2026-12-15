@@ -1,6 +1,6 @@
 # Machine Settings
 
-`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the manager of the skills, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root, the sync preferences and the judge of command watches. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi or Antigravity assistant delegates with the built-in defaults of its own harness.
+`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the manager of the skills, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root, the sync preferences and the judge of command watches. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi, Antigravity or Grok Build assistant delegates with the built-in defaults of its own harness.
 
 This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `alignfirst-openclaw-setup` skill.
 
@@ -19,7 +19,7 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 - `sync.retryMs` — how long `{{CMD}} sync` retries a busy or changing synchronization, in milliseconds, 0 or more. Default 30000.
 - `watch.judge` — the judge of command watches added without `--judge-profile`: `profile`, an enabled coding-agent profile, and an optional `model` that it accepts. Without `model`, the judge uses the profile's smallest model. Without `watch.judge`, it uses the profile of a new session in the watch's directory. See `{{CMD}} watch --guide`.
 
-  A Claude Code or Pi profile with a small model is recommended. Because the judge reads untrusted command output, Pi runs without tools, extensions, skills or MCP servers, and Claude Code disables tools, MCP servers and user, project and plugin hooks (managed hooks remain enabled). Codex and Antigravity are accepted, but keep some tools, MCP servers and hooks that the output can reach. A small model keeps each judgment cheap. This recommendation sets no default and refuses no harness.
+  A Claude Code or Pi profile with a small model is recommended. Because the judge reads untrusted command output, Pi runs without tools, extensions, skills or MCP servers, and Claude Code disables tools, MCP servers and user, project and plugin hooks (managed hooks remain enabled). Codex, Antigravity and Grok Build retain some tools and hooks and can start configured MCP servers. Grok Build denies MCP tool calls, but local servers can still launch and remote servers can still receive connections at startup. A small model keeps each judgment cheap. This recommendation sets no default and refuses no harness.
 
 ```json
 {
@@ -55,10 +55,10 @@ An ignored `manageSkills` never counts as `true`: `{{CMD}} install`, `{{CMD}} up
 
 ## The assistant's harness
 
-A harness is the software that runs a session: `claude`, `codex`, `pi`, `agy` or `openclaw`. The assistant's harness runs the session that calls the assistant commands; the agent's harness runs the coding agent. The CLI resolves the assistant's harness at each invocation:
+A harness is the software that runs a session: `claude`, `codex`, `pi`, `agy`, `grok` or `openclaw`. The assistant's harness runs the session that calls the assistant commands; the agent's harness runs the coding agent. The CLI resolves the assistant's harness at each invocation:
 
-1. `ALIGNFIRST_ASSISTANT_HARNESS`, when set: one of the five values. Any other value is an error.
-2. The detected coding agent, read from its session variables, such as `ANTIGRAVITY_AGENT=1` for Antigravity. Several detected agents leave the harness unrecognized.
+1. `ALIGNFIRST_ASSISTANT_HARNESS`, when set: one of the values above. Any other value is an error.
+2. The detected coding agent, read from its session variables, such as `GROK_AGENT=1` for Grok Build. Several detected agents leave the harness unrecognized.
 3. `OPENCLAW_SHELL=exec`, set by OpenClaw's exec runtime: `openclaw`.
 4. Otherwise, the harness is unrecognized.
 
@@ -135,7 +135,7 @@ OpenClaw sessions delegate to `service-pi`. A Codex session on that account is d
 
 ## Coding-agent profile
 
-- `harness` — `claude`, `codex`, `pi` or `agy`: the agent's harness.
+- `harness` — `claude`, `codex`, `pi`, `agy` or `grok`: the agent's harness.
 - `defaultAgentProfile` — the profile a session delegates to when this profile is the assistant's profile. Without it, the profile delegates to itself. It is followed once.
 - `disabled` — `true` makes the profile absent for the CLI. Its shape is still validated.
 - `default` — optional boolean. When several enabled profiles describe the session, the one flagged true is the assistant's profile. At most one true flag per harness is allowed among enabled profiles, even with a named choice. Omitted and false are equivalent.
@@ -144,16 +144,16 @@ OpenClaw sessions delegate to `service-pi`. A Codex session on that account is d
 - `unset` — inherited variables to remove, including API keys that select an unintended authentication route. A variable cannot occur in both `env` and `unset`.
 - `defaultModel`, `models`, `modelFamilies`, `modelAliases` — see "Models" below.
 - `efforts`, `defaultEffort` — see "Efforts" below.
-- `skipPermissions` — defaults to false. Claude uses `--permission-mode auto`, or `--dangerously-skip-permissions`; Codex uses `--sandbox workspace-write`, or `--dangerously-bypass-approvals-and-sandbox`; Antigravity uses its auto mode, or `--dangerously-skip-permissions` (see "Antigravity permissions" in `{{CMD}} setup guide coding-agent-assistant`). Pi ignores this setting.
+- `skipPermissions` — defaults to false. Claude uses `--permission-mode auto`, or `--dangerously-skip-permissions`; Codex uses `--sandbox workspace-write`, or `--dangerously-bypass-approvals-and-sandbox`; Antigravity uses its auto mode, or `--dangerously-skip-permissions`. Grok Build uses `--permission-mode auto`, or `--always-approve`. Pi ignores this setting. See "Permissions" in `{{CMD}} setup guide coding-agent-assistant`.
 - `quota` — see "Quota" below.
 
 An `openclaw` profile describes an OpenClaw assistant and launches nothing. It accepts `harness`, a required `defaultAgentProfile` and `disabled`; any other recognized profile key is an error. At most one is enabled.
 
 ## Native-directory selection
 
-`configDir` selects native storage through `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR`. It has three states:
+`configDir` selects native storage through `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR` or `GROK_HOME`. It has three states:
 
-- **Omitted:** inherit the caller's variable unless profile `env` or `unset` changes it; without a variable, native defaults apply. Ordinary Claude, Codex and Pi setup omits it.
+- **Omitted:** inherit the caller's variable unless profile `env` or `unset` changes it; without a variable, native defaults apply. Ordinary Claude, Codex, Pi and Grok Build setup omits it.
 - **Null:** deliberately remove the variable to force native-default directory behavior despite an inherited override. `"configDir": null` resets directory routing only; HOME, PATH and API-key precedence remain unchanged.
 - **String:** resolve and set the variable for an intentional selection, such as `"~/.claude-work"`. A string naming a default path remains an explicit selection. `~/` uses the configured home; relative paths use the settings directory.
 
@@ -175,7 +175,7 @@ Selection for new sessions, help, `guide code`, and quota:
 2. The project registry selection.
 3. On resume, the latest recorded named profile.
 4. The assistant profile's `defaultAgentProfile`, or the assistant's profile itself.
-5. Without an assistant's profile: the built-in defaults of a Claude Code, Codex, Pi or Antigravity harness, or `code.fallbackProfile` for an `openclaw` or unrecognized harness. Without that key, the error names the remedies; with one enabled coding-agent profile, it prints the line to add.
+5. Without an assistant's profile: the built-in defaults of a Claude Code, Codex, Pi, Antigravity or Grok Build harness, or `code.fallbackProfile` for an `openclaw` or unrecognized harness. Without that key, the error names the remedies; with one enabled coding-agent profile, it prints the line to add.
 
 A named reference never falls through: a `--profile`, project selection, recorded profile, `defaultAgentProfile` or `code.fallbackProfile` that names a missing, disabled or `openclaw` profile fails. Project selections use the actual working directory, matching linked worktrees through AlignFirst; help, guide, quota and models need no `.plans` or Git repository. `--profile` is rejected on status and unrelated guide topics. `{{CMD}} assistant guide code` lists every enabled coding-agent profile with its harness and models, so the assistant passes `--profile <name>` for another agent or account.
 
@@ -191,6 +191,7 @@ Every profile accepts a closed list of model names, which the assistant sees in 
   | `claude` | `fable`, `opus`, `sonnet`, `haiku` | none: the name passes unchanged |
   | `codex` | `astra`, `sol`, `terra`, `luna` | `gpt-{latest}-<alias>` |
   | `agy` | `carbon`, `neon`, `hydrogen` | `gemini-{latest}-<alias>` |
+  | `grok` | `grok` | `grok-{latest}` |
   | `pi` | those of its `modelFamilies`, in the order of the settings | see `modelFamilies` |
 
 - `modelFamilies` — Pi only. Maps a model family to the text placed before its model names: the Pi provider as the first column of `pi --list-models` prints it, optionally followed by the id prefix of a gateway, as in `openrouter/openai`. Each entry declares the aliases of its family:
@@ -206,7 +207,7 @@ Every profile accepts a closed list of model names, which the assistant sees in 
 
 ### Model patterns
 
-A selector that holds `{latest}` is a pattern, in a `modelAliases` target or a `models` entry. The placeholder stands for a version, and the CLI selects the newest one in the model list it remembers. The built-in aliases of `codex`, `agy` and `modelFamilies` are patterns. A `claude` profile rejects `{latest}`: Claude Code resolves its model names itself.
+A selector that holds `{latest}` is a pattern, in a `modelAliases` target or a `models` entry. The placeholder stands for a version, and the CLI selects the newest one in the model list it remembers. The built-in aliases of `codex`, `agy`, `grok` and `modelFamilies` are patterns. A `claude` profile rejects `{latest}`: Claude Code resolves its model names itself.
 
 - A pattern holds `{latest}` once and matches a whole name, so a variant with a further suffix never matches. A pattern takes no thinking suffix.
 - A version is a major number, optionally followed by `.` or `-` and a minor number, each of one to three digits. `{latest}` therefore never stands for a date.
@@ -217,9 +218,11 @@ A selector that holds `{latest}` is a pattern, in a `modelAliases` target or a `
 
 `~/.alignfirst/assistant.store.sqlite` is the model memory: a SQLite file shared by the CLI instances of the OS account, created at the first use. It holds paths and native CLI versions, so it stays local to the machine.
 
-The memory keeps the model list of each harness and profile, so a `{latest}` pattern needs no catalog command at each launch. A Pi extension can add models, and Pi loads the project extensions from `.pi` in its working directory. So a working directory that holds `.pi` has its own Pi lists. A launch reads the native CLI version (`codex --version`, `pi --version` or `agy --version`), then resolves from the remembered list. The catalog command runs again when the list is missing, on the first use of a day, after an upgrade of the native CLI or a change of its native directory, and when the list cannot resolve the pattern. When the command fails, the list of the same native directory still serves if it resolves the pattern.
+The memory keeps the model list of each harness and profile, so a `{latest}` pattern needs no catalog command at each launch. A Pi extension can add models, and Pi loads the project extensions from `.pi` in its working directory. So a working directory that holds `.pi` has its own Pi lists. A launch reads the native CLI version (`codex --version`, `pi --version`, `agy --version` or `grok --version`), then resolves from the remembered list. The catalog command runs again when the list is missing, on the first use of a day, after an upgrade of the native CLI or a change of its native directory, and when the list cannot resolve the pattern. When the command fails, the list of the same native directory still serves if it resolves the pattern.
 
-`{{CMD}} code models [--profile <name>] [--refresh]` shows the accepted names of each enabled profile, or of the given one, and the model each name selects in the remembered list. `--refresh` looks the lists up again first, and exits with 1 when a pattern has no single match. A fixed selector is shown as written: the first launch checks it.
+`{{CMD}} code models [--profile <name>] [--refresh]` shows the accepted names and what they select in the remembered list. By default it covers all enabled named coding profiles, or the effective built-in profile when none are enabled. `--profile` selects one named profile. `--refresh` fetches the lists first and exits with 1 when a pattern has no single match. A fixed selector is shown as written: the first launch checks it.
+
+After switching Grok teams in the same `GROK_HOME`, run `{{CMD}} code models --profile <name> --refresh` for the affected profile. The remembered list can still contain the previous team's models that day. If you use built-in Grok with no enabled named coding profiles, run `{{CMD}} code models --refresh` from a Grok session. If any named coding profile is enabled, configure and use a named Grok profile for that `GROK_HOME` instead.
 
 The CLI works without the memory. When the file cannot be opened, read or written, or comes from a newer CLI, the CLI leaves it untouched and runs the catalog command at each launch. `{{CMD}} code models` reports the reason.
 
@@ -234,12 +237,13 @@ The CLI works without the memory. When the file cannot be opened, read or writte
 | `codex` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` | `-c model_reasoning_effort="<level>"` |
 | `pi` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--thinking <level>` |
 | `agy` | `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
+| `grok` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
 
-The level reaches the native CLI unchanged. The CLI checks no level against the model: Claude falls back to a supported level, Pi clamps it, Codex passes it through, and Antigravity fails the run on a level the model lacks. Under Pi, an effort overrides a thinking suffix of the model selector.
+The level reaches the native CLI unchanged. The CLI checks no level against the model: Claude falls back to a supported level, Pi clamps it, Codex passes it through, and Antigravity fails the run on a level the model lacks. Grok Build warns and ignores a level the model lacks; it rejects unknown levels. Under Pi, an effort overrides a thinking suffix of the model selector.
 
 ## Quota
 
-`quota` selects an independent native usage reader: `source` is `claude`, `codex`, `agy` or `none`, with optional `configDir`, `env`, `unset`. An `agy` source rejects `configDir`. `none` disables quota and accepts no other recognized options. Omitted quota uses a native Claude, Codex or Antigravity profile's coding environment; Pi requires an explicit source.
+`quota` selects an independent native usage reader: `source` is `claude`, `codex`, `agy`, `grok` or `none`, with optional `configDir`, `env`, `unset`. An `agy` source rejects `configDir`. `none` disables quota and accepts no other recognized options. Omitted quota uses the coding environment of Claude Code, Codex, Antigravity or Grok Build; Pi requires an explicit source.
 
 `{{CMD}} code quota [--profile <name>]` follows the selection of new sessions. It needs neither a ticket nor `.plans` and starts no coding session.
 
@@ -247,13 +251,15 @@ Explicit quota settings start from the caller environment without its launcher v
 
 Select quota storage only when needed: omission inherits independently from the original caller, null removes the source's native directory variable, and a string selects explicit storage. Coding and explicit-quota directory resets do not affect each other; neither selects Pi's store.
 
-Pair each Pi profile with the intended Codex or Claude account, using a custom quota directory when account separation is intended; "Optional quota setup for Pi" in `{{CMD}} setup guide coding-agent-assistant` gives the procedure. Reports name the profile and native source; the limits belong to that CLI's account. The CLI does not verify that it matches Pi's account or infer it from a model. Native requests time out after 30 seconds and await bounded process cleanup.
+Pair each Pi profile with the intended native account, using a custom quota directory when the native CLI supports it and you need a separate account; "Optional quota setup for Pi" in `{{CMD}} setup guide coding-agent-assistant` gives the procedure. Reports name the profile and native source; the limits belong to that CLI's account. The CLI does not verify that it matches Pi's account or infer it from a model. Native requests time out after 30 seconds and await bounded process cleanup.
 
 ## Agent environment
 
 The agent inherits the caller environment without what a package launcher injected: every lowercase `npm_*` variable, `INIT_CWD`, `NODE` when it equals `npm_node_execpath`, and the leading PATH entries that end in `node_modules/.bin` or `node-gyp-bin`. Uppercase variables such as `NPM_TOKEN` stay. To pass npm settings to the agent, use `.npmrc`, an uppercase `NPM_CONFIG_*` variable or the profile's `env`.
 
 The CLI then removes `unset`, and applies `env` and the directory selection: it sets a string, or removes the native variable for null. Every coding agent's session identity, `AI_AGENT` included, and `ALIGNFIRST_ASSISTANT_HARNESS` are stripped afterward, and required adapter values win. `OPENCLAW_SHELL`, the trace variables `TRACEPARENT` and `TRACESTATE`, and host-app variables such as `PASEO_AGENT_ID` pass through; list them in `unset` to remove them. The same finalized environment reaches discovery, execution and native context lookup.
+
+`GROK_AGENT` is stripped even when set in a profile's `env`, so it cannot select a Grok agent definition. `GROK_HOME` still selects the native directory.
 
 Help, guides and failures identify native storage selected through a string `configDir`, a null reset, profile environment overrides, inherited variables or profile removal. They show environment-variable names and origins, never their values. No environment values are printed or saved in run metadata.
 

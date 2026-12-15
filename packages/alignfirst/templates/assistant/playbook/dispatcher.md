@@ -44,7 +44,7 @@ Before your first launch, run `{{GUIDE}} code` and read how your harness launche
 {{#codingAgent}}
 {{#codex}}
 
-In Codex, pass `--profile` with a Claude Code, Pi or Antigravity profile to `new`: a Codex assistant is refused.
+In Codex, pass `--profile` with a Claude Code, Pi, Antigravity or Grok Build profile to `new`: a Codex assistant is refused.
 {{/codex}}
 {{/codingAgent}}
 

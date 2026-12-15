@@ -4,7 +4,7 @@ Hard-won notes from tightening the `myassistant` workspace files (`openclaw-assi
 
 ## Shared templates
 
-The playbook templates and `code.md` serve four contexts: a Slack thread, a Discord thread and an app conversation under `openclaw`, and `codingAgent`, a Claude Code, Codex, Pi or Antigravity session acting as the assistant. `project.md` serves both platforms, without `--channel`.
+The playbook templates and `code.md` serve four contexts: a Slack thread, a Discord thread and an app conversation under `openclaw`, and `codingAgent`, a Claude Code, Codex, Pi, Antigravity or Grok Build session acting as the assistant. `project.md` serves both platforms, without `--channel`.
 
 ### Entry guide, playbook, entry topics
 
@@ -28,7 +28,7 @@ A block names a fact, each marker alone on its line. A line is kept when every b
 | Slack | `oc`, `ocSlack`, `ocThread`, `interactive` |
 | Discord | `oc`, `ocDiscord`, `ocThread`, `interactive` |
 | App | `oc`, `ocApp`, `conversation`, `interactive` |
-| `codingAgent` | `codingAgent`, `conversation`, the assistant's harness: `claude`, `codex`, `pi` or `agy`, all four when unrecognized; `interactive`, or `nonInteractive` for an assistant that `alignfirst assistant new` started |
+| `codingAgent` | `codingAgent`, `conversation`, the assistant's harness: `claude`, `codex`, `pi`, `agy` or `grok`, all five when unrecognized; `interactive`, or `nonInteractive` for an assistant that `alignfirst assistant new` started |
 
 ```text
 {{#oc}}
@@ -44,7 +44,7 @@ Text only for a coding agent.
 
 Assistant instructions are read at execution time through `{{CMD}} assistant context`: once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session), and again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). The command prints project guidance, the assistant settings (`# Assistant Settings`), then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks.
 
-A platform block sits at the top level. A surface block and `{{#ocThread}}` never sit inside a `{{#codingAgent}}` block, and `{{#conversation}}` sits anywhere. A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}` or `{{#agy}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. `{{#interactive}}` and `{{#nonInteractive}}` sit anywhere too. An unknown name, a misplaced block, an unclosed block or a stray closing marker fails the render, naming the template and the line.
+A platform block sits at the top level. A surface block and `{{#ocThread}}` never sit inside a `{{#codingAgent}}` block, and `{{#conversation}}` sits anywhere. A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}`, `{{#agy}}` or `{{#grok}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. `{{#interactive}}` and `{{#nonInteractive}}` sit anywhere too. An unknown name, a misplaced block, an unclosed block or a stray closing marker fails the render, naming the template and the line.
 
 Blocks have no "or": text shared by several harnesses is repeated in each of their blocks. A harness block names its harness, as in "In Antigravity, …", because an unrecognized-harness render prints every harness block.
 
@@ -120,7 +120,7 @@ The OpenClaw session itself reads the playbook. Address it directly with "you" a
 
 ## Name the delegate by its role
 
-The playbook calls the delegate **the agent**: the coding agent launched with `alignfirst code`. The word translates well, and "the agent's harness" names the software that runs it, the value of a coding profile's `harness` field. The playbook also states that the assistant is never an agent, since its own harness may be Claude Code, Codex, Pi, Antigravity or OpenClaw. The playbook once used a command name as a noun ("alcode reads the repository"), which invites the model to run a command by that name, even after a rename.
+The playbook calls the delegate **the agent**: the coding agent launched with `alignfirst code`. The word translates well, and "the agent's harness" names the software that runs it, the value of a coding profile's `harness` field. The playbook also states that the assistant is never an agent, since its own harness may be Claude Code, Codex, Pi, Antigravity, Grok Build or OpenClaw. The playbook once used a command name as a noun ("alcode reads the repository"), which invites the model to run a command by that name, even after a rename.
 
 ## Keep the activation message static
 

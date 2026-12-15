@@ -38,7 +38,7 @@ Without the installed CLI, such as on native Windows, use [the `npx` variant](pa
 
 ## Skills
 
-These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
+Use `/` in Claude Code, Antigravity and Grok Build, `$` in Codex, or `/skill:` in Pi (for example `/skill:alspec`).
 
 | Protocols | Command | Result |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ The `alignfirst` CLI provides the AlignFirst workflows. See [the CLI README](pac
 
 ## AlignFirst Assistant
 
-The AlignFirst Assistant turns a Claude Code, Codex, Pi or Antigravity session, or an OpenClaw bot, into an **assistant**: you talk to it, and it delegates the coding to an AI coding agent through the AlignFirst protocols. It runs through the `alignfirst` CLI. See [the AlignFirst Assistant](packages/alignfirst/README.md#alignfirst-assistant).
+The AlignFirst Assistant runs in Claude Code, Codex, Pi, Antigravity, Grok Build or OpenClaw. You talk to the assistant, and it delegates coding to an AI agent through the AlignFirst protocols. It runs through the `alignfirst` CLI. See [the AlignFirst Assistant](packages/alignfirst/README.md#alignfirst-assistant).
 
 ### AlignFirst Assistant for OpenClaw
 

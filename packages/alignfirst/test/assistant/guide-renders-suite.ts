@@ -24,6 +24,7 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
   { platform: "codingAgent", label: "codingAgent codex", env: { CODEX_THREAD_ID: "thread" } },
   { platform: "codingAgent", label: "codingAgent pi", env: { PI_CODING_AGENT: "true" } },
   { platform: "codingAgent", label: "codingAgent agy", env: { ANTIGRAVITY_AGENT: "1" } },
+  { platform: "codingAgent", label: "codingAgent grok", env: { GROK_AGENT: "1" } },
   {
     platform: "codingAgent",
     label: "codingAgent claude non-interactive",
@@ -62,6 +63,16 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
       ALIGNFIRST_DISPATCHER: "1",
     },
   },
+  {
+    platform: "codingAgent",
+    label: "codingAgent grok non-interactive",
+    env: { GROK_AGENT: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent grok non-interactive dispatcher",
+    env: { GROK_AGENT: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" },
+  },
 ];
 export const OPENCLAW_VARIANTS: Variant[] = [
   { platform: "openclaw", label: "openclaw", env: { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" } },
@@ -89,6 +100,7 @@ const CODING_PROFILES = {
   "codex-main": { harness: "codex", defaultEffort: "high" },
   local: { harness: "pi", modelAliases: { quick: "provider/model-b" } },
   gemini: { harness: "agy" },
+  xai: { harness: "grok" },
 };
 const SETTINGS = {
   project: { root: "~/projects" },

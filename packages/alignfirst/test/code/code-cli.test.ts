@@ -798,10 +798,12 @@ describe("buildRunConfig", () => {
     expect(config.prompt).not.toContain("flag-99");
   });
 
-  it("adds the companion as a writable directory, whatever it holds", () => {
+  it.each(["claude", "grok"] as const)("gives %s the companion, whatever it holds", (harness) => {
     for (const items of [{}, { _sessions: "companion" }, { ".plans": "companion" }] as const) {
       const report = buildReport("/proj", { companion: { ...COMPANION, items } });
-      expect(build({ report }).additionalDirectories).toEqual(["/companions/proj"]);
+      expect(build({ code: { ...CODE, harness }, report }).additionalDirectories).toEqual([
+        "/companions/proj",
+      ]);
     }
   });
 
@@ -813,7 +815,9 @@ describe("buildRunConfig", () => {
     addWorktree(main, cwd, "feature");
     const agy = build({ code: { ...CODE, harness: "agy" }, cwd });
     expect(agy.additionalDirectories).toEqual(["/companions/proj", join(main, ".git")]);
-    expect(build({ cwd }).additionalDirectories).toEqual(["/companions/proj"]);
+    expect(build({ code: { ...CODE, harness: "grok" }, cwd }).additionalDirectories).toEqual([
+      "/companions/proj",
+    ]);
   });
 
   it("adds no directory without a companion, or with skipPermissions", () => {
@@ -994,6 +998,24 @@ describe("launches", () => {
       ticket: "side-7",
       command: 'alignfirst code new --protocol aad --no-ticket --message "go"',
     });
+  });
+
+  it("sends slash-prefixed Grok messages literally on new and resume", async () => {
+    writeConfig(home, { code: { harness: "grok" } });
+    const sessionId = "grok-session";
+    const fake = installFakeAgent(
+      base,
+      "grok",
+      printJsonLines({ type: "result", session_id: sessionId, is_error: false, result: "Done." }),
+    );
+    const message = "/compact";
+    for (const command of [["new"], ["resume", sessionId]]) {
+      const result = await launch([...command, "--message", message], { env: { PATH: fake.path } });
+      expect(result.code, result.stderr).toBe(0);
+      const { args, prompt } = fake.received();
+      expect(prompt).toBe(message);
+      expect(args).toContain("--verbatim");
+    }
   });
 
   it("hands a catalog sign-in over to the login instructions with exit 2", async () => {
@@ -1186,6 +1208,26 @@ describe("launches", () => {
       expect(started.code, started.stderr).toBe(0);
       expect(existsSync(companion())).toBe(true);
       expect(fake.received().args).toEqual(expect.arrayContaining(["--add-dir", companion()]));
+    });
+
+    it("rejects a sibling companion for a new Grok auto-mode run without reserving a ticket or writing a session", async () => {
+      registerCompanion({ ".plans": "project", _sessions: "companion" });
+      writeConfig(home, { code: { harness: "grok", defaultModel: "grok" } });
+      const modelResolver = vi.fn<ExecutableModelResolver>(async () => {
+        throw new ModelSignInRequiredError("unexpected catalog call");
+      });
+
+      const result = await launch(
+        ["new", "--protocol", "aad", "--no-ticket", "--profile", "test", "-m", "go"],
+        { modelResolver },
+      );
+
+      expect(existsSync(join(plans, "side-1"))).toBe(false);
+      expect(existsSync(companion())).toBe(false);
+      expect(existsSync(join(home, ".alignfirst", "machine-id"))).toBe(false);
+      expect(modelResolver).not.toHaveBeenCalled();
+      expect(result.code, result.stderr).toBe(1);
+      expect(result.stderr).toContain(companion());
     });
   });
 

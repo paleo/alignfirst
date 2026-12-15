@@ -78,8 +78,8 @@ each on a ticket of its own, and tracks them. resume keeps the role and the iden
 session.
 
 The assistant runs under --profile, else its caller's own profile (without following its
-defaultAgentProfile), else the built-ins of the caller's harness. Supported harnesses: claude, pi
-and agy. Under pi, it requires @alignfirst/pi-jobs in the Pi installation. codex is refused:
+defaultAgentProfile), else the built-ins of the caller's harness. Supported harnesses: claude, pi,
+agy and grok. Under pi, it requires @alignfirst/pi-jobs in the Pi installation. codex is refused:
 \`codex exec\` exits when its turn ends, which kills the background runs an assistant depends on.
 
 The environment of the assistant carries ${ASSISTANT_ID_VARIABLE}, its identity, and

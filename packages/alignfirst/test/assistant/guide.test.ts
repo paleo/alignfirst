@@ -381,15 +381,20 @@ describe("renderBlocks", () => {
       "{{#agy}}",
       "Antigravity.",
       "{{/agy}}",
+      "{{#grok}}",
+      "Grok Build.",
+      "{{/grok}}",
       "{{/codingAgent}}",
     ].join("\n");
     const render = (active: ActiveBlocks) => renderBlocks(text, active, "t.md").split("\n");
     expect(render({ platform: "codingAgent", harness: "pi" })).toEqual(["Pi."]);
+    expect(render({ platform: "codingAgent", harness: "grok" })).toEqual(["Grok Build."]);
     expect(render({ platform: "codingAgent" })).toEqual([
       "Claude Code.",
       "Codex.",
       "Pi.",
       "Antigravity.",
+      "Grok Build.",
     ]);
   });
 

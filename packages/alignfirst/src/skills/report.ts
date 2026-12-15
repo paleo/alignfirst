@@ -61,7 +61,7 @@ function renderReport(home: string, report: SkillsReport): string[] {
     "Skills, default variant (it calls `alignfirst`):",
     ...renderSkills(report.skills),
     ...renderLinks(report.claudeDirectories),
-    `Codex, Pi, and the Antigravity App and CLI read ${canonicalSkillsRoot(home)} without a link.`,
+    `Codex, Pi, Grok Build, and the Antigravity App and CLI read ${canonicalSkillsRoot(home)} without a link.`,
     ...renderItems("Skipped:", report.skipped),
     ...renderItems("Failed:", report.failures),
     ...(hasChanges(report) ? ["Restart the running agents to load the changes."] : []),

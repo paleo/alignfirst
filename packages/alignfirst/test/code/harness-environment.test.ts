@@ -59,6 +59,41 @@ const EXPORTS: Record<CodingAgent, Record<string, string>> = {
     ANTIGRAVITY_SOURCE_METADATA: "{}",
     ANTIGRAVITY_TRAJECTORY_ID: "agy-trajectory",
   },
+  grok: {
+    GROK_AGENT: "1",
+    GROK_SESSION_ID: "grok-session",
+    GROK_AGENT_HOST_ALLOW_BACKGROUND_OPERATOR: "true",
+    GROK_AGENT_HOST_BACKEND: "local",
+    GROK_AGENT_HOST_HEADLESS_RETRY_DEADLINE_SECS: "30",
+    GROK_AGENT_HOST_KILL_TASK: "1",
+    GROK_AGENT_HOST_RUN_KIND: "headless",
+    GROK_AGENT_HOST_SYSTEM_CA: "true",
+    GROK_HOST_SERVER_HOOK_ENV: "{}",
+    GROK_HOST_SERVER_LAUNCHER_LOGIN: "1",
+    GROK_HOST_SERVER_REMOTE_SETTINGS_FILE: "/tmp/remote.json",
+    GROK_HOST_SERVER_REMOTE_SETTINGS_SNAPSHOT: "{}",
+    GROK_LEGACY_STORAGE_IMPORT: "true",
+    GROK_PERMISSION_ASK_LOCAL_READS: "true",
+    GROK_PERMISSION_CLIENT_IDENTIFIER: "client",
+    GROK_PERMISSION_CLI_RULES: "{}",
+    GROK_PERMISSION_READ_ONLY_GROK_HOME: "false",
+    GROK_PERMISSION_REMEMBER_APPROVALS: "true",
+    GROK_PERMISSION_SANDBOX_LOCK: "true",
+    GROK_PERMISSION_TEAM_LOCK: "true",
+    GROK_PERMISSION_WORKTREE_APPROVALS: "[]",
+    GROK_PERMISSION_WRITE_AREA: "workspace",
+    GROK_SANDBOX_HOST_SERVER_PROFILE: "local",
+    GROK_SANDBOX_HOST_SERVER_ROOT: "/tmp/root",
+    GROK_SANDBOX_HOST_SERVER_TRUST_KEY: "key",
+    GROK_SESSION_IDLE_UNLOAD_DELAY_MS: "1000",
+    CURSOR_AGENT: "1",
+    CURSOR_API_ENDPOINT: "https://example.invalid",
+    CURSOR_CONVERSATION_ID: "cursor-conversation",
+    CURSOR_REQUEST_ID: "cursor-request",
+    CURSOR_RIPGREP_PATH: "/opt/rg",
+    AGENT_TRANSCRIPTS: "/tmp/transcripts",
+    __CURSOR_SANDBOX_ENV_RESTORE: "{}",
+  },
 };
 const BASE = { HOME: "/home/user", LANG: "C.UTF-8" };
 
@@ -89,10 +124,18 @@ describe("harness session isolation", () => {
       CLAUDE_CODE_USE_BEDROCK: "1",
       PI_CODING_AGENT_DIR: "/config",
       PI_CODING_AGENT_SESSION_DIR: "/sessions",
+      GROK_HOME: "/grok",
       OPENAI_API_KEY: "credential",
     };
-    const caller = { AI_AGENT: "other", PI_CODING_AGENT: "false", CLAUDECODE: "0", ...settings };
+    const caller = {
+      AI_AGENT: "other",
+      PI_CODING_AGENT: "false",
+      CLAUDECODE: "0",
+      GROK_AGENT: "custom-agent",
+      ...settings,
+    };
     expect(buildAgentEnv(caller, [])).toEqual(settings);
+    expect(buildAgentEnv(caller, [], { GROK_AGENT: "1" })).toEqual(settings);
   });
 
   it("builds each successive child from the unchanged caller environment", () => {
@@ -161,6 +204,7 @@ describe("caller identity", () => {
       { ALIGNFIRST_ASSISTANT_ID: "", ...EXPORTS.agy },
       "agy:agy-conversation",
     ],
+    ["the Grok session", EXPORTS.grok, "grok:grok-session"],
     ["no identity under several harnesses", { ...EXPORTS.claude, ...EXPORTS.codex }, undefined],
     ["no identity without a session ID", { CLAUDECODE: "1" }, undefined],
   ])("resolves %s", (_name, env, key) => {

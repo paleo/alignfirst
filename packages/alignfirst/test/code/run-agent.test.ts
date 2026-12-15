@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createAgyAdapter } from "../../src/code/agy-agent.js";
 import { createClaudeAdapter, createClaudeState } from "../../src/code/claude-agent.js";
 import { createCodexAdapter } from "../../src/code/codex-agent.js";
+import { createGrokAdapter } from "../../src/code/grok-agent.js";
 import { createPiAdapter } from "../../src/code/pi-agent.js";
 import {
   buildAgentEnv,
@@ -311,14 +312,19 @@ printf '%s' '{"type":"turn.completed"}'`;
     expect(result).toMatchObject({ status: "failed", result: "service unavailable" });
   });
 
-  it("records a startup failure", async () => {
-    const { config, sessionFilePath } = makeRun();
+  it.each([
+    { executable: "codex", adapter: createCodexAdapter(), resume: undefined },
+    { executable: "grok", adapter: createGrokAdapter(), resume: "grok-session" },
+  ])("records a startup failure for $executable", async ({ adapter, resume }) => {
+    const { config, sessionFilePath } = makeRun(resume);
     config.quiet = true;
-    const adapter = { ...createCodexAdapter(), executable: "missing-alignfirst-fixture-command" };
-    const result = await runAgent(config, adapter, { write() {} });
-    expect(result.status).toBe("failed");
+    const missing = { ...adapter, executable: join(config.cwd, adapter.executable) };
+    const result = await runAgent(config, missing, makeSink());
     expect(result.result).toMatch(/ENOENT/);
-    expect(readCompletion(sessionFilePath).frontmatter.status).toBe("failed");
+    expect(readCompletion(sessionFilePath)).toMatchObject({
+      frontmatter: { status: "failed", sessionId: resume ?? null },
+      result: expect.stringContaining("ENOENT"),
+    });
   });
 });
 

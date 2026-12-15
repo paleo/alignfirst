@@ -43,7 +43,7 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 
 ## Agent skill commands
 
-Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI, and `alignfirst install --with-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
+Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity and Grok Build. They call the installed CLI, and `alignfirst install --with-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
 
 ```sh
 alignfirst skills install [<name>...]   # install, and update the installed ones
@@ -69,7 +69,7 @@ npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx
 
 ## Protocols
 
-These examples use the `/` form. Replace it with `$` in Codex, or with `/skill:` in Pi (for example `/skill:alspec`).
+Use `/` in Claude Code, Antigravity and Grok Build, `$` in Codex, or `/skill:` in Pi (for example `/skill:alspec`).
 
 | Protocols | Command | Result |
 | --- | --- | --- |
@@ -95,11 +95,11 @@ The `assistant`, `code`, `project` and `watch` commands of the CLI serve the ass
 
 ### In a Coding Agent
 
-A Claude Code, Codex, Pi or Antigravity session becomes the assistant through the `alassistant` skill, installed with the command skills. Restart the agent after installation, then open a session in your project and ask:
+A Claude Code, Codex, Pi, Antigravity or Grok Build session becomes the assistant through the `alassistant` skill, installed with the command skills. Restart the agent after installation, then open a session in your project and ask:
 
 > Run `alignfirst setup guide coding-agent-assistant` and prepare this project for the AlignFirst Assistant.
 
-Invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi.
+Invoke `/alassistant` in Claude Code, Antigravity or Grok Build, `$alassistant` in Codex, or `/skill:alassistant` in Pi.
 
 To have several tickets worked on at once, invoke `aldispatcher` the same way and name the tickets: the session becomes a dispatcher.
 

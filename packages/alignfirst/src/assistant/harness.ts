@@ -4,7 +4,7 @@ import {
   LEGACY_ASSISTANT_HARNESS_VARIABLE,
 } from "./harness-variables.js";
 
-export const HARNESSES = ["claude", "codex", "pi", "agy", "openclaw"] as const;
+export const HARNESSES = ["claude", "codex", "pi", "agy", "grok", "openclaw"] as const;
 
 // The software that runs a session: the assistant's, or the coding agent's.
 export type Harness = (typeof HARNESSES)[number];

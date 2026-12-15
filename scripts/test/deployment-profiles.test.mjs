@@ -495,6 +495,23 @@ test("inventory rejects unsafe settings and native trees", () => {
   });
 });
 
+test("inventory rejects a Grok Build coding profile", () => {
+  withFixture("codex", "slack", {}, (fixture) => {
+    fixture.settings.code.profiles.grok = { harness: "grok", configDir: null };
+    saveSettings(fixture);
+    assert.match(assertInventoryRejected(fixture), /\bharness grok\b/u);
+  });
+});
+
+test("inventory rejects a Grok Build quota source", () => {
+  withFixture("pi", "slack", {}, (fixture) => {
+    const selected = selectedProfile(fixture.settings);
+    fixture.settings.code.profiles[selected].quota = { source: "grok", configDir: null };
+    saveSettings(fixture);
+    assert.match(assertInventoryRejected(fixture), /\bsource grok\b/u);
+  });
+});
+
 test("inventory validates every flag and counts enabled defaults only", () => {
   withFixture("codex", "slack", {}, (fixture) => {
     const original = structuredClone(fixture.settings);

@@ -76,7 +76,8 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
   {
     name: "coding-agent-assistant",
     title: "A Coding Agent as the Assistant",
-    description: "Run Claude Code, Codex, Pi or Antigravity as the AlignFirst Assistant.",
+    description:
+      "Run Claude Code, Codex, Pi, Antigravity or Grok Build as the AlignFirst Assistant.",
   },
   {
     name: "settings",

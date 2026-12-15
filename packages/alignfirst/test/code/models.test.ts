@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readModelList, writeModelList } from "../../src/code/model-lists.js";
 import {
+  type CatalogAgent,
   type CatalogOutput,
   createExecutableModelResolver,
+  createModelLists,
   expandBuiltInAlias,
   expandModelAlias,
   type ModelCatalogRunner,
@@ -22,6 +24,7 @@ const CONTEXT = { cwd: "/project", env: { PATH: "/bin" } };
 const CODEX_PATTERN = "gpt-{latest}-sol";
 const PI_PATTERN = "openai/gpt-{latest}-sol";
 const AGY_PATTERN = "gemini-{latest}-neon";
+const GROK_PATTERN = "grok-{latest}";
 const PI_MODELS = piResponse([
   ["openai", "gpt-2-sol"],
   ["openai", "gpt-2.1-sol"],
@@ -41,6 +44,19 @@ const AGY_MODELS = [
   "gemini-pro-orchestrator-neon\tOrchestrator (Neon)",
   "gemini-1.8-hydrogen-medium\tGemini 1.8 Hydrogen (Medium)",
   "gemini-1.8-hydrogen-low\tGemini 1.8 Hydrogen (Low)",
+  "",
+].join("\n");
+
+const GROK_MODELS = [
+  "You are logged in with cursor.com.",
+  "- grok-99.1",
+  "",
+  "Default model: grok-4.7",
+  "",
+  "Available models:",
+  "  * grok-4.7 (default)",
+  "  - grok-4.10",
+  "  - composer-2.5",
   "",
 ].join("\n");
 
@@ -69,6 +85,7 @@ describe("resolveModels", () => {
       { harness: "agy", modelAliases: { fast: "gemini-2-neon" } },
       ["carbon", "neon", "hydrogen", "fast"],
     ],
+    [{ harness: "grok" }, ["grok"]],
     [{ harness: "pi" }, []],
     [
       { harness: "pi", modelFamilies: { gemini: "google" } },
@@ -94,6 +111,7 @@ describe("expandBuiltInAlias", () => {
     [{ harness: "codex" }, "sol", "gpt-{latest}-sol"],
     [{ harness: "agy" }, "hydrogen", "gemini-{latest}-hydrogen"],
     [{ harness: "agy" }, "flash", "flash"],
+    [{ harness: "grok" }, "grok", GROK_PATTERN],
     [
       { harness: "pi", modelFamilies: { gemini: "google" } },
       "flash",
@@ -355,8 +373,46 @@ describe("remembered model lists", () => {
     expect(runner).not.toHaveBeenCalled();
   });
 
+  it("discovers Grok Build's marked IDs under the selected native store and remembers them", async () => {
+    const context = { cwd: home, env: { PATH: home, GROK_HOME: "native" } };
+    writeFileSync(
+      join(home, "grok"),
+      `#!/bin/sh
+[ "$#" -eq 1 ] && [ "$1" = models ] && [ "$GROK_HOME" = native ] || exit 3
+printf '%s' '${GROK_MODELS}'
+`,
+      { mode: 0o755 },
+    );
+    const resolve = resolver({});
+    await expect(resolve("grok", GROK_PATTERN, context)).resolves.toBe("grok-4.10");
+    expect(await readModelList(memory, "grok", context)).toMatchObject({
+      configDir: join(home, "native"),
+      models: ["grok-4.7", "grok-4.10", "composer-2.5"],
+    });
+  });
+
+  it.each([
+    "  - grok-5.1\n",
+    "Available models:\n\n",
+    `${GROK_MODELS}  - grok-5.1 unrecognized annotation\n`,
+  ])(
+    "preserves the remembered Grok Build list when refresh gets malformed rows: %#",
+    async (stdout) => {
+      await seed("grok", ["grok-4.7"]);
+      const catalogs = createModelLists(
+        memory,
+        { grok: async () => completed(stdout) },
+        async () => VERSION,
+      );
+      const before = await catalogs.read("grok", CONTEXT);
+      expect(before?.models).toEqual(["grok-4.7"]);
+      await expect(catalogs.refresh("grok", CONTEXT)).rejects.toThrow(Error);
+      expect(await catalogs.read("grok", CONTEXT)).toEqual(before);
+    },
+  );
+
   function resolver(
-    runners: Partial<Record<"codex" | "pi" | "agy", ModelCatalogRunner>>,
+    runners: Partial<Record<CatalogAgent, ModelCatalogRunner>>,
     { version = VERSION, now = NOON } = {},
   ) {
     return createExecutableModelResolver(runners, {
@@ -366,7 +422,7 @@ describe("remembered model lists", () => {
     });
   }
 
-  async function seed(harness: "codex" | "pi" | "agy", models: readonly string[]): Promise<void> {
+  async function seed(harness: CatalogAgent, models: readonly string[]): Promise<void> {
     await writeModelList(memory, harness, CONTEXT, {
       cliVersion: VERSION,
       configDir: null,
@@ -404,6 +460,15 @@ describe("catalog failures", () => {
     const attempt = resolver("codex", CODEX_PATTERN, CONTEXT);
     await expect(attempt).rejects.toThrow(Error);
     await expect(attempt).rejects.not.toThrow("injected-catalog-secret");
+  });
+
+  it.each([0, 1])("reports Grok Build sign-out even with exit code %s", async (exitCode) => {
+    const resolve = createExecutableModelResolver({
+      grok: async () => ({ exitCode, stdout: "You are not authenticated.\n", stderr: "" }),
+    });
+    await expect(resolve("grok", GROK_PATTERN, CONTEXT)).rejects.toBeInstanceOf(
+      ModelSignInRequiredError,
+    );
   });
 
   it("sanitizes native catalog output and failure", async () => {

@@ -20,7 +20,7 @@ const root = mkdtempSync(join(tmpdir(), "pi-live-acceptance-"));
 const artifacts = mkdtempSync(join(tmpdir(), "pi-live-evidence-"));
 const sourceAgent = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent");
 const withheldVariable =
-  /API_KEY|TOKEN|SECRET|PASSWORD|^(CLAUDE|CODEX_|ANTIGRAVITY_|PI_(?!ACCEPTANCE_))|^AI_AGENT$/;
+  /API_KEY|TOKEN|SECRET|PASSWORD|^(CLAUDE|CODEX_|ANTIGRAVITY_|GROK_|CURSOR_|PI_(?!ACCEPTANCE_))|^AI_AGENT$/;
 
 try {
   assert(

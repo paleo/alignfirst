@@ -32,7 +32,7 @@ describe("buildPrompt", () => {
     expect(prompt.indexOf(catchupContent)).toBeLessThan(prompt.indexOf(message));
   });
 
-  it.each(["claude", "pi", "agy"] as const)(
+  it.each(["claude", "pi", "agy", "grok"] as const)(
     "opens a new %s session without a run context",
     (harness) => {
       const message = "Go.";
@@ -53,6 +53,11 @@ describe("buildPrompt", () => {
     expect(rule).toBeGreaterThan(-1);
     expect(rule).toBeLessThan(prompt.indexOf("alignfirst assistant guide"));
     expect(prompt).toMatch(/Go\.$/);
+  });
+
+  it("gives a new Grok assistant the same prompt as a new Claude assistant", () => {
+    const input = { ...RESUMED, role: "assistant", newSession: true, message: "Go." } as const;
+    expect(buildPrompt({ ...input, harness: "grok" })).toBe(buildPrompt(input));
   });
 
   it("resumes an assistant session with the message alone", () => {
