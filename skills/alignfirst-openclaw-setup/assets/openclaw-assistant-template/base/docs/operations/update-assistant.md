@@ -122,7 +122,7 @@ The login hook must remain after the environment bridge and any PATH assignments
 
 ```sh
 sudo -H -u {{SERVICE_USER}} bash --noprofile --norc -c \
-  'cd && PATH=/usr/bin:/bin /usr/bin/npx -y alignfirst install --no-link'
+  'cd && PATH=/usr/bin:/bin /usr/bin/npx -y alignfirst install --no-link --no-skills'
 sudo ln -sfn /home/{{SERVICE_USER}}/.alignfirst/install/bin/alignfirst /opt/{{SERVICE_USER}}/bin/alignfirst
 ```
 

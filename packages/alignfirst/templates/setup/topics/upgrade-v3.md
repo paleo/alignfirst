@@ -71,13 +71,13 @@ Remove the old AlignFirst section from `AGENTS.md` or `CLAUDE.md`; the bootstrap
 
 ## Update the Skills
 
-Replace the full protocol content with CLI-backed stubs:
+Replace the full protocol content with CLI-backed stubs. With the installed CLI (`{{CMD}} setup guide install`), run:
 
 ```sh
-{{SKILLS}} update --global --yes --source paleo/alignfirst
+{{CMD}} skills install
 ```
 
-`{{CMD}} setup guide skills` covers new installations.
+It takes over the skills that `npx skills` tracks, then rewrites them. `{{CMD}} setup guide skills` covers the skills, and the `npx` variant for a host without the installed CLI.
 
 ## Check
 

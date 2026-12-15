@@ -39,7 +39,7 @@ When `skills-lock.json` is present, inspect it through the current skills CLI. I
 - Assistant settings with `platform`, `code.profile`, `portRange` or a profile `agent`, or a `.alignfirst-projects.json` marker: apply "Convert AlignDev Harness Settings" below.
 - Assistant settings with a `pi` profile: apply "Declare AlignDev Pi Models" below.
 - Assistant settings with an `agy` profile, or scripts and instructions that pass a native Antigravity model name to `{{CMD}} code`: apply "Declare AlignDev Antigravity Models" below.
-- A skill that "predates v5" in the skills line of the `{{CMD}} setup status` report: apply "Install the CLI for the Skills" below.
+- A skill that "predates v5", or a lock of `npx skills` that tracks AlignFirst skills, in the global skills line of the `{{CMD}} setup status` report: apply "Install the CLI for the Skills" below.
 - CLI-backed skills: keep the current skills. Set `plans.autoArchive: true` in the selected `alignfirst.json` or `alignfirst.jsonc`; the user can remove it after the upgrade to opt out. If `plans-share` artifacts remain, apply the cleanup, command sweep and check of `{{CMD}} setup guide upgrade-v3`.
 - `assistantInstructionsFile` or `developerInstructions` in the selected `alignfirst.json` or `.jsonc`: apply "Rename the Assistant Guide" below.
 - No detected installation: follow `{{CMD}} setup guide protocols`.
@@ -48,10 +48,10 @@ The documentation and standalone-skill migrations preserve project knowledge bef
 
 ## Install the CLI for the Skills
 
-Skills before v5 run the CLI through a package runner. The current skills call the installed CLI.
+Skills before v5 run the CLI through a package runner. The current skills call the installed CLI, which manages them in place of `npx skills`.
 
 1. Install the CLI with the user's approval: `{{CMD}} setup guide install`.
-2. Update the skills: `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Skills from the former Bun variant, `skills-variants/bun`, lost their source: reinstall them with the command of `{{CMD}} setup guide skills`.
+2. Take the skills over from `npx skills`: `{{CMD}} skills install`. It rewrites them, including those of the former Bun variant, `skills-variants/bun`. A user who keeps `npx skills` sets `manageSkills: false` instead, and updates the skills with `{{SKILLS}} update --global --yes --source paleo/alignfirst`.
 
 A user who keeps the runner, such as on native Windows, installs the `npx` variant instead; see "Variants" in `{{CMD}} setup guide skills`.
 
@@ -64,7 +64,7 @@ On an OpenClaw host, the entire service `~/.alignfirst/` tree must stay service-
 The `aligndev` CLI is now part of `alignfirst`, and AlignDev is now the AlignFirst Assistant. Its commands are `{{CMD}} assistant guide`, `{{CMD}} assistant context`, `{{CMD}} code` and `{{CMD}} project`. The `Legacy` item of the `{{CMD}} setup status` report and the `Legacy names` section of `{{CMD}} doctor` list the old names still in use. Migrate once:
 
 1. Move the content of `~/.alignfirst/aligndev.settings.json` into `~/.alignfirst/settings.json`: `code` as is, and `projectsRoot` as `project.root`. Drop its `cliVersion`, which pinned `aligndev`. Then delete the old file. Once `settings.json` defines `code` or `project`, the CLI ignores the old file without merging the two. `{{CMD}} setup guide settings` describes the new file.
-2. Replace the `aligndev` skill with `alassistant`: `{{CMD}} setup guide skills`.
+2. Replace the `aligndev` skill with `alassistant`: remove it with `{{SKILLS}} remove --global aligndev --yes`, then install `alassistant` (`{{CMD}} setup guide skills`).
 3. Replace `aligndev guide` in the global agent instructions with the snippet of `{{CMD}} setup guide coding-agent-assistant`. In scripts and other instructions, `aligndev guide`, `aligndev code` and `aligndev project` become `{{CMD}} assistant guide`, `{{CMD}} code` and `{{CMD}} project`.
 4. In `~/.alignfirst/companions/registry.json`, rename the keys `aligndev` and `items._aligndev` of each entry to `assistant` and `items._sessions`.
 5. Rename the variable `ALIGNDEV_ASSISTANT_HARNESS` to `ALIGNFIRST_ASSISTANT_HARNESS` wherever it is set.

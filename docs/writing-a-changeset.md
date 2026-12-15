@@ -14,8 +14,9 @@ Write the file directly. `npm run changeset` is the interactive equivalent, for 
    `packages/<name>/` → `@alignfirst/<name>`, except `packages/alignfirst/` → `alignfirst` and
    `packages/aligndev/` → `aligndev`. Only include
    packages with actual source changes. Changes confined to `skills/`,
-   `skills-variants/`, `scripts/skill-sources/`, `openclaw-assistant-tests/` or `docs/` release nothing and need no
-   changeset.
+   `skills-variants/`, `openclaw-assistant-tests/` or `docs/` release nothing and need no
+   changeset. A skill source, under `packages/alignfirst/templates/skills/`, belongs to
+   `alignfirst`: the CLI installs the skills from it.
 
    ```sh
    git diff main --name-only

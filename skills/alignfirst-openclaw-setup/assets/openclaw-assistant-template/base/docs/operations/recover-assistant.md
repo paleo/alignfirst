@@ -130,7 +130,7 @@ The seed validates the profiles through the CLI. Reinstall it and its symlink as
 
 ```sh
 sudo -H -u {{SERVICE_USER}} bash --noprofile --norc -c \
-  'cd && PATH=/usr/bin:/bin /usr/bin/npx -y alignfirst install --no-link'
+  'cd && PATH=/usr/bin:/bin /usr/bin/npx -y alignfirst install --no-link --no-skills'
 sudo ln -sfn /home/{{SERVICE_USER}}/.alignfirst/install/bin/alignfirst /opt/{{SERVICE_USER}}/bin/alignfirst
 ```
 

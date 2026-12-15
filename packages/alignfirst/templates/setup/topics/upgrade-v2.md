@@ -37,4 +37,4 @@ List the remaining directories under every detected project skill root. If custo
 
 Continue with `{{CMD}} setup guide upgrade-v3` for the project configuration, the stub skills and the current commands.
 
-Summarize the removed legacy files, the plan migration, the preserved custom skills, and the scope and agents that received the CLI-backed AlignFirst skills.
+Summarize the removed legacy files, the plan migration, the preserved custom skills, and the CLI-backed AlignFirst skills installed globally.

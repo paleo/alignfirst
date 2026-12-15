@@ -12,9 +12,9 @@ With the user's approval, as for any global installation, run:
 {{RUNNER_CMD}} install
 ```
 
-It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. It prints the installed version, the launcher path, the recorded runtime and the next steps: the skills install command, and the `PATH` line when another `alignfirst`, or none, comes first on `PATH`.
+It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. It then installs the default skills of the running release; see `{{CMD}} setup guide skills`. `--no-skills` leaves the skills unchanged. It prints the installed version, the launcher path, the recorded runtime and the report of the skills. When another `alignfirst`, or none, comes first on `PATH`, its next step gives the `PATH` line.
 
-A repeated `install` repairs the install: it records the runtime again and rewrites the launcher and the link.
+A repeated `install` repairs the install: it records the runtime again, rewrites the launcher and the link, and updates the skills.
 
 ### The `PATH` entry
 
@@ -59,7 +59,7 @@ The store installs releases with the runtime's package manager: npm under Node.j
 
 ## Update
 
-`{{CMD}} update` adds the `latest` release, makes it the default and records the runtime again. It then prunes the store: it keeps the default, the previous default, the global pin and the releases used in the last 30 days. Under a global pin, it warns that `cliVersion` still selects the pinned release.
+`{{CMD}} update` adds the `latest` release, makes it the default and records the runtime again. It then prunes the store: it keeps the default, the previous default, the global pin and the releases used in the last 30 days. Last, it runs `{{CMD}} skills update` of the new release, which rewrites the installed skills with its text. Under a global pin, it leaves the skills unchanged and warns that `cliVersion` still selects the pinned release.
 
 With `autoUpdate`, a call starts this update in the background once a day, without waiting for it. The new release serves the next call. A failure leaves its output in `~/.alignfirst/install/update.log`, and the next attempt comes a day later.
 
@@ -69,7 +69,7 @@ A pin selects a release of the store, fetched on first use; see `{{CMD}} setup g
 
 ## Uninstall
 
-`{{CMD}} uninstall` removes the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, the rest of `~/.alignfirst/` and the shell profile stay. The skills of the default variant then fail: reinstall the CLI, or switch to the `npx` variant.
+`{{CMD}} uninstall` removes the skills that AlignFirst manages, the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, the rest of `~/.alignfirst/` and the shell profile stay. The skills that another tool manages stay too; see `{{CMD}} setup guide skills`.
 
 ## Diagnose
 

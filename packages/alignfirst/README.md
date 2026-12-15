@@ -8,7 +8,7 @@ Supported systems: Linux and macOS, and Windows through WSL.
 
 ## Install
 
-Install the CLI:
+Install the CLI and the [agent skill commands](#agent-skill-commands):
 
 ```sh
 npx -y alignfirst install
@@ -18,7 +18,7 @@ With Bun: `bunx --bun alignfirst install`.
 
 The CLI installs itself under `~/.alignfirst/install/` and links `alignfirst` from a directory of your `PATH`, such as `~/.local/bin`. When that directory is missing from `PATH`, the command offers to add it to your shell profile. On native Windows, use WSL, or the [`npx` variant](#the-npx-variant) of the skills.
 
-The installed CLI updates itself in the background, once a day. To update now, or to remove the CLI:
+The installed CLI updates itself and the skills in the background, once a day. To update now, or to remove the CLI and its skills:
 
 ```sh
 alignfirst update
@@ -37,15 +37,15 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 
 ## Agent skill commands
 
-Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI. Install them globally:
+Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, and Antigravity. They call the installed CLI, and `alignfirst install` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
 
 ```sh
-npx skills add https://github.com/paleo/alignfirst --global \
-  --skill alspec --skill alplan --skill al --skill almerge \
-  --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill alassistant \
-  --skill aldispatcher
+alignfirst skills install [<name>...]   # install, update all, and take over from npx skills
+alignfirst skills update                # rewrite them from the running CLI, offline
+alignfirst skills remove <name>... | --all
 ```
+
+To keep managing the skills with another tool, such as `npx skills`, set `"manageSkills": false` in `~/.alignfirst/settings.json`.
 
 ### The `npx` variant
 
@@ -87,7 +87,7 @@ The `assistant`, `code`, `project` and `watch` commands of the CLI serve the ass
 
 ### In a Coding Agent
 
-A Claude Code, Codex, Pi or Antigravity session becomes the assistant through the `alassistant` skill, installed with the command skills above. Restart the agent after installation, then open a session in your project and ask:
+A Claude Code, Codex, Pi or Antigravity session becomes the assistant through the `alassistant` skill, installed with the command skills. Restart the agent after installation, then open a session in your project and ask:
 
 > Run `alignfirst setup guide coding-agent-assistant` and prepare this project for the AlignFirst Assistant.
 
@@ -155,7 +155,8 @@ alignfirst doctor
 
 - `install` — Install the CLI, or add a release with `install <version>`.
 - `update` — Install the latest release now.
-- `uninstall` — Remove the installed CLI.
+- `uninstall` — Remove the installed CLI and its skills.
+- `skills` — Install, update or remove the agent skills.
 - `guide` — Print an AlignFirst protocol.
 - `ticket` — Resolve a ticket directory, load its history (`--catchup`, plans excluded), or get its next file.
 - `sync` — Synchronize the work files with the work-files repository.
@@ -187,7 +188,7 @@ Run `alignfirst --help` for command usage or `alignfirst guide` to choose a prot
 Install the `alignfirst` skill when a project's `AGENTS.md` does not run `alignfirst context`; it lets the agent recognize a protocol named in prose:
 
 ```sh
-npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst
+alignfirst skills install alignfirst
 ```
 
 ## Upgrade from v1, v2, v3, or v4

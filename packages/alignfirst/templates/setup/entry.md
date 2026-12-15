@@ -29,7 +29,7 @@ Run `{{CMD}} setup status` from the root of each project to set up. It is the in
 - Protocols, skills, Docmap and workspaces are adopted independently. Global skills, Docmap or a workspace alone do not opt the repository into the protocols.
 - Require a clean working tree immediately before project mutations. Read-only discovery needs none.
 - Obtain the user's approval before any global installation. A recommendation implies no global installation, no live registry mutation and no edit in an external repository.
-- The skills require the installed CLI. `{{RUNNER_CMD}} install` is a global installation, approved as such; see `{{CMD}} setup guide install`.
+- The skills require the installed CLI. `{{RUNNER_CMD}} install` installs both, a global installation approved as such; `--no-skills` leaves the skills out. See `{{CMD}} setup guide install`.
 - Install current stable packages and the current Node LTS. Inspect an installed package's declared runtime and peer compatibility before use.
 - Honor the project's runtime and package manager. Translate application commands to the confirmed toolchain. Preserve the project's runtime requirements and the isolation between the system and the project.
 - Review source and security changes before operator-controlled maintenance. An unversioned installation does not authorize unattended updates.
@@ -41,7 +41,7 @@ When the user asks what to adopt, base the answer on the `{{CMD}} setup status` 
 
 - Recommend the protocols and Docmap whatever the language.
 - Recommend the installed CLI first when the status report's `CLI` item shows `install absent`. It starts without a package runner and updates itself. With `preferInstalled`, the runner form of the project files runs it too. Fall back to the package runner only on native Windows or when the user declines the installation.
-- Recommend the command skills and the `alassistant` and `aldispatcher` skills by default, beside the protocols. The AlignFirst Assistant works without a settings file. A project prepared for an assistant gets no skills.
+- Recommend the default skills beside the protocols: the command skills, `alassistant` and `aldispatcher`, which `install` brings. The AlignFirst Assistant works without a settings file. A project prepared for an assistant gets no skills.
 - When the status report's `Assistant` item shows two or more coding agents on `PATH` and at least one has no profile, ask the user whether to configure the AlignFirst Assistant with all the detected agents. On approval, follow `{{CMD}} setup guide coding-agent-assistant`.
 - Workspace isolation is language-neutral. Preserve the project's existing commands by expressing them in the workspace recipe. Without a recipe, setup is protocol-ready.
 - Propose converting existing workspace tooling. Never run an incompatible old wrapper against the new registries.
