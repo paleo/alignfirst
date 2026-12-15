@@ -409,7 +409,8 @@ describe("setup state report", () => {
     const home = temp();
     writeSettings(home, { code: { profiles: { work: { harness: "codex" } } } });
     const bin = temp();
-    for (const name of ["claude", "pi"]) writeFileSync(join(bin, name), "", { mode: 0o755 });
+    for (const name of ["claude", "pi", "grok"])
+      writeFileSync(join(bin, name), "", { mode: 0o755 });
     writeFileSync(join(bin, "agy"), "", { mode: 0o644 });
     // `code` drops the bin directories a package runner prepends.
     const runnerBin = join(temp(), "node_modules", ".bin");
@@ -421,6 +422,7 @@ describe("setup state report", () => {
     expect(item.find((line) => line.includes("work"))).toContain("codex");
     const agents = item.find((line) => line.includes("claude"));
     expect(agents).toContain("pi");
+    expect(agents).toContain("grok");
     expect(agents).not.toContain("agy");
     expect(agents).not.toContain("codex");
   });

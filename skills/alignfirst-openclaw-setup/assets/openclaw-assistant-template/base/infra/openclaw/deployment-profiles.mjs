@@ -28,6 +28,9 @@ const piTrees = ["extensions", "skills", "prompts", "themes", "npm", "git", "age
 const codingHarnesses = ["claude", "codex", "pi"];
 const unsupportedAntigravity =
   "the OpenClaw deployment template does not support Antigravity yet; see https://github.com/paleo/alignfirst/issues/163";
+const unsupportedGrok =
+  "the OpenClaw deployment template does not support Grok Build yet; see " +
+  "https://github.com/paleo/alignfirst/issues/228";
 // Recognized keys of a coding-agent profile that an openclaw profile rejects.
 const codingOnlyProfileKeys = [
   "default",
@@ -84,6 +87,8 @@ export function inventoryProfiles(settingsFile, serviceHome, deployedSettingsFil
     if (quota === undefined) continue;
     if (isObject(quota) && quota.source === "agy")
       throw new Error(`Unsupported quota source agy: ${unsupportedAntigravity}`);
+    if (isObject(quota) && quota.source === "grok")
+      throw new Error(`Unsupported quota source grok: ${unsupportedGrok}`);
     if (!isObject(quota) || !["claude", "codex", "none"].includes(quota.source))
       throw new Error("Invalid quota source");
     if (quota.source === "none") {
@@ -197,6 +202,8 @@ function readProfile(value) {
   }
   if (value.harness === "agy")
     throw new Error(`${path}.harness agy is unsupported: ${unsupportedAntigravity}`);
+  if (value.harness === "grok")
+    throw new Error(`${path}.harness grok is unsupported: ${unsupportedGrok}`);
   if (!codingHarnesses.includes(value.harness)) {
     throw new Error(
       value.harness === undefined && Object.hasOwn(value, "agent")

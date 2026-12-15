@@ -83,7 +83,7 @@ The skills follow the release of a global `alignfirst` call: the machine pin `cl
 
 ### Locations
 
-A skill is installed when its canonical folder `~/.agents/skills/<name>/` holds a `SKILL.md`. Writing a skill deletes that folder and writes it again, when its content differs from the shipped files. Codex, Pi, and the Antigravity App and CLI read `~/.agents/skills/` themselves. The standalone Antigravity IDE reads `~/.gemini/config/skills/`, which the CLI leaves alone.
+A skill is installed when its canonical folder `~/.agents/skills/<name>/` holds a `SKILL.md`. Writing a skill deletes that folder and writes it again, when its content differs from the shipped files. Codex, Pi, Grok Build, and the Antigravity App and CLI read `~/.agents/skills/` without links. Grok Build also reads `~/.claude/skills/` and deduplicates by name. The standalone Antigravity IDE reads `~/.gemini/config/skills/`, which the CLI leaves alone.
 
 Each Claude directory gets a relative symlink `<dir>/skills/<name>` to the canonical folder. The Claude directories are `~/.claude`, `CLAUDE_CONFIG_DIR` of the environment, and the directory of each `claude` profile of `code.profiles`, disabled or not: each when it exists, once per real path. Linking keeps a correct link and replaces anything else at the link path. The report names each deleted folder or file as `deleted the folder`: the copies of `npx skills` in copy mode are such folders. Removal also deletes the symlink that `npx skills` left in `~/.gemini/config/skills/`.
 

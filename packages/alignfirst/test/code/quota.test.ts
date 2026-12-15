@@ -360,6 +360,63 @@ describe("Antigravity quota", () => {
   });
 });
 
+describe("Grok Build quota", () => {
+  it("requests usage for the selected store and reports the native percentage and local reset", async () => {
+    const { execute, reader } = grokQuota(
+      JSON.stringify({
+        status: "ok",
+        plan: "Plus",
+        period: "weekly",
+        usedPercent: 5.375,
+        resetsAt: "2026-12-17T15:26:15Z",
+      }),
+    );
+    const env = { GROK_HOME: "/grok-quota" };
+    const output = await reader("grok", { cwd: "/project", env });
+    expect(execute).toHaveBeenCalledExactlyOnceWith("grok", ["usage", "--json"], {
+      cwd: "/project",
+      env,
+      timeout: 30_000,
+      source: "Grok Build",
+    });
+    const localReset = new Intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(Date.UTC(2026, 11, 17, 15, 26, 15));
+    for (const data of ["Plus", "weekly", "5.375%", localReset]) expect(output).toContain(data);
+  });
+
+  it("accepts zero usage", async () => {
+    const { reader } = grokQuota('{"status":"ok","usedPercent":0}');
+    await expect(reader("grok", context)).resolves.toMatch(/\b0%/);
+  });
+
+  it.each([
+    "malformed fixture-secret",
+    '["fixture-secret"]',
+    '{"status":"fixture-secret","usedPercent":8}',
+    '{"status":"ok","message":"fixture-secret"}',
+    '{"status":"ok","usedPercent":1e309,"message":"fixture-secret"}',
+    '{"status":"ok","usedPercent":"8","message":"fixture-secret"}',
+  ])("rejects invalid responses without exposing the native output: %#", async (stdout) => {
+    const { reader } = grokQuota(stdout);
+    const result = reader("grok", context);
+    await expect(result).rejects.toThrow(Error);
+    await expect(result).rejects.not.toThrow("fixture-secret");
+  });
+
+  function grokQuota(stdout: string) {
+    const execute = vi.fn(async () => ({ stdout }));
+    const reader = createQuotaReader({
+      execute,
+      spawn: () => {
+        throw new Error("unexpected spawn");
+      },
+    });
+    return { execute, reader };
+  }
+});
+
 function makeRoot(): string {
   const root = mkdtempSync(join(tmpdir(), "alignfirst-quota-"));
   roots.push(root);

@@ -18,6 +18,7 @@ const HARNESS_MARKERS = [
   "PI_CODING_AGENT",
   "AI_AGENT",
   "ANTIGRAVITY_AGENT",
+  "GROK_AGENT",
   "OPENCLAW_SHELL",
 ];
 interface Fixture {

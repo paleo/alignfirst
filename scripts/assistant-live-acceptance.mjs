@@ -39,7 +39,7 @@ const LATER_RESULT_SEPARATOR = "\n\n---- Later result ----\n\n";
 // The role variables, the harness of the launching session, and the markers and session variables
 // of every harness. The configuration directories stay: they select the harness's account.
 const withheldVariable =
-  /^(ALIGNFIRST_|ALIGNDEV_|CLAUDE|CODEX_|ANTIGRAVITY_|PI_|OPENCLAW_|npm_)|^(AI_AGENT|NODE_OPTIONS|NODE_PATH)$/;
+  /^(ALIGNFIRST_|ALIGNDEV_|CLAUDE|CODEX_|ANTIGRAVITY_|GROK_|CURSOR_|PI_|OPENCLAW_|npm_)|^(AI_AGENT|NODE_OPTIONS|NODE_PATH)$/;
 const keptVariables = new Set(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR"]);
 // Each case runs in its own project, whose question channel is a file outside the project.
 const QUESTION_CASES = [

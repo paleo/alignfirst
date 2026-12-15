@@ -84,6 +84,9 @@ describe("OpenClaw assistant's harness", () => {
   it.each([
     [{ ALIGNFIRST_ASSISTANT_HARNESS: "pi", CLAUDECODE: "1", ...OPENCLAW }, "pi"],
     [{ ANTIGRAVITY_AGENT: "1", ...OPENCLAW }, "agy"],
+    [{ GROK_AGENT: "1", ...OPENCLAW }, "grok"],
+    [{ GROK_AGENT: "custom-agent", ...OPENCLAW }, "openclaw"],
+    [{ GROK_SESSION_ID: "id", CURSOR_AGENT: "1", ...OPENCLAW }, "openclaw"],
     [OPENCLAW, "openclaw"],
     [{ CLAUDECODE: "1", AI_AGENT: "pi", ...OPENCLAW }, undefined],
     [{ OPENCLAW_SHELL: "other" }, undefined],

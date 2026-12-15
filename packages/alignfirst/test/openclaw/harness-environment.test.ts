@@ -9,6 +9,7 @@ const CHILD_MARKERS = {
   codex: { CODEX_THREAD_ID: "codex-thread" },
   pi: { PI_CODING_AGENT: "true" },
   agy: { ANTIGRAVITY_AGENT: "1" },
+  grok: { GROK_AGENT: "1" },
 };
 
 describe("OpenClaw harness session isolation", () => {

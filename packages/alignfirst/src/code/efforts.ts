@@ -5,6 +5,7 @@ const BUILT_IN_EFFORTS: Readonly<Record<CodingAgent, readonly string[]>> = {
   codex: ["low", "medium", "high", "xhigh", "max", "ultra"],
   pi: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
   agy: ["low", "medium", "high", "xhigh", "max"],
+  grok: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
 };
 
 export function resolveEfforts(

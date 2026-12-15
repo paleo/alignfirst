@@ -47,7 +47,7 @@ const PLATFORM_TARGETS = {
 const NUMBER_PATTERN = /^[1-9]\d*$/;
 const LINEAR_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 // The harnesses whose judge keeps some tools.
-const TOOLED_JUDGES: readonly CodingAgent[] = ["codex", "agy"];
+const TOOLED_JUDGES: readonly CodingAgent[] = ["codex", "agy", "grok"];
 
 type WatchPlatform = keyof typeof PLATFORM_TARGETS;
 
@@ -103,7 +103,7 @@ such as a launcher that selects the account or the workspace. It takes no argume
 meets the condition. Each change costs one run. The judge's profile is --judge-profile, recorded
 with the watch, else watch.judge in ~/.alignfirst/settings.json, else the project's profile for a
 new session. Its model is --judge-model or watch.judge.model, else the profile's smallest. Claude
-Code and Pi judge without tools; Codex and Antigravity keep some.
+Code and Pi judge without tools; Codex, Antigravity and Grok Build keep some.
 
 Every command takes --owner <key>. A watch belongs to its owner, by default the caller identity:
 ALIGNFIRST_ASSISTANT_ID for a non-interactive assistant, else the session ID of the detected
@@ -186,10 +186,13 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
   });
   ctx.stdout.write(`Watch ${name} added for ${owner}.\n`);
   if (judgeHarness !== undefined && TOOLED_JUDGES.includes(judgeHarness)) {
+    const limits =
+      judgeHarness === "grok"
+        ? "keeps some tools and hooks but denies MCP calls"
+        : "keeps some tools, MCP servers and hooks that the watched output can reach";
     ctx.stderr.write(
-      `Warning: the judge runs on ${CODING_AGENT_NAMES[judgeHarness]}, which keeps some tools, MCP ` +
-        "servers and hooks that the watched output can reach; pass --judge-profile, or set " +
-        "watch.judge, to a Claude Code or Pi profile to judge without tools.\n",
+      `Warning: the judge runs on ${CODING_AGENT_NAMES[judgeHarness]}, which ${limits}; ` +
+        "pass --judge-profile, or set watch.judge, to a Claude Code or Pi profile to judge without tools.\n",
     );
   }
   return 0;

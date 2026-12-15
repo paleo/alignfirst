@@ -14,7 +14,7 @@ export interface ClaudeDirectory {
   sources: string[];
 }
 
-/** `~/.agents/skills`: the canonical folders, which Codex, Pi and Antigravity read themselves. */
+/** `~/.agents/skills`: the canonical folders for Codex, Pi, Antigravity and Grok Build. */
 export function canonicalSkillsRoot(home: string): string {
   return join(home, ".agents", "skills");
 }

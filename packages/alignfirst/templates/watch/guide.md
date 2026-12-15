@@ -65,6 +65,9 @@ In Pi, launch through the `background` tool, `{"action":"start","command":"{{CMD
 {{#agy}}
 In Antigravity, run every `{{CMD}}` command with `run_command` and `BypassSandbox: true`. Launch `watch next` as a background task: `IsDaemon: false` and the shortest `WaitMsBeforeAsync`. Antigravity wakes you with a system message that carries its output.
 {{/agy}}
+{{#grok}}
+In Grok Build, launch `{{CMD}} watch next` with `run_terminal_command` and `block_until_ms: 0`. End the turn without polling. When Grok Build wakes you on exit, read the command output and handle its events.
+{{/grok}}
 {{/codingAgent}}
 {{#oc}}
 Launch through the `exec` tool with `background: true`, `timeoutSeconds: 0` and an absolute `workdir`. Write the events to a file and chain the completion wake on the same line, with `;`:

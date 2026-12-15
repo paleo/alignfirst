@@ -4,7 +4,7 @@ import type { RunRole } from "./run-role.js";
 export const PROTOCOLS = ["spec", "plan", "aad", "description", "review", "merge"] as const;
 
 // Opens every new Codex session: `codex exec` exits when its turn ends, stopping the agent's
-// subagents and background commands. Claude, Pi and Antigravity wait for them and wake the agent.
+// subagents and background commands. The other harnesses wait for them and wake the agent.
 const RUN_CONTEXT =
   "You run non-interactively. When your turn ends, the process exits and kills every subagent " +
   "and background command still running. Before ending your turn, wait for each one you started " +

@@ -1,6 +1,6 @@
 # A Coding Agent as the Assistant
 
-Claude Code, Codex, Antigravity or a persistent Pi session can act as the AlignFirst Assistant. It works on the repository where its session starts, and on any project designated by a path. It follows the playbook of `{{CMD}} assistant guide` and delegates through `{{CMD}} code`. The assistant's harness and the agent's harness are independent. No OpenClaw deployment is needed.
+Claude Code, Codex, Antigravity, Grok Build or a persistent Pi session can act as the AlignFirst Assistant. It works on the repository where its session starts, and on any project designated by a path. It follows the playbook of `{{CMD}} assistant guide` and delegates through `{{CMD}} code`. The assistant's harness and the agent's harness are independent. No OpenClaw deployment is needed.
 
 Supported systems: Linux and macOS, and Windows through WSL.
 
@@ -27,7 +27,7 @@ Without settings, the agent runs with the built-in defaults of the assistant's h
 }
 ```
 
-A profile's required `harness` is `claude`, `codex`, `pi` or `agy`. Profiles are complete, without inheritance.
+A profile's required `harness` is `claude`, `codex`, `pi`, `agy` or `grok`. Profiles are complete, without inheritance.
 
 The assistant's profile is the enabled profile that describes the session. It launches the agent itself, or delegates to the profile named by its `defaultAgentProfile`. In the example, a Claude Code session delegates to Codex through `codex-personal`; a Codex session matches `codex-personal` and delegates to Codex too.
 
@@ -35,18 +35,18 @@ The assistant's profile is the enabled profile that describes the session. It la
 
 Creating a project, onboarding a repository and removing a project require `project.root`, the directory that holds the projects, such as `"project": { "root": "~/projects" }`.
 
-Omit `configDir` for ordinary Claude, Codex and Pi setup. Do not add a directory-selection question unless the user asks to select a specific native configuration.
+Omit `configDir` for ordinary Claude, Codex, Pi and Grok Build setup. Do not add a directory-selection question unless the user asks to select a specific native configuration.
 
 For existing settings, follow the sections "Replace AlignDev with AlignFirst Assistant", "Convert AlignDev Launch Settings", "Convert AlignDev Profile Defaults", "Convert AlignDev Harness Settings", "Declare AlignDev Pi Models" and "Declare AlignDev Antigravity Models" of `{{CMD}} setup guide upgrade`.
 
 ### Models
 
-A `claude`, `codex` or `agy` profile accepts the built-in aliases of its harness without any declaration. A Pi profile accepts only the models it declares. Ask the developer which providers Pi uses, and read `pi --list-models`. Then declare each model:
+A `claude`, `codex`, `agy` or `grok` profile accepts the built-in aliases of its harness without any declaration. A Pi profile accepts only the models it declares. Ask the developer which providers Pi uses, and read `pi --list-models`. Then declare each model:
 
 - A `gpt`, `claude` or `gemini` model whose ID follows its family pattern: map the family to its provider in `modelFamilies`, as the first column of `pi --list-models` prints it. `{ "gpt": "openai" }` declares `astra`, `sol`, `terra` and `luna`.
 - Any other model: one `modelAliases` entry, with `{latest}` in place of the version, as in `"glm": "zai/glm-{latest}"`. Write an ID without a version number in full.
 
-To add a native name to a `codex` or `agy` profile, target it from `modelAliases` or list it in `models`. Antigravity's catalog depends on the account: `agy models` lists it. A profile that mixes families or adds names declares `models`, biggest model first: a nonempty list replaces the accepted names.
+To add a native name to a `codex`, `agy` or `grok` profile, target it from `modelAliases` or list it in `models`. Read the account's catalog with `agy models` for Antigravity or `grok models` for Grok Build. A profile that mixes families or adds names declares `models`, biggest model first: a nonempty list replaces the accepted names.
 
 "Models" in `{{CMD}} setup guide settings` gives the built-in aliases, the family patterns and the `{latest}` rules.
 
@@ -54,7 +54,7 @@ Check a declaration with `{{CMD}} code models --refresh --profile <name>`: it lo
 
 ### The judge of command watches
 
-Propose `watch.judge` to the developer, with a Claude Code or Pi profile and a small model, such as `"watch": { "judge": { "profile": "claude-personal", "model": "haiku" } }`. The judge reads untrusted command output: Claude Code and Pi judge without any tool, while Codex and Antigravity keep some that the output can reach. The developer decides. `watch.judge` in `{{CMD}} setup guide settings` gives the reasons in full.
+Propose `watch.judge` to the developer, with a Claude Code or Pi profile and a small model, such as `"watch": { "judge": { "profile": "claude-personal", "model": "haiku" } }`. The judge reads untrusted command output. Codex, Antigravity and Grok Build retain some tools and hooks. The developer decides; see `watch.judge` in `{{CMD}} setup guide settings`.
 
 ### Credentials
 
@@ -74,16 +74,16 @@ Check whether the developer's shell exports `ANTHROPIC_API_KEY` (Claude Code) or
 
 For a Pi agent, start `pi` under the account and configuration the agent will use and run `/login <provider>`, or configure the provider's credentials. Pi uses its native credential precedence; the Claude and Codex environment-key rules above do not apply. Inspect only credential-variable names, never values. Saved project trust must cover the execution directory and the required project resources; do not force `--approve` to bypass missing trust.
 
-For an Antigravity agent, run `agy` once interactively, under the OS user that will run the agent, and sign in.
+For Antigravity, start `agy` interactively as the OS user who will run the agent and sign in. For Grok Build, run `grok login` as that user. Its configuration, credentials and sessions live in `GROK_HOME`, defaulting to `~/.grok`.
 
 Before login, reproduce the agent's effective environment and cwd: apply the profile's `unset`, `env` and `configDir`, including HOME, PATH and credential routing. `{{CMD}} code --help` prints the login command of the selected profile, and so does a run that ends with `auth_required`. Both omit the profile's `env` values. A bare login in another shell may select another account.
 
 ### Optional quota setup for Pi
 
-Codex CLI is not required to run Pi, including Pi's ChatGPT subscription route. It is an optional quota helper when `quota.source` is `codex`. The `claude` source likewise requires Claude Code; `none` requires neither CLI. Pi without an explicit quota source has no supported quota reader.
+Pi does not need any of these CLIs to run, including when it uses a ChatGPT subscription. Each native quota source requires its own CLI. Without an explicit source, Pi has no quota reader.
 
-1. **Choose the source deliberately:** `codex`, `claude` or `none`. Never infer the provider or account from a model alias. Native quota reports describe the selected CLI's account limits. Codex's ChatGPT limits and Claude's subscription limits do not measure arbitrary provider or API-key billing, Anthropic Console usage or another provider's allowance. Use `none` when no native account quota is relevant.
-2. **Install the chosen CLI if it is absent** from the quota environment's PATH. Obtain approval before a global installation. Use only the vendor installer below, which places the binary under `~/.local/bin`; add that directory to PATH when it is missing.
+1. **Choose the source deliberately:** `codex`, `claude`, `agy`, `grok` or `none`. Never infer the provider or account from a model alias. Native quota reports describe the selected CLI's account limits, not arbitrary API billing or another provider's allowance. Use `none` when no native account quota is relevant.
+2. **Install the chosen CLI if it is absent** from the quota environment's PATH. Obtain approval before a global installation. For Claude Code and Codex, these vendor installers place the binary in `~/.local/bin`; add that directory to PATH when it is missing. For Antigravity or Grok Build, follow the vendor's installation instructions.
 
    ```sh
    curl -fsSL https://chatgpt.com/codex/install.sh | sh   # Codex
@@ -112,8 +112,8 @@ Codex CLI is not required to run Pi, including Pi's ChatGPT subscription route. 
 
    "Quota" in `{{CMD}} setup guide settings` defines the quota environment and the states of `quota.configDir`. Choose a directory only when needed: a string sets explicit storage, as in this custom-account example. For an ordinary Claude quota source, `{ "source": "claude" }` needs no directory field.
 
-   For Claude subscription quota, replace the quota object with `{ "source": "claude", "configDir": "~/.claude-pi-quota", "unset": ["ANTHROPIC_API_KEY"] }`. To disable quota, use only `{ "source": "none" }`, without other quota fields, including `configDir: null`.
-4. **Authenticate the native CLI separately.** The human completes login under the same OS user, cwd and effective environment or configuration directory as the quota query. Reproduce quota's `unset`, `env` and `configDir`, including HOME, PATH and any credential routing. Pi's `auth.json` and `/login` credentials are not imported into Codex or Claude Code. Never copy tokens between their stores.
+   For Claude subscription quota, replace the quota object with `{ "source": "claude", "configDir": "~/.claude-pi-quota", "unset": ["ANTHROPIC_API_KEY"] }`. For Grok Build, use `{ "source": "grok" }` and set `configDir` only when you need to select a specific `GROK_HOME`. To disable quota, use only `{ "source": "none" }`.
+4. **Authenticate the native CLI separately.** The human completes login under the same OS user, cwd and effective environment or configuration directory as the quota query. Reproduce quota's `unset`, `env` and `configDir`, including HOME, PATH and any credential routing. Pi's `auth.json` and `/login` credentials are not imported into the quota CLI. Never copy tokens between their stores.
 
    For the Codex example above, with ordinary HOME and PATH and no additional credential routing:
 
@@ -128,6 +128,8 @@ Codex CLI is not required to run Pi, including Pi's ChatGPT subscription route. 
    mkdir -p "$HOME/.claude-pi-quota"
    env -u ANTHROPIC_API_KEY CLAUDE_CONFIG_DIR="$HOME/.claude-pi-quota" claude auth login --claudeai
    ```
+
+   For the Grok Build source, run `grok login` in the quota environment.
 
    Adapt these commands to the actual quota environment; a bare login in another shell may authenticate another store or route. Inspect credential-variable names only. Keep secrets out of chat, settings examples, shell history and logs. Complete browser or device authentication privately.
 5. **Confirm the intended account pairing.** When quota should represent Pi's allowance, compare the identity and organization or workspace selected during the native login with those used for Pi's relevant provider login. A shared email alone may not establish the same allowance. For existing logins, use the provider's account UI or native identity information where available; do not dump credential files. The CLI does not verify account identity. A successful login or quota retrieval alone does not prove a match.
@@ -213,7 +215,7 @@ Install the current stable package and inspect its declared Pi peer and Node run
 
 ## 5. Start the assistant
 
-Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code or Antigravity, `$alassistant` in Codex, or `/skill:alassistant` in Pi. `aldispatcher`, invoked the same way, starts the session as a dispatcher. Either skill runs `alignfirst assistant guide` through the installed CLI (`{{CMD}} setup guide install`). Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
+Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code, Antigravity or Grok Build, `$alassistant` in Codex, or `/skill:alassistant` in Pi. `aldispatcher`, invoked the same way, starts the session as a dispatcher. Either skill runs `alignfirst assistant guide` through the installed CLI (`{{CMD}} setup guide install`). Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
 
 A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or `~/.alignfirst/ASSISTANTS.md` give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
 
@@ -256,3 +258,11 @@ The rule names the launcher: `alignfirst` for the installed CLI, `npx` or `bunx`
 The sandbox hides `/run/user/<uid>`. A version manager that links `node` there, such as fnm's multishell, leaves sandboxed runner commands without `node`. The installed CLI records the real path of its runtime, outside that directory.
 
 The CLI never edits Antigravity's settings.
+
+### Grok Build permissions
+
+A delegated run uses `--permission-mode auto`: Grok evaluates tool calls without prompting. `skipPermissions: true` selects `--always-approve` and bypasses that evaluation. AlignFirst passes no sandbox profile.
+
+In the main checkout, have the developer run `grok inspect` under the agent's effective configuration and check `Project trusted`. If the developer trusts the checkout, they can grant trust there with `grok --trust` or `/hooks-trust` in a Grok session. Trust in the main checkout covers its linked worktrees. Trust in their parent directory does not. Without saved trust, Grok skips `AGENTS.md`, project skills, project hooks and project MCP servers. AlignFirst neither checks nor grants trust at launch.
+
+A new run in auto mode adds its companion with `--add-dir`. Grok rejects the launch if the working directory and all added folders are siblings. Put the companion under a different parent. Resumes keep the directories from the original native session: start a new session to include a companion added later.

@@ -18,7 +18,7 @@ Two optional skills are installed only when named, with `{{CMD}} skills install 
 - `alignfirst` lets the agent recognize a protocol named in prose. Install it when the user wants that recognition in repositories without the `alignfirst context` bootstrap section. Where that section exists, the skill is unnecessary.
 - `paseo-alignfirst-workspace` drives the Paseo lifecycle; see `{{CMD}} setup guide paseo`.
 
-The command skills keep `disable-model-invocation: true`: only a human invokes them. Humans type `/name` in Claude Code and Antigravity, `$name` in Codex, and `/skill:name` in Pi, such as `/skill:alspec`. Skills reuse the guides already in context, and each named guide includes the ticket directory and work-file rules.
+The command skills keep `disable-model-invocation: true`: only a human invokes them. Humans type `/name` in Claude Code, Antigravity and Grok Build, `$name` in Codex, and `/skill:name` in Pi, such as `/skill:alspec`. Skills reuse the guides already in context, and each named guide includes the ticket directory and work-file rules.
 
 ## Snyk findings
 
@@ -30,7 +30,7 @@ The `{{CMD}} setup status` report's global skills line shows what is installed o
 
 ## Install, update and remove
 
-The CLI manages the skills globally only, with the text shipped in its running release. Each skill lives in `~/.agents/skills/<name>/`. Each Claude directory gets a relative symlink to it in its `skills/` directory: `~/.claude`, `CLAUDE_CONFIG_DIR`, and the directory of each `claude` profile of `code.profiles` (`{{CMD}} setup guide settings`). A relative `CLAUDE_CONFIG_DIR` is ignored: set an absolute path. Codex, Pi, and the Antigravity App and CLI read `~/.agents/skills/` themselves and need no link. The user of another agent, such as the standalone Antigravity IDE, points it to `~/.agents/skills/`, or keeps `npx skills`; see "Another skill manager".
+The CLI manages the skills globally only, with the text shipped in its running release. Each skill lives in `~/.agents/skills/<name>/`. Each Claude directory gets a relative symlink to it in its `skills/` directory: `~/.claude`, `CLAUDE_CONFIG_DIR`, and the directory of each `claude` profile of `code.profiles` (`{{CMD}} setup guide settings`). A relative `CLAUDE_CONFIG_DIR` is ignored: set an absolute path. Codex, Pi, Grok Build, and the Antigravity App and CLI read `~/.agents/skills/` without links. The user of another agent, such as the standalone Antigravity IDE, points it to `~/.agents/skills/`, or keeps `npx skills`; see "Another skill manager".
 
 With the user's approval, run `{{CMD}} skills install` to install the default set, or `{{CMD}} skills install <name>…` to install the named skills. Either one then updates every installed skill and repairs the links. It requires the installed CLI.
 
@@ -72,7 +72,7 @@ The `npx` variant serves a host without the installed CLI, such as native Window
 {{NPX_SKILLS_INSTALL}}
 ```
 
-`--agent universal` writes each skill to `~/.agents/skills/`, which Codex, Pi, and the Antigravity App and CLI read, and `--agent claude-code` links it into `~/.claude/skills/`. Update the variant with `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Remove one skill with `{{SKILLS}} remove --global <skill-name> --yes`.
+`--agent universal` writes each skill to `~/.agents/skills/`, which Codex, Pi, Grok Build, and the Antigravity App and CLI read, and `--agent claude-code` links it into `~/.claude/skills/`. Update the variant with `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Remove one skill with `{{SKILLS}} remove --global <skill-name> --yes`.
 
 ## Antigravity
 

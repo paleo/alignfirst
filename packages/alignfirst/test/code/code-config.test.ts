@@ -7,7 +7,11 @@ import { main } from "../../src/cli.js";
 import { describeNativeStorage } from "../../src/code/native-context.js";
 import type { QuotaReader } from "../../src/code/quota.js";
 import { resolveAssistantHarness } from "../../src/assistant/harness.js";
-import { type ProfileSelection, resolveCodeConfig } from "../../src/code/code-config.js";
+import {
+  type ProfileSelection,
+  resolveCodeConfig,
+  resolveQuotaConfig,
+} from "../../src/code/code-config.js";
 import type { CodingProfile } from "../../src/code/code-settings.js";
 import {
   type AssistantSettings,
@@ -328,6 +332,7 @@ describe("assistant's harness", () => {
     [{ ALIGNFIRST_ASSISTANT_HARNESS: "", ALIGNDEV_ASSISTANT_HARNESS: "codex" }, "codex"],
     [{ ALIGNFIRST_ASSISTANT_HARNESS: "claude", ALIGNDEV_ASSISTANT_HARNESS: "pi" }, "claude"],
     [{ ANTIGRAVITY_AGENT: "1" }, "agy"],
+    [{ ALIGNFIRST_ASSISTANT_HARNESS: "grok" }, "grok"],
     [{ CLAUDECODE: "1", AI_AGENT: "pi" }, undefined],
     [{}, undefined],
   ])("resolves %j to %s", (env, harness) => {
@@ -402,6 +407,7 @@ describe("profile resolution", () => {
   it.each([
     ["codex", "CODEX_HOME", { CODEX_THREAD_ID: "t" }],
     ["pi", "PI_CODING_AGENT_DIR", { AI_AGENT: "pi" }],
+    ["grok", "GROK_HOME", { GROK_AGENT: "1" }],
   ] as const)("reads the %s session's own directory variable", (harness, variable, marker) => {
     const home = makeHome({ code: { profiles: { own: { harness, configDir: "~/native" } } } });
     const config = load(home);
@@ -671,6 +677,7 @@ describe("profile resolution", () => {
     ["claude", "CLAUDE_CONFIG_DIR", ".claude"],
     ["codex", "CODEX_HOME", ".codex"],
     ["pi", "PI_CODING_AGENT_DIR", ".pi/agent"],
+    ["grok", "GROK_HOME", ".grok"],
   ] as const)(
     "preserves omitted/null/string %s directory semantics immutably",
     (agent, variable, directory) => {
@@ -682,6 +689,7 @@ describe("profile resolution", () => {
         CLAUDE_CONFIG_DIR: "inherited-claude",
         CODEX_HOME: "inherited-codex",
         PI_CODING_AGENT_DIR: "inherited-pi",
+        GROK_HOME: "inherited-grok",
         TOKEN: "private-token",
         CLAUDE_CODE_SESSION_ID: "parent",
       });
@@ -710,7 +718,12 @@ describe("profile resolution", () => {
         if (typeof resolved === "string") expect(description).toContain(resolved);
         expect(description).not.toContain(caller[variable]);
         expect(description).not.toContain("private-key");
-        for (const other of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR"] as const) {
+        for (const other of [
+          "CLAUDE_CONFIG_DIR",
+          "CODEX_HOME",
+          "PI_CODING_AGENT_DIR",
+          "GROK_HOME",
+        ] as const) {
           if (other !== variable) expect(code.childEnv[other]).toBe(caller[other]);
         }
         expect(code.childEnv).toMatchObject({
@@ -833,12 +846,41 @@ describe("assistant profile", () => {
     expect(resolveCodeConfig(load(home), env).profile).toBe("worker");
   });
 
+  it("accepts a named Grok Build profile for an assistant", () => {
+    const home = makeHome(profileConfig({ harness: "grok", defaultEffort: "none" }));
+    expect(
+      resolveCodeConfig(load(home), {}, { explicit: "test", assistant: ASSISTANT }),
+    ).toMatchObject({
+      profile: "test",
+      harness: "grok",
+      defaultEffort: "none",
+      childEnv: { ALIGNFIRST_ASSISTANT_ID: ASSISTANT.id },
+    });
+  });
+
   it("refuses a codex profile", () => {
     const home = makeHome(profileConfig({ harness: "codex" }));
     expect(resolveCodeConfig(load(home), {}, { explicit: "test" }).harness).toBe("codex");
     expect(() =>
       resolveCodeConfig(load(home), {}, { explicit: "test", assistant: ASSISTANT }),
     ).toThrow();
+  });
+});
+
+describe("Grok Build quota configuration", () => {
+  it.each([
+    [undefined, "coding-store"],
+    [{ source: "grok", configDir: "~/quota-store" }, "quota-store"],
+  ])("uses the intended native store with quota %j", (quota, quotaStore) => {
+    const home = makeHome(profileConfig({ harness: "grok", configDir: "~/coding-store", quota }));
+    const caller = { GROK_HOME: join(home, "caller-store") };
+    const code = resolveCodeConfig(load(home), caller, { explicit: "test" });
+
+    expect(code.childEnv.GROK_HOME).toBe(join(home, "coding-store"));
+    expect(resolveQuotaConfig(code, caller)).toMatchObject({
+      source: "grok",
+      env: { GROK_HOME: join(home, quotaStore) },
+    });
   });
 });
 
