@@ -89,7 +89,7 @@ AlignFirst stores the work files of a ticket, such as specifications, plans and 
 
 ## AlignFirst Assistant
 
-Autonomous software development. You say what you want; the assistant drives the coding agents and brings you the decisions. See the [product page](https://alignfirst.paroi.tech/aligndev) for an overview.
+Autonomous software development. You say what you want; the assistant drives the coding agents and brings you the decisions. See the [product page](https://alignfirst.paroi.tech/assistant) for an overview.
 
 The `assistant`, `code`, `project` and `watch` commands of the CLI serve the assistant: it runs them, you never do. The model memory of `code models` needs Node.js 22.13 or later, or Bun.
 
