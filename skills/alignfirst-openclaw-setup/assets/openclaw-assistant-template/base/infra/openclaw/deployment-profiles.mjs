@@ -28,9 +28,7 @@ const piTrees = ["extensions", "skills", "prompts", "themes", "npm", "git", "age
 const codingHarnesses = ["claude", "codex", "pi"];
 const unsupportedAntigravity =
   "the OpenClaw deployment template does not support Antigravity yet; see https://github.com/paleo/alignfirst/issues/163";
-const unsupportedGrok =
-  "the OpenClaw deployment template does not support Grok Build yet; see " +
-  "https://github.com/paleo/alignfirst/issues/228";
+const unsupportedGrok = "the OpenClaw deployment template does not support Grok Build";
 // Recognized keys of a coding-agent profile that an openclaw profile rejects.
 const codingOnlyProfileKeys = [
   "default",

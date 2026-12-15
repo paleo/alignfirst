@@ -31,7 +31,6 @@ const template = join(
   "skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template",
 );
 const guard = fileURLToPath(new URL("./fixtures/deployment-deny-network.mjs", import.meta.url));
-const grokDeploymentIssue = "https://github.com/paleo/alignfirst/issues/228";
 const tokens = {
   ADMIN_REPOSITORY_NAME: "admin",
   ADMIN_REPOSITORY_URL: "ssh://git@example.invalid/admin",
@@ -496,22 +495,20 @@ test("inventory rejects unsafe settings and native trees", () => {
   });
 });
 
-test("inventory rejects a Grok Build coding profile with a deployment follow-up", () => {
+test("inventory rejects a Grok Build coding profile", () => {
   withFixture("codex", "slack", {}, (fixture) => {
     fixture.settings.code.profiles.grok = { harness: "grok", configDir: null };
     saveSettings(fixture);
-    const stderr = assertInventoryRejected(fixture);
-    assert(stderr.includes(grokDeploymentIssue), stderr);
+    assert.match(assertInventoryRejected(fixture), /\bharness grok\b/u);
   });
 });
 
-test("inventory rejects a Grok Build quota source with a deployment follow-up", () => {
+test("inventory rejects a Grok Build quota source", () => {
   withFixture("pi", "slack", {}, (fixture) => {
     const selected = selectedProfile(fixture.settings);
     fixture.settings.code.profiles[selected].quota = { source: "grok", configDir: null };
     saveSettings(fixture);
-    const stderr = assertInventoryRejected(fixture);
-    assert(stderr.includes(grokDeploymentIssue), stderr);
+    assert.match(assertInventoryRejected(fixture), /\bsource grok\b/u);
   });
 });
 
