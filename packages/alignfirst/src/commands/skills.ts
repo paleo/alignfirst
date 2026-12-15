@@ -71,9 +71,10 @@ async function runSkillsInstall(
 }
 
 function installSkills(ctx: CommandContext, names: string[]): SkillsReport {
-  assertManaging(ctx);
+  const selected = names.length === 0 ? DEFAULT_SKILLS : names;
+  assertManaging(ctx, selected);
   assertSelectedRelease(ctx);
-  return applySkills(ctx, names.length === 0 ? DEFAULT_SKILLS : names);
+  return applySkills(ctx, selected);
 }
 
 /** The skills follow the release that a global call runs. */
@@ -176,12 +177,15 @@ async function runUnderLock(
   return 1;
 }
 
-/** `install` and `remove` fail in the `disabled` and `conflict` states. */
-function assertManaging(ctx: CommandContext): void {
+/**
+ * `install` and `remove` fail in the `disabled` and `conflict` states. `requested` holds the
+ * skills that `install` was installing.
+ */
+function assertManaging(ctx: CommandContext, requested: readonly string[] = []): void {
   const management = skillsManagementOf(ctx);
   if (management.state === "managed") return;
   if (management.state === "conflict")
-    throw new CliError(`Error: ${describeConflict(ctx, management.lock)}`);
+    throw new CliError(`Error: ${describeConflict(ctx, management.lock, requested)}`);
   throw new CliError(
     `Error: manageSkills is false in ${management.settingsPath}: another tool manages the ` +
       "skills. Remove the setting to let AlignFirst manage them.",

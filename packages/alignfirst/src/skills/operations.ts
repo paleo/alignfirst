@@ -49,7 +49,7 @@ const COMMAND_SKILL_NAMES: readonly string[] = COMMAND_SKILLS;
  */
 export function refreshSkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
   const management = skillsManagementOf(ctx);
-  if (management.state !== "managed") return unmanagedReport(ctx, management);
+  if (management.state !== "managed") return unmanagedReport(ctx, management, names);
   const otherRelease = otherReleaseReason(ctx);
   if (otherRelease !== undefined) return skippedReport(otherRelease);
   const report = applySkills(ctx, names);
@@ -62,10 +62,14 @@ export function refreshSkills(ctx: CommandContext, names: readonly string[]): Sk
 }
 
 /** In the `disabled` and `conflict` states, the skills stay as they are; a conflict warns. */
-function unmanagedReport(ctx: CommandContext, management: UnmanagedState): SkillsReport {
+function unmanagedReport(
+  ctx: CommandContext,
+  management: UnmanagedState,
+  requested: readonly string[],
+): SkillsReport {
   const reason = unmanagedReason(management);
   if (management.state === "disabled") return skippedReport(reason);
-  return skippedReport(reason, [describeConflict(ctx, management.lock)]);
+  return skippedReport(reason, [describeConflict(ctx, management.lock, requested)]);
 }
 
 /**

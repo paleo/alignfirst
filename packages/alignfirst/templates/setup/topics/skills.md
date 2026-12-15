@@ -52,7 +52,7 @@ When a skill directory refuses the write, report it once and continue without th
 
 Each of these messages gives the two ways out, with the exact commands. With the user's approval, apply one:
 
-- To let AlignFirst manage the skills, run the `{{SKILLS}} remove --global --yes <names>` command of the message, which removes the tracked skills. Then run its `{{CMD}} skills install` commands: they install the default set, and the optional skills that the lock tracked.
+- To let AlignFirst manage the skills, run the `{{SKILLS}} remove --global --yes <names>` command of the message, which removes the tracked skills. Then run its `{{CMD}} skills install` commands, which install the skills again.
 - To keep `npx skills`, set `manageSkills: false`.
 
 Once AlignFirst manages the skills, `npx skills update` may list them as available, with a `--discover` tip. Ignore the tip: it brings the conflict back. Install an optional skill with `{{CMD}} skills install <name>`.

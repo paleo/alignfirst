@@ -110,7 +110,7 @@ AlignFirst reads the `npx skills` lock and never writes it. Every conflict messa
 The first way hands the skills to AlignFirst, in two steps:
 
 1. `npx skills remove --global --yes <names>` removes the managed skills that the lock tracks, and the former `aligndev` when the lock tracks it too.
-2. `alignfirst skills install` installs the default set, when the lock tracked one of its skills. `alignfirst skills install <names>` installs the optional skills that the lock tracked.
+2. `alignfirst skills install` installs the default set, and `alignfirst skills install <names>` the optional skills. Each appears when the lock tracked one of its skills, or when the command in conflict was installing one, such as `install --with-skills` with the default set.
 
 The second way keeps `npx skills`: `manageSkills: false`.
 

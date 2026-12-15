@@ -119,13 +119,16 @@ describe("install skills step", () => {
     mkdirSync(join(home, ".agents"), { recursive: true });
     writeFileSync(
       lock,
-      JSON.stringify({ version: 3, skills: { alspec: { source: "paleo/alignfirst" } } }),
+      JSON.stringify({ version: 3, skills: { alignfirst: { source: "paleo/alignfirst" } } }),
     );
     const before = readFileSync(lock, "utf8");
     const result = await install(["--no-link", "--with-skills"]);
     expect(result.code, result.stderr).toBe(0);
     expect(installedSkills()).toEqual([]);
     expect(readFileSync(lock, "utf8")).toBe(before);
+    // The lock tracks only an optional skill: the handover still installs the default set.
+    expect(result.stderr).toContain("alignfirst skills install`");
+    expect(result.stderr).toContain("alignfirst skills install alignfirst`");
   });
 });
 

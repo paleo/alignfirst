@@ -144,6 +144,16 @@ describe("in conflict with npx skills", () => {
       expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
     },
   );
+
+  it("gives the install of the default set when it meets a lock that tracks only an optional skill", async () => {
+    const home = installedHome();
+    writeLock(home, lockWith("alignfirst"));
+
+    const result = await skills(home, ["install"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("alignfirst skills install`");
+    expect(result.stderr).toContain("alignfirst skills install alignfirst`");
+  });
 });
 
 describe("skills update", () => {

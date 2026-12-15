@@ -50,27 +50,34 @@ export function unmanagedReason(management: UnmanagedState): string {
 
 /**
  * The two ways out of a conflict, with the exact commands. AlignFirst never writes the lock:
- * `npx skills` removes what it tracks, then AlignFirst installs.
+ * `npx skills` removes what it tracks, then AlignFirst installs it again, with the skills that the
+ * command in conflict was installing.
  */
-export function describeConflict(ctx: CommandContext, lock: NpxSkillsLock): string {
+export function describeConflict(
+  ctx: CommandContext,
+  lock: NpxSkillsLock,
+  requested: readonly string[] = [],
+): string {
   const remove = renderCommand(skillsCommand(callerInvocation(ctx)), [
     "remove",
     "--global",
     "--yes",
     ...listRemovableEntries(lock),
   ]);
+  const installs = renderInstalls(ctx, [...lock.managedEntries, ...requested]);
   return (
     `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them. ` +
-    `Choose one: run \`${remove}\`, then ${renderInstalls(ctx, lock)}, to let AlignFirst manage ` +
+    `Choose one: run \`${remove}\`, then ${installs}, to let AlignFirst manage ` +
     `them; or set manageSkills: false in ${settingsFilePath(ctx.home)} to keep npx skills.`
   );
 }
 
-/** The default set when the lock tracked a skill of it, and the optional skills it tracked. */
-function renderInstalls(ctx: CommandContext, lock: NpxSkillsLock): string {
-  const optional = lock.managedEntries.filter((name) => OPTIONAL_SKILLS.includes(name));
+/** The default set when `names` holds a skill of it, and the optional skills among `names`. */
+function renderInstalls(ctx: CommandContext, names: readonly string[]): string {
+  const optional = OPTIONAL_SKILLS.filter((name) => names.includes(name));
   const commands: string[] = [];
-  if (optional.length < lock.managedEntries.length) commands.push(`${ctx.form} skills install`);
+  if (names.some((name) => !OPTIONAL_SKILLS.includes(name)))
+    commands.push(`${ctx.form} skills install`);
   if (optional.length > 0) commands.push(`${ctx.form} skills install ${optional.join(" ")}`);
   return commands.map((command) => `\`${command}\``).join(" and ");
 }
