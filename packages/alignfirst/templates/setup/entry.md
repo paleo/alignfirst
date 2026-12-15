@@ -12,7 +12,7 @@ Run `{{CMD}} setup status` from the root of each project to set up. It is the in
 - A repository that must stay untouched, or AlignFirst files kept outside it: `{{CMD}} setup guide companion`.
 - Documentation: `{{CMD}} setup guide docmap`.
 - Workspaces and dev servers, for any stack: `{{CMD}} setup guide workspace`.
-- Paseo: `{{CMD}} setup guide paseo`.
+- Paseo, when the `PASEO_AGENT_ID` environment variable is set or the user says they use Paseo: `{{CMD}} setup guide paseo`.
 - A project an assistant will work on: `{{CMD}} setup guide assistant-project`.
 - The AlignFirst Assistant: default to a coding agent and read `{{CMD}} setup guide coding-agent-assistant`.
 - The settings file, its assistant profiles, models or quota: `{{CMD}} setup guide settings`.

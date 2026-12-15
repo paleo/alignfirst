@@ -1,6 +1,6 @@
 # Paseo
 
-When the user works in Paseo, recommend the global `paseo-alignfirst-workspace` skill. With the user's approval, install it:
+The user works in Paseo when the `PASEO_AGENT_ID` environment variable is set, or when they say so. Recommend the global `paseo-alignfirst-workspace` skill. With the user's approval, install it:
 
 ```sh
 {{CMD}} skills install paseo-alignfirst-workspace
