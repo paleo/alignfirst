@@ -68,7 +68,7 @@ Rules:
 - When a new Biome version checks more files, as 2.6 did with Markdown and YAML, keep the checks on. Exclude only the files that tools write, with negated globs in `files.includes`.
 - Keep `"markdown": { "parser": { "frontmatter": true }, "formatter": { "enabled": false } }` in `biome.json`. The Biome Markdown formatter pads every table and has no option for compact tables, so [markdownlint-cli2](#markdown) formats Markdown instead. Once Biome offers compact tables, turn its formatter back on and drop markdownlint-cli2. The front matter parser must stay on then: without it, the formatter breaks the YAML front matter of changesets and docs.
 - Run `npx biome migrate --write` after a Biome upgrade, then `npm run lint:fix`, and review the result.
-- `nursery.noFloatingPromises` is off for now, waiting for a Biome fix. With Biome 2.6.9 on 658 files, the rule raises the peak memory of `biome check .` from 148 MB to 730 MB and its time from 0.45 s to 1.5 s. At each upgrade, measure both runs with `/usr/bin/time -v`, and set the rule back to `"error"` once its cost is reasonable.
+- `nursery.noFloatingPromises` is off for now, waiting for a Biome fix. With Biome 2.6.11 on 740 files, the rule raises the peak memory of `biome check .` from 149 MB to 459 MB and its time from 0.48 s to 1.2 s. At each upgrade, measure both runs with `/usr/bin/time -v`, and set the rule back to `"error"` once its cost is reasonable.
 
 ## Markdown
 

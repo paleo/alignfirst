@@ -65,10 +65,7 @@ export type ChannelId = string;
 export type ReportEntry = ScenarioLogEntry | ActionEntry;
 
 export type ActionEntry =
-  | InboundSentEntry
-  | OutboundReceivedEntry
-  | CliMockEntry
-  | AgentToolCallEntry;
+  InboundSentEntry | OutboundReceivedEntry | CliMockEntry | AgentToolCallEntry;
 
 export interface ReportEntryBase {
   ts: string;
