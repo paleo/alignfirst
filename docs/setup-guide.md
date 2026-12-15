@@ -58,7 +58,7 @@ To add a topic:
 | `{{RUNNER_CMD}}` | The caller's runner form (`ctx.runnerForm`), for a command written into a file committed in the project: `npx -y alignfirst` from a direct launch under Node.js, `bunx --bun alignfirst` under Bun, otherwise the caller's runner |
 | `{{TOPICS}}` | The topic list from the registry |
 | `{{SKILLS}}` | The `skills` CLI through the caller's package runner, such as `npx -y skills` or `pnpm dlx skills`, for the `npx` variant and `alignfirst-openclaw-setup` |
-| `{{NPX_SKILLS_INSTALL}}` | The `skills add` command of the default skills, with `--agent <host>`, from the source of the `npx` variant (see [agent-skills.md](agent-skills.md)); templates add the code fence |
+| `{{NPX_SKILLS_INSTALL}}` | The `skills add` command of the default skills, from the source of the `npx` variant (see [agent-skills.md](agent-skills.md)); templates add the code fence |
 | `{{SAMPLE_MANIFEST}}` | The content of `examples/alignfirst.json` |
 | `{{PROJECT_PATH}}` | The main-worktree path, in `snippets/global-bootstrap.md` only |
 

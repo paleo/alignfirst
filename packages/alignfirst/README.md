@@ -52,8 +52,9 @@ To keep managing the skills with another tool, such as `npx skills`, set `"manag
 Without the installed CLI, install the `npx` variant of the skills. They run `npx -y alignfirst`, with Node.js or Bun:
 
 ```sh
-npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx --global \
-  --skill alspec --skill alplan --skill al --skill almerge \
+npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx \
+  --yes --agent universal --agent claude-code \
+  --global --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
   --skill alcatchupaad --skill alcatchupspec --skill alassistant \
   --skill aldispatcher
@@ -100,7 +101,9 @@ To have several tickets worked on at once, invoke `aldispatcher` the same way an
 The assistant runs on a server, under its own name in Slack or Discord. Install the setup skill for the coding agent that will prepare the deployment:
 
 ```sh
-npx skills add https://github.com/paleo/alignfirst --global --skill alignfirst-openclaw-setup
+npx skills add https://github.com/paleo/alignfirst \
+  --yes --agent universal --agent claude-code \
+  --global --skill alignfirst-openclaw-setup
 ```
 
 Then ask that agent:

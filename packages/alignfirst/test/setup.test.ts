@@ -292,7 +292,7 @@ describe("setup guide", () => {
     });
     expect(code).toBe(0);
     expect(stdout.text()).toContain(
-      "skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx --global",
+      "skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx \\\n  --yes --agent universal --agent claude-code",
     );
   });
 

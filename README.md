@@ -12,7 +12,7 @@ To install the CLI and the new skill manually:
 
 ```sh
 npx -y alignfirst install
-npx skills remove -g aligndev
+npx skills remove -g aligndev --yes
 alignfirst skills install
 ```
 

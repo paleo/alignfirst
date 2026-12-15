@@ -65,7 +65,7 @@ The `npx` variant serves a host without the installed CLI, such as native Window
 {{NPX_SKILLS_INSTALL}}
 ```
 
-Replace `<host>` with the user's coding host: `claude-code`, `codex`, `pi` or `antigravity-cli`. Repeat `--agent` for several hosts, as in `--agent claude-code --agent codex`. Update the variant with `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Remove one skill with `{{SKILLS}} remove --global <skill-name> --yes`.
+`--agent universal` writes each skill to `~/.agents/skills/`, which Codex, Pi and Antigravity read, and `--agent claude-code` links it into `~/.claude/skills/`. The second line skips the prompts of `{{SKILLS}}`; deleting it brings back its interactive dialog. Update the variant with `{{SKILLS}} update --global --yes --source paleo/alignfirst`. Remove one skill with `{{SKILLS}} remove --global <skill-name> --yes`.
 
 ## Antigravity
 
