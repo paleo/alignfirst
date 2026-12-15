@@ -70,6 +70,6 @@ A change that went from +1000 to +2000 lines through its reviews is a big orange
 Whichever measure raised the flag, the pass is one fresh AAD session on the biggest available model (the default one when the agent has no model list): `{{CMD}} code new --protocol aad --ticket AB-123 --model <model> --message "Review fixes grew this change from +1000 to +2000 added lines since \`<sha>\`. Base branch: \`main\`. Challenge the over-engineering of the whole change: what should we simplify?"`. Decide the simplifications with the agent, as in any AAD session:
 
 - The purpose is good code, a balance between simplicity and perfection. Keep what makes the code proper and robust; remove what the change does not need.
-- Unit tests are often most of the growth. Shrink them to what matters.
+- Unit tests can be most of the growth. Shrink them to what matters.
 
-A pass rewrites code you tested: exercise the change again, as `{{GUIDE}} change-wrap-up` describes. The recheck that follows, or a later review, calls for no second pass: you judge its feedback and answer for the outcome. Give the size before and after the pass in your report.
+A pass rewrites code you tested: exercise the change again, as `{{GUIDE}} change-wrap-up` describes. You own the outcome: judge the feedback of the recheck that follows, or of a later review, and do what is reasonable. Give the size before and after the pass in your report.
