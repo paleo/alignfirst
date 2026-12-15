@@ -14,11 +14,11 @@ Supported systems: Linux and macOS, and Windows through WSL.
    npx -y alignfirst install --with-skills
    ```
 
+   With Bun: `bunx --bun alignfirst install --with-skills`.
+
 2. Restart your coding agent, then ask it in your project:
 
    > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
-
-With Bun: `bunx --bun alignfirst install --with-skills`.
 
 The CLI installs itself under `~/.alignfirst/install/` and links `alignfirst` from a directory of your `PATH`, such as `~/.local/bin`. When that directory is missing from `PATH`, the command offers to add it to your shell profile. On native Windows, use WSL, or the [`npx` variant](#the-npx-variant) of the skills.
 

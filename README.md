@@ -26,11 +26,13 @@ The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on you
    npx -y alignfirst install --with-skills
    ```
 
+   With Bun: `bunx --bun alignfirst install --with-skills`.
+
 2. Restart your coding agent, then ask it in your project:
 
    > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
 
-With Bun: `bunx --bun alignfirst install --with-skills`. See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall, pins and the skills.
+See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall, pins and the skills.
 
 Without the installed CLI, such as on native Windows, use [the `npx` variant](packages/alignfirst/README.md#the-npx-variant) of the skills.
 
