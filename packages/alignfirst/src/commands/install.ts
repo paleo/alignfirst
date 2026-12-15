@@ -37,7 +37,7 @@ import {
 } from "../install/store.js";
 import { compareVersions } from "../install/version-order.js";
 import { parseCommandArgs } from "../parse-args.js";
-import { CLI_VERSION_PATTERN } from "../settings.js";
+import { CLI_VERSION_PATTERN, settingsOf } from "../settings.js";
 import { updateSettingsFile } from "../settings-write.js";
 import { COMMAND_SKILLS, DEFAULT_SKILLS, MANAGED_SKILLS } from "../skills.js";
 import { isSkillInstalled } from "../skills/locations.js";
@@ -51,6 +51,8 @@ const YES_ANSWERS = ["", "y", "yes"];
 const NO_ANSWERS = ["n", "no"];
 /** The command that the install puts on `PATH`, for the commands it suggests. */
 const INSTALLED_FORM = "alignfirst";
+/** The first release with the `skills` command. */
+const SKILLS_COMMAND_VERSION = "0.31.0-0";
 
 interface InstallOptions {
   version?: string;
@@ -139,7 +141,8 @@ async function setUpInstall(
       runtime: installed,
       ...(entry === undefined ? {} : { pathEntry: entry }),
     });
-    return { defaultVersion, entry, skills: runInstallSkillsStep(ctx, withSkills) };
+    const skills = runInstallSkillsStep(ctx, withSkills, suggestedForm(store, entry));
+    return { defaultVersion, entry, skills };
   });
   writeInstalled(ctx, store, { defaultVersion, runtime: installed, entry, noLink, withSkills });
   writeInstallSkillsStep(ctx, skills);
@@ -186,21 +189,42 @@ function enableInstalledCli(home: string): void {
   });
 }
 
+/** The command that runs the launcher: its path when the install links no entry. */
+function suggestedForm(store: Store, entry: string | undefined): string {
+  return entry === undefined ? store.launcher : INSTALLED_FORM;
+}
+
 /**
  * A report of the skills, or, when a plain install leaves skills that AlignFirst manages untouched,
- * what is installed.
+ * what is installed, with the form of the suggested commands.
  */
 type InstallSkillsStep =
   | { kind: "report"; report: SkillsReport }
-  | { kind: "untouched"; installed: boolean; hasCommandSkill: boolean };
+  | {
+      kind: "untouched";
+      form: string;
+      installed: boolean;
+      hasCommandSkill: boolean;
+      olderPin?: OlderPin;
+    };
+
+/** A machine pin on a release without the `skills` command. */
+interface OlderPin {
+  version: string;
+  file: string;
+}
 
 /**
  * Requires the store lock and the install record. Without `--with-skills`, changes no skill, and
  * still reports a state that keeps AlignFirst from managing them.
  */
-function runInstallSkillsStep(ctx: CommandContext, withSkills: boolean): InstallSkillsStep {
-  // The suggested commands run the CLI that this install puts on `PATH`.
-  const installedCtx = { ...ctx, form: INSTALLED_FORM };
+function runInstallSkillsStep(
+  ctx: CommandContext,
+  withSkills: boolean,
+  form: string,
+): InstallSkillsStep {
+  // The suggested commands run the launcher that this install sets up.
+  const installedCtx = { ...ctx, form };
   if (withSkills) {
     const report = runSkillsStep(() => refreshSkills(installedCtx, DEFAULT_SKILLS));
     return { kind: "report", report };
@@ -215,9 +239,18 @@ function runInstallSkillsStep(ctx: CommandContext, withSkills: boolean): Install
     return { kind: "report", report: unmanagedReport(installedCtx, management) };
   return {
     kind: "untouched",
+    form,
     installed: MANAGED_SKILLS.some((name) => isSkillInstalled(ctx.home, name)),
     hasCommandSkill: COMMAND_SKILLS.some((name) => isSkillInstalled(ctx.home, name)),
+    olderPin: olderPinOf(ctx),
   };
+}
+
+/** A global `skills` call hands over to the machine pin. */
+function olderPinOf(ctx: CommandContext): OlderPin | undefined {
+  const { cliVersion, path } = settingsOf(ctx);
+  if (cliVersion === undefined || compareVersions(cliVersion, SKILLS_COMMAND_VERSION) >= 0) return;
+  return { version: cliVersion, file: path };
 }
 
 function writeInstallSkillsStep(ctx: CommandContext, step: InstallSkillsStep): void {
@@ -227,14 +260,20 @@ function writeInstallSkillsStep(ctx: CommandContext, step: InstallSkillsStep): v
   }
   if (!step.installed) return;
   ctx.stdout.write(
-    `The installed skills stay as they are: \`${INSTALLED_FORM} skills update\`, or the next ` +
-      `\`${INSTALLED_FORM} update\`, refreshes them.\n`,
+    `The installed skills stay as they are: \`${step.form} skills update\`, or the next ` +
+      `\`${step.form} update\`, refreshes them.\n`,
   );
 }
 
 function skillsNextStep(step: InstallSkillsStep): string[] {
   if (step.kind === "report" || step.hasCommandSkill) return [];
-  return [`- Install the skills: ${INSTALLED_FORM} skills install`];
+  const command = `${step.form} skills install`;
+  if (step.olderPin === undefined) return [`- Install the skills: ${command}`];
+  const { version, file } = step.olderPin;
+  return [
+    `- Install the skills: cliVersion ${version} in ${file} predates the skills command. ` +
+      `Raise or remove the pin, then run: ${command}`,
+  ];
 }
 
 interface InstalledSummary {

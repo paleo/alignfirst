@@ -14,7 +14,13 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
    npx -y alignfirst install --with-skills
    ```
 
-2. Restart your coding agent, then ask it in your project:
+2. If the installer reports that the `npx skills` lock tracks AlignFirst skills, take them over:
+
+   ```sh
+   alignfirst skills install
+   ```
+
+3. Restart your coding agent, then ask it in your project:
 
    > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
 
