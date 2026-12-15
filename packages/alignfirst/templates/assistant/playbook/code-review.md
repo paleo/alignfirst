@@ -47,7 +47,29 @@ Two fresh sessions: one reviews, one fixes. Launch each run as `{{GUIDE}} code` 
      - `Base branch: \`develop\`.` — the default is the repository's default branch.
      - `Starting commit: \`<sha>\`.` — the review covers the commits added after it. A review file names the commit it reviewed on its `Reviewed commit` line: pass that commit to have the later ones reviewed.
      - `Light review.` or `Regular review.` — the form. A light review is a single pass by the review session; a regular one runs four reviewers. Without a form, the agent takes the light review for a minor change and the regular one otherwise.
-2. **Fix** (optional, always in a fresh session — never in the review session) — `{{CMD}} code new --protocol aad --ticket AB-123 --message "Here is a code review: \`.plans/AB-123/B1-review.md\`. What should we fix?"`. Send this message as it is, pointed at wherever the review lives: the review file, or the PR/MR whose comments carry it. The agent challenges the findings and proposes fixes; decide together what to fix, as in any AAD session. The goal is the project's code quality, and a finding is not an order: welcome a fix or an expansion that cleans things up, refuse one that adds complexity; simplicity wins. The agent then implements and writes a summary file.
-3. **Recheck** (when the fix session fixed an Important finding or went beyond the findings) — once the fixes are committed, resume the original review session without a protocol. Point at the fix summary and list unchanged findings with a few words of rationale each. Ask the reviewer to check the fixes, look for regressions they introduced, and assess those decisions. Ask it to then set the `Reviewed commit` line of its review file to the commit it checked. You decide what to do with its feedback.
+2. **Fix** (optional, always in a fresh session — never in the review session) — `{{CMD}} code new --protocol aad --ticket AB-123 --message "Here is a code review: \`.plans/AB-123/B1-review.md\`. What should we fix?"`. Send this message as it is, pointed at wherever the review lives: the review file, or the PR/MR whose comments carry it. The agent challenges the findings and proposes fixes; decide together what to fix, as in any AAD session. The goal is the project's code quality, and a finding is not an order. Good code balances simplicity and perfection: weigh each fix against the code it costs. Welcome a fix or an expansion that cleans things up, and decline one that costs more than the defect it removes. The agent then implements and writes a summary file.
+3. **Recheck** (when the fix session fixed an Important finding or went beyond the findings; recommended after a simplification pass) — once the fixes are committed, resume the original review session without a protocol. Point at the fix summary and list unchanged findings with a few words of rationale each. Ask the reviewer to check the fixes, look for regressions they introduced, say whether each fix is proportionate to its finding, and assess those decisions. Ask it to then set the `Reviewed commit` line of its review file to the commit it checked. You decide what to do with its feedback.
+
+After the fix step, "Simplification pass" below tells whether the change needs one. A pass comes before the recheck, which then covers its result.
 
 Skip the fix step when the review is informational or has no finding. A review with nits alone still gets it: many nits improve the code.
+
+## Simplification pass
+
+Fixes add code, round after round, and a change can drift into over-engineering. Watch the size of the change through the review loop, and judge whether it needs a simplification pass.
+
+Two measures raise an orange flag, in lines added, generated files and lockfiles aside:
+
+- **One round** — the fixes added about half as much as the change they fix, or more.
+- **The whole loop** — the change now adds about one and a half times what it added at the commit the first round reviewed, or more.
+
+Note the commit a round reviewed before its fix step, since a recheck moves the `Reviewed commit` line.
+
+A change that went from +1000 to +2000 lines through its reviews is a big orange flag. These numbers are indicative, and a small change inflates quickly for good reasons: judge whether the growth is earned.
+
+Whichever measure raised the flag, the pass is one fresh AAD session on the biggest available model (the default one when the agent has no model list): `{{CMD}} code new --protocol aad --ticket AB-123 --model <model> --message "Review fixes grew this change from +1000 to +2000 added lines since \`<sha>\`. Base branch: \`main\`. Challenge the over-engineering of the whole change: what should we simplify?"`. Decide the simplifications with the agent, as in any AAD session:
+
+- The purpose is good code, a balance between simplicity and perfection. Keep what makes the code proper and robust; remove what the change does not need.
+- Unit tests are often most of the growth. Shrink them to what matters.
+
+A pass rewrites code you tested: exercise the change again, as `{{GUIDE}} change-wrap-up` describes. The recheck that follows, or a later review, calls for no second pass: you judge its feedback and answer for the outcome. Give the size before and after the pass in your report.

@@ -38,6 +38,7 @@ The code, the help, the guides and the docs give each notion one name.
 | headless | Said of a harness that runs without its user interface, such as `codex exec`. A fact about the harness, never about the assistant. |
 | entry guide | The page `alignfirst assistant guide` prints without a topic. |
 | review lead | In the review protocol (`alignfirst guide review`), the agent that scopes the review, runs the reviewers and writes the report. |
+| simplification pass | The AAD session an assistant runs when the fixes of a review loop inflated a change. It challenges the over-engineering. |
 
 The pairs are independent: a dispatcher is interactive or non-interactive, as any assistant. The relation to a dispatcher is said with a verb or a possessive, as in "the assistants it started".
 
