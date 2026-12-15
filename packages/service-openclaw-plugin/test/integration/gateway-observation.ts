@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { brotliDecompressSync } from "node:zlib";
 
 export interface ToolObservation {
   phase: "before" | "after";
@@ -148,7 +149,7 @@ export function successfulRun(
   try {
     const rows = database
       .prepare(`
-      SELECT e.event_json FROM trajectory_runtime_events e
+      SELECT e.event_json, e.event_payload, e.event_codec FROM trajectory_runtime_events e
       JOIN session_windows w ON w.session_id = e.session_id
       WHERE w.session_key = ? AND e.session_id = ? AND e.run_id = ?
       ORDER BY e.created_at, e.seq
@@ -156,8 +157,7 @@ export function successfulRun(
       .all(identity.sessionKey, identity.sessionId, identity.runId);
     let submitted = false;
     for (const row of rows) {
-      if (typeof row.event_json !== "string") throw new Error("Invalid trajectory event JSON");
-      const event = JSON.parse(row.event_json) as {
+      const event = JSON.parse(readTrajectoryEvent(row)) as {
         type: string;
         data?: {
           prompt?: string;
@@ -195,6 +195,18 @@ export function successfulRun(
   } finally {
     database.close();
   }
+}
+
+/** OpenClaw compresses the larger events and leaves their `event_json` empty. */
+function readTrajectoryEvent(row: Record<string, SQLOutputValue>): string {
+  const { event_json: json, event_payload: payload, event_codec: codec } = row;
+  if (codec === null) {
+    if (typeof json !== "string") throw new Error("Invalid trajectory event JSON");
+    return json;
+  }
+  if (codec !== "br" || !(payload instanceof Uint8Array))
+    throw new Error(`Unsupported trajectory event codec: ${codec}`);
+  return brotliDecompressSync(payload).toString("utf8");
 }
 
 function toolIdentity(event: ToolObservation): string {

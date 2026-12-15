@@ -4,6 +4,7 @@ import type { createBus } from "@alignfirst/openclaw-channel-mock-core";
 export const TAKEOVER_MESSAGE = "Take over this thread.";
 export const FINALIZER_ANSWER = "ISOLATED_FINALIZER_ANSWER";
 export const MARKER = "TARGET_SESSION_STARTED";
+export const COMPLETION_REPORT = "NATIVE_COMPLETION_REPORTED";
 export const HUMAN_DURING_SEED = "HUMAN_DURING_SEED_REPLY";
 export const HUMAN_DURING_SEED_HANDLED = "HUMAN_DURING_SEED_HANDLED";
 const SILENT_TOKEN = "HEARTBEAT_OK";
@@ -17,8 +18,13 @@ type Snapshot = ReturnType<ReturnType<typeof createBus>["state"]["getSnapshot"]>
 export interface ConversationOptions {
   answerFinalizer?: boolean;
   nativeExecCompletion?: boolean;
+  /** Text that ends the native completion turn. */
+  completionEnding?: string;
   duplicateStart?: boolean;
-  starterInThreadCreate?: boolean;
+  /** Posts the starter with `thread-create`, then ends the channel turn without a handoff. */
+  starterInThreadCreate?: { ending: string };
+  /** Sends the starter without `final: false`. */
+  defaultStarterFinality?: boolean;
   holdFirstSeed?: boolean;
   silenceAfterClaim?: boolean;
   seedGate?: ProviderGate;
@@ -152,9 +158,9 @@ export function createProviderScript(
 }
 
 function readCurrentFlow(wireMessages: Message[], state: ScriptState) {
-  // Runtime context moves to the wire tail after each tool result; it is not a new turn.
+  // The host adds its own user-role rows around the prompt, even after it; they open no turn.
   const messages = wireMessages.filter(
-    (message) => message.role !== "user" || !isRuntimeContext(message),
+    (message) => message.role !== "user" || !isHostContext(message),
   );
   const boundary = messages.findLastIndex((message) => message.role === "user");
   if (boundary < 0) throw new Error("Provider request has no current user prompt");
@@ -181,11 +187,12 @@ function readCurrentFlow(wireMessages: Message[], state: ScriptState) {
   };
 }
 
-function isRuntimeContext(message: Message): boolean {
+function isHostContext({ content }: Message): boolean {
+  if (typeof content !== "string") return false;
   return (
-    typeof message.content === "string" &&
-    message.content.startsWith("OpenClaw runtime context:\n") &&
-    message.content.endsWith("End OpenClaw runtime context.")
+    content.startsWith("System prompt update. The sections below replace") ||
+    (content.startsWith("OpenClaw runtime context:\n") &&
+      content.endsWith("End OpenClaw runtime context."))
   );
 }
 
@@ -216,7 +223,7 @@ function text(content: unknown): string {
   return serialized;
 }
 
-function readStatus(content: string): unknown {
+export function readStatus(content: string): unknown {
   try {
     return JSON.parse(content).status;
   } catch {
@@ -269,7 +276,7 @@ function replyToNativeCompletion(turn: Turn): ProviderReply {
     return respond(turn, { tool: "thread_handoff", arguments: { action: "claim" } });
   if (!isClaim(turn.issued)) throw new Error("Native completion did not return its own claim");
   if (turn.status === "alreadyClaimed")
-    return respond(turn, { content: "NATIVE_COMPLETION_REPORTED" });
+    return respond(turn, { content: turn.options.completionEnding ?? COMPLETION_REPORT });
   throw new Error(`Unexpected native completion claim: ${turn.status}`);
 }
 
@@ -365,7 +372,8 @@ function replyToParent(turn: Turn): ProviderReply {
       issued.arguments.action === "thread-reply" ||
       options.starterInThreadCreate)
   ) {
-    if (options.starterInThreadCreate) return respond(turn, { content: "NO_REPLY" });
+    if (options.starterInThreadCreate)
+      return respond(turn, { content: options.starterInThreadCreate.ending });
     return startHandoff(turn);
   }
   return deliverStarter(turn, root.id);
@@ -382,6 +390,7 @@ function startHandoff(turn: Turn): ProviderReply {
 }
 
 function deliverStarter(turn: Turn, rootId: string): ProviderReply {
+  const finality = turn.options.defaultStarterFinality ? {} : { final: false };
   if (turn.surface === "slack")
     return respond(turn, {
       tool: "message",
@@ -390,6 +399,7 @@ function deliverStarter(turn: Turn, rootId: string): ProviderReply {
         target: `channel:${turn.conversationId}`,
         threadId: rootId,
         message: starterFor(turn.conversationId),
+        ...finality,
       },
     });
   const thread = turn.snapshot.threads.find(
@@ -402,6 +412,7 @@ function deliverStarter(turn: Turn, rootId: string): ProviderReply {
         action: "thread-reply",
         threadId: thread.id,
         message: starterFor(turn.conversationId),
+        ...finality,
       },
     });
   return respond(turn, {

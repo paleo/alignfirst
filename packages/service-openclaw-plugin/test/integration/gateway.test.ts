@@ -24,9 +24,11 @@ import {
   createProviderGate,
   findThreadId,
   mentionsConversation,
+  readStatus,
   resolveThreadId,
   starterFor,
   TAKEOVER_MESSAGE,
+  COMPLETION_REPORT,
   FINALIZER_ANSWER,
   MARKER,
   HUMAN_DURING_SEED,
@@ -42,6 +44,9 @@ const OPENCLAW = resolve(PACKED_ROOT ?? REPO_ROOT, "node_modules/.bin/openclaw")
 const SURFACES = ["slack", "discord"] as const;
 
 const BOT_MENTION = "@openclaw";
+
+/** The attempt spacing, then one recovery scan. */
+const RETRY_TIMEOUT_MS = ATTEMPT_SPACING_MS + 40_000;
 
 const FINALIZER_FALLBACK = "no final summary was produced";
 
@@ -124,7 +129,7 @@ describe("OpenClaw external-plugin gateway", () => {
         await injectMessage(project, "Start native completion verification.");
         const completed = await waitForMessage(
           project,
-          (message) => message.text === "NATIVE_COMPLETION_REPORTED",
+          (message) => message.text === COMPLETION_REPORT,
           40_000,
         );
         const threadId = projectThreadId(project);
@@ -134,28 +139,39 @@ describe("OpenClaw external-plugin gateway", () => {
         expect(providerContentIncludes(project, "NATIVE_EXEC_OUTPUT")).toBe(true);
         expect(claimResults(project, sessionKey)).toEqual(["claimed", "alreadyClaimed"]);
         const contexts = await projectToolContexts(project, threadId);
-        expect(contexts).toContainEqual(
-          expect.objectContaining({
-            sessionKey,
-            deliveryContext: expect.objectContaining({
-              channel: project.fixture.channelId,
-              to: surface === "slack" ? project.id : `channel:${threadId}`,
-            }),
-          }),
-        );
         const completionContexts = contexts.filter(
           (context) =>
             context.nativeChannelId === undefined && context.deliveryContext?.to !== undefined,
         );
         expect(completionContexts).not.toHaveLength(0);
-        expect(
-          completionContexts.every(
-            (context) =>
-              context.sessionKey === sessionKey &&
-              (surface !== "slack" || context.deliveryContext?.threadId === threadId),
-          ),
-        ).toBe(true);
+        for (const context of completionContexts) {
+          expect(context).toMatchObject({
+            sessionKey,
+            deliveryContext: {
+              channel: project.fixture.channelId,
+              to: `channel:${surface === "slack" ? project.id : threadId}`,
+              ...(surface === "slack" ? { threadId } : {}),
+            },
+          });
+        }
         expectNoIsolatedFinalization(project);
+      },
+    );
+
+    it.each(["HEARTBEAT_OK", "NO_REPLY"])(
+      "ends a Slack native exec completion turn silently on %s",
+      async (completionEnding) => {
+        const project = openProject("slack", `${completionEnding}-completion-slack`, {
+          answerFinalizer: true,
+          nativeExecCompletion: true,
+          completionEnding,
+        });
+        await injectMessage(project, "Start native completion verification.");
+        await waitForThreadTurns(project, 2);
+        expect(providerToolStatuses(project)).toContain("alreadyClaimed");
+        expect(allOutbound(project).map((message) => message.text)).toEqual([
+          starterFor(project.id),
+        ]);
       },
     );
 
@@ -168,7 +184,7 @@ describe("OpenClaw external-plugin gateway", () => {
       const inbound = await injectMessage(project, text);
       await waitForHandoffSettlement(project, inbound.message.id, text);
 
-      expect(providerContentIncludes(project, '"status": "queued"')).toBe(true);
+      expect(providerToolStatuses(project)).toContain("queued");
       expect(providerContentIncludes(project, TAKEOVER_MESSAGE)).toBe(true);
       expect(handoffStates(project)).toEqual(["claimed"]);
       expect(allOutbound(project).map((message) => [message.text, message.threadId])).toEqual([
@@ -177,10 +193,32 @@ describe("OpenClaw external-plugin gateway", () => {
       expectNoIsolatedFinalization(project);
     });
 
-    it("posts the isolated finalizer into a Discord thread created with its starter", async () => {
+    it("ends a Slack channel turn on a starter sent without an explicit finality", async () => {
+      const project = openProject("slack", "DefaultFinality-slack", {
+        defaultStarterFinality: true,
+      });
+      const inbound = await injectMessage(project, "Start with a default send.");
+      await waitForDispatch(project.fixture, "done", inbound.message.id);
+
+      expect(allOutbound(project).map((message) => message.text)).toEqual([starterFor(project.id)]);
+      expect(providerEntries(project)).toHaveLength(1);
+      expect(projectRecords(project)).toEqual([]);
+    });
+
+    it("ends a mentioning Discord channel turn silently without a source reply", async () => {
+      const project = openProject("discord", "NoSourceReply-discord", {
+        answerFinalizer: true,
+        starterInThreadCreate: { ending: "NO_REPLY" },
+      });
+      const inbound = await injectMessage(project, `${BOT_MENTION} start a task.`);
+      await waitForDispatch(project.fixture, "done", inbound.message.id);
+      expect(allOutbound(project).map((message) => message.text)).toEqual([starterFor(project.id)]);
+    });
+
+    it("posts the isolated finalizer into the Discord thread of a turn that ends empty", async () => {
       const project = openProject("discord", "Finalizer-discord", {
         answerFinalizer: true,
-        starterInThreadCreate: true,
+        starterInThreadCreate: { ending: "" },
       });
       await injectMessage(project, `${BOT_MENTION} start a task.`);
       const finalizer = await waitForMessage(project, (message) =>
@@ -203,8 +241,10 @@ describe("OpenClaw external-plugin gateway", () => {
           "--json",
           "--runtime",
         ]);
-        expect(inspection).toContain('"origin": "config"');
-        expect(inspection).toContain('"status": "loaded"');
+        expect(JSON.parse(inspection).plugin).toMatchObject({
+          origin: "config",
+          status: "loaded",
+        });
 
         const rootMessage = await injectMessage(project, "Start the complete task now.");
         const started = await waitForMessage(project, (message) => message.text === MARKER);
@@ -224,9 +264,9 @@ describe("OpenClaw external-plugin gateway", () => {
         });
         expect(records[0].targetSessionKey).toBe(canonicalSessionKey(project, threadId));
         requireClaimOwnership(fixture.root, records);
-        expect(providerContentIncludes(project, '"status": "queued"')).toBe(true);
-        expect(providerContentIncludes(project, '"status": "claimed"')).toBe(true);
-        expect(providerContentIncludes(project, '"status": "alreadyStarted"')).toBe(true);
+        expect(providerToolStatuses(project)).toContain("queued");
+        expect(providerToolStatuses(project)).toContain("claimed");
+        expect(providerToolStatuses(project)).toContain("alreadyStarted");
         expect(providerContentIncludes(project, TAKEOVER_MESSAGE)).toBe(true);
         expect(providerToolCallIncludes(project, "message", { action: "read" })).toBe(true);
         expect(providerToolCallIncludes(project, "thread_handoff", { action: "claim" }, true)).toBe(
@@ -262,12 +302,7 @@ describe("OpenClaw external-plugin gateway", () => {
       const threadId = projectThreadId(project);
 
       const human = await injectMessage(project, HUMAN_DURING_SEED, threadId);
-      await waitUntil(
-        () => dispatchObserved(project.fixture, "start", human.message.id),
-        20_000,
-        () =>
-          `Human inbound did not reach gateway while seed held\n${diagnostics(project.fixture)}`,
-      );
+      await waitForDispatch(project.fixture, "start", human.message.id);
       expect(seedGate.released).toBe(false);
       seedGate.release();
       await waitForHandoffSettlement(project, rootMessage.message.id, text);
@@ -278,11 +313,7 @@ describe("OpenClaw external-plugin gateway", () => {
         30_000,
       );
       expect(handled.threadId).toBe(threadId);
-      await waitUntil(
-        () => dispatchObserved(project.fixture, "done", human.message.id),
-        20_000,
-        () => `Human dispatch did not settle\n${diagnostics(project.fixture)}`,
-      );
+      await waitForDispatch(project.fixture, "done", human.message.id);
     });
 
     it("starts two concurrent Slack handoffs behind a running sibling turn", async () => {
@@ -309,11 +340,7 @@ describe("OpenClaw external-plugin gateway", () => {
       requireClaimOwnership(fixture.root, records);
       expect(siblingGate.released).toBe(false);
       siblingGate.release();
-      await waitUntil(
-        () => dispatchObserved(fixture, "done", siblingRoot.message.id),
-        20_000,
-        () => `Sibling dispatch did not settle\n${diagnostics(fixture)}`,
-      );
+      await waitForDispatch(fixture, "done", siblingRoot.message.id);
     });
 
     it("retries one failed Discord native starter without duplicating delivery", async () => {
@@ -340,6 +367,13 @@ describe("OpenClaw external-plugin gateway", () => {
       ).toBe(true);
       expect(handoffStates(project)).toEqual(["claimed"]);
     });
+
+    it.each(SURFACES)("calls no deprecated SDK function on the %s gateway", async (surface) => {
+      const project = openProject(surface, `Deprecation-${surface}`);
+      await injectMessage(project, "Start a task.");
+      await waitForMessage(project, (message) => message.text === MARKER);
+      expect(project.fixture.gatewayLog.join("")).not.toContain("[DEP_PLUGIN_SDK]");
+    });
   });
 
   it("recovers one pending Slack startup across abrupt and post-claim restarts", async () => {
@@ -356,18 +390,25 @@ describe("OpenClaw external-plugin gateway", () => {
 
     options.holdFirstSeed = false;
     await restartGateway(fixture);
-    const started = await waitForMessage(project, (message) => message.text === MARKER);
+    await hastenRetry(project, 2);
+    const started = await waitForMessage(
+      project,
+      (message) => message.text === MARKER,
+      RETRY_TIMEOUT_MS,
+    );
     expect(started.threadId).toBe(threadId);
     const claimed = projectRecords(project);
-    expect(claimed).toMatchObject([{ state: "claimed", attemptCount: 2 }]);
+    expect(claimed).toMatchObject([{ state: "claimed" }]);
+    const { attemptCount } = claimed[0];
+    expect([2, 3]).toContain(attemptCount);
     requireClaimOwnership(fixture.root, claimed);
-    await waitForSeedAttempt(project, 2);
+    await waitForSeedAttempt(project, attemptCount);
 
     await restartGateway(fixture);
     // Startup recovery records an attempt before "persistence ready", so a wrong restart shows here.
     const recovered = projectRecords(project);
     expect(recovered).toMatchObject([
-      { state: "claimed", attemptCount: 2, targetSessionKey: sessionKey, threadId },
+      { state: "claimed", attemptCount, targetSessionKey: sessionKey, threadId },
     ]);
     expect(outboundMessages(project, MARKER)).toHaveLength(1);
     requireClaimOwnership(fixture.root, recovered);
@@ -378,7 +419,7 @@ describe("OpenClaw external-plugin gateway", () => {
       ),
     ]);
     expect(JSON.parse(listing)).toMatchObject([
-      { handoffId: recovered[0].handoffId, state: "claimed", attemptCount: 2 },
+      { handoffId: recovered[0].handoffId, state: "claimed", attemptCount },
     ]);
     expect(continued.threadId).toBe(threadId);
     expect(allOutbound(project).map((message) => message.threadId)).toEqual([
@@ -387,7 +428,7 @@ describe("OpenClaw external-plugin gateway", () => {
       threadId,
     ]);
     expectNoIsolatedFinalization(project);
-  });
+  }, 240_000);
 });
 
 async function startFixture(
@@ -622,7 +663,7 @@ function buildConfig(params: {
               name: "Handoff Script",
               reasoning: false,
               input: ["text"],
-              contextWindow: 32_000,
+              contextWindow: 128_000,
               maxTokens: 2_000,
               cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
             },
@@ -635,7 +676,6 @@ function buildConfig(params: {
         model: "scripted/handoff-script",
         workspace: params.workspace,
         maxConcurrent: 4,
-        heartbeat: { target: "last" },
         silentReply: { group: "allow" },
         blockStreamingDefault: "on",
         blockStreamingBreak: "text_end",
@@ -779,6 +819,25 @@ async function waitForSeedAttempt(project: Project, attempt: number): Promise<vo
   );
 }
 
+/**
+ * Startup recovery races the admission of the agent database. A refused attempt counts and waits for
+ * the attempt spacing, which this removes.
+ */
+async function hastenRetry(project: Project, attempt: number): Promise<void> {
+  const { fixture } = project;
+  const { handoffId } = projectRecords(project)[0];
+  const refused = () =>
+    fixture.gatewayLog
+      .join("")
+      .includes(`thread-handoff ${handoffId} start attempt ${attempt} failed`);
+  await waitUntil(
+    () => refused() || attemptCompleted(fixture, handoffId, attempt),
+    20_000,
+    () => `seed attempt ${attempt} did not end\n${diagnostics(fixture)}`,
+  );
+  if (refused()) rewindLastAttempts(fixture.stateDir);
+}
+
 async function waitForGate(
   fixture: Fixture,
   gate: { entered: boolean },
@@ -805,6 +864,43 @@ async function waitForSettledDispatches(fixture: Fixture): Promise<void> {
     },
     30_000,
     () => `Earlier inbound dispatches did not settle\n${diagnostics(fixture)}`,
+  );
+}
+
+async function waitForDispatch(
+  fixture: Fixture,
+  phase: "start" | "done",
+  id: string,
+): Promise<void> {
+  await waitUntil(
+    () => {
+      assertProviderHealthy(fixture);
+      return dispatchObserved(fixture, phase, id);
+    },
+    20_000,
+    () => `inbound ${id} did not reach dispatch ${phase}\n${diagnostics(fixture)}`,
+  );
+}
+
+/** Waits for the turns of the thread session to settle, deliveries included. */
+async function waitForThreadTurns(project: Project, count: number): Promise<void> {
+  const { fixture } = project;
+  await waitUntil(
+    () => {
+      assertProviderHealthy(fixture);
+      const threadId = findThreadId(fixture.surface, fixture.bus.state.getSnapshot(), project.id);
+      if (threadId === undefined) return false;
+      const settled = ` sessionKey=${canonicalSessionKey(project, threadId)} outcome=`;
+      return (
+        fixture.gatewayLog
+          .join("")
+          .split("\n")
+          .filter((line) => line.includes("message processed: ") && line.includes(settled))
+          .length >= count
+      );
+    },
+    40_000,
+    () => `thread session did not settle ${count} turns\n${diagnostics(fixture)}`,
   );
 }
 
@@ -965,6 +1061,15 @@ function providerToolCallIncludes(
           Object.entries(expected).every(([key, value]) => input[key] === value)
         );
       }),
+    );
+  });
+}
+
+function providerToolStatuses(project: Project): unknown[] {
+  return providerEntries(project).flatMap((entry) => {
+    const body = JSON.parse(entry) as { messages?: Array<{ role?: string; content?: unknown }> };
+    return (body.messages ?? []).flatMap(({ role, content }) =>
+      role === "tool" && typeof content === "string" ? [readStatus(content)] : [],
     );
   });
 }

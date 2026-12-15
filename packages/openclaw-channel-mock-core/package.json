@@ -40,18 +40,18 @@
     "test:openclaw": "vitest run"
   },
   "peerDependencies": {
-    "openclaw": ">=2026.9.6 <2026.11.0",
-    "zod": "4.6.5"
+    "openclaw": ">=2026.10.5 <2027.1.0",
+    "zod": "4.6.7"
   },
   "dependencies": {
     "typebox": "~1.4.9"
   },
   "devDependencies": {
     "@types/node": "~26.6.12",
-    "openclaw": "2026.10.9",
+    "openclaw": "2026.12.12",
     "rimraf": "~6.1.5",
     "typescript": "~7.0.2",
     "vitest": "~5.1.2",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   }
 }

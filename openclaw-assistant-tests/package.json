@@ -19,8 +19,7 @@
   "allowScripts": {
     "@google/genai": false,
     "esbuild@0.28.2": true,
-    "koffi@3.3.2": true,
-    "openclaw@2026.10.9": true,
+    "openclaw@2026.12.12": true,
     "protobufjs": false
   },
   "dependencies": {
@@ -31,7 +30,7 @@
     "@alignfirst/openclaw-slack-mock": "file:vendor/openclaw-slack-mock.tgz",
     "@alignfirst/openclaw-test": "file:vendor/openclaw-test.tgz",
     "@alignfirst/service-openclaw-plugin": "file:vendor/service-openclaw-plugin.tgz",
-    "openclaw": "2026.10.9"
+    "openclaw": "2026.12.12"
   },
   "devDependencies": {
     "@types/node": "~26.6.12",
