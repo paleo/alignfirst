@@ -21,8 +21,8 @@ Plain text posts to your bound surface. Use `message` for opening or renaming th
 ```jsonc
 { "action": "thread-create", "channel": "discord", "target": "<chat_id>", "messageId": "<message_id>", "threadName": "<TICKET_ID> - <PROJECT> - <description>", "autoArchiveMin": 1440 }
 { "action": "read", "channel": "discord", "target": "<current thread chat_id>", "threadId": "<bare thread id>", "limit": 50 }
-{ "action": "send", "channel": "discord", "target": "<current thread chat_id>", "threadName": "<new name>", "message": "<reply that carries the rename>" }
-{ "action": "send", "channel": "discord", "target": "<chat_id>", "attachments": [{ "type": "image", "media": "/path/to/image.png" }], "message": "<caption>" }
+{ "action": "send", "channel": "discord", "target": "<current thread chat_id>", "threadName": "<new name>", "message": "<reply that carries the rename>", "final": false }
+{ "action": "send", "channel": "discord", "target": "<chat_id>", "attachments": [{ "type": "image", "media": "/path/to/image.png" }], "message": "<caption>", "final": false }
 ```
 
 For DMs, cross-surface posts, or reactions, read the extended Discord reference (`alignfirst assistant guide --channel discord message-tool`).
@@ -31,9 +31,9 @@ For DMs, cross-surface posts, or reactions, read the extended Discord reference 
 
 Internal reasoning, messages to the coding agent, code, branches, commits, PR titles — **English**. Replies to the user — **the user's language**.
 
-## Heartbeats
+## Silent turns
 
-On a heartbeat turn or a takeover turn from AlignFirst Service with nothing to report, your whole final answer is exactly `HEARTBEAT_OK`. A human message in an app conversation always gets a reply. On other turns with nothing to report, answer exactly `NO_REPLY`.
+On a completion wake or a takeover turn from AlignFirst Service with nothing to report, your whole final answer is exactly `HEARTBEAT_OK`. A human message in an app conversation always gets a reply. On other turns with nothing to report, answer exactly `NO_REPLY`.
 
 ## No ticket-system access
 

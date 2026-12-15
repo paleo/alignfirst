@@ -218,7 +218,7 @@ Skip this section in a thread a human opened, which keeps its author's name.
 
 Otherwise, rename the thread whenever its name no longer matches what you know: a ticket that just arrived, a project that was unknown when the thread opened, a task that turned out to be something else. The name is `<TICKET_ID> - <PROJECT> - <1-to-5-word description>`, without a leading segment you do not have, and with several projects joined by `+`. A thread without a workspace is renamed too.
 
-The rename travels with a post: `message` `action: "send"` with the current thread's complete `chat_id` as `target`, the new name as `threadName`, and your next user-facing line as `message`. `thread-reply` ignores `threadName`. Do not write that line as plain text too. This call is the one case where `message` targets your own thread. The work of the turn continues after the post. When the post was the turn's last word, end the turn on exactly `NO_REPLY`; any plain text after it, the line itself or a tool-result echo, would post a second message.
+The rename travels with a post: call `message` with `action: "send"`, the current thread's complete `chat_id` as `target`, the new name as `threadName`, your next user-facing line as `message`, and `final: false`. `thread-reply` ignores `threadName`. Continue the turn without repeating the line or echoing the tool result. If the post was the turn's last word, end on exactly `NO_REPLY`.
 {{/ocDiscord}}
 
 {{/ocThread}}

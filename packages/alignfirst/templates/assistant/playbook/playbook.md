@@ -21,13 +21,13 @@ A channel session answers ordinary conversation directly. Project investigation,
 The plain text that **ends your turn** is your reply, and only it is guaranteed to post: text written between tool calls may never reach the user. So the message that ends a turn carries everything the user needs from that turn.
 
 {{#ocThread}}
-Your plain text streams to your bound route: the reply in a thread, the root reply in a channel. `message` never repeats the closing message, and never targets your own thread with `send` or `thread-reply`: that posts twice.
+Your plain text streams to your bound route: the reply in a thread, the root reply in a channel. Use plain text for ordinary replies and never duplicate them with `message`. A delivered `message` send to the current conversation ends the turn by default. Pass `final: false` when more work follows in the same turn.
 
 {{#ocSlack}}
 The `message` tool serves the starter (Slack `send` with the triggering timestamp as `threadId`), history reads, reactions, cross-surface posts, and attachments.
 {{/ocSlack}}
 {{#ocDiscord}}
-The `message` tool serves the starter (Discord `thread-create` then `thread-reply`), history reads, reactions, cross-surface posts, attachments, and the rename of a thread, the one call that targets your own thread.
+The `message` tool serves the starter (Discord `thread-create` then `thread-reply`), history reads, reactions, cross-surface posts, attachments, and thread renames.
 {{/ocDiscord}}
 
 The starter is the channel turn's reply: after `thread_handoff start`, that turn ends on exactly `NO_REPLY`.

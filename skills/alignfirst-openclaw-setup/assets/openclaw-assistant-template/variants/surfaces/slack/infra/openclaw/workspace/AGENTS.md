@@ -19,9 +19,9 @@ For every other question, discussion, or request from the user, always follow th
 Plain replies follow the current bound route, and Slack threads have no name. The supported `message` actions include `send`, `read`, `react`, `edit`, `delete`, `search`, and `sendAttachment`; Slack has no `thread-create` or `thread-reply`. Use `send` only for the explicit channel starter, cross-surface posts, or attachments—not for an ordinary reply in your own thread. Keep the complete `chat_id`, including its `channel:` prefix, as `target`. For `threadId`, use only the bare thread ID.
 
 ```jsonc
-{ "action": "send", "channel": "slack", "target": "<channel chat_id>", "threadId": "<triggering root timestamp>", "message": "<starter>" }
+{ "action": "send", "channel": "slack", "target": "<channel chat_id>", "threadId": "<triggering root timestamp>", "message": "<starter>", "final": false }
 { "action": "read", "channel": "slack", "target": "<chat_id>", "threadId": "<bare thread id>", "limit": 50 }
-{ "action": "sendAttachment", "channel": "slack", "target": "<chat_id>", "threadId": "<bare thread id>", "filePath": "/path/to/image.png", "message": "" }
+{ "action": "sendAttachment", "channel": "slack", "target": "<chat_id>", "threadId": "<bare thread id>", "filePath": "/path/to/image.png", "message": "", "final": false }
 ```
 
 For reactions, edits, deletes, or search, read the extended Slack reference (`alignfirst assistant guide --channel slack message-tool`).
@@ -30,9 +30,9 @@ For reactions, edits, deletes, or search, read the extended Slack reference (`al
 
 Internal reasoning, messages to the coding agent, code, branches, commits, PR titles — **English**. Replies to the user — **the user's language**.
 
-## Heartbeats
+## Silent turns
 
-On a heartbeat turn or a takeover turn from AlignFirst Service with nothing to report, your whole final answer is exactly `HEARTBEAT_OK`. A human message in an app conversation always gets a reply. On other turns with nothing to report, answer exactly `NO_REPLY`.
+On a completion wake or a takeover turn from AlignFirst Service with nothing to report, your whole final answer is exactly `HEARTBEAT_OK`. A human message in an app conversation always gets a reply. On other turns with nothing to report, answer exactly `NO_REPLY`.
 
 ## No ticket-system access
 
