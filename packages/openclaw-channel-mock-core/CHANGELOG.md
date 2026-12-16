@@ -1,5 +1,15 @@
 # @alignfirst/openclaw-channel-mock-core
 
+## 0.13.0
+
+### Minor Changes
+
+- 6ae7f73: Updated peer requirements to OpenClaw `>=2026.11.5 <2027.1.0` and Zod `4.6.7`.
+
+### Patch Changes
+
+- 96ae561: Upgraded runtime dependencies: TypeBox 1.4.9, and the Anthropic SDK 1.21 and OpenAI SDK 7.74 used by the judge.
+
 ## 0.12.0
 
 ### Minor Changes

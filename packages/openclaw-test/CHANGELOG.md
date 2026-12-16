@@ -1,5 +1,19 @@
 # @alignfirst/openclaw-test
 
+## 0.25.3
+
+### Patch Changes
+
+- 6ae7f73: Fixed agent `exec` and gateway log archiving on OpenClaw 2026.12.12. In existing harnesses, set `logging.file` to `/tmp/openclaw/openclaw-harness.log`.
+- 96ae561: Upgraded runtime dependencies: TypeBox 1.4.9, and the Anthropic SDK 1.21 and OpenAI SDK 7.74 used by the judge.
+- Updated dependencies [6ae7f73]
+- Updated dependencies [6ae7f73]
+- Updated dependencies [6ae7f73]
+- Updated dependencies [96ae561]
+  - @alignfirst/openclaw-discord-mock@0.7.0
+  - @alignfirst/openclaw-channel-mock-core@0.13.0
+  - @alignfirst/openclaw-slack-mock@0.7.0
+
 ## 0.25.2
 
 ### Patch Changes
