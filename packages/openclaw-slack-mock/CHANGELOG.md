@@ -1,5 +1,17 @@
 # @alignfirst/openclaw-slack-mock
 
+## 0.7.0
+
+### Minor Changes
+
+- 6ae7f73: Changed the required OpenClaw version to `>=2026.11.5 <2027.1.0`.
+
+### Patch Changes
+
+- Updated dependencies [6ae7f73]
+- Updated dependencies [96ae561]
+  - @alignfirst/openclaw-channel-mock-core@0.13.0
+
 ## 0.6.8
 
 ### Patch Changes

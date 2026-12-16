@@ -1,5 +1,12 @@
 # @alignfirst/service-openclaw-plugin
 
+## 0.5.7
+
+### Patch Changes
+
+- 6ae7f73: Extended OpenClaw support to `>=2026.9.3 <2027.1.0`.
+- 96ae561: Upgraded runtime dependencies: TypeBox 1.4.9, and the Anthropic SDK 1.21 and OpenAI SDK 7.74 used by the judge.
+
 ## 0.5.6
 
 ### Patch Changes

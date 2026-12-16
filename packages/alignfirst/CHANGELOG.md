@@ -1,5 +1,17 @@
 # alignfirst
 
+## 0.31.0
+
+### Minor Changes
+
+- 6a48a92: Added Grok Build as a coding agent, assistant harness, quota source and watch judge.
+- b10eadd: Added `alignfirst skills install|update|remove`, which manage the AlignFirst skills without `npx skills`: `install --with-skills` adds the default skills, `update` refreshes them, `uninstall` removes them and `doctor` checks them; while `npx skills` tracks them, the CLI leaves them unchanged and prints the commands that hand them over, and `manageSkills: false` in `~/.alignfirst/settings.json` keeps another skill manager.
+- 277ff14: Opened the work files to reviewers as a last resort in the review protocol, and added the simplification pass to the assistant's code-review runbook.
+
+### Patch Changes
+
+- 6ae7f73: Restored automatic thread takeover in Slack and Discord on OpenClaw 2026.11.5 and later.
+
 ## 0.30.0
 
 ### Minor Changes
