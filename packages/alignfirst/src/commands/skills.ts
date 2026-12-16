@@ -72,9 +72,7 @@ async function runSkillsInstall(
   const { names, commands, help } = parseSkillsArgs(args, usage, "install");
   if (help) return writeUsage(ctx, usage);
   assertManagedNames(names);
-  const selected = [
-    ...new Set(commands || names.length === 0 ? [...DEFAULT_SKILLS, ...names] : names),
-  ];
+  const selected = commands || names.length === 0 ? [...DEFAULT_SKILLS, ...names] : names;
   return runUnderLock(ctx, { requiresInstall: true }, () => {
     assertManaging(ctx, selected);
     assertSelectedRelease(ctx);

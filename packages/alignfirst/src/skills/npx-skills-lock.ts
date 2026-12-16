@@ -5,7 +5,7 @@ import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage, isNodeError } from "../errors.js";
 import { isPlainObject } from "../json-shape.js";
-import { MANAGED_SKILLS, SKILLS_SOURCE } from "../skills.js";
+import { MANAGED_SKILLS } from "../skills.js";
 
 // compat(aligndev): remove in v1
 const LEGACY_SKILL = "aligndev";
@@ -15,7 +15,7 @@ export interface NpxSkillsLock {
   path: string;
   /** The keys of its `skills` object that name a managed skill, whatever their source. */
   managedEntries: string[];
-  /** What `npx skills remove` must remove to end a conflict. */
+  /** The conflicting lock keys and, during a conflict, the former `aligndev` if tracked. */
   removalTargets: string[];
 }
 
@@ -24,24 +24,11 @@ export function readNpxSkillsLock(ctx: Pick<CommandContext, "home" | "env">): Np
   const skills = readDocument(path)?.skills;
   if (!isPlainObject(skills)) return { path, managedEntries: [], removalTargets: [] };
   const managedEntries = Object.keys(skills).filter((name) => MANAGED_SKILLS.includes(name));
-  return { path, managedEntries, removalTargets: removalTargetsOf(skills, managedEntries) };
-}
-
-function removalTargetsOf(skills: Record<string, unknown>, managedEntries: string[]): string[] {
-  if (managedEntries.length === 0) return [];
-  const uncovered = managedEntries.filter((name) => !isAlignFirstSource(skills[name]));
-  const sourceWide = uncovered.length < managedEntries.length;
-  const targets = sourceWide ? [SKILLS_SOURCE, ...uncovered] : uncovered;
-  if (
-    Object.hasOwn(skills, LEGACY_SKILL) &&
-    !(sourceWide && isAlignFirstSource(skills[LEGACY_SKILL]))
-  )
-    targets.push(LEGACY_SKILL);
-  return targets;
-}
-
-function isAlignFirstSource(entry: unknown): boolean {
-  return isPlainObject(entry) && entry.source === SKILLS_SOURCE;
+  const removalTargets =
+    managedEntries.length > 0 && Object.hasOwn(skills, LEGACY_SKILL)
+      ? [...managedEntries, LEGACY_SKILL]
+      : managedEntries;
+  return { path, managedEntries, removalTargets };
 }
 
 function lockPath({ home, env }: Pick<CommandContext, "home" | "env">): string {

@@ -1,16 +1,11 @@
-import { renderCommand } from "@alignfirst/docmap/invocation";
+import { createCommand, renderCommand } from "@alignfirst/docmap/invocation";
 
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
-import { readDefaultVersion, storeOf } from "../install/store.js";
+import { findBinaryOnPath, isExecutable, runsLauncher } from "../install/launcher.js";
+import { hasRelease, readDefaultVersion, readInstall, storeOf } from "../install/store.js";
 import { settingsFilePath, settingsOf } from "../settings.js";
-import {
-  callerInvocation,
-  DEFAULT_SKILLS,
-  OPTIONAL_SKILLS,
-  SKILLS_SOURCE,
-  skillsCommand,
-} from "../skills.js";
+import { callerInvocation, DEFAULT_SKILLS, OPTIONAL_SKILLS, skillsCommand } from "../skills.js";
 import { type NpxSkillsLock, readNpxSkillsLock } from "./npx-skills-lock.js";
 
 /** Who manages the skills. Every skill flow obeys it. */
@@ -59,40 +54,58 @@ export function describeConflict(
   lock: NpxSkillsLock,
   requested: readonly string[] = [],
 ): string {
+  const summary = `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them.`;
+  const keep = `To keep npx skills, set "manageSkills": false in ${settingsFilePath(ctx.home)}.`;
+  const otherRelease = otherReleaseReason(ctx);
+  const launcher = otherRelease === undefined ? migrationLauncher(ctx) : undefined;
+  if (launcher === undefined) {
+    const reason = otherRelease ?? "the installed launcher cannot reliably run this release";
+    return [
+      summary,
+      `Leave the skills in place: ${reason}.`,
+      "After fixing the launcher or release selection, run `alignfirst doctor` outside a project.",
+      keep,
+    ].join("\n");
+  }
   const remove = renderCommand(skillsCommand(callerInvocation(ctx)), [
     "remove",
     "--global",
     "--yes",
     ...lock.removalTargets,
   ]);
-  const install = renderInstall(ctx, [...lock.managedEntries, ...requested]);
-  const lines = [
-    `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them.`,
-  ];
-  if (lock.removalTargets.includes(SKILLS_SOURCE))
-    lines.push(
-      `Removing ${SKILLS_SOURCE} removes every skill from that source, including ` +
-        "alignfirst-openclaw-setup if installed. AlignFirst will not reinstall it.",
-    );
-  const named = lock.removalTargets.filter((name) => lock.managedEntries.includes(name));
-  if (named.length > 0)
-    lines.push(
-      `The reinstall replaces these skills, even from other repositories: ${named.join(", ")}.`,
-    );
-  lines.push(
-    "To switch to AlignFirst, run:",
+  const install = renderInstall(launcher, [...lock.managedEntries, ...requested]);
+  return [
+    summary,
+    'Before removal, enable lock updates in npx skills (set "lockfile": true if disabled).',
+    "To switch to AlignFirst, remove the listed skills by name, regardless of source, then reinstall:",
     `    ${remove}`,
     `    ${install}`,
-    `Otherwise, set "manageSkills": false in ${settingsFilePath(ctx.home)} to keep npx skills.`,
-  );
-  return lines.join("\n");
+    keep,
+  ].join("\n");
 }
 
-function renderInstall(ctx: CommandContext, names: readonly string[]): string {
-  const args = [`${ctx.form} skills install`];
+/** The selected release is already checked; the launcher must also be able to start it directly. */
+function migrationLauncher(ctx: CommandContext): string | undefined {
+  const store = storeOf(ctx.home);
+  const install = readInstall(store);
+  if (
+    install?.defaultVersion !== ctx.version ||
+    !hasRelease(store, ctx.version) ||
+    !isExecutable(install.record.runtime.path) ||
+    !isExecutable(store.launcher)
+  )
+    return;
+  const binary = findBinaryOnPath(ctx.env.PATH ?? "");
+  return binary !== undefined && runsLauncher(binary, store.launcher)
+    ? "alignfirst"
+    : store.launcher;
+}
+
+function renderInstall(launcher: string, names: readonly string[]): string {
+  const args = ["skills", "install"];
   const optional = OPTIONAL_SKILLS.filter((name) => names.includes(name));
   if (optional.length > 0 && names.some((name) => DEFAULT_SKILLS.includes(name)))
     args.push("--commands");
   for (const name of optional) args.push("--skill", name);
-  return args.join(" ");
+  return renderCommand(createCommand(launcher), args);
 }

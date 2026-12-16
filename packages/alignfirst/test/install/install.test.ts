@@ -143,32 +143,45 @@ describe("install skills step", () => {
       flags: ["--with-skills"],
       installOptions: "--commands --skill alignfirst",
     },
-  ])("keeps an optional skill conflict untouched on $mode", async ({ flags, installOptions }) => {
-    writeStubRelease(packageVersion);
-    const lock = join(home, ".agents", ".skill-lock.json");
-    mkdirSync(join(home, ".agents"), { recursive: true });
-    const before = JSON.stringify({
-      version: 3,
-      skills: { alignfirst: { source: "paleo/alignfirst" } },
-    });
-    writeFileSync(lock, before);
-    const result = await runMain(["install", "--no-link", ...flags], {
-      cwd: home,
-      home,
-      env: { ...NPX_ENV, PATH: "" },
-    });
-    expect(result.code, result.stderr).toBe(0);
-    expect(installedSkills()).toEqual([]);
-    expect(readFileSync(lock, "utf8")).toBe(before);
-    const commands = result.stderr
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => /skills (remove|install)\b/.test(line));
-    expect(commands).toEqual([
-      "npx -y skills remove --global --yes paleo/alignfirst",
-      `alignfirst skills install ${installOptions}`,
-    ]);
-  });
+    { mode: "--with-skills under an older pin", flags: ["--with-skills"], pin: "0.30.0" },
+  ])(
+    "leaves the conflict untouched and only advises migration with a usable launcher on $mode",
+    async ({ flags, installOptions, pin }) => {
+      writeStubRelease(packageVersion);
+      if (pin !== undefined) {
+        writeStubRelease(pin);
+        writeSettings(home, { cliVersion: pin });
+      }
+      const lock = join(home, ".agents", ".skill-lock.json");
+      mkdirSync(join(home, ".agents"), { recursive: true });
+      const before = JSON.stringify({
+        version: 3,
+        skills: { alignfirst: { source: "paleo/alignfirst" } },
+      });
+      writeFileSync(lock, before);
+      const result = await runMain(["install", "--no-link", ...flags], {
+        cwd: home,
+        home,
+        env: { ...NPX_ENV, PATH: "" },
+      });
+      expect(result.code, result.stderr).toBe(0);
+      expect(installedSkills()).toEqual([]);
+      expect(readFileSync(lock, "utf8")).toBe(before);
+      expect(result.stderr).toContain(lock);
+      const commands = result.stderr
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => /skills (remove|install)\b/.test(line));
+      expect(commands).toEqual(
+        installOptions === undefined
+          ? []
+          : [
+              "npx -y skills remove --global --yes alignfirst",
+              `${store.launcher} skills install ${installOptions}`,
+            ],
+      );
+    },
+  );
 });
 
 describe("an older release under a newer default release", () => {

@@ -51,7 +51,7 @@ The documentation and standalone-skill migrations preserve project knowledge bef
 Skills before v5 run the CLI through a package runner. The current skills call the installed CLI, which manages them in place of `npx skills`.
 
 1. Install the CLI with the user's approval: `{{CMD}} setup guide install`.
-2. Install the skills: `{{CMD}} skills install`. While `npx skills` tracks them, the command fails and gives the commands to run instead: a `{{SKILLS}} remove`, then the installation. They also replace the former Bun variant, `skills-variants/bun`. A user who keeps `npx skills` sets `manageSkills: false` instead, and updates the skills with `{{SKILLS}} update --global --yes --source paleo/alignfirst`.
+2. Install the skills: `{{CMD}} skills install`. This also replaces the former Bun variant, `skills-variants/bun`. If `npx skills` still tracks the skills, follow "Another skill manager" in `{{CMD}} setup guide skills` before removing anything.
 
 A user who keeps the runner, such as on native Windows, installs the `npx` variant instead; see "Variants" in `{{CMD}} setup guide skills`.
 

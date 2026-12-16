@@ -107,18 +107,20 @@ The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is s
 
 ### Handover from `npx skills`
 
-AlignFirst reads the `npx skills` lock and never writes it. `describeConflict` in `management.ts` provides the diagnostic for `doctor`, `setup status`, `install`, `skills update`, and the `skills install` and `skills remove` errors. The CLI updater relays the incoming release's diagnostic. When a machine pin selects a different release, the updater reports the conflict without migration commands; see [Updater](cli-installation.md#updater). `uninstall` reports why it skipped the skills. During a conflict, the inspection still reports installed versions and missing skills, but omits external update advice.
+AlignFirst reads the `npx skills` lock and never writes it. `describeConflict` in `management.ts` provides the diagnostic for `doctor`, `setup status`, `install`, `skills update`, and the `skills install` and `skills remove` errors. The CLI updater relays the incoming release's diagnostic, except under a different machine pin; see [Updater](cli-installation.md#updater). `uninstall` reports why it skipped the skills. During a conflict, inspection reports installed versions and missing skills but omits external update advice.
 
-AlignFirst prints two commands for the user to run. For example, if a default skill and both optional skills are tracked from `paleo/alignfirst`:
+The diagnostic lists each conflicting lock entry by name. It prints two commands only if the installed launcher can start the release reporting the conflict directly, and that release is selected for global calls. It uses `alignfirst` if the first match on `PATH` is the verified launcher, otherwise the launcher's absolute path, shell-quoted as needed.
+
+For example, if the lock tracks `alspec` and both optional skills and the verified launcher is first on `PATH`:
 
 ```sh
-npx -y skills remove --global --yes paleo/alignfirst
+npx -y skills remove --global --yes alspec alignfirst paseo-alignfirst-workspace
 alignfirst skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
 ```
 
-A conflicting entry whose source is exactly `paleo/alignfirst` adds that positional source to the removal command. This removes every skill from the source, including `alignfirst-openclaw-setup` if installed. AlignFirst does not reinstall the OpenClaw skill. If no conflicting entry uses that source, the command lists only names. Any conflicting skill named for removal is replaced by AlignFirst. The removal command also lists tracked `aligndev` if the source does not already cover it. For `skills remove`, pass the source positionally; `--source` applies to `skills update`.
+Removal names only the conflicting skills and the former `aligndev` if tracked, regardless of source. It preserves `alignfirst-openclaw-setup` and all unrelated skills. Before removal, ensure updates to the `skills` lock are enabled. If disabled, set `lockfile: true` in the `skills` config.
 
-The install command combines the conflicting names with any skills requested by the caller. Any default member selects the full set: use bare `skills install` for defaults alone, or add `--commands` when also naming optional skills. For optional skills alone, omit `--commands`. Repeat `--skill` once per selected optional skill, in `OPTIONAL_SKILLS` order. Neither `aligndev` nor `alignfirst-openclaw-setup` is selected for reinstallation.
+The install command combines the conflicting managed skills with those requested by the caller. Any default skill selects the full default set. For that set alone, it uses bare `skills install`; when both sets are selected, it adds `--commands`. It repeats `--skill` for each selected optional skill, in `OPTIONAL_SKILLS` order.
 
 To keep `npx skills` instead, set `"manageSkills": false` in `~/.alignfirst/settings.json`. After a migration, following the `--discover` tip from `npx skills update` for these managed skills brings the conflict back.
 

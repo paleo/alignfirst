@@ -50,16 +50,11 @@ When a skill directory refuses the write, report it once and continue without th
 
 `npx skills` tracks what it installed in its lock: `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. If the lock tracks a managed name, AlignFirst leaves the skills and lock unchanged. `{{CMD}} doctor` and `{{CMD}} setup status` report the conflict. `skills install` and `skills remove` fail with the same migration advice.
 
-To let AlignFirst manage the skills, review the two commands in the diagnostic with the user and obtain approval before running them. For example, if the lock tracks a default skill and both optional skills from `paleo/alignfirst`:
+To let AlignFirst manage the skills, review the two commands in the diagnostic with the user and obtain approval before running them. Removal names each conflicting skill and the former `aligndev` if tracked, regardless of source. It preserves `alignfirst-openclaw-setup` and all unrelated skills.
 
-```sh
-{{SKILLS}} remove --global --yes paleo/alignfirst
-{{CMD}} skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
-```
+Before removal, ensure the `skills` lock can be updated. If updates are disabled, obtain approval to set `lockfile: true` in the `skills` config. If the user keeps lock updates disabled, stop before removal.
 
-The removal uses `paleo/alignfirst` only when a conflicting skill comes from that source. The positional source removes every skill from it, including `alignfirst-openclaw-setup` if installed. AlignFirst does not reinstall that skill. The diagnostic lists remaining conflicting skills by name for removal; the install replaces those skills too. It also lists the former `aligndev` for removal if the lock tracks it and the source does not cover it.
-
-Use the install command in the diagnostic. It selects the default set if any default skill was tracked or requested, and names only the optional skills tracked or requested. For defaults alone it uses bare `skills install`; for optional skills alone it omits `--commands`.
+Use the reinstall command as printed. It uses the verified launcher on `PATH` or its absolute path. If the launcher cannot start the release reporting the conflict directly, or a machine pin selects a different release, the diagnostic gives no migration commands. Resolve that issue and rerun the diagnostic before removing anything.
 
 To keep `npx skills`, obtain approval to set `"manageSkills": false` instead. After a migration, ignore the `--discover` tip in `npx skills update` for these skills: installing them again through `npx skills` brings back the conflict.
 
