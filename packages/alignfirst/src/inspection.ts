@@ -55,7 +55,10 @@ export function inspectGlobalSkills(ctx: CommandContext): InspectionLine[] {
       { level: "ok", text: `managed by AlignFirst in ${canonicalSkillsRoot(ctx.home)}` },
       ...inspectManagedSkills(ctx),
     ];
-  return [describeUnmanaged(ctx, management), ...inspectSkillRoots(ctx, hasInstall)];
+  return [
+    describeUnmanaged(ctx, management),
+    ...inspectSkillRoots(ctx, hasInstall, management.state === "conflict"),
+  ];
 }
 
 type InspectedManagement = SkillsManagement | { state: "invalid"; diagnostic: string };
@@ -135,9 +138,15 @@ function describeClaudeDirectory(
 }
 
 /** The skills of every root, without the management of AlignFirst. */
-function inspectSkillRoots(ctx: CommandContext, hasInstall: boolean): InspectionLine[] {
+function inspectSkillRoots(
+  ctx: CommandContext,
+  hasInstall: boolean,
+  hasConflict = false,
+): InspectionLine[] {
   const roots = resolveSkillRoots(ctx);
-  const update = renderCommand(skillsCommand(callerInvocation(ctx)), SKILLS_UPDATE_ARGS);
+  const update = hasConflict
+    ? undefined
+    : renderCommand(skillsCommand(callerInvocation(ctx)), SKILLS_UPDATE_ARGS);
   const alignfirst = findInstalledSkill(roots, "alignfirst");
   const alignfirstLine: InspectionLine =
     alignfirst === undefined
@@ -205,7 +214,7 @@ interface CommandSkill {
   installed: InstalledSkill | undefined;
 }
 
-function describeCommandSkill({ name, installed }: CommandSkill, update: string): InspectionLine {
+function describeCommandSkill({ name, installed }: CommandSkill, update?: string): InspectionLine {
   if (installed === undefined) return { level: "warn", text: `${name} missing` };
   return describeInstalledSkill(name, installed, update);
 }
@@ -213,14 +222,14 @@ function describeCommandSkill({ name, installed }: CommandSkill, update: string)
 function describeInstalledSkill(
   name: string,
   installed: InstalledSkill,
-  update: string,
+  update?: string,
 ): InspectionLine {
   const version = installed.version ?? "unknown";
   const major = majorOf(installed.version);
   if (major === undefined || major < 5)
     return {
       level: "warn",
-      text: `${name} ${version} predates v5; update: ${update}`,
+      text: `${name} ${version} predates v5${update === undefined ? "" : `; update: ${update}`}`,
     };
   return { level: "ok", text: `${name} ${version} (${installed.root})` };
 }

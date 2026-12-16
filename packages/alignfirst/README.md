@@ -14,7 +14,7 @@ Supported systems: Linux and macOS, and Windows through WSL.
    npx -y alignfirst install --with-skills
    ```
 
-   With Bun: `bunx --bun alignfirst install --with-skills`.
+   Or install with Bun: `bunx --bun alignfirst install --with-skills`.
 
 2. Restart your coding agent, then ask it in your project:
 
@@ -46,12 +46,14 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity and Grok Build. They call the installed CLI, and `alignfirst install --with-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
 
 ```sh
-alignfirst skills install [<name>...]   # install, and update the installed ones
-alignfirst skills update                # rewrite them from the running CLI, offline
+alignfirst skills install [--commands] [--skill <name>]... [<name>...]
+alignfirst skills update
 alignfirst skills remove <name>... | --all
 ```
 
-While `npx skills` tracks these skills, AlignFirst leaves them unchanged and prints the commands that hand them over. To keep managing the skills with another tool, such as `npx skills`, set `"manageSkills": false` in `~/.alignfirst/settings.json`.
+`--commands` selects the same eleven commands as a bare `alignfirst skills install`. Each `--skill` takes one name and can be repeated. Positional names still work and can be combined with `--skill`. If you give names without `--commands`, only those names are selected for installation. Both `install` and `update` refresh installed skills and repair their links.
+
+If `npx skills` tracks a managed skill, AlignFirst leaves your skills unchanged. Run `alignfirst doctor` for migration instructions, or set `"manageSkills": false` in `~/.alignfirst/settings.json` to keep using another manager.
 
 ### The `npx` variant
 

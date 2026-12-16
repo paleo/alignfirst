@@ -14,9 +14,10 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Input } from "../../src/context.js";
+import * as packageManager from "../../src/install/package-manager.js";
 import { releaseBin, releaseCli, type Store, storeOf } from "../../src/install/store.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
 import { DEFAULT_SKILLS } from "../../src/skills.js";
@@ -58,9 +59,20 @@ describe("install", () => {
     writeFileSync(join(home, ".local", "bin", "alignfirst"), "");
     const install = await runMain(["install"], { cwd: home, home, env: { PATH: "" } });
     expect(install.code).toBe(1);
+    expect(install.stdout).not.toContain("`alignfirst setup guide`");
     expect(readSettings().preferInstalled).toBe(true);
     const call = await runMain(["conventions"], { cwd: home, home, env: { ...NPX_ENV, PATH: "" } });
     expect(call.code, call.stderr).toBe(0);
+  });
+
+  it("omits the setup command when adding an already stored release by version", async () => {
+    writeInstall(home);
+    writeStubRelease(packageVersion);
+
+    const result = await install([packageVersion]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).not.toContain("`alignfirst setup guide`");
+    expect(installedSkills()).toEqual([]);
   });
 
   it.each([
@@ -95,12 +107,23 @@ describe("install", () => {
 });
 
 describe("install skills step", () => {
-  it("installs the default set and no optional skill with --with-skills", async () => {
-    writeStubRelease(packageVersion);
-    const result = await install(["--no-link", "--with-skills"]);
-    expect(result.code, result.stderr).toBe(0);
-    expect(installedSkills()).toEqual([...DEFAULT_SKILLS].sort());
-  });
+  it.each([
+    { mode: "linked", flags: [], guideCommands: ["`alignfirst setup guide`"] },
+    { mode: "unlinked", flags: ["--no-link"], guideCommands: [] },
+  ])(
+    "installs the default skills and shows the setup command only when linked ($mode)",
+    async ({ flags, guideCommands }) => {
+      writeStubRelease(packageVersion);
+      const result = await runMain(["install", "--with-skills", ...flags], {
+        cwd: home,
+        home,
+        env: { ...NPX_ENV, PATH: join(home, ".local", "bin") },
+      });
+      expect(result.code, result.stderr).toBe(0);
+      expect(installedSkills()).toEqual([...DEFAULT_SKILLS].sort());
+      expect(result.stdout.match(/`[^`\n]*alignfirst setup guide`/g) ?? []).toEqual(guideCommands);
+    },
+  );
 
   it("adds no skill and leaves an installed one unchanged without --with-skills", async () => {
     writeStubRelease(packageVersion);
@@ -113,23 +136,52 @@ describe("install skills step", () => {
     expect(readFileSync(join(skill, "SKILL.md"), "utf8")).toBe("outdated\n");
   });
 
-  it("leaves the skills and the npx skills lock alone when the lock tracks a managed skill", async () => {
-    writeStubRelease(packageVersion);
-    const lock = join(home, ".agents", ".skill-lock.json");
-    mkdirSync(join(home, ".agents"), { recursive: true });
-    writeFileSync(
-      lock,
-      JSON.stringify({ version: 3, skills: { alignfirst: { source: "paleo/alignfirst" } } }),
-    );
-    const before = readFileSync(lock, "utf8");
-    const result = await install(["--no-link", "--with-skills"]);
-    expect(result.code, result.stderr).toBe(0);
-    expect(installedSkills()).toEqual([]);
-    expect(readFileSync(lock, "utf8")).toBe(before);
-    // The lock tracks only an optional skill: the handover still installs the default set.
-    expect(result.stderr).toContain("alignfirst skills install`");
-    expect(result.stderr).toContain("alignfirst skills install alignfirst`");
-  });
+  it.each([
+    { mode: "plain install", flags: [], installOptions: "--skill alignfirst" },
+    {
+      mode: "--with-skills",
+      flags: ["--with-skills"],
+      installOptions: "--commands --skill alignfirst",
+    },
+    { mode: "--with-skills under an older pin", flags: ["--with-skills"], pin: "0.30.0" },
+  ])(
+    "leaves the conflict untouched and only advises migration with a usable launcher on $mode",
+    async ({ flags, installOptions, pin }) => {
+      writeStubRelease(packageVersion);
+      if (pin !== undefined) {
+        writeStubRelease(pin);
+        writeSettings(home, { cliVersion: pin });
+      }
+      const lock = join(home, ".agents", ".skill-lock.json");
+      mkdirSync(join(home, ".agents"), { recursive: true });
+      const before = JSON.stringify({
+        version: 3,
+        skills: { alignfirst: { source: "paleo/alignfirst" } },
+      });
+      writeFileSync(lock, before);
+      const result = await runMain(["install", "--no-link", ...flags], {
+        cwd: home,
+        home,
+        env: { ...NPX_ENV, PATH: "" },
+      });
+      expect(result.code, result.stderr).toBe(0);
+      expect(installedSkills()).toEqual([]);
+      expect(readFileSync(lock, "utf8")).toBe(before);
+      expect(result.stderr).toContain(lock);
+      const commands = result.stderr
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => /skills (remove|install)\b/.test(line));
+      expect(commands).toEqual(
+        installOptions === undefined
+          ? []
+          : [
+              "npx -y skills remove --global --yes alignfirst",
+              `${store.launcher} skills install ${installOptions}`,
+            ],
+      );
+    },
+  );
 });
 
 describe("an older release under a newer default release", () => {
@@ -215,7 +267,55 @@ describe("install at a terminal", () => {
     const result = await runMain(["install"], { cwd: home, home, env, stdin });
     expect(result.code, result.stderr).toBe(0);
     expect(result.stdout).toContain(line);
+    expect(result.stdout.indexOf("`alignfirst setup guide`")).toBeGreaterThan(
+      result.stdout.indexOf(line),
+    );
     expect(existsSync(join(home, ".zshrc"))).toBe(false);
+  });
+});
+
+describe("update under a different machine pin", () => {
+  beforeEach(() => {
+    writeInstall(home);
+    writeStubRelease(packageVersion);
+    writeSettings(home, { cliVersion: "0.1.0" });
+    const latestVersion = vi
+      .spyOn(packageManager, "readLatestVersion")
+      .mockReturnValue(packageVersion);
+    return () => latestVersion.mockRestore();
+  });
+
+  it("reports the conflict without prescribing migration commands for the pinned release", async () => {
+    const skill = join(home, ".agents", "skills", "alspec");
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), "outdated\n");
+    const lock = join(home, ".agents", ".skill-lock.json");
+    const before = JSON.stringify({
+      version: 3,
+      skills: { alspec: { source: "paleo/alignfirst" }, alreview: { source: "other/skills" } },
+    });
+    writeFileSync(lock, before);
+
+    const result = await runMain(["update"], { cwd: home, home, env: {} });
+
+    expect(result.code, result.stderr).toBe(0);
+    const warning = result.stderr.split("\n").find((line) => line.includes(lock));
+    expect(warning, result.stderr).toEqual(expect.stringContaining("alspec"));
+    expect(warning).toContain("alreview");
+    expect(result.stderr).toContain("alignfirst doctor");
+    expect(result.stderr).not.toMatch(/skills (remove|install)\b/);
+    expect(installedSkills()).toEqual(["alspec"]);
+    expect(readFileSync(join(skill, "SKILL.md"), "utf8")).toBe("outdated\n");
+    expect(readFileSync(lock, "utf8")).toBe(before);
+  });
+
+  it("succeeds even when the external skills lock is malformed", async () => {
+    mkdirSync(join(home, ".agents"));
+    writeFileSync(join(home, ".agents", ".skill-lock.json"), "not JSON");
+
+    const result = await runMain(["update"], { cwd: home, home, env: {} });
+
+    expect(result.code, result.stderr).toBe(0);
   });
 });
 

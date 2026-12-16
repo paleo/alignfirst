@@ -6,13 +6,7 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
 ## How to upgrade
 
-If you installed the AlignFirst skills with `npx skills`, including the former AlignDev, remove them:
-
-```sh
-npx skills remove --global --yes paleo/alignfirst
-```
-
-Then follow [Install](#install).
+Follow [Install](#install) to install the CLI. If the installer reports a conflict with skills installed through `npx skills`, follow its diagnostic before restarting your coding agent.
 
 > AlignDev is renamed _AlignFirst Assistant_, and its CLI is merged into the _AlignFirst_ CLI, now the only CLI. The `/aligndev` skill is renamed `/alassistant`.
 
@@ -26,7 +20,7 @@ The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on you
    npx -y alignfirst install --with-skills
    ```
 
-   With Bun: `bunx --bun alignfirst install --with-skills`.
+   Or install with Bun: `bunx --bun alignfirst install --with-skills`.
 
 2. Restart your coding agent, then ask it in your project:
 

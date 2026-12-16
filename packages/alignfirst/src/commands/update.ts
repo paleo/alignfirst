@@ -18,6 +18,7 @@ import {
 } from "../install/store.js";
 import { parseBareCommandArgs } from "../parse-args.js";
 import { CLI_VERSION_PATTERN, peekReleaseSettings } from "../settings.js";
+import { type SkillsManagement, skillsManagementOf } from "../skills/management.js";
 import { skippedReport, writeSkillsReport } from "../skills/report.js";
 import { runSkillsUpdate } from "../skills/update-child.js";
 
@@ -92,6 +93,22 @@ function updateSkills(
   writeSkillsReport(ctx, skippedReport(`cliVersion ${machinePin} pins the CLI release`));
   ctx.stderr.write(
     `Warning: cliVersion ${machinePin} in ~/.alignfirst/settings.json still selects the pinned release.\n`,
+  );
+  warnPinnedSkillsConflict(ctx);
+}
+
+function warnPinnedSkillsConflict(ctx: CommandContext): void {
+  let management: SkillsManagement;
+  try {
+    management = skillsManagementOf(ctx);
+  } catch {
+    return;
+  }
+  if (management.state !== "conflict") return;
+  const { path, managedEntries } = management.lock;
+  ctx.stderr.write(
+    `Warning: ${path} tracks ${managedEntries.join(", ")}. Run \`alignfirst doctor\` outside a ` +
+      "project under the pinned release before removing any skills.\n",
   );
 }
 

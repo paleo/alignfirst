@@ -16,6 +16,12 @@ It adds the running release to the store, `~/.alignfirst/install/`, and makes it
 
 A repeated `install` repairs the install: it records the runtime again, rewrites the launcher and the link, and, with `--with-skills`, updates the skills.
 
+A successful install that links the launcher ends with this prompt, after any `PATH` and skill next steps. `--no-link` and `install <version>` omit it.
+
+Restart your coding agent, open your project, and send:
+
+> Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
+
 ### The `PATH` entry
 
 `install` links `alignfirst` to the launcher, in the first match:
@@ -59,9 +65,11 @@ The store installs releases with the runtime's package manager: npm under Node.j
 
 ## Update
 
-`{{CMD}} update` adds the `latest` release, makes it the default and records the runtime again. It then prunes the store: it keeps the default, the previous default, the global pin and the releases used in the last 30 days. Last, it runs `{{CMD}} skills update` of the new release, which rewrites the installed skills with its text. Under a global pin, it leaves the skills unchanged and warns that `cliVersion` still selects the pinned release.
+`{{CMD}} update` adds the `latest` release, makes it the default and records the runtime again. It then prunes the store: it keeps the default, the previous default, the global pin and the releases used in the last 30 days. It runs `skills update` from the incoming release even if the CLI was already current. That release refreshes the skills or reports any ownership conflict; see `{{CMD}} setup guide skills`.
 
-With `autoUpdate`, a call starts this update in the background once a day, without waiting for it. The new release serves the next call. A failure leaves its output in `~/.alignfirst/install/update.log`, and the next attempt comes a day later.
+If the machine pin `cliVersion` selects a different release, `update` skips `skills update` and leaves the skills unchanged. If it detects an ownership conflict, it names the lock and conflicting skills. Run `{{CMD}} doctor` outside a project under the pinned release before removing anything.
+
+With `autoUpdate`, a call can start this update in the background once a day. Its output goes to `~/.alignfirst/install/update.log`.
 
 ## Pinned releases
 

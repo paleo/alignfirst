@@ -13,7 +13,7 @@ The default set holds the nine command skills, `alassistant` and `aldispatcher`:
 - `alassistant` turns the session into the AlignFirst Assistant, which delegates coding to agent sessions.
 - `aldispatcher` starts the session as a dispatcher, which hands tickets to assistants.
 
-Two optional skills are installed only when named, with `{{CMD}} skills install <name>`:
+Two optional skills are installed only when named:
 
 - `alignfirst` lets the agent recognize a protocol named in prose. Install it when the user wants that recognition in repositories without the `alignfirst context` bootstrap section. Where that section exists, the skill is unnecessary.
 - `paseo-alignfirst-workspace` drives the Paseo lifecycle; see `{{CMD}} setup guide paseo`.
@@ -32,9 +32,9 @@ The `{{CMD}} setup status` report's global skills line shows what is installed o
 
 The CLI manages the skills globally only, with the text shipped in its running release. Each skill lives in `~/.agents/skills/<name>/`. Each Claude directory gets a relative symlink to it in its `skills/` directory: `~/.claude`, `CLAUDE_CONFIG_DIR`, and the directory of each `claude` profile of `code.profiles` (`{{CMD}} setup guide settings`). A relative `CLAUDE_CONFIG_DIR` is ignored: set an absolute path. Codex, Pi, Grok Build, and the Antigravity App and CLI read `~/.agents/skills/` without links. The user of another agent, such as the standalone Antigravity IDE, points it to `~/.agents/skills/`, or keeps `npx skills`; see "Another skill manager".
 
-With the user's approval, run `{{CMD}} skills install` to install the default set, or `{{CMD}} skills install <name>…` to install the named skills. Either one then updates every installed skill and repairs the links. It requires the installed CLI.
+With the user's approval, run `{{CMD}} skills install` or `{{CMD}} skills install --commands` to install all eleven default commands. `--commands` takes no value. Add one `--skill <name>` per named skill; positional names still work and can be combined with `--skill`. When given names without `--commands`, `install` selects only those names. It also refreshes every installed skill and repairs the links. It requires the installed CLI.
 
-`{{CMD}} skills update` rewrites the installed skills from the text of the running CLI and repairs their links. It installs no skill and fetches nothing. `{{CMD}} update` runs it after each CLI update. Without any command skill, it warns with the command to install them.
+`{{CMD}} skills update` refreshes installed skills and repairs their links. It adds no skills and fetches nothing. If no command skill is installed, it suggests installing them. For the CLI updater and the machine-pin exception, see `{{CMD}} setup guide install`.
 
 The skills follow the release that a global `alignfirst` call runs: `cliVersion` of `~/.alignfirst/settings.json`, else the default release. A project pin never applies. From another release, such as an `npx` call of another version, `skills update` skips the skills and exits 0, since `update` runs it as a step; `skills install` fails.
 
@@ -48,14 +48,15 @@ When a skill directory refuses the write, report it once and continue without th
 
 `"manageSkills": false` in `~/.alignfirst/settings.json` hands the skills to another tool. AlignFirst then leaves them unchanged: `install`, `update`, `uninstall` and `skills update` skip them, and `skills install` and `skills remove` fail. No command writes the key; remove it to let AlignFirst manage the skills again.
 
-`npx skills` tracks what it installed in its lock: `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. AlignFirst reads the lock and never writes it. While the lock tracks a skill that AlignFirst manages, the skills are in conflict: `install`, `update` and `skills update` change no skill and warn, and `skills install` and `skills remove` fail.
+`npx skills` tracks what it installed in its lock: `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. If the lock tracks a managed name, AlignFirst leaves the skills and lock unchanged. `{{CMD}} doctor` and `{{CMD}} setup status` report the conflict. `skills install` and `skills remove` fail with the same migration advice.
 
-Each of these messages gives the two ways out, with the exact commands. With the user's approval, apply one:
+To let AlignFirst manage the skills, review the two commands in the diagnostic with the user and obtain approval before running them. Removal names each conflicting skill and the former `aligndev` if tracked, regardless of source. It preserves `alignfirst-openclaw-setup` and all unrelated skills.
 
-- To let AlignFirst manage the skills, run the `{{SKILLS}} remove --global --yes <names>` command of the message, which removes the tracked skills. Then run its `{{CMD}} skills install` commands, which install the skills again.
-- To keep `npx skills`, set `manageSkills: false`.
+Before removal, ensure the `skills` lock can be updated. If updates are disabled, obtain approval to set `lockfile: true` in the `skills` config. If the user keeps lock updates disabled, stop before removal.
 
-Once AlignFirst manages the skills, `npx skills update` may list them as available, with a `--discover` tip. Ignore the tip: it brings the conflict back. Install an optional skill with `{{CMD}} skills install <name>`.
+Use the reinstall command as printed. It runs the verified launcher by absolute path. The diagnostic omits both migration commands if settings are invalid or the launcher cannot start the reporting release for global calls. Fix the reported issue and rerun the diagnostic before removing anything.
+
+To keep `npx skills`, obtain approval to set `"manageSkills": false` instead. After a migration, ignore the `--discover` tip in `npx skills update` for these skills: installing them again through `npx skills` brings back the conflict.
 
 ## Variants
 

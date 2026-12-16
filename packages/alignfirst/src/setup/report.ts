@@ -82,7 +82,7 @@ function writeItem(ctx: CommandContext, item: string, inspect: () => string[]): 
   }
   const [text, ...details] = lines;
   ctx.stdout.write(`- ${item}: ${text}\n`);
-  for (const detail of details) ctx.stdout.write(`  - ${detail}\n`);
+  for (const detail of details) ctx.stdout.write(`  - ${detail.replaceAll("\n", "\n    ")}\n`);
 }
 
 function inspectGitState(ctx: CommandContext): string[] {

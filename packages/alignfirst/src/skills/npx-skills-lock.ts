@@ -15,19 +15,20 @@ export interface NpxSkillsLock {
   path: string;
   /** The keys of its `skills` object that name a managed skill, whatever their source. */
   managedEntries: string[];
-  /** It also tracks the former `aligndev` skill, which creates no conflict. */
-  tracksLegacySkill: boolean;
+  /** The conflicting lock keys and, during a conflict, the former `aligndev` if tracked. */
+  removalTargets: string[];
 }
 
 export function readNpxSkillsLock(ctx: Pick<CommandContext, "home" | "env">): NpxSkillsLock {
   const path = lockPath(ctx);
   const skills = readDocument(path)?.skills;
-  const names = isPlainObject(skills) ? Object.keys(skills) : [];
-  return {
-    path,
-    managedEntries: names.filter((name) => MANAGED_SKILLS.includes(name)),
-    tracksLegacySkill: names.includes(LEGACY_SKILL),
-  };
+  if (!isPlainObject(skills)) return { path, managedEntries: [], removalTargets: [] };
+  const managedEntries = Object.keys(skills).filter((name) => MANAGED_SKILLS.includes(name));
+  const removalTargets =
+    managedEntries.length > 0 && Object.hasOwn(skills, LEGACY_SKILL)
+      ? [...managedEntries, LEGACY_SKILL]
+      : managedEntries;
+  return { path, managedEntries, removalTargets };
 }
 
 function lockPath({ home, env }: Pick<CommandContext, "home" | "env">): string {
@@ -48,9 +49,4 @@ function readDocument(path: string): Record<string, unknown> | undefined {
   }
   if (isPlainObject(value)) return value;
   throw new CliError(`Error: the npx skills lock ${path} holds no JSON object.`);
-}
-
-/** The skills that `npx skills` must remove to end the conflict, the former `aligndev` with them. */
-export function listRemovableEntries(lock: NpxSkillsLock): string[] {
-  return lock.tracksLegacySkill ? [...lock.managedEntries, LEGACY_SKILL] : lock.managedEntries;
 }
