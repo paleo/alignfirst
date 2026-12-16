@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { CliError, toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
-import { addRelease, addReleaseUnderLock } from "../install/add-release.js";
+import { addRelease, addReleaseUnderLock, type SignatureCheck } from "../install/add-release.js";
 import {
   findBinaryOnPath,
   isReusableEntry,
@@ -60,17 +60,18 @@ interface InstallOptions {
   version?: string;
   noLink: boolean;
   withSkills: boolean;
+  signatureCheck: SignatureCheck;
 }
 
 export async function runInstall(ctx: CommandContext, args: string[]): Promise<number> {
-  const usage = `Usage: ${ctx.runnerForm} install [<version>] [--no-link] [--with-skills]\n`;
+  const usage = `Usage: ${ctx.runnerForm} install [<version>] [--no-link] [--with-skills] [--skip-signature-check]\n`;
   const options = parseInstallArgs(ctx, args, usage);
   if (options === undefined) return 0;
   try {
     assertSupportedPlatform();
     const store = storeOf(ctx.home);
     if (options.version === undefined) await setUpInstall(ctx, store, options);
-    else await addVersion(ctx, store, options.version);
+    else await addVersion(ctx, store, options.version, options.signatureCheck);
   } catch (error) {
     throw toPrefixedCliError(error);
   }
@@ -89,6 +90,7 @@ function parseInstallArgs(
         help: { type: "boolean", short: "h", default: false },
         "no-link": { type: "boolean", default: false },
         "with-skills": { type: "boolean", default: false },
+        "skip-signature-check": { type: "boolean", default: false },
       },
       strict: true,
       allowPositionals: true,
@@ -103,7 +105,15 @@ function parseInstallArgs(
   const [version] = positionals;
   if (version !== undefined && !CLI_VERSION_PATTERN.test(version))
     throw new CliError(`Error: ${version} is not an exact version, such as 1.2.3.\n\n${usage}`);
-  return { version, noLink: values["no-link"], withSkills: values["with-skills"] };
+  return {
+    version,
+    noLink: values["no-link"],
+    withSkills: values["with-skills"],
+    signatureCheck: {
+      skip: values["skip-signature-check"],
+      skipAdvice: "To skip it, pass --skip-signature-check.",
+    },
+  };
 }
 
 function assertSupportedPlatform(): void {
@@ -123,7 +133,7 @@ function assertSupportedPlatform(): void {
 async function setUpInstall(
   ctx: CommandContext,
   store: Store,
-  { noLink, withSkills }: InstallOptions,
+  { noLink, withSkills, signatureCheck }: InstallOptions,
 ): Promise<void> {
   const runtime = runningRuntime();
   const installed: RuntimeRecord = { kind: runtime.kind, path: realpathSync(runtime.path) };
@@ -132,7 +142,7 @@ async function setUpInstall(
     // install, both settings have no effect.
     enableInstalledCli(ctx.home);
     if (!hasRelease(store, ctx.version)) announceAddition(ctx, store, ctx.version);
-    addReleaseUnderLock(store, ctx.version, runtime, ctx.env);
+    addReleaseUnderLock(store, ctx.version, runtime, ctx.env, signatureCheck);
     const current = readDefaultVersion(store);
     const defaultVersion = selectDefault(store, current, ctx.version);
     if (defaultVersion !== current) writeDefaultVersion(store, defaultVersion);
@@ -362,13 +372,18 @@ function writeOnboarding(ctx: CommandContext): void {
 }
 
 /** Adds one exact release to an existing install, and changes nothing else. */
-async function addVersion(ctx: CommandContext, store: Store, version: string): Promise<void> {
+async function addVersion(
+  ctx: CommandContext,
+  store: Store,
+  version: string,
+  signatureCheck: SignatureCheck,
+): Promise<void> {
   requireInstall(store, ctx.runnerForm);
   if (hasRelease(store, version)) {
     ctx.stdout.write(`alignfirst ${version} is already in ${store.root}.\n`);
     return;
   }
   announceAddition(ctx, store, version);
-  await addRelease(store, version, runningRuntime(), ctx.env);
+  await addRelease(store, version, runningRuntime(), ctx.env, signatureCheck);
   ctx.stdout.write(`Added alignfirst ${version} to ${store.root}.\n`);
 }

@@ -126,7 +126,7 @@ To keep `npx skills` instead, set `"manageSkills": false` in `~/.alignfirst/sett
 
 ### Report
 
-Every operation prints a report on stdout (`writeSkillsReport`): each skill with its outcome and canonical folder; each Claude directory with its link outcomes and the source that names it, such as `profile work`; the agents that need no link; and each skipped item with its reason. Changes prompt a restart reminder unless a linked install supplies one in its onboarding prompt. Warnings go to stderr.
+Every operation prints a report on stdout (`writeSkillsReport`): the skills installed, updated or removed, by name; the count of skills already up to date; the changed links of each directory; the named skills that `skills remove` did not find; and the failures. `doctor` reports the missing command skills. Changes prompt a restart reminder unless a linked install supplies one in its onboarding prompt. Warnings go to stderr.
 
 A directory that refuses the write fails a `skills` command. In `install`, `update` and `uninstall`, it is a warning.
 

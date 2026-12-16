@@ -23,6 +23,7 @@ import {
 import { makeTempDir } from "../helpers.js";
 
 const VERSION = "1.2.3";
+const CHECKED = { skip: false, skipAdvice: "" };
 
 // npm's script, as Node.js installs it: \`bin/npm\` links to it. \`install\` writes a CLI that prints
 // STUB_VERSION, \`audit\` exits with STUB_AUDIT_STATUS. Each call is logged.
@@ -71,8 +72,8 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe("adding a release", () => {
   it("installs, audits and checks the release once, then moves it to releases/", () => {
     const env = stubEnv({ STUB_VERSION: VERSION });
-    addReleaseUnderLock(store, VERSION, runtime, env);
-    addReleaseUnderLock(store, VERSION, runtime, env);
+    addReleaseUnderLock(store, VERSION, runtime, env, CHECKED);
+    addReleaseUnderLock(store, VERSION, runtime, env, CHECKED);
     expect(existsSync(releaseBin(store, VERSION))).toBe(true);
     expect(existsSync(join(store.staging, VERSION))).toBe(false);
     expect(npmCalls()).toEqual(["install", "audit"]);
@@ -83,13 +84,13 @@ describe("adding a release", () => {
       recursive: true,
     });
     writeFileSync(releaseBin(store, VERSION), "");
-    addReleaseUnderLock(store, VERSION, runtime, stubEnv({ STUB_VERSION: VERSION }));
+    addReleaseUnderLock(store, VERSION, runtime, stubEnv({ STUB_VERSION: VERSION }), CHECKED);
     expect(existsSync(releaseCli(store, VERSION))).toBe(true);
   });
 
   it("refuses to recreate a store that uninstall removed", async () => {
     await expect(
-      addRelease(store, VERSION, runtime, stubEnv({ STUB_VERSION: VERSION })),
+      addRelease(store, VERSION, runtime, stubEnv({ STUB_VERSION: VERSION }), CHECKED),
     ).rejects.toThrow(CliError);
     expect(existsSync(store.root)).toBe(false);
   });
@@ -98,7 +99,7 @@ describe("adding a release", () => {
     ["a failing signature audit", { STUB_VERSION: VERSION, STUB_AUDIT_STATUS: "1" }],
     ["a staged CLI that prints another version", { STUB_VERSION: "9.9.9" }],
   ])("leaves no release after %s", (_, variables) => {
-    expect(() => addReleaseUnderLock(store, VERSION, runtime, stubEnv(variables))).toThrow(
+    expect(() => addReleaseUnderLock(store, VERSION, runtime, stubEnv(variables), CHECKED)).toThrow(
       CliError,
     );
     expect(existsSync(join(store.releases, VERSION))).toBe(false);

@@ -30,11 +30,10 @@ import {
   unmanagedReason,
 } from "./management.js";
 import {
-  type ClaudeDirectoryOutcome,
+  type LinkDirectoryOutcome,
   emptyReport,
   type LinkOutcome,
   type SkillsReport,
-  type SkippedItem,
   skippedReport,
 } from "./report.js";
 import { renderShippedSkill } from "./shipped.js";
@@ -84,8 +83,7 @@ export function applySkills(ctx: CommandContext, names: readonly string[]): Skil
   for (const name of targets) writeSkill(ctx.home, name, report);
   const installed = MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name));
   for (const directory of resolveClaudeDirectories(ctx))
-    report.claudeDirectories.push(linkDirectory(ctx.home, directory, installed, report));
-  report.skipped.push(...listUntouched(ctx, targets, installed));
+    report.linkDirectories.push(linkDirectory(ctx.home, directory, installed, report));
   return report;
 }
 
@@ -93,7 +91,7 @@ function writeSkill(home: string, name: string, report: SkillsReport): void {
   const path = canonicalSkillDir(home, name);
   const content = renderShippedSkill(name);
   if (holdsExactly(path, content)) {
-    report.skills.push({ name, path, outcome: "unchanged" });
+    report.skills.push({ name, outcome: "unchanged" });
     return;
   }
   const installed = isSkillInstalled(home, name);
@@ -103,7 +101,7 @@ function writeSkill(home: string, name: string, report: SkillsReport): void {
     recordFailure(report, path, error);
     return;
   }
-  report.skills.push({ name, path, outcome: installed ? "updated" : "installed" });
+  report.skills.push({ name, outcome: installed ? "updated" : "installed" });
 }
 
 /** The canonical folder holds exactly the shipped files. */
@@ -131,9 +129,9 @@ function replaceFolder(path: string, content: string): void {
 }
 
 /** A file-system error fails one directory, not the operation. */
-function recordFailure(report: SkillsReport, item: string, error: unknown): void {
+function recordFailure(report: SkillsReport, path: string, error: unknown): void {
   if (!isNodeError(error)) throw error;
-  report.failures.push({ item, reason: error.message });
+  report.failures.push({ path, reason: error.message });
 }
 
 function linkDirectory(
@@ -141,8 +139,8 @@ function linkDirectory(
   directory: ClaudeDirectory,
   names: readonly string[],
   report: SkillsReport,
-): ClaudeDirectoryOutcome {
-  const outcome: ClaudeDirectoryOutcome = { ...directory, links: [] };
+): LinkDirectoryOutcome {
+  const outcome: LinkDirectoryOutcome = { path: directory.path, links: [] };
   try {
     const skillsDir = join(directory.path, "skills");
     mkdirSync(skillsDir, { recursive: true });
@@ -190,22 +188,6 @@ function isSameRealPath(path: string, other: string): boolean {
   }
 }
 
-/** The managed skills that are neither installed nor named, each with its reason. */
-function listUntouched(
-  ctx: CommandContext,
-  targets: readonly string[],
-  installed: readonly string[],
-): SkippedItem[] {
-  const usesCommands = installed.some((name) => COMMAND_SKILL_NAMES.includes(name));
-  return MANAGED_SKILLS.filter((name) => !targets.includes(name)).map((name) => ({
-    item: name,
-    reason:
-      usesCommands && COMMAND_SKILL_NAMES.includes(name)
-        ? `missing, install it with \`${ctx.form} skills install\``
-        : "not installed",
-  }));
-}
-
 /**
  * The skills step of `uninstall`: removes every installed managed skill in the `managed` state
  * only. Requires the store lock.
@@ -225,16 +207,15 @@ export function removeManagedSkills(ctx: CommandContext): SkillsReport {
 export function removeSkills(ctx: CommandContext, names?: readonly string[]): SkillsReport {
   const report = emptyReport();
   const installed = (names ?? MANAGED_SKILLS).filter((name) => isSkillInstalled(ctx.home, name));
-  for (const name of names ?? [])
-    if (!installed.includes(name)) report.skipped.push({ item: name, reason: "not installed" });
+  report.notInstalled.push(...(names ?? []).filter((name) => !installed.includes(name)));
   for (const directory of resolveClaudeDirectories(ctx)) {
     const skillsDir = join(directory.path, "skills");
-    report.claudeDirectories.push(unlinkSkills(ctx.home, directory, skillsDir, installed, report));
+    report.linkDirectories.push(
+      unlinkSkills(ctx.home, directory.path, skillsDir, installed, report),
+    );
   }
   const geminiDir = geminiSkillsDir(ctx.home);
-  const gemini = { path: geminiDir, sources: ["left by npx skills"] };
-  const geminiOutcome = unlinkSkills(ctx.home, gemini, geminiDir, installed, report);
-  if (geminiOutcome.links.length > 0) report.claudeDirectories.push(geminiOutcome);
+  report.linkDirectories.push(unlinkSkills(ctx.home, geminiDir, geminiDir, installed, report));
   for (const name of installed) removeFolder(canonicalSkillDir(ctx.home, name), name, report);
   return report;
 }
@@ -242,19 +223,19 @@ export function removeSkills(ctx: CommandContext, names?: readonly string[]): Sk
 /** Removes only the symlinks that resolve to the canonical folders. */
 function unlinkSkills(
   home: string,
-  directory: ClaudeDirectory,
+  path: string,
   skillsDir: string,
   names: readonly string[],
   report: SkillsReport,
-): ClaudeDirectoryOutcome {
-  const outcome: ClaudeDirectoryOutcome = { ...directory, links: [] };
+): LinkDirectoryOutcome {
+  const outcome: LinkDirectoryOutcome = { path, links: [] };
   try {
     for (const name of names) {
       if (removeLink(join(skillsDir, name), canonicalSkillDir(home, name)))
         outcome.links.push({ name, outcome: "removed" });
     }
   } catch (error) {
-    recordFailure(report, directory.path, error);
+    recordFailure(report, path, error);
   }
   return outcome;
 }
@@ -280,5 +261,5 @@ function removeFolder(path: string, name: string, report: SkillsReport): void {
     recordFailure(report, path, error);
     return;
   }
-  report.skills.push({ name, path, outcome: "removed" });
+  report.skills.push({ name, outcome: "removed" });
 }

@@ -80,6 +80,15 @@ describe("watch add", () => {
     expect(listWatches(home, "assistant:a1").map((record) => record.name)).toEqual(["command"]);
   });
 
+  it("numbers the unnamed command watches, and refuses a requested name that is taken", async () => {
+    const add = ["add", "command", "--owner", "o", "--run"];
+    for (const command of ["echo x", "echo y", "echo z"])
+      expect((await run([...add, command])).code).toBe(0);
+    expect((await run([...add, "echo t", "--name", "command"])).code).toBe(1);
+    const names = listWatches(home, "o").map((record) => record.name);
+    expect(names.sort()).toEqual(["command", "command-2", "command-3"]);
+  });
+
   it("keeps every owner key inside the watches directory", async () => {
     for (const owner of ["..", "a/b"]) {
       expect((await run(["add", "command", "--run", "echo x", "--owner", owner])).code).toBe(0);

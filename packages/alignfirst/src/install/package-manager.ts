@@ -3,6 +3,7 @@ import { accessSync, constants, realpathSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 
 import { CliError } from "../cli-error.js";
+import { errorMessage } from "../errors.js";
 import { externalProcessBaseline } from "../launcher-env.js";
 import type { RuntimeRecord } from "./store.js";
 
@@ -23,10 +24,23 @@ export function installTree(runtime: RuntimeRecord, directory: string, env: Node
   runManager(runtime, args, directory, env, "the installation");
 }
 
-/** Verifies the registry signatures and attestations of the tree. Bun has no such check. */
-export function auditSignatures(runtime: RuntimeRecord, directory: string, env: NodeJS.ProcessEnv) {
+/**
+ * Verifies the registry signatures and attestations of the tree. Bun has no such check. `advice`
+ * completes the error.
+ */
+export function checkSignatures(
+  runtime: RuntimeRecord,
+  directory: string,
+  env: NodeJS.ProcessEnv,
+  advice: string,
+) {
   if (runtime.kind === "bun") return;
-  runManager(runtime, ["audit", "signatures"], directory, env, "the signature audit");
+  try {
+    runManager(runtime, ["audit", "signatures"], directory, env, "npm audit signatures");
+  } catch (error) {
+    const details = errorMessage(error).replace(/^Error: /, "");
+    throw new CliError(`the signature check failed. ${advice}\n${details}`);
+  }
 }
 
 /**

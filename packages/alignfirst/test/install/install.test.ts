@@ -285,37 +285,57 @@ describe("update under a different machine pin", () => {
     return () => latestVersion.mockRestore();
   });
 
-  it("reports the conflict without prescribing migration commands for the pinned release", async () => {
+  it("leaves the skills on the pinned release", async () => {
     const skill = join(home, ".agents", "skills", "alspec");
     mkdirSync(skill, { recursive: true });
     writeFileSync(join(skill, "SKILL.md"), "outdated\n");
-    const lock = join(home, ".agents", ".skill-lock.json");
-    const before = JSON.stringify({
-      version: 3,
-      skills: { alspec: { source: "paleo/alignfirst" }, alreview: { source: "other/skills" } },
-    });
-    writeFileSync(lock, before);
-
     const result = await runMain(["update"], { cwd: home, home, env: {} });
-
     expect(result.code, result.stderr).toBe(0);
-    const warning = result.stderr.split("\n").find((line) => line.includes(lock));
-    expect(warning, result.stderr).toEqual(expect.stringContaining("alspec"));
-    expect(warning).toContain("alreview");
-    expect(result.stderr).toContain("alignfirst doctor");
-    expect(result.stderr).not.toMatch(/skills (remove|install)\b/);
     expect(installedSkills()).toEqual(["alspec"]);
     expect(readFileSync(join(skill, "SKILL.md"), "utf8")).toBe("outdated\n");
-    expect(readFileSync(lock, "utf8")).toBe(before);
+  });
+});
+
+describe("a failing signature check", () => {
+  const added = "99.0.0";
+
+  beforeEach(() => {
+    writeInstall(home);
+    vi.spyOn(packageManager, "readLatestVersion").mockReturnValue(added);
+    vi.spyOn(packageManager, "installTree").mockImplementation((_runtime, directory) => {
+      const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
+      const root = join(directory, "node_modules", "alignfirst");
+      mkdirSync(join(root, "bin"), { recursive: true });
+      mkdirSync(join(root, "dist"));
+      writeFileSync(
+        join(root, "bin", "alignfirst.mjs"),
+        `console.log("${manifest.dependencies.alignfirst}");`,
+      );
+      writeFileSync(join(root, "dist", "cli.js"), "");
+    });
+    vi.spyOn(packageManager, "checkSignatures").mockImplementation(
+      (_runtime, _dir, _env, advice) => {
+        throw new Error(advice);
+      },
+    );
+    return () => vi.restoreAllMocks();
   });
 
-  it("succeeds even when the external skills lock is malformed", async () => {
-    mkdirSync(join(home, ".agents"));
-    writeFileSync(join(home, ".agents", ".skill-lock.json"), "not JSON");
+  it.each([
+    { args: ["install", "--no-link"], version: packageVersion },
+    { args: ["install", added], version: added },
+    { args: ["update"], version: added },
+  ])("blocks $args and names the option that skips it", async ({ args, version }) => {
+    rmSync(join(store.releases, version), { recursive: true, force: true });
+    const blocked = await runMain(args, { cwd: home, home, env: {} });
+    expect(blocked.code).toBe(1);
+    expect(blocked.stderr).toContain("--skip-signature-check");
+    expect(existsSync(releaseBin(store, version))).toBe(false);
 
-    const result = await runMain(["update"], { cwd: home, home, env: {} });
-
-    expect(result.code, result.stderr).toBe(0);
+    const skipping = [...args, "--skip-signature-check"];
+    const skipped = await runMain(skipping, { cwd: home, home, env: {} });
+    expect(skipped.code, skipped.stderr).toBe(0);
+    expect(existsSync(releaseBin(store, version))).toBe(true);
   });
 });
 

@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { parseArgs } from "node:util";
 
 import { CliError, toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
@@ -16,17 +17,28 @@ import {
   writeDefaultVersion,
   writeInstallRecord,
 } from "../install/store.js";
-import { parseBareCommandArgs } from "../parse-args.js";
+import { parseCommandArgs } from "../parse-args.js";
 import { CLI_VERSION_PATTERN, peekReleaseSettings } from "../settings.js";
-import { type SkillsManagement, skillsManagementOf } from "../skills/management.js";
-import { skippedReport, writeSkillsReport } from "../skills/report.js";
 import { runSkillsUpdate } from "../skills/update-child.js";
 
 export async function runUpdate(ctx: CommandContext, args: string[]): Promise<number> {
-  const usage = `Usage: ${ctx.form} update\n`;
-  if (parseBareCommandArgs(ctx, args, usage)) return 0;
+  const usage = `Usage: ${ctx.form} update [--skip-signature-check]\n`;
+  const { values } = parseCommandArgs(usage, () =>
+    parseArgs({
+      args,
+      options: {
+        help: { type: "boolean", short: "h", default: false },
+        "skip-signature-check": { type: "boolean", default: false },
+      },
+      strict: true,
+    } as const),
+  );
+  if (values.help) {
+    ctx.stdout.write(usage);
+    return 0;
+  }
   try {
-    await update(ctx);
+    await update(ctx, values["skip-signature-check"]);
   } catch (error) {
     throw updateFailure(error);
   }
@@ -39,7 +51,7 @@ export async function runUpdate(ctx: CommandContext, args: string[]): Promise<nu
  * becomes the default. Then, with the lock released, updates the skills through the new release,
  * which writes them only while it stays the release of a global call.
  */
-async function update(ctx: CommandContext): Promise<void> {
+async function update(ctx: CommandContext, skipSignatureCheck: boolean): Promise<void> {
   const store = storeOf(ctx.home);
   requireInstall(store, ctx.runnerForm);
   const runtime = runningRuntime();
@@ -50,7 +62,11 @@ async function update(ctx: CommandContext): Promise<void> {
   const machinePin = peekReleaseSettings(ctx.home).cliVersion;
   const { previous, pruned } = await withStoreLock(store, () => {
     const { record, defaultVersion: previous } = requireInstall(store, ctx.runnerForm);
-    addReleaseUnderLock(store, latest, runtime, ctx.env);
+    addReleaseUnderLock(store, latest, runtime, ctx.env, {
+      skip: skipSignatureCheck,
+      // `doctor` shows this error after a background update: the advice names the command.
+      skipAdvice: `To skip it, run \`${ctx.form} update --skip-signature-check\`.`,
+    });
     writeDefaultVersion(store, latest);
     writeInstallRecord(store, { ...record, runtime: installed });
     writeLauncher(store, installed);
@@ -90,26 +106,7 @@ function updateSkills(
     });
     return;
   }
-  writeSkillsReport(ctx, skippedReport(`cliVersion ${machinePin} pins the CLI release`));
-  ctx.stderr.write(
-    `Warning: cliVersion ${machinePin} in ~/.alignfirst/settings.json still selects the pinned release.\n`,
-  );
-  warnPinnedSkillsConflict(ctx);
-}
-
-function warnPinnedSkillsConflict(ctx: CommandContext): void {
-  let management: SkillsManagement;
-  try {
-    management = skillsManagementOf(ctx);
-  } catch {
-    return;
-  }
-  if (management.state !== "conflict") return;
-  const { path, managedEntries } = management.lock;
-  ctx.stderr.write(
-    `Warning: ${path} tracks ${managedEntries.join(", ")}. Run \`alignfirst doctor\` outside a ` +
-      "project under the pinned release before removing any skills.\n",
-  );
+  ctx.stdout.write(`Pinned to ${machinePin}: the CLI and the skills stay on it.\n`);
 }
 
 /** The output of a failed update ends with a line that starts with `Error:`, for the diagnosis. */

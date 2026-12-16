@@ -14,6 +14,8 @@ npx skills remove --global --yes paleo/alignfirst
 
 Then follow [Install](#install).
 
+If AlignDev had settings, ask your agent: "Run `alignfirst setup guide`. Upgrade AlignFirst in this project."
+
 > AlignDev is renamed _AlignFirst Assistant_, and its CLI is merged into the _AlignFirst_ CLI, now the only CLI. The `/aligndev` skill is renamed `/alassistant`.
 
 ## Install

@@ -5,7 +5,6 @@ import { type ActiveBlocks, renderTemplate } from "../assistant/guide/render-tem
 import { platformOf, resolveAssistantHarness } from "../assistant/harness.js";
 import { resolveCallerIdentity } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
-import { CODING_AGENT_NAMES, type CodingAgent } from "../code/coding-agent.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { parseCommandArgs } from "../parse-args.js";
@@ -46,8 +45,6 @@ const PLATFORM_TARGETS = {
 } as const;
 const NUMBER_PATTERN = /^[1-9]\d*$/;
 const LINEAR_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
-// The harnesses whose judges keep tools and can start MCP servers.
-const TOOLED_JUDGES: readonly CodingAgent[] = ["codex", "agy", "grok"];
 
 type WatchPlatform = keyof typeof PLATFORM_TARGETS;
 
@@ -158,17 +155,12 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
   const judge = nonBlank(values.judge, "--judge") ?? null;
   const judgeChoice = parseJudgeChoice(values, judge !== null);
   const owner = resolveOwner(ctx, values.owner);
-  const name = values.name ?? defaultName(source);
-  if (!isWatchName(name)) {
-    throw new CliError(
-      `Error: invalid watch name "${name}": use letters, digits, ".", "_" and "-". Pass --name.`,
-    );
-  }
   const intervalMs = parseInterval(values.interval, judge !== null);
-  const judgeHarness = judge === null ? undefined : resolveJudgeHarness(ctx, judgeChoice);
-  assertAvailable(ctx, owner, name);
+  if (judge !== null) assertJudgeResolves(ctx, judgeChoice);
+  selectName(ctx, owner, source, values.name);
   const snapshot = await pollBaseline(ctx, source);
-  assertAvailable(ctx, owner, name);
+  // Another call may have taken the name during the poll.
+  const name = selectName(ctx, owner, source, values.name);
   const now = new Date().toISOString();
   createWatch(ctx.home, {
     id: randomUUID(),
@@ -186,15 +178,6 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
     polledAt: now,
   });
   ctx.stdout.write(`Watch ${name} added for ${owner}.\n`);
-  if (judgeHarness !== undefined && TOOLED_JUDGES.includes(judgeHarness)) {
-    const mcpLimit =
-      judgeHarness === "grok" ? " Grok Build denies MCP tool calls, not server startup." : "";
-    ctx.stderr.write(
-      `Warning: the judge runs on ${CODING_AGENT_NAMES[judgeHarness]}, which keeps some tools and hooks ` +
-        `and can start configured MCP servers.${mcpLimit} ` +
-        "Pass --judge-profile, or set watch.judge, to a Claude Code or Pi profile to judge without tools.\n",
-    );
-  }
   return 0;
 }
 
@@ -325,6 +308,28 @@ function sets(argument: string, flag: string): boolean {
   return !flag.startsWith("--") && argument.startsWith(flag) && !argument.startsWith("--");
 }
 
+/** A free name. The unnamed command watches share one default name: they are numbered. */
+function selectName(
+  ctx: CommandContext,
+  owner: string,
+  source: WatchSource,
+  requested: string | undefined,
+): string {
+  const name = requested ?? defaultName(source);
+  if (!isWatchName(name)) {
+    throw new CliError(
+      `Error: invalid watch name "${name}": use letters, digits, ".", "_" and "-". Pass --name.`,
+    );
+  }
+  if (!watchExists(ctx.home, owner, name)) return name;
+  if (requested !== undefined || source.kind !== "command") {
+    throw new CliError(`Error: the watch ${name} exists. Pass another --name.`);
+  }
+  let number = 2;
+  while (watchExists(ctx.home, owner, `${name}-${number}`)) ++number;
+  return `${name}-${number}`;
+}
+
 function defaultName(source: WatchSource): string {
   if (source.kind === "command") return "command";
   const { target } = source;
@@ -370,20 +375,15 @@ function ownerKey(ctx: CommandContext, owner: string | undefined): string {
 }
 
 // A judge whose profile or model does not resolve would fail at every change.
-function resolveJudgeHarness(ctx: CommandContext, choice: ProfileChoice | undefined): CodingAgent {
+function assertJudgeResolves(ctx: CommandContext, choice: ProfileChoice | undefined): void {
   try {
-    return resolveJudgeProfile(ctx, ctx.cwd, choice).code.harness;
+    resolveJudgeProfile(ctx, ctx.cwd, choice);
   } catch (error) {
     throw new CliError(
       "Error: the judge cannot run, so no watch was added: " +
         errorMessage(error).replace(/^Error: /, ""),
     );
   }
-}
-
-function assertAvailable(ctx: CommandContext, owner: string, name: string): void {
-  if (!watchExists(ctx.home, owner, name)) return;
-  throw new CliError(`Error: the watch ${name} exists. Pass another --name.`);
 }
 
 // The first poll, its events dropped.

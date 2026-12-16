@@ -82,7 +82,7 @@ A summary names what changed, never the content: a comment event names its autho
 
 ## The Judge
 
-A command watch added with `--judge "<condition>"` stores the condition in `judge`, and its default interval is `5m`. `--judge-profile <name>`, with an optional `--judge-model <model>`, is stored in `judgeChoice`; a watch added without it stores none. `watch add` first resolves the judge's profile and model, and adds nothing when they do not resolve. It warns when the judge runs on Codex, Antigravity or Grok Build because those harnesses keep some tools and hooks and can start configured MCP servers. The warning does not restrict profile selection. In `watch next`, the judge runs only when the output differs from the snapshot; `watch add` stores its baseline unjudged.
+A command watch added with `--judge "<condition>"` stores the condition in `judge`, and its default interval is `5m`. `--judge-profile <name>`, with an optional `--judge-model <model>`, is stored in `judgeChoice`; a watch added without it stores none. `watch add` first resolves the judge's profile and model, and adds nothing when they do not resolve. In `watch next`, the judge runs only when the output differs from the snapshot; `watch add` stores its baseline unjudged.
 
 `resolveJudgeProfile` (`judge.ts`) chooses the profile and the model, in this order:
 

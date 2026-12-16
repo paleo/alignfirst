@@ -15,7 +15,7 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 ```
 
 - `add` polls once and stores the result as the baseline. It fails when the platform CLI is missing, unauthenticated or rejects the target. Run it from the project: the platform CLI runs from that directory at every poll.
-- `--name <name>` names the watch. The default derives from the source, such as `github-pr-17`.
+- `--name <name>` names the watch. The default derives from the source, such as `github-pr-17`. Command watches are named `command`, `command-2` and so on.
 - `--interval <duration>` sets the time between polls, such as `30s`, `5m` or `1h`. The minimum is `10s`; the default is `1m`, or `5m` with `--judge`.
 - A list watch passes everything after `--` to the list command, so the options of `watch add` come before `--`. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
 - `--cli <executable>` replaces the platform's CLI (`gh`, `glab` or `linearis`) at every poll. When your user's or your project's instructions name a launcher for the platform or the project, pass it with `--cli`: it selects the account or the workspace.

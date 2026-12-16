@@ -40,7 +40,7 @@ The skills follow the release that a global `alignfirst` call runs: `cliVersion`
 
 `{{CMD}} skills remove <name>…` removes the named skills and their links; `--all` removes every installed one. `{{CMD}} uninstall` removes them too.
 
-Each operation prints a report: each skill with its outcome and folder, each Claude directory with its links, and each skipped item with its reason. A folder deleted to make room for a link is named. Restart the agents after a change.
+Each operation prints a report: the skills and links that changed, the count of skills already up to date, and the failures. A folder deleted to make room for a link is named. Restart the agents after a change.
 
 When a skill directory refuses the write, report it once and continue without the skills. Never fall back to another location. The `skills` commands then fail; `install`, `update` and `uninstall` warn and complete. On an OpenClaw host of the AlignFirst Assistant, the service account's skill directories are admin-owned and locked, by design.
 
@@ -52,7 +52,7 @@ When a skill directory refuses the write, report it once and continue without th
 
 To let AlignFirst manage the skills, run the two commands of the diagnostic with the user's approval. The first removes every skill installed from `paleo/alignfirst`, including `alignfirst-openclaw-setup` and the former `aligndev`. The second installs the skills again through the CLI. When the reinstall would fail, the diagnostic gives the reason and the fix in place of the commands.
 
-To keep `npx skills`, obtain approval to set `"manageSkills": false` instead. After a migration, ignore the `--discover` tip in `npx skills update` for these skills: installing them again through `npx skills` brings back the conflict.
+To keep `npx skills`, set `"manageSkills": false` instead. After a migration, ignore the `--discover` tip in `npx skills update` for these skills: installing them again through `npx skills` brings back the conflict.
 
 ## Variants
 

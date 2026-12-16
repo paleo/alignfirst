@@ -18,6 +18,7 @@ import { withoutLeadingLauncherBins } from "../launcher-env.js";
 import { type RuntimeRecord, type Store, storeOf } from "./store.js";
 
 const BINARY = "alignfirst";
+const PACKAGE_PATH = "/node_modules/alignfirst/";
 
 export function writeLauncher(store: Store, runtime: RuntimeRecord): void {
   mkdirSync(dirname(store.launcher), { recursive: true });
@@ -61,7 +62,8 @@ function shellQuote(value: string): string {
 
 /**
  * The first match: `~/.local/bin` or `~/bin`, in `PATH` order; a directory of `PATH` that holds
- * `brew`; `~/.local/bin`. Each must be writable and hold no foreign `alignfirst`.
+ * `brew`; `~/.local/bin`. Each must be writable and hold no foreign `alignfirst`: the launcher and
+ * the link of an `alignfirst` package are ours to replace.
  */
 export function selectPathEntry(home: string, path: string): string {
   const selected = freePathEntry(home, path);
@@ -117,7 +119,7 @@ function isWritableDirectory(directory: string): boolean {
 function holdsForeignEntry(directory: string, launcher: string): boolean {
   const entry = join(directory, BINARY);
   if (!exists(entry)) return false;
-  return !resolvesTo(entry, launcher);
+  return !resolvesTo(entry, launcher) && !linksToPackage(entry);
 }
 
 function exists(path: string): boolean {
@@ -127,6 +129,12 @@ function exists(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The entry is the link of a package manager to the `alignfirst` package, even when it is gone. */
+function linksToPackage(entry: string): boolean {
+  if (!lstatSync(entry).isSymbolicLink()) return false;
+  return resolve(dirname(entry), readlinkSync(entry)).includes(PACKAGE_PATH);
 }
 
 /** The entry is a symlink to the launcher, even when the launcher is gone. */

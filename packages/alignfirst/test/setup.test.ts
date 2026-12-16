@@ -22,7 +22,6 @@ import {
   makeCompanionProject,
   makeSink,
   makeTempDir,
-  NPX_ENV,
   runMain,
   writeSettings,
 } from "./helpers.js";
@@ -339,15 +338,10 @@ describe("setup", () => {
     expect(result.stdout.trimEnd().split("\n").at(-1)).toContain("alignfirst setup guide");
   });
 
-  it.each([
-    { label: "a direct launch", env: {}, command: "alignfirst setup guide" },
-    { label: "an npx launch", env: NPX_ENV, command: "npx -y alignfirst setup guide" },
-  ])("redirects bare setup to setup guide for $label", async ({ env, command }) => {
+  it("prints the entry guide from bare setup", async () => {
     const project = makeProject();
-    const result = await runMain(["setup"], { cwd: project, env });
-    expect(result.code).toBe(1);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(command);
+    const bare = await runMain(["setup"], { cwd: project });
+    expect(bare).toEqual(await runMain(["setup", "guide"], { cwd: project }));
   });
 });
 
