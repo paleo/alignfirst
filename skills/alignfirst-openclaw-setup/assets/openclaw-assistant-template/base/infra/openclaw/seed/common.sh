@@ -107,8 +107,7 @@ configure_common() {
     unset_key "models.providers.$RUNTIME_PROVIDER.apiKey"
   fi
 
-  echo "[seed] background model runs — off"
-  # Idle prompt-cache prewarms spend tokens without a user turn and are required for idle compaction.
+  # Keeping the prompt cache warm costs tokens and enables idle compaction.
   set_json agents.defaults.promptCacheKeepWarm false
 
   echo "[seed] memory — nothing persists across sessions"
@@ -139,10 +138,8 @@ configure_common() {
 
   echo "[seed] tools"
   set_scalar tools.profile coding
-  # These tools can start model runs outside the current turn.
-  merge_tool_denials \
-    '["automations","create_goal","image_generate","sessions_create","sessions_send","sessions_spawn"]'
-  # The coding profile omits these tools; the playbook needs all three unless the operator denies them.
+  deny_background_tools
+  # The coding profile omits these playbook tools. Operator denials still apply.
   set_json tools.alsoAllow '["message","browser","thread_handoff"]'
   # The handoff and reply contract must stay visible on every turn: a tool behind Tool Search or
   # the Code Mode bridge is one the model can forget to call. Both default on.
@@ -184,7 +181,7 @@ configure_common() {
   fi
 
   echo "[seed] plugins — explicit allowlist"
-  # Doctor can leave a migrated entry that warns once the allowlist excludes Workshop.
+  # A leftover Workshop entry triggers a warning when the allowlist excludes it.
   unset_key plugins.entries.skill-workshop
   install_plugin_once @alignfirst/service-openclaw-plugin
   openclaw plugins enable alignfirst-service --accept-capabilities
@@ -195,15 +192,14 @@ configure_common() {
     "[\"$surface_plugin_id\",\"$RUNTIME_PROVIDER\",\"browser\",\"alignfirst-service\"]"
 }
 
-merge_tool_denials() {
-  local tools merged
-  # tools.profile was just set, so tools must exist; only a missing deny key means no denials.
-  tools=$(openclaw config get tools --json) || return 1
-  merged=$(jq -cs --argjson required "$1" '
-    if length != 1 or (.[0] | type) != "object" then error("Expected one tools object") else .[0] end
+deny_background_tools() {
+  local merged
+  # Read the parent key because a fresh profile has no deny list.
+  merged=$(openclaw config get tools --json | jq -ce '
+    select(type == "object")
     | if has("deny") then .deny else [] end
-    | if type != "array" or any(.[]; type != "string") then error("Invalid tools.deny list")
-      else . + ($required - .) end
-  ' <<< "$tools") || return 1
+    | select(type == "array" and all(.[]; type == "string"))
+    | . + (["automations","create_goal","image_generate","sessions_create","sessions_send","sessions_spawn"] - .)
+  ') || return 1
   set_json tools.deny "$merged"
 }

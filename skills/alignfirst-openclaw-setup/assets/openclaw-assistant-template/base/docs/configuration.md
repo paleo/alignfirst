@@ -19,7 +19,7 @@ Pin a value only when a stated policy requires it, and record the policy in the 
 ## Sources
 
 - `infra/openclaw/.env` — every deployment value and secret the seed reads (gitignored; `.env.example` documents each variable).
-- `infra/openclaw/seed/common.sh` — the baseline: model, background model and memory opt-outs, skill allowlist, tools, updates, thread sessions, identity, gateway, plugin allowlist. The gateway serves the mobile apps through Tailscale Serve when `GATEWAY_TAILSCALE_SERVE` is on, and the operator approves every device that comes through it: a tailnet identity grants no access. Also the helpers every module calls.
+- `infra/openclaw/seed/common.sh` — shared helpers and settings for models, background runs, memory, skills, tools, updates, thread sessions, identity, the gateway and plugins. `GATEWAY_TAILSCALE_SERVE` lets mobile apps reach the gateway through Tailscale Serve. Each device still needs operator approval.
 - `infra/openclaw/seed/surface.sh` — the channel plugin, its credentials as SecretRefs, the allowlisted channel. On Discord, each DM sender gets a session apart from the apps' Home.
 - `infra/openclaw/seed/coding-agent.sh` — the delegated coding agent's global instructions (merged into its instruction file).
 - `infra/openclaw/environment.d/` — non-secret variables for the gateway and login shells (`common.conf`; `runtime.conf` is generated).
@@ -40,7 +40,9 @@ Save trust manually in `<agent-dir>/trust.json` for one approved parent containi
 
 ## Module contract
 
-`seed.sh` sources the three modules and calls, in order, `validate_common`, `validate_surface`, `validate_coding_agent`, then `configure_common`, `configure_surface`, `configure_coding_agent`. Each module declares its required variables (`required_*`) and its secret variables (`secret_variables_*`); the surface module also declares `surface_plugin_id`. Every setting goes through `openclaw config set`; every credential through `set_secret_ref`. The seed adds its required denials to `tools.deny` and keeps the operator's existing denials. If the seed cannot read the list, it stops rather than replacing it.
+`seed.sh` sources the three modules and calls, in order, `validate_common`, `validate_surface`, `validate_coding_agent`, then `configure_common`, `configure_surface`, `configure_coding_agent`. Each module declares its required variables (`required_*`) and its secret variables (`secret_variables_*`); the surface module also declares `surface_plugin_id`. Every setting goes through `openclaw config set`; every credential through `set_secret_ref`.
+
+The seed adds required entries to `tools.deny` without removing operator restrictions. It stops if it cannot read the list.
 
 The seed validates every enabled coding profile with explicit `--profile`, so a registry entry for its cwd cannot redirect validation. At runtime, `--profile` and project selection override the `openclaw` profile's `defaultAgentProfile`; provision only profiles intended to be available to this service account. Registry routing is not account authorization.
 

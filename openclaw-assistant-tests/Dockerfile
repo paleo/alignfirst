@@ -9,12 +9,8 @@ FROM paleo/openclaw-test-base:${OPENCLAW_TEST_BASE_TAG}
 
 USER root
 
-# Fixture runtime deps (git for `git init` / worktree, curl for the playbook's
-# verification step — "confirm the app still serves" — pnpm through Corepack for
-# the project's dev scripts). Plus the per-command mock-cli shim symlinks
-# this consumer wants intercepted. `claude` and `codex` use the shared shim; `gh`
-# and `pi` have wrappers under scripts/ below. `alignfirst` runs for real, and its
-# selected coding-agent subprocess resolves back to the mock via PATH order.
+# The real AlignFirst CLI finds the coding mocks on PATH. Claude and Codex use the
+# shared shim directly. The gh and Pi wrappers live under scripts/.
 RUN apk add --no-cache git curl sqlite && \
     npm install --global corepack@0.36.0 && \
     corepack enable && corepack prepare pnpm@12.14.0 --activate && \

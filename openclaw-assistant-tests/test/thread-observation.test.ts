@@ -121,7 +121,7 @@ function withTranscript(run: (database: DatabaseSync, path: string) => void): vo
       CREATE TABLE session_windows (session_id TEXT, session_key TEXT);
       CREATE TABLE transcript_events (session_id TEXT, event_json TEXT, event_zstd BLOB, created_at INTEGER, seq INTEGER);
       CREATE TABLE trajectory_runtime_events (
-        session_id TEXT, seq INTEGER, run_id TEXT, event_json TEXT NOT NULL, created_at INTEGER,
+        session_id TEXT, seq INTEGER PRIMARY KEY, run_id TEXT, event_json TEXT NOT NULL, created_at INTEGER,
         event_payload BLOB, event_codec TEXT
       );
     `);
@@ -159,14 +159,10 @@ function terminal(text: string) {
 function appendRuntime(database: DatabaseSync, runId: string, type: string, data: object): void {
   const eventJson = JSON.stringify({ type, data });
   const compressed = Buffer.byteLength(eventJson) >= 1024;
-  const seq = Number(
-    database.prepare("SELECT COUNT(*) AS n FROM trajectory_runtime_events").get()?.n,
-  );
   database
-    .prepare("INSERT INTO trajectory_runtime_events VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .prepare("INSERT INTO trajectory_runtime_events VALUES (?, NULL, ?, ?, ?, ?, ?)")
     .run(
       "target",
-      seq,
       runId,
       compressed ? "" : eventJson,
       Date.now(),

@@ -64,7 +64,9 @@ For every skill it updates, `npx skills update` drops a symlink at `~/.openclaw/
 
 ## OpenClaw schedules background model runs on its own
 
-The seed keeps `skill-workshop` out of the plugin allowlist and disables the memory slot, pre-compaction memory flush, and idle prompt-cache requests. These opt-outs stop automatic skill reviews, memory learning and writes, cache prewarms, and idle compaction. A dated note under `workspace/memory/` can indicate the memory flush is back on.
+The seed excludes `skill-workshop` to stop automatic skill reviews. It disables the memory slot and the pre-compaction memory flush. A dated note under `workspace/memory/` may mean the flush is active again.
+
+Disabling idle prompt-cache requests also prevents idle compaction.
 
 ## `plugins.allow` does not govern slot plugins
 

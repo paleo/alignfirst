@@ -2,4 +2,4 @@
 "alignfirst": patch
 ---
 
-Restored automatic Slack and Discord thread takeover on OpenClaw 2026.11 and later, and updated background completion instructions for ordinary session wakes.
+Restored automatic thread takeover in Slack and Discord on OpenClaw 2026.11.5 and later.

@@ -91,13 +91,13 @@ sqlite3 -readonly ~/.openclaw/agents/main/agent/openclaw-agent.sqlite \
    order by created_at desc limit 1;"
 ```
 
-On OpenClaw 2026.12.12 the query sees live events with inline JSON only. The live store can put larger events in `event_zstd` with `event_json` NULL; decompress them with `node:zlib`, as the harness readers do. Cold-archive navigation rows can omit both payload columns. Confirm the columns after an upgrade with `.schema transcript_events`.
+This query reads only inline JSON. On OpenClaw 2026.12.12, larger live events can have a null `event_json`. Decompress `event_zstd` with `node:zlib` to read them. Cold-archive index rows can lack both payloads. After an upgrade, check `.schema transcript_events`.
 
 `gateway call agent --expect-final` and `openclaw agent --session-key` start regular turns through the `agent` method; they remain useful generic probes.
 
-On 2026.12.12 `system event --mode now` uses the gateway's `wake` RPC to queue an ordinary turn in the addressed session. It returns when accepted. This is the guide's chained `alignfirst code` wake. To probe OpenClaw's separate native exec-completion turn, exit an actual background `exec`.
+On 2026.12.12, `system event --mode now` returns when the gateway's `wake` RPC queues a turn in the target session. The guide chains this command after `alignfirst code`. To test OpenClaw's own completion notice, let a background `exec` finish.
 
-A takeover uses the exact body `Take over this thread.`; the plugin supplies `AlignFirst Service` as sender context. Inspect provider payloads when diagnosing prompt wording: neither a transcript marker nor the recorded user message includes all instructions the model receives.
+The plugin sends `Take over this thread.` as `AlignFirst Service`. Inspect the provider request to see the full prompt. The transcript records only part of it.
 
 For deeper traces, set the gateway variables documented in [OpenClaw Context Engineering](./openclaw-context-engineering.md#debugging-see-what-the-model-actually-receives): `OPENCLAW_ANTHROPIC_PAYLOAD_LOG`, `OPENCLAW_RAW_STREAM`, `OPENCLAW_CACHE_TRACE`, and `OPENCLAW_DEBUG_MODEL_PAYLOAD`.
 

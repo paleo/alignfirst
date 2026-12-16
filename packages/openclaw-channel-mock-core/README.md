@@ -22,7 +22,9 @@ consumes it before side effects, so a retry can prove that only one native start
 `threadOnly: true`, an `outbound-message` fault waits for a send that carries a thread target and
 lets root posts through.
 
-The config schema combines Zod objects from OpenClaw and the mocks, so both must resolve to one Zod instance. The mocks support OpenClaw `>=2026.11.5 <2027.1.0`, matching the host's Zod `4.6.7` pin. When upgrading, check the Zod pin across the supported host range, then verify the public plugin schema, tool-policy composition and JSON Schema export.
+The mocks support OpenClaw `>=2026.11.5 <2027.1.0`. The config schema combines objects from the mocks and OpenClaw. Both must use the same instance of Zod `4.6.7`.
+
+When upgrading, check the Zod pin across the supported OpenClaw versions. Verify the public plugin schema, tool-policy composition and JSON Schema export.
 
 ## Attribution
 

@@ -79,7 +79,7 @@ Rules:
 ## Pinned packages
 
 - `@types/node`: `26.x`. It follows the Node version of `.nvmrc`.
-- `openclaw`: `2026.12.12`, exact in every place. The official plugins require the OpenClaw version they ship with, and an exact version keeps npm off the `extended-stable` line. A new release follows [Upgrading OpenClaw](../openclaw-assistant/upgrading-openclaw.md).
+- `openclaw`: pin `2026.12.12` to match the official plugins and keep npm from selecting `extended-stable`. See [Upgrading OpenClaw](../openclaw-assistant/upgrading-openclaw.md).
 - `zod` in `openclaw-channel-mock-core`: the exact Zod version of the OpenClaw host, as development and peer dependency, even when a newer Zod exists. See its [compatibility contract](../../packages/openclaw-channel-mock-core/README.md).
 
 ## Resetting `node_modules` and the lock file

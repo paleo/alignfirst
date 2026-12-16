@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
-import { brotliDecompressSync } from "node:zlib";
+import { DatabaseSync } from "node:sqlite";
+import { endedSuccessfully, readTrajectoryEvent } from "./trajectory.js";
 
 export interface ToolObservation {
   phase: "before" | "after";
@@ -154,38 +154,14 @@ export function successfulRun(
       WHERE w.session_key = ? AND e.session_id = ? AND e.run_id = ?
       ORDER BY e.created_at, e.seq
     `)
-      .all(identity.sessionKey, identity.sessionId, identity.runId);
+      .iterate(identity.sessionKey, identity.sessionId, identity.runId);
     let submitted = false;
     for (const row of rows) {
-      const event = JSON.parse(readTrajectoryEvent(row)) as {
-        type: string;
-        data?: {
-          prompt?: string;
-          status?: string;
-          stopReason?: string;
-          aborted?: boolean;
-          externalAbort?: boolean;
-          timedOut?: boolean;
-          idleTimedOut?: boolean;
-          timedOutDuringCompaction?: boolean;
-          timedOutDuringToolExecution?: boolean;
-          timedOutByRunBudget?: boolean;
-        };
-      };
+      const event = readTrajectoryEvent(row);
       if (event.type === "prompt.submitted" && event.data?.prompt?.includes(prompt))
         submitted = true;
       if (submitted && event.type === "session.ended") {
-        if (
-          event.data?.status !== "success" ||
-          event.data.stopReason !== "stop" ||
-          event.data.aborted === true ||
-          event.data.externalAbort === true ||
-          event.data.timedOut === true ||
-          event.data.idleTimedOut === true ||
-          event.data.timedOutDuringCompaction === true ||
-          event.data.timedOutDuringToolExecution === true ||
-          event.data.timedOutByRunBudget === true
-        ) {
+        if (!endedSuccessfully(event)) {
           throw new Error(`Run did not end successfully: ${identity.runId}`);
         }
         return true;
@@ -195,18 +171,6 @@ export function successfulRun(
   } finally {
     database.close();
   }
-}
-
-/** OpenClaw compresses the larger events and leaves their `event_json` empty. */
-function readTrajectoryEvent(row: Record<string, SQLOutputValue>): string {
-  const { event_json: json, event_payload: payload, event_codec: codec } = row;
-  if (codec === null) {
-    if (typeof json !== "string") throw new Error("Invalid trajectory event JSON");
-    return json;
-  }
-  if (codec !== "br" || !(payload instanceof Uint8Array))
-    throw new Error(`Unsupported trajectory event codec: ${codec}`);
-  return brotliDecompressSync(payload).toString("utf8");
 }
 
 function toolIdentity(event: ToolObservation): string {

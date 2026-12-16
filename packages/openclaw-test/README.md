@@ -35,7 +35,7 @@ For a Bun host, run `bunx --bun @alignfirst/openclaw-test init <project-dir>`. N
 
 Edit `openclaw.json`:
 
-- `logging.file` — keep `/tmp/openclaw/openclaw-harness.log` so each cell archives `gateway.log`. Add this setting to existing harnesses upgrading to OpenClaw 2026.12.12; the host default now writes under its state directory.
+- `logging.file` — set this to `/tmp/openclaw/openclaw-harness.log` when upgrading to OpenClaw 2026.12.12. The runner archives `gateway.log` from `/tmp/openclaw/`, but OpenClaw now defaults to its state directory.
 - `agents.entries.main.model` — a placeholder: `run` and `env up` overwrite it with the selected model's ref.
 - Model IDs — write each as a whole-string `${VAR}` reference set in `.env.local`, for example `"id": "${OPENCLAW_TEST_OPENAI_MODEL}"`. A provider whose model ID or `apiKey` resolves empty is dropped from the rendered config.
 - `agents.entries.main.workspace` — host path to your OpenClaw workspace. Field name is **`workspace`**, not `workspaceDir`.

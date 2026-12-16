@@ -30,7 +30,7 @@ Everything that follows belongs to the playbook: the claim, the thread-history r
 
 ### No heartbeat wake
 
-The plugin starts a channel reply run, without a system event or scheduled job. OpenClaw 2026.12.12 replaces the configured heartbeat with ordinary automation jobs. Neither the takeover nor background command completion needs one.
+The plugin starts a channel reply run. Neither takeover nor background command completion requires a scheduled job.
 
 ### No hack around OpenClaw's handling of long commands
 
@@ -38,7 +38,7 @@ The plugin starts a channel reply run, without a system event or scheduled job. 
 
 ### Say only what is true
 
-The bot claims only what it does. The channel session posts the starter in the thread with `final: false`, calls `thread_handoff start` and ends its turn on `NO_REPLY`. The starter is the only post. The starter never says that the work has begun: the thread session may still be waiting for a value. In a DM, where the plugin cannot start a thread, the bot says so instead of promising an activation. A completion report relays what the coding agent claims and what the bot verified; it does not call the work done.
+The channel session posts only the starter. It may still need input, so the starter makes no claim that work has begun. In a DM, where the plugin cannot start a thread, the bot says so instead of promising an activation. A completion report relays what the coding agent claims and what the bot verified; it does not call the work done.
 
 ## What the plugin does
 
@@ -48,7 +48,9 @@ The bot claims only what it does. The channel session posts the starter in the t
 - A recovery scan retries a pending nudge after a gateway restart, at most ten times. A record still pending after that stays claimable by the next human message in the thread.
 - `openclaw thread-handoff list | receipts | retire` inspect and maintain the records.
 
-On 2026.12.12 the deterministic gateway suite runs a plain background `exec` on both mock surfaces. It captures trusted tool context and verifies that the native `[OpenClaw exec completion]` turn claims and reports in the canonical thread. Separate probes on both surfaces chained `openclaw system event --mode now --session-key <key>` and observed two turns: the chained event text, then the native notice. Slack's context omits `nativeChannelId` and now uses `channel:<id>` for `deliveryContext.to`. The plugin still accepts the older bare Slack destination only when the configured surface, agent, channel, parent, thread suffix and any supplied account fields agree. Model arguments supply no routing authority.
+On 2026.12.12, the deterministic suite runs a background `exec` on both channel mocks. It checks the trusted tool context and verifies that the native completion turn claims and reports in the original thread. [Separate probes](./openclaw-context-engineering.md#background-completion-turns) also tested the chained system event.
+
+Slack omits `nativeChannelId` and sets `deliveryContext.to` to `channel:<id>`. The plugin accepts an older bare destination only if the surface, agent, channel, parent, thread suffix and supplied account fields agree. It derives routing from trusted context alone.
 
 The receipt and the claim depend on per-session state captured on one side and read on the other: the tool factory captures the session's channel context, and `before_tool_call` remembers the run ID. Since 2026.9.8, a gateway process evaluates the plugin twice. A turn takes its tools from the gateway's registration (`adoptRuntimeToolRegistrations` in `src/plugins/tool-registry-adoption.ts`) and runs its tool hooks in its own. That state therefore lives in process-wide slots (`process-shared.ts`); a per-registration cache dropped every receipt and failed each `start` with `unverifiedThreadDelivery`.
 
@@ -56,21 +58,25 @@ The receipt and the claim depend on per-session state captured on one side and r
 
 ## How the channel turn ends silently
 
-OpenClaw can end the turn as soon as a `message` action delivers to the current conversation. Set `final: false` on the starter so the model can call `thread_handoff start`, then end with exactly `NO_REPLY`. The deterministic gateway suite reverified these cases on 2026.12.12 with mentioning root messages:
+Set `final: false` on the starter so OpenClaw keeps the channel turn open for `thread_handoff start`. After the handoff, end with `NO_REPLY`.
 
-- Slack: a `send` to the current channel with the triggering message as `threadId` is the source reply. With `final: false`, the starter is the only post and the handoff queues. Omitting the flag in the control ends the turn on the starter with no handoff.
-- Discord: an anchored `thread-create` without content adopts the thread, then `thread-reply` with `final: false` delivers the starter as the source reply. The starter is the only post.
-- An explicit `NO_REPLY` is silent even without a delivered source reply. The Discord control that puts the starter in `thread-create` stays silent on `NO_REPLY`; with an empty final instead, the isolated finalizer posts into the adopted thread.
+The deterministic gateway suite checks these cases on 2026.12.12:
+
+- **Slack.** A `send` with the triggering timestamp as `threadId` counts as the source reply. Omitting `final: false` ends the turn before handoff.
+- **Discord.** An anchored `thread-create` without content adopts the thread. A `thread-reply` delivers the starter as the only post.
+- **Discord control.** A starter in `thread-create` does not count as a source reply. `NO_REPLY` still ends the turn silently. An empty answer triggers the isolated finalizer, which posts in the adopted thread.
 
 The Discord facts rest on the mock, which reproduces native adoption and tagging (see [OpenClaw Test Harness Architecture](./openclaw-test-architecture.md#channel-plugin-internals)); the classification and the finalizer are OpenClaw's own.
 
 ## How the nudge enters OpenClaw
 
-The handoff service owns an asynchronous boundary created outside inbound agent turns. It enters that clean context only while calling `runtime.channel.inbound.dispatchReply`, so the reply run cannot inherit a closing tool-turn work scope. The plugin builds the inbound context itself: `SenderName: "AlignFirst Service"`, no sender ID, `WasMentioned: false`, command interpretation suppressed, a distinct `MessageSid` per attempt. Core delivers the turn's final text into the thread through the adapter's `durable` option. The plugin disables block streaming for its reply run. With streaming on, the 2026.9.5 and 2026.10.5 probes saw OpenClaw mark the response streamed through a nonposting fallback and drop the final payload.
+The handoff service calls `runtime.channel.inbound.dispatchReply` in a separate asynchronous context so the reply run can outlive the tool turn. The plugin sets `SenderName: "AlignFirst Service"` and `WasMentioned: false`. It omits the sender ID, disables command interpretation and assigns a distinct `MessageSid` to each attempt.
 
-The 2026.12.12 deterministic gateway suite checks silent takeovers on both surfaces with `HEARTBEAT_OK`. Separate probes also observed silent takeovers with `NO_REPLY`. The playbook keeps `HEARTBEAT_OK`, which works on older supported hosts. The nudge is an unmentioned group message, and the supplied config keeps `agents.defaults.silentReply.group: "allow"`; see [Silent replies](./openclaw-context-engineering.md#silent-replies). A human message posted while the nudge turn runs queues behind it and is processed, unlike the historical `agent` gateway method probe below.
+Core delivers the final text through the adapter's `durable` option. The plugin disables block streaming because OpenClaw 2026.9.5 and 2026.10.5 marked some replies as streamed without posting them.
 
-After an unclean restart, services can start before the agent database admits runs. The 2026.12.12 restart test observed a refused recovery nudge counting as an attempt, then claiming on the next attempt after the retry spacing. This delay is part of the accepted recovery behavior. Core may also replay the original durable turn; the idempotent claim absorbs duplicates.
+The nudge is a group message without a mention. `agents.defaults.silentReply.group: "allow"` lets the playbook end a quiet takeover with `HEARTBEAT_OK` on both surfaces. See [Silent replies](./openclaw-context-engineering.md#silent-replies) for the `NO_REPLY` probes. Human messages queue behind the takeover turn.
+
+After an unclean restart, OpenClaw can reject a recovery nudge while it prepares the agent database. The rejected attempt counts toward the retry limit. The 2026.12.12 restart test saw the next attempt succeed. If core also replays the original turn, the idempotent claim prevents duplicate work.
 
 The plugin owns its SQLite database and builds the inbound context itself. On 2026.10.5, `api.runtime.gateway.request` still requires bundled or verified-official trust (`src/gateway/server-plugins.ts`), and `dispatchHookAgentTurn` has the same trust boundary (`src/plugins/registry-runtime.ts`). An ordinary allowlist grants neither. `runEmbeddedAgent` returns payloads without delivering them; `runCommandFromIngress` requires channel ingress with an authenticated sender. A bot's own post never becomes an inbound event.
 
@@ -80,7 +86,7 @@ The earlier `openKeyedStore()` trust restriction is historical. The reviewed tag
 
 **Stall detection and keepalive plugin.** A first investigation of ten production stalls on OpenClaw 2026.7.x designed wake detectors and recovery messages. Dropped: the stalls stopped after the upgrade, and the thread-start problem had its own cause.
 
-**Heartbeat wake with a JSON seed** (plugin 0.2.0). `start` queued a replaceable system event carrying the starter and routing in a JSON block, then requested an immediate heartbeat. Three production causes on 2026-09-10 retired it. The heartbeat scheduler skipped every wake while the assistant's main command lane was busy, so two review requests thirty seconds apart left one thread unstarted until a human wrote in it. The heartbeat budget of 600 seconds aborted a takeover turn mid-setup after the model had polled the background run fifty-five times. And a second `claim` during setup returned `alreadyClaimed`, which the seed read as a duplicate wake, so the turn ended silently without launching anything. The seed text itself needed four wordings of its silence rule, each failing a different way with a different model.
+**Heartbeat wake with a JSON seed** (plugin 0.2.0). `start` queued a replaceable system event carrying the starter and routing in a JSON block, then requested an immediate heartbeat. Three production causes on 2026-09-10 retired it. The scheduler skipped wakes while the assistant was busy. Two review requests thirty seconds apart left one thread waiting for a human message. The heartbeat budget of 600 seconds aborted a takeover turn mid-setup after the model had polled the background run fifty-five times. And a second `claim` during setup returned `alreadyClaimed`, which the seed read as a duplicate wake, so the turn ended silently without launching anything. The seed text itself needed four wordings of its silence rule, each failing a different way with a different model.
 
 **The `agent` gateway method as the nudge.** The turn it starts is not a channel reply run. A human message posted in the thread during that turn found no run to queue behind, failed OpenClaw's restart-recovery claim and was lost, with zero occurrences of the human text in the transcript across five model runs. The reply-run dispatch above replaced it. The recorded post-mortem: the search had framed the problem as running the assistant, when the question was how a message enters a session. The user's frame, replace the human's nudge, was the correct one.
 

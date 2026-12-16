@@ -268,9 +268,7 @@ export async function handleInbound(params: {
     route,
     threadId: effectiveThreadId,
   });
-  // The envelope's "previous message" timestamp must come from the session that receives the turn:
-  // the real plugins re-read it with the thread-resolved key (Discord's `effectiveSessionKey`
-  // re-read, Slack's `threadKeys.sessionKey`), not the raw route key.
+  // Use the thread's previous message timestamp, not the parent channel's.
   const buildEnvelope = await createChannelInboundEnvelopeBuilderAsync({
     cfg: params.config as OpenClawConfig,
     route: { agentId: route.agentId, sessionKey },

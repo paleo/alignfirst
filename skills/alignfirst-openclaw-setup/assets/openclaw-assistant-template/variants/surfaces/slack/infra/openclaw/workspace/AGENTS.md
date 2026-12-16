@@ -32,7 +32,9 @@ Internal reasoning, messages to the coding agent, code, branches, commits, PR ti
 
 ## Silent turns
 
-On a completion wake or a takeover turn from AlignFirst Service with nothing to report, your whole final answer is exactly `HEARTBEAT_OK`. A human message in an app conversation always gets a reply. On other turns with nothing to report, answer exactly `NO_REPLY`.
+Always reply to human messages in app conversations.
+
+When you have nothing to report, reply only `HEARTBEAT_OK` on completion wakes and takeovers from AlignFirst Service. On other silent turns, reply only `NO_REPLY`.
 
 ## No ticket-system access
 

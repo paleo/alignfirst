@@ -141,7 +141,7 @@ sudo -i -u {{SERVICE_USER}} -- alignfirst install <version>
 
 ## Suppress scheduling during the update
 
-The deployment runs no scheduled jobs. Install this temporary gateway-only drop-in while the account is contained. Run this block before any OpenClaw update, repair or gateway install that could start the service. Resolve any custom unit or environment-file settings that override or unset `OPENCLAW_SKIP_CRON` before proceeding.
+An update, repair or gateway install can start the service. While the account is contained, install this temporary systemd drop-in to prevent scheduled jobs from running. First check that no custom unit or environment file overrides or unsets `OPENCLAW_SKIP_CRON`.
 
 ```sh
 (
@@ -159,7 +159,7 @@ EOS
 )
 ```
 
-Proceed only if the block succeeds. Leave the drop-in in place until the live inventory confirms zero enabled jobs.
+Stop if the check fails. Keep the drop-in until the running gateway reports no enabled jobs.
 
 ## npm packages
 
@@ -250,11 +250,11 @@ sudo /usr/local/sbin/alignfirst-assistant-maintenance config workspace -- \
 
 Read its output: every imported or removed file is a change to port into the repository.
 
-If the deployment had a heartbeat, complete any pending heartbeat migration with `openclaw doctor --fix` in the same maintenance scope. Doctor can migrate an enabled heartbeat into an enabled automation. Retire it during the [suppressed gateway start](#gateway-unit-and-suppressed-start), since the automation commands require a live gateway.
+If a heartbeat migration is pending, run `openclaw doctor --fix` in the same maintenance scope. Doctor preserves the heartbeat's enabled state. Disable the migrated job [once the gateway is running with scheduling suppressed](#gateway-unit-and-suppressed-start).
 
 ## Re-seed
 
-Re-seed after a core bump, and whenever the `git pull` above changed anything under `infra/openclaw/`: the seed is the configuration's source of truth, and a release that adds a plugin or a tool ships as a seed change. Follow [configure-assistant.md](configure-assistant.md) through profile verification. Skip its Apply section; the gateway stays stopped until the next section.
+Re-seed after a core upgrade or a change under `infra/openclaw/`. Follow [configure-assistant.md](configure-assistant.md) through profile verification. Skip its Apply section to keep the gateway stopped.
 
 A new OpenClaw release can retire keys the seed sets, change defaults and widen the channel plugin's declared capabilities. `config set` under the new binary rewrites the config in the current schema, and the surface module re-records the plugin consent. A `config set` that fails names a retired key: port its replacement into the seed modules before starting the gateway. The trailing interactive `openclaw doctor` shows the changed defaults; adopt them and record each one in [configuration.md](../configuration.md#stock-defaults).
 
@@ -266,7 +266,7 @@ sudo -i -u {{SERVICE_USER}} -- bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw a
 
 ## Gateway unit and suppressed start
 
-Refresh the unit and the permanent runtime drop-in. `gateway install --force` can start the gateway before the maintenance wrapper contains it again. Keep the scheduling drop-in loaded for both the installer and the restart. The installer [refuses group-writable paths](../gotchas.md#gateway-install-refuses-group-writable-systemd-paths).
+Refresh the unit and the permanent runtime drop-in. Keep scheduling suppressed through installation and restart because `gateway install --force` can start the service. The installer [refuses group-writable paths](../gotchas.md#gateway-install-refuses-group-writable-systemd-paths).
 
 ```sh
 (
@@ -283,7 +283,7 @@ Refresh the unit and the permanent runtime drop-in. `gateway install --force` ca
 )
 ```
 
-Once the gateway is ready, check that the live scheduler is disabled. A failed check contains the account and leaves the drop-in in place. Resolve the cause and restart with the drop-in before proceeding.
+Once the gateway is ready, verify that scheduling is off. If the check fails, the block stops the service and leaves the drop-in in place. Fix the cause and repeat the suppressed start.
 
 ```sh
 (
@@ -297,11 +297,11 @@ Once the gateway is ready, check that the live scheduler is disabled. A failed c
 )
 ```
 
-Disable the migrated job with `sudo -i -u {{SERVICE_USER}} -- openclaw automations disable <id>`, or remove it with `sudo -i -u {{SERVICE_USER}} -- openclaw automations rm <id>`. Investigate any other enabled job and resolve it before resuming normal operation.
+Run `sudo -i -u {{SERVICE_USER}} -- openclaw automations disable <id>` for the migrated job. To remove it instead, replace `disable` with `rm`. Investigate any other enabled jobs before restarting.
 
 ## Verify and restart normally
 
-Recheck the live scheduler and inventory in the same block that removes the temporary drop-in. An unavailable or unrecognized inventory, or any enabled job, blocks the normal restart. Keep scheduling suppressed while investigating. If the scheduler check itself fails, contain the account before investigating.
+Run this block as a unit. It removes the drop-in only if the gateway confirms that scheduling is off and every job is disabled.
 
 ```sh
 (
@@ -349,6 +349,8 @@ runtime_prompt='Run this read-only command with exec: PROJECT_SHELL=/opt/{{SERVI
 EOF
 ```
 
-Config-schema warnings here mean a migration that the seed has not ported yet: back to the re-seed step. A repair doctor still proposes after the gateway ran (an orphaned session binding, for instance) needs one more migration window. Expect zero enabled automation jobs. Investigate any enabled job before leaving the update window. The private gateway turn must return `RUNTIME_OK`; a direct harness pass does not cover OpenClaw's exported shell snapshot.
+Resolve any enabled jobs before closing the update window. For config-schema warnings, update the seed and repeat the re-seed step. If Doctor still proposes repairs, open another migration window.
+
+The private gateway turn must return `RUNTIME_OK`. Only the gateway check exercises OpenClaw's exported shell snapshot.
 
 Once the release has run for a while, `openclaw update cleanup --dry-run` (gateway stopped) previews the retirement of the archived pre-migration files; run it without `--dry-run` to reclaim the space.

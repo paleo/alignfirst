@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
-import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { brotliDecompressSync, zstdDecompressSync } from "node:zlib";
+import { zstdDecompressSync } from "node:zlib";
+import {
+  endedSuccessfully,
+  readTrajectoryEvent,
+} from "../../packages/service-openclaw-plugin/test/integration/trajectory.ts";
 
 const TRANSCRIPT_DATABASE_PATH =
   "/home/assistant/.openclaw/agents/main/agent/openclaw-agent.sqlite";
@@ -31,17 +35,6 @@ interface ContentBlock {
   text?: string;
   id?: string;
   arguments?: { sessionId?: string; action?: string };
-}
-
-interface RuntimeEvent {
-  type: string;
-  data?: {
-    prompt?: string;
-    status?: string;
-    stopReason?: string;
-    aborted?: boolean;
-    timedOut?: boolean;
-  };
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -174,14 +167,14 @@ function observedNativeCompletion(
     WHERE w.session_key = ?
     ORDER BY e.created_at, e.seq
   `)
-    .all(sessionKey);
+    .iterate(sessionKey);
   const prefixes = ["completed", "failed"].map(
     (status) => `Exec ${status} (${processId.slice(0, 8)},`,
   );
   const completedRuns = new Set<string>();
   for (const row of rows) {
     if (typeof row.run_id !== "string") continue;
-    const event: RuntimeEvent = JSON.parse(readTrajectoryEvent(row));
+    const event = readTrajectoryEvent(row);
     if (event.type === "prompt.submitted" && typeof event.data?.prompt === "string") {
       if (
         event.data.prompt
@@ -191,27 +184,7 @@ function observedNativeCompletion(
         completedRuns.add(row.run_id);
       }
     }
-    if (
-      event.type === "session.ended" &&
-      completedRuns.has(row.run_id) &&
-      event.data?.status === "success" &&
-      event.data.stopReason === "stop" &&
-      event.data.aborted !== true &&
-      event.data.timedOut !== true
-    )
-      return true;
+    if (completedRuns.has(row.run_id) && endedSuccessfully(event)) return true;
   }
   return false;
-}
-
-/** OpenClaw compresses the larger events and leaves their `event_json` empty. */
-function readTrajectoryEvent(row: Record<string, SQLOutputValue>): string {
-  const { event_json: json, event_payload: payload, event_codec: codec } = row;
-  if (codec === null) {
-    if (typeof json !== "string") throw new Error("Invalid trajectory event JSON");
-    return json;
-  }
-  if (codec !== "br" || !(payload instanceof Uint8Array))
-    throw new Error(`Unsupported trajectory event codec: ${codec}`);
-  return brotliDecompressSync(payload).toString("utf8");
 }
