@@ -1,5 +1,17 @@
 # alignfirst
 
+## 0.33.0
+
+### Minor Changes
+
+- 3d30630: Added `--skip-signature-check` to `install` and `update`, for a trusted registry that provides no signatures. Shortened the skills report and the messages of `update` under a pin. Bare `alignfirst setup` prints the setup guide, `install` replaces the link of a global npm installation of AlignFirst, and unnamed command watches are numbered.
+- 3d30630: Changed the syntax of `alignfirst skills install` and `alignfirst skills remove`: name each skill with `--skill <name>`. Both commands now reject positional names.
+
+### Patch Changes
+
+- 3d30630: Fixed `alignfirst watch add` losing a watch when two calls ran at the same time.
+- 3d30630: Simplified the commands that move the skills from `npx skills` to AlignFirst: `npx -y skills remove --global --yes paleo/alignfirst`, then `alignfirst skills install`.
+
 ## 0.32.0
 
 ### Minor Changes
