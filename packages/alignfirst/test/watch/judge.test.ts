@@ -193,11 +193,10 @@ describe("the judge of a command watch", () => {
     expect(args).toContain("--no-tools");
   });
 
-  it.each(["codex", "agy", "grok"])("accepts a %s judge with a warning", async (harness) => {
+  it.each(["codex", "agy", "grok"])("accepts a %s judge", async (harness) => {
     writeConfig(home, { code: { harness } });
     const result = await addJudged([]);
     expect(result.code, result.stderr).toBe(0);
-    expect(result.stderr).toMatch(/^Warning: /);
     expect(listWatches(home, "o")).toHaveLength(1);
   });
 

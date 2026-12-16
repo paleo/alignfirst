@@ -25,9 +25,7 @@ export function runSetup(ctx: CommandContext, args: string[]): number | Promise<
   const [command, ...rest] = args;
   switch (command) {
     case undefined:
-      throw new CliError(
-        `\`${ctx.form} setup\` is now \`${ctx.form} setup guide\`.\n\n${setupUsage(ctx)}`,
-      );
+      return runGuide(ctx, []);
     case "guide":
       return runGuide(ctx, rest);
     case "status":

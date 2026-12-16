@@ -1,15 +1,16 @@
 import type { CommandContext } from "../context.js";
-import { canonicalSkillsRoot } from "./locations.js";
 
-const LINK_COUNTS = ["created", "unchanged", "removed"] as const;
+const SKILL_CHANGES = ["installed", "updated", "removed"] as const;
+const LINK_CHANGES = ["created", "removed"] as const;
 
 /** What a skill operation did, and what it skipped. */
 export interface SkillsReport {
   skills: SkillOutcome[];
-  claudeDirectories: ClaudeDirectoryOutcome[];
-  skipped: SkippedItem[];
+  linkDirectories: LinkDirectoryOutcome[];
+  /** The skills to remove that were not installed. */
+  notInstalled: string[];
   /** The directories that refused the write. */
-  failures: SkippedItem[];
+  failures: Failure[];
   /** Printed on stderr, each as a `Warning:` line. */
   warnings: string[];
   /** Why the whole operation was skipped, for a state or an option. */
@@ -18,15 +19,11 @@ export interface SkillsReport {
 
 export interface SkillOutcome {
   name: string;
-  /** The canonical folder. */
-  path: string;
   outcome: "installed" | "updated" | "unchanged" | "removed";
 }
 
-export interface ClaudeDirectoryOutcome {
+export interface LinkDirectoryOutcome {
   path: string;
-  /** What names the directory: `default`, `CLAUDE_CONFIG_DIR`, `profile <name>`. */
-  sources: string[];
   links: LinkOutcome[];
 }
 
@@ -36,8 +33,8 @@ export interface LinkOutcome {
   outcome: "created" | "deleted" | "unchanged" | "removed";
 }
 
-export interface SkippedItem {
-  item: string;
+export interface Failure {
+  path: string;
   reason: string;
 }
 
@@ -46,7 +43,7 @@ export interface SkillsReportOptions {
 }
 
 export function emptyReport(): SkillsReport {
-  return { skills: [], claudeDirectories: [], skipped: [], failures: [], warnings: [] };
+  return { skills: [], linkDirectories: [], notInstalled: [], failures: [], warnings: [] };
 }
 
 export function skippedReport(reason: string, warnings: readonly string[] = []): SkillsReport {
@@ -59,66 +56,62 @@ export function writeSkillsReport(
   report: SkillsReport,
   options: SkillsReportOptions = {},
 ): void {
-  ctx.stdout.write(`${renderReport(ctx.home, report, options).join("\n")}\n`);
+  ctx.stdout.write(`${renderReport(report, options).join("\n")}\n`);
   for (const warning of report.warnings) ctx.stderr.write(`Warning: ${warning}\n`);
 }
 
+/** What changed or failed; the unchanged skills are only counted. */
 function renderReport(
-  home: string,
   report: SkillsReport,
   { showRestartReminder = true }: SkillsReportOptions,
 ): string[] {
   if (report.skippedReason !== undefined) return [`Skills skipped: ${report.skippedReason}.`];
-  return [
-    "Skills, default variant (it calls `alignfirst`):",
+  const lines = [
     ...renderSkills(report.skills),
-    ...renderLinks(report.claudeDirectories),
-    `Codex, Pi, Grok Build, and the Antigravity App and CLI read ${canonicalSkillsRoot(home)} without a link.`,
-    ...renderItems("Skipped:", report.skipped),
-    ...renderItems("Failed:", report.failures),
+    ...report.linkDirectories.flatMap(renderLinks),
+    ...renderNotInstalled(report.notInstalled),
+    ...renderFailures(report.failures),
     ...(showRestartReminder && hasChanges(report)
       ? ["Restart the running agents to load the changes."]
       : []),
   ];
+  return lines.length === 0 ? ["Skills: none."] : lines;
 }
 
 function renderSkills(skills: SkillOutcome[]): string[] {
-  if (skills.length === 0) return ["- none"];
-  return skills.map(({ name, outcome, path }) => `- ${name}: ${outcome}, ${path}`);
+  if (skills.length === 0) return [];
+  const parts = SKILL_CHANGES.flatMap((change) => {
+    const names = skills.filter(({ outcome }) => outcome === change).map(({ name }) => name);
+    return names.length === 0 ? [] : [`${names.length} ${change} (${names.join(", ")})`];
+  });
+  const unchanged = skills.filter(({ outcome }) => outcome === "unchanged").length;
+  if (unchanged > 0) parts.push(`${unchanged} up to date`);
+  return [`Skills: ${parts.join(", ")}.`];
 }
 
-function renderLinks(directories: ClaudeDirectoryOutcome[]): string[] {
-  if (directories.length === 0) return ["Links: no Claude directory exists."];
-  return [
-    "Links:",
-    ...directories.map(
-      ({ path, sources, links }) => `- ${path} (${sources.join(", ")}): ${summarizeLinks(links)}`,
-    ),
-  ];
-}
-
-/** Counts for the usual outcomes, names for the deleted folders. */
-function summarizeLinks(links: LinkOutcome[]): string {
-  const parts = LINK_COUNTS.map(
-    (outcome) => [outcome, links.filter((link) => link.outcome === outcome).length] as const,
-  )
-    .filter(([, count]) => count > 0)
-    .map(([outcome, count]) => `${count} ${outcome}`);
-  const deleted = links.filter((link) => link.outcome === "deleted").map((link) => link.name);
+/** Counts for the usual changes, names for the deleted folders. */
+function renderLinks({ path, links }: LinkDirectoryOutcome): string[] {
+  const parts = LINK_CHANGES.flatMap((change) => {
+    const count = links.filter(({ outcome }) => outcome === change).length;
+    return count === 0 ? [] : [`${count} ${change}`];
+  });
+  const deleted = links.filter(({ outcome }) => outcome === "deleted").map(({ name }) => name);
   if (deleted.length > 0) parts.push(`deleted the folder ${deleted.join(", ")}`);
-  return parts.length === 0 ? "no link" : parts.join(", ");
+  return parts.length === 0 ? [] : [`Links in ${path}: ${parts.join(", ")}.`];
 }
 
-function renderItems(title: string, items: SkippedItem[]): string[] {
-  if (items.length === 0) return [];
-  return [title, ...items.map(({ item, reason }) => `- ${item}: ${reason}`)];
+function renderNotInstalled(names: string[]): string[] {
+  return names.length === 0 ? [] : [`Not installed: ${names.join(", ")}.`];
+}
+
+function renderFailures(failures: Failure[]): string[] {
+  if (failures.length === 0) return [];
+  return ["Failed:", ...failures.map(({ path, reason }) => `- ${path}: ${reason}`)];
 }
 
 function hasChanges(report: SkillsReport): boolean {
   return (
     report.skills.some(({ outcome }) => outcome !== "unchanged") ||
-    report.claudeDirectories.some(({ links }) =>
-      links.some(({ outcome }) => outcome !== "unchanged"),
-    )
+    report.linkDirectories.some(({ links }) => links.some(({ outcome }) => outcome !== "unchanged"))
   );
 }

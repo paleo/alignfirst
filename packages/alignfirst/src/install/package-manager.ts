@@ -3,11 +3,17 @@ import { accessSync, constants, realpathSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 
 import { CliError } from "../cli-error.js";
+import { errorMessage } from "../errors.js";
 import { externalProcessBaseline } from "../launcher-env.js";
 import type { RuntimeRecord } from "./store.js";
 
 const PACKAGE_NAME = "alignfirst";
 const OUTPUT_LIMIT = 64 * 1024 * 1024;
+/**
+ * What `npm audit signatures` prints for an invalid signature or attestation, then for an
+ * attestation of another package or content. Other failures print neither.
+ */
+const INVALID_SIGNATURE_PATTERN = /might have tampered with|EATTESTATIONSUBJECT/;
 
 /** The runtime of this process, with its path as launched. */
 export function runningRuntime(): RuntimeRecord {
@@ -23,10 +29,25 @@ export function installTree(runtime: RuntimeRecord, directory: string, env: Node
   runManager(runtime, args, directory, env, "the installation");
 }
 
-/** Verifies the registry signatures and attestations of the tree. Bun has no such check. */
-export function auditSignatures(runtime: RuntimeRecord, directory: string, env: NodeJS.ProcessEnv) {
+/**
+ * Verifies the registry signatures and attestations of the tree. Bun has no such check. The error
+ * mentions the option that skips the check, except for an invalid signature: skipping would install
+ * a package that may be tampered with.
+ */
+export function checkSignatures(runtime: RuntimeRecord, directory: string, env: NodeJS.ProcessEnv) {
   if (runtime.kind === "bun") return;
-  runManager(runtime, ["audit", "signatures"], directory, env, "the signature audit");
+  try {
+    const args = ["audit", "signatures", "--no-json"];
+    runManager(runtime, args, directory, env, "npm audit signatures");
+  } catch (error) {
+    const details = errorMessage(error).replace(/^Error: /, "");
+    const summary = INVALID_SIGNATURE_PATTERN.test(details)
+      ? "npm reports an invalid signature or attestation. A package may have been tampered with."
+      : "npm could not verify the package signatures.\n" +
+        "`install` and `update` have a --skip-signature-check option, for a trusted registry that " +
+        "provides no signatures.";
+    throw new CliError(`${summary}\n${details}`);
+  }
 }
 
 /**

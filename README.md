@@ -6,7 +6,15 @@ Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
 
 ## How to upgrade
 
-Follow [Install](#install) to install the CLI. If the installer reports a conflict with skills installed through `npx skills`, follow its diagnostic before restarting your coding agent.
+If you installed the AlignFirst skills with `npx skills`, including the former AlignDev, remove them:
+
+```sh
+npx skills remove --global --yes paleo/alignfirst
+```
+
+Then follow [Install](#install).
+
+If AlignDev had settings, ask your agent: "Run `alignfirst setup guide`. Upgrade AlignFirst in this project."
 
 > AlignDev is renamed _AlignFirst Assistant_, and its CLI is merged into the _AlignFirst_ CLI, now the only CLI. The `/aligndev` skill is renamed `/alassistant`.
 

@@ -145,7 +145,7 @@ function describeMissingFromPath(ctx: CommandContext, entry: string): Inspection
   return { level: "error", text: process.platform === "darwin" ? text + dock : text };
 }
 
-/** A failed update ends its output with a line that starts with `Error:`. */
+/** The message of a failed update starts with the first line that starts with `Error:`. */
 function lastUpdateFailure(log: string): string | undefined {
   let text: string;
   try {
@@ -153,8 +153,7 @@ function lastUpdateFailure(log: string): string | undefined {
   } catch {
     return;
   }
-  const last = text.trimEnd().split("\n").at(-1);
-  return last?.startsWith("Error:") ? last : undefined;
+  return text.split("\n").find((line) => line.startsWith("Error:"));
 }
 
 function describeEffectivePin(

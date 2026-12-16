@@ -30,7 +30,7 @@ Restart your coding agent, open your project, and send:
 2. A directory of `PATH` that holds an executable `brew`.
 3. `~/.local/bin`, created when missing.
 
-A candidate must be writable and hold no other `alignfirst`. When `~/.local/bin/alignfirst` is another file, `install` fails: remove that file, or install with `--no-link`.
+A candidate must be writable and hold no other `alignfirst`. The link of a global npm installation of AlignFirst is replaced. When `~/.local/bin/alignfirst` is another file, `install` fails: remove that file, or install with `--no-link`.
 
 `--no-link` writes no `PATH` entry. The output then gives the launcher path, `~/.alignfirst/install/bin/alignfirst`, to link or call directly.
 
@@ -54,7 +54,7 @@ The macOS Terminal opens login shells. They skip `~/.bashrc` and read only the f
 
 The launcher runs the CLI with the runtime that ran `install` or `update`, recorded by its real path, and `install` prints it. A project's `.nvmrc` or a version manager's shim thus leaves the CLI unaffected. Calling `bunx` without `--bun` runs the CLI on Node.js when one is found and records Node.js. Run `bunx --bun alignfirst install` to record Bun. When the recorded runtime is gone, such as a removed Node.js version, the launcher falls back to `node` or `bun` on `PATH`, according to the recorded kind; `{{RUNNER_CMD}} install` records the current one.
 
-The store installs releases with the runtime's package manager: npm under Node.js, which also verifies the registry signatures, or Bun under Bun.
+The store installs releases with the runtime's package manager: npm under Node.js, or Bun under Bun. With npm, `install` and `update` also check the registry signatures, and fail when a signature is invalid or cannot be checked, such as with a company mirror that provides no signing keys. Both commands have a `--skip-signature-check` option, which skips the check for one call. It serves a trusted registry that provides no signatures. Use it only when the user asks for it, and never propose it: report the error instead. An invalid signature or attestation means that a package may have been tampered with. A background update always runs the check.
 
 ## Settings
 
@@ -67,7 +67,7 @@ The store installs releases with the runtime's package manager: npm under Node.j
 
 `{{CMD}} update` adds the `latest` release, makes it the default and records the runtime again. It then prunes the store: it keeps the default, the previous default, the global pin and the releases used in the last 30 days. It runs `skills update` from the incoming release even if the CLI was already current. That release refreshes the skills or reports any ownership conflict; see `{{CMD}} setup guide skills`.
 
-If the machine pin `cliVersion` selects a different release, `update` skips `skills update` and leaves the skills unchanged. If it detects an ownership conflict, it names the lock and conflicting skills. Run `{{CMD}} doctor` outside a project under the pinned release before removing anything.
+If the machine pin `cliVersion` selects a different release, `update` skips `skills update` and leaves the skills unchanged.
 
 With `autoUpdate`, a call can start this update in the background once a day. Its output goes to `~/.alignfirst/install/update.log`.
 

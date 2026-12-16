@@ -41,6 +41,16 @@ describe("PATH entry selection", () => {
     expect(selectPathEntry(home, `${homeBin}:${localBin}`)).toBe(join(homeBin, "alignfirst"));
   });
 
+  it("takes a personal directory whose alignfirst is the link of a removed npm package", () => {
+    symlinkSync("../lib/node_modules/alignfirst/bin/alignfirst.mjs", join(homeBin, "alignfirst"));
+    expect(selectPathEntry(home, `${homeBin}:${localBin}`)).toBe(join(homeBin, "alignfirst"));
+  });
+
+  it("skips a personal directory whose alignfirst links to another program", () => {
+    symlinkSync(join(brewBin, "brew"), join(homeBin, "alignfirst"));
+    expect(selectPathEntry(home, `${homeBin}:${localBin}`)).toBe(join(localBin, "alignfirst"));
+  });
+
   it("fails when ~/.local/bin holds a foreign alignfirst", () => {
     writeExecutable(join(localBin, "alignfirst"));
     expect(() => selectPathEntry(home, "/usr/bin")).toThrow(CliError);

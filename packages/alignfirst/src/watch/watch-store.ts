@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { writeFileAtomically } from "../atomic-write.js";
+import { createFileAtomically, writeFileAtomically } from "../atomic-write.js";
 import { errorMessage, isNodeError } from "../errors.js";
 import type { ProfileChoice } from "../settings.js";
 import type { Snapshot } from "./events.js";
@@ -139,18 +139,32 @@ export function watchExists(home: string, owner: string, name: string): boolean 
   return existsSync(recordPath(home, owner, name));
 }
 
-// A `watch remove` of the owner's last record may remove the directory between its creation and
-// the write: the write then creates it again.
-export function createWatch(home: string, record: WatchRecord): void {
-  const directory = ownerDirectory(home, record.owner);
-  mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE });
+// Returns whether it created the record: the owner's watch that holds the name stays. A `watch
+// remove` of the owner's last record may remove the directory between its creation and the write:
+// the write then creates it again.
+export function createWatch(home: string, record: WatchRecord): boolean {
   try {
-    writeRecord(home, record);
+    return createRecord(home, record);
   } catch (error) {
     if (!isNodeError(error) || error.code !== "ENOENT") throw error;
-    mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE });
-    writeRecord(home, record);
+    return createRecord(home, record);
   }
+}
+
+function createRecord(home: string, record: WatchRecord): boolean {
+  mkdirSync(ownerDirectory(home, record.owner), { recursive: true, mode: DIRECTORY_MODE });
+  const path = recordPath(home, record.owner, record.name);
+  try {
+    createFileAtomically(path, serializeRecord(record), RECORD_MODE);
+    return true;
+  } catch (error) {
+    if (isNodeError(error) && error.code === "EEXIST") return false;
+    throw error;
+  }
+}
+
+function serializeRecord(record: WatchRecord): string {
+  return `${JSON.stringify(record, undefined, 2)}\n`;
 }
 
 // Writes the record unless it was removed or replaced meanwhile. Returns whether it wrote.
@@ -173,7 +187,7 @@ export function removeWatch(home: string, owner: string, name: string): void {
 
 function writeRecord(home: string, record: WatchRecord): void {
   const path = recordPath(home, record.owner, record.name);
-  writeFileAtomically(path, `${JSON.stringify(record, undefined, 2)}\n`, RECORD_MODE);
+  writeFileAtomically(path, serializeRecord(record), RECORD_MODE);
 }
 
 function recordPath(home: string, owner: string, name: string): string {

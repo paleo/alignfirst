@@ -2,10 +2,15 @@ import { createCommand, renderCommand } from "@alignfirst/docmap/invocation";
 
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
-import { isExecutable } from "../install/launcher.js";
-import { hasRelease, readDefaultVersion, readInstall, storeOf } from "../install/store.js";
+import { readDefaultVersion, readInstall, storeOf } from "../install/store.js";
 import { invalidSettingsFile, settingsFilePath, settingsOf } from "../settings.js";
-import { callerInvocation, DEFAULT_SKILLS, OPTIONAL_SKILLS, skillsCommand } from "../skills.js";
+import {
+  callerInvocation,
+  DEFAULT_SKILLS,
+  OPTIONAL_SKILLS,
+  SKILLS_SOURCE,
+  skillsCommand,
+} from "../skills.js";
 import { type NpxSkillsLock, readNpxSkillsLock } from "./npx-skills-lock.js";
 
 /** Who manages the skills. Every skill flow obeys it. */
@@ -54,62 +59,51 @@ export function describeConflict(
   lock: NpxSkillsLock,
   requested: readonly string[] = [],
 ): string {
-  const summary = `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them.`;
+  const blocker = migrationBlocker(ctx);
+  const migration =
+    blocker === undefined
+      ? ["To let AlignFirst manage them, run:", ...migrationCommands(ctx, lock, requested)]
+      : [`AlignFirst cannot take them over yet: ${blocker}`];
+  return [
+    `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them.`,
+    ...migration,
+    `To keep npx skills, set "manageSkills": false in ${settingsFilePath(ctx.home)}.`,
+  ].join("\n");
+}
+
+/** Why the reinstall would fail once the skills are removed, with the fix. */
+function migrationBlocker(ctx: CommandContext): string | undefined {
   const settingsProblem = invalidSettingsFile(ctx);
   if (settingsProblem !== undefined)
-    return [
-      summary,
-      `Leave the skills in place: ${settingsProblem}.`,
-      `Repair the settings (see \`${ctx.form} setup guide settings\`), then rerun the diagnostic.`,
-    ].join("\n");
-  const keep = `To keep npx skills, set "manageSkills": false in ${settingsFilePath(ctx.home)}.`;
+    return `${settingsProblem}. Repair it first; see \`${ctx.form} setup guide settings\`.`;
+  if (readInstall(storeOf(ctx.home)) === undefined)
+    return `the CLI is not installed. Run \`${ctx.runnerForm} install\` first.`;
   const otherRelease = otherReleaseReason(ctx);
-  const launcher = otherRelease === undefined ? migrationLauncher(ctx) : undefined;
-  if (launcher === undefined) {
-    const reason = otherRelease ?? "the installed launcher cannot reliably run this release";
-    return [
-      summary,
-      `Leave the skills in place: ${reason}.`,
-      "After fixing the launcher or release selection, run `alignfirst doctor` outside a project.",
-      keep,
-    ].join("\n");
-  }
+  if (otherRelease === undefined) return;
+  return `${otherRelease}. Run \`alignfirst doctor\` outside a project.`;
+}
+
+function migrationCommands(
+  ctx: CommandContext,
+  lock: NpxSkillsLock,
+  requested: readonly string[],
+): string[] {
   const remove = renderCommand(skillsCommand(callerInvocation(ctx)), [
     "remove",
     "--global",
     "--yes",
-    ...lock.removalTargets,
+    SKILLS_SOURCE,
   ]);
-  const install = renderInstall(launcher, [...lock.managedEntries, ...requested]);
-  return [
-    summary,
-    'Before removal, enable lock updates in npx skills (set "lockfile": true if disabled).',
-    "To switch to AlignFirst, remove the listed skills by name, regardless of source, then reinstall:",
-    `    ${remove}`,
-    `    ${install}`,
-    keep,
-  ].join("\n");
+  return [remove, renderInstall([...lock.managedEntries, ...requested])].map(
+    (command) => `    ${command}`,
+  );
 }
 
-/** The selected release is already checked; the launcher must also be able to start it directly. */
-function migrationLauncher(ctx: CommandContext): string | undefined {
-  const store = storeOf(ctx.home);
-  const install = readInstall(store);
-  if (
-    install?.defaultVersion !== ctx.version ||
-    !hasRelease(store, ctx.version) ||
-    !isExecutable(install.record.runtime.path) ||
-    !isExecutable(store.launcher)
-  )
-    return;
-  return store.launcher;
-}
-
-function renderInstall(launcher: string, names: readonly string[]): string {
+function renderInstall(names: readonly string[]): string {
   const args = ["skills", "install"];
   const optional = OPTIONAL_SKILLS.filter((name) => names.includes(name));
   if (optional.length > 0 && names.some((name) => DEFAULT_SKILLS.includes(name)))
     args.push("--commands");
   for (const name of optional) args.push("--skill", name);
-  return renderCommand(createCommand(launcher), args);
+  return renderCommand(createCommand("alignfirst"), args);
 }

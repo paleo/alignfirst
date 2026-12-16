@@ -3,10 +3,11 @@ import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { main } from "../../src/cli.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
+import * as watchStore from "../../src/watch/watch-store.js";
 import { listWatches, ownerDirectory, prepareOwnerLock } from "../../src/watch/watch-store.js";
 import { makeTempDir, runMain } from "../helpers.js";
 import { installFakeCli } from "./fake-cli.js";
@@ -78,6 +79,33 @@ describe("watch add", () => {
     const identified = await run(add, { PATH: process.env.PATH, ALIGNFIRST_ASSISTANT_ID: "a1" });
     expect(identified.code).toBe(0);
     expect(listWatches(home, "assistant:a1").map((record) => record.name)).toEqual(["command"]);
+  });
+
+  it("numbers the unnamed command watches, and refuses a requested name that is taken", async () => {
+    const add = ["add", "command", "--owner", "o", "--run"];
+    for (const command of ["echo x", "echo y", "echo z"])
+      expect((await run([...add, command])).code).toBe(0);
+    expect((await run([...add, "echo t", "--name", "command"])).code).toBe(1);
+    const names = listWatches(home, "o").map((record) => record.name);
+    expect(names.sort()).toEqual(["command", "command-2", "command-3"]);
+  });
+
+  it("takes the next number when another call takes the name after its selection", async () => {
+    const add = ["add", "command", "--owner", "o", "--run"];
+    expect((await run([...add, "echo x"])).code).toBe(0);
+    // The selections before and after the poll see a free name.
+    const taken = vi.spyOn(watchStore, "watchExists");
+    taken.mockReturnValueOnce(false).mockReturnValueOnce(false);
+    try {
+      expect((await run([...add, "echo y"])).code).toBe(0);
+    } finally {
+      taken.mockRestore();
+    }
+    const runs = listWatches(home, "o").map(({ name, source }) => [name, source]);
+    expect(runs).toEqual([
+      ["command", { kind: "command", run: "echo x" }],
+      ["command-2", { kind: "command", run: "echo y" }],
+    ]);
   });
 
   it("keeps every owner key inside the watches directory", async () => {

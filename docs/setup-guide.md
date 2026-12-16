@@ -16,12 +16,10 @@ read_when:
 
 | Command | Prints |
 | --- | --- |
-| `alignfirst setup guide [<topic>]` | The entry guide, or one topic |
+| `alignfirst setup guide [<topic>]` | The entry guide, or one topic. Bare `alignfirst setup` also prints the entry guide. |
 | `alignfirst setup status` | `# Project state` (the inspection report) |
 | `alignfirst setup init` | Performs the protocol adoption steps |
 | `alignfirst setup instructions` | The bootstrap section's status and canonical text |
-
-Bare `alignfirst setup` fails with a redirect that names `alignfirst setup guide`.
 
 `alignfirst context` ends with a `# Setup` section (`templates/context/setup.md`) that points agents at `alignfirst setup guide`.
 

@@ -127,7 +127,7 @@ The release resolution reads `cliVersion`, `autoUpdate` and `preferInstalled` be
 
 A file that cannot be read, is not valid JSON or holds no object blocks the CLI. `main` calls `assertSettingsFilesValid` before the pin check, and every command fails with `Error: invalid settings file <path>: <reason>` and exit code 1. The check only parses, so a command that reads no settings still prints no property warning.
 
-Read-only commands skip the check, to diagnose and repair the file: `--help`, `--version`, `doctor`, `config`, `setup guide` and `setup status`; bare `setup` also skips it to print its redirect. `code status`, `assistant status` and `assistant tree` skip it too, so an assistant can watch its running agents and the assistants it started during a repair. `code status` and `assistant status` also skip the pin check. So does the help of every command: `--help` or `-h` before any `--` terminator. Without a parsable file, `code --help` prints its usage and the diagnostic instead of the profile-dependent part. `doctor` reports the file in its `Settings` section, and the `setup status` report in its `Assistant` item. A loader that meets the file records the diagnostic in `invalidFile`, without a warning.
+Read-only commands skip the check, to diagnose and repair the file: `--help`, `--version`, `doctor`, `config`, `setup guide`, also as bare `setup`, and `setup status`. `code status`, `assistant status` and `assistant tree` skip it too, so an assistant can watch its running agents and the assistants it started during a repair. `code status` and `assistant status` also skip the pin check. So does the help of every command: `--help` or `-h` before any `--` terminator. Without a parsable file, `code --help` prints its usage and the diagnostic instead of the profile-dependent part. `doctor` reports the file in its `Settings` section, and the `setup status` report in its `Assistant` item. A loader that meets the file records the diagnostic in `invalidFile`, without a warning.
 
 The old settings file follows the same rule while it is in use. A `settings.json` that does not parse counts as defining `code` and `project`, so the old file never replaces it.
 
@@ -480,7 +480,7 @@ The assistant was the `aligndev` CLI until its merge into `alignfirst`. Until ve
 | `setup guide aligndev-settings` | `setup guide settings` | Alias |
 | `alignfirst assistant-instructions` | `alignfirst assistant context` | Hidden alias |
 
-`detectLegacyNames` (`src/legacy-names.ts`) reports the leftovers to `doctor` and to the `setup status` report, which route to `alignfirst setup guide upgrade`. The final `aligndev` release on npm still names bare `alignfirst setup`, which fails with a redirect to `alignfirst setup guide` (see [Releasing](releasing.md#retiring-a-package)).
+`detectLegacyNames` (`src/legacy-names.ts`) reports the leftovers to `doctor` and to the `setup status` report, which route to `alignfirst setup guide upgrade`. The final `aligndev` release on npm still names bare `alignfirst setup`, which prints the entry guide (see [Releasing](releasing.md#retiring-a-package)).
 
 ## Integration Tests
 

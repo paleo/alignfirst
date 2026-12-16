@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { CliError, toCliError } from "../cli-error.js";
 import { externalProcessBaseline } from "../launcher-env.js";
-import { auditSignatures, installTree } from "./package-manager.js";
+import { checkSignatures, installTree } from "./package-manager.js";
 import {
   hasRelease,
   lastUsedMarker,
@@ -21,6 +21,10 @@ import {
 
 const VERSION_CHECK_TIMEOUT_MS = 60_000;
 
+export interface AddReleaseOptions {
+  skipSignatureCheck?: boolean;
+}
+
 /**
  * Adds the exact release `version` to an existing install. Another session that adds the same
  * release waits on the store lock, then finds it.
@@ -30,13 +34,14 @@ export async function addRelease(
   version: string,
   runtime: RuntimeRecord,
   env: NodeJS.ProcessEnv,
+  options: AddReleaseOptions = {},
 ): Promise<void> {
   if (hasRelease(store, version)) return;
   await withStoreLock(store, () => {
     // A concurrent `uninstall` removed the store: adding a release would recreate it.
     if (readInstall(store) === undefined)
       throw new CliError(`Error: the CLI is no longer installed in ${store.root}.`);
-    addReleaseUnderLock(store, version, runtime, env);
+    addReleaseUnderLock(store, version, runtime, env, options);
   });
 }
 
@@ -50,6 +55,7 @@ export function addReleaseUnderLock(
   version: string,
   runtime: RuntimeRecord,
   env: NodeJS.ProcessEnv,
+  options: AddReleaseOptions = {},
 ): void {
   if (hasRelease(store, version)) return;
   if (existsSync(releaseDir(store, version))) removeReleaseTree(store, version);
@@ -57,14 +63,12 @@ export function addReleaseUnderLock(
   rmSync(store.staging, { recursive: true, force: true });
   const staged = join(store.staging, version);
   try {
-    stageRelease(staged, version, runtime, env);
+    stageRelease(staged, version, runtime, env, options);
     mkdirSync(store.releases, { recursive: true });
     renameSync(staged, releaseDir(store, version));
   } catch (error) {
     rmSync(staged, { recursive: true, force: true });
-    throw new CliError(
-      `Error: cannot add alignfirst ${version} to ${store.root}: ${reasonOf(error)}`,
-    );
+    throw new CliError(`Error: cannot add alignfirst ${version}: ${reasonOf(error)}`);
   }
 }
 
@@ -73,6 +77,7 @@ function stageRelease(
   version: string,
   runtime: RuntimeRecord,
   env: NodeJS.ProcessEnv,
+  options: AddReleaseOptions,
 ): void {
   mkdirSync(staged, { recursive: true });
   writeFileSync(
@@ -80,7 +85,7 @@ function stageRelease(
     `${JSON.stringify({ private: true, dependencies: { alignfirst: version } }, undefined, 2)}\n`,
   );
   installTree(runtime, staged, env);
-  auditSignatures(runtime, staged, env);
+  if (options.skipSignatureCheck !== true) checkSignatures(runtime, staged, env);
   assertStagedVersion(staged, version, runtime, env);
   if (!existsSync(treeCli(staged))) throw new CliError(`the staged tree has no ${treeCli(staged)}`);
   touch(lastUsedMarker(staged));

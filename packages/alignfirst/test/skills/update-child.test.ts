@@ -13,8 +13,8 @@ afterEach(() => {
 });
 
 describe("runSkillsUpdate", () => {
-  // `doctor` reads a last line of `update.log` that starts with `Error:` as a failed update.
-  it("relays a failed child without ending the output with an Error line", () => {
+  // `doctor` reads a line of `update.log` that starts with `Error:` as a failed update.
+  it("relays a failed child without an Error line in the output", () => {
     const dir = makeTempDir("alignfirst-skills-child-");
     dirs.push(dir);
     const bin = join(dir, "child.mjs");
@@ -34,7 +34,6 @@ describe("runSkillsUpdate", () => {
 
     expect(stdout.text()).toContain("child report");
     expect(stderr.text()).toContain("  Error: boom");
-    const lines = `${stdout.text()}${stderr.text()}`.trimEnd().split("\n");
-    expect(lines.at(-1)).not.toMatch(/^Error:/);
+    expect(`${stdout.text()}${stderr.text()}`).not.toMatch(/^Error:/m);
   });
 });

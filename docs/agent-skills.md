@@ -23,7 +23,7 @@ The CLI manages thirteen skills, in two sets (`DEFAULT_SKILLS` and `OPTIONAL_SKI
 | Default | `alspec`, `alplan`, `al`, `alcatchup`, `alcatchupaad`, `alcatchupspec`, `almerge`, `alreview`, `aldescription`, `alassistant`, `aldispatcher` |
 | Optional | `alignfirst`, `paseo-alignfirst-workspace` |
 
-Bare `alignfirst skills install` and `alignfirst skills install --commands` both select the eleven default commands. `--commands` takes no value. Name skills with repeated `--skill <name>` options, positional arguments, or both. With names and no `--commands`, only the named skills are selected. In all cases the CLI also refreshes installed skills and repairs their links.
+Bare `alignfirst skills install` and `alignfirst skills install --commands` both select the eleven default commands. `--commands` takes no value. `skills install` and `skills remove` take skill names only through the repeatable `--skill <name>`. With names and no `--commands`, only the named skills are selected. In all cases the CLI also refreshes installed skills and repairs their links.
 
 Each skill except `paseo-alignfirst-workspace` runs a command of the `alignfirst` package. `alassistant` starts the AlignFirst Assistant through `alignfirst assistant guide`. `aldispatcher` runs the same command, and its text carries the user's request to dispatch tickets: the entry guide then routes the session to the dispatcher guide.
 
@@ -109,16 +109,16 @@ The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is s
 
 AlignFirst reads the `npx skills` lock and never writes it. `describeConflict` in `management.ts` provides the diagnostic for `doctor`, `setup status`, `install`, `skills update`, and the `skills install` and `skills remove` errors. The CLI updater relays the incoming release's diagnostic, except under a different machine pin; see [Updater](cli-installation.md#updater). `uninstall` reports why it skipped the skills. During a conflict, inspection reports installed versions and missing skills but omits external update advice.
 
-The diagnostic lists each conflicting lock entry by name. It prints the migration commands only when the settings file is valid and the installed launcher can directly start the reporting release selected for global calls. Reinstall uses the launcher's absolute path, shell-quoted as needed.
-
-For example, if the lock tracks `alspec` and both optional skills:
+The diagnostic lists the conflicting lock entries and prints two commands. For example, if the lock tracks `alspec` and both optional skills:
 
 ```sh
-npx -y skills remove --global --yes alspec alignfirst paseo-alignfirst-workspace
-/home/me/.alignfirst/install/bin/alignfirst skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
+npx -y skills remove --global --yes paleo/alignfirst
+alignfirst skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
 ```
 
-Removal names only the conflicting skills and the former `aligndev` if tracked, regardless of source. It preserves `alignfirst-openclaw-setup` and all unrelated skills. Before removal, ensure updates to the `skills` lock are enabled. If disabled, set `lockfile: true` in the `skills` config.
+Removal targets the source: it also removes `alignfirst-openclaw-setup` and the former `aligndev`. A managed name installed from another repository stays, and so does its conflict.
+
+When the reinstall would fail after the removal, `migrationBlocker` replaces the commands with the reason and the fix: an invalid settings file, no CLI install, or a global call that runs another release (`otherReleaseReason`).
 
 The install command combines the conflicting managed skills with those requested by the caller. Any default skill selects the full default set. For that set alone, it uses bare `skills install`; when both sets are selected, it adds `--commands`. It repeats `--skill` for each selected optional skill, in `OPTIONAL_SKILLS` order.
 
@@ -126,7 +126,7 @@ To keep `npx skills` instead, set `"manageSkills": false` in `~/.alignfirst/sett
 
 ### Report
 
-Every operation prints a report on stdout (`writeSkillsReport`): each skill with its outcome and canonical folder; each Claude directory with its link outcomes and the source that names it, such as `profile work`; the agents that need no link; and each skipped item with its reason. Changes prompt a restart reminder unless a linked install supplies one in its onboarding prompt. Warnings go to stderr.
+Every operation prints a report on stdout (`writeSkillsReport`): the skills installed, updated or removed, by name; the count of skills already up to date; the changed links of each directory; the named skills that `skills remove` did not find; and the failures. `doctor` reports the missing command skills. Changes prompt a restart reminder unless a linked install supplies one in its onboarding prompt. Warnings go to stderr.
 
 A directory that refuses the write fails a `skills` command. In `install`, `update` and `uninstall`, it is a warning.
 

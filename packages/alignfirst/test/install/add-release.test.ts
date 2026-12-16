@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { CliError } from "../../src/cli-error.js";
+import { errorMessage } from "../../src/errors.js";
 import { addRelease, addReleaseUnderLock } from "../../src/install/add-release.js";
 import {
   type RuntimeRecord,
@@ -25,7 +26,8 @@ import { makeTempDir } from "../helpers.js";
 const VERSION = "1.2.3";
 
 // npm's script, as Node.js installs it: \`bin/npm\` links to it. \`install\` writes a CLI that prints
-// STUB_VERSION, \`audit\` exits with STUB_AUDIT_STATUS. Each call is logged.
+// STUB_VERSION, \`audit\` prints STUB_AUDIT_OUTPUT and exits with STUB_AUDIT_STATUS. Each call is
+// logged.
 const NPM_STUB = `#!/usr/bin/env node
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 const [command] = process.argv.slice(2);
@@ -36,7 +38,10 @@ if (command === "install") {
   writeFileSync("node_modules/alignfirst/bin/alignfirst.mjs", "console.log(process.env.STUB_VERSION);");
   writeFileSync("node_modules/alignfirst/dist/cli.js", "");
 }
-if (command === "audit") process.exitCode = Number(process.env.STUB_AUDIT_STATUS ?? 0);
+if (command === "audit") {
+  process.stdout.write(process.env.STUB_AUDIT_OUTPUT ?? "");
+  process.exitCode = Number(process.env.STUB_AUDIT_STATUS ?? 0);
+}
 `;
 
 // A Node.js that npm's shebang would select from \`PATH\`, and that fails.
@@ -104,6 +109,55 @@ describe("adding a release", () => {
     expect(existsSync(join(store.releases, VERSION))).toBe(false);
     expect(existsSync(join(store.staging, VERSION))).toBe(false);
   });
+
+  // The outputs of npm 11.
+  it.each([
+    {
+      failure: "an invalid signature",
+      output:
+        "1 package has an invalid registry signature:\n\nalignfirst@1.2.3 (https://registry.npmjs.org/)\n\n" +
+        "Someone might have tampered with this package since it was published on the registry!\n",
+      mentioned: false,
+    },
+    {
+      failure: "an attestation of another package",
+      output:
+        "npm error code EATTESTATIONSUBJECT\nnpm error alignfirst@1.2.3 package name and version (PURL): " +
+        "pkg:npm/alignfirst@1.2.3 doesn't match what was signed: pkg:npm/alignfirst@1.2.2\n",
+      mentioned: false,
+    },
+    {
+      failure: "a missing signing key",
+      output:
+        "npm error code EMISSINGSIGNATUREKEY\nnpm error alignfirst@1.2.3 has a registry signature with " +
+        "keyid: SHA256:x but no corresponding public key can be found\n",
+      mentioned: true,
+    },
+    {
+      failure: "a missing signature",
+      output:
+        "1 package has a missing registry signature but the registry is providing signing keys:\n\n" +
+        "alignfirst@1.2.3 (https://registry.npmjs.org/)\n",
+      mentioned: true,
+    },
+  ])(
+    "on $failure, mentions the option that skips the check: $mentioned",
+    ({ output, mentioned }) => {
+      const env = stubEnv({
+        STUB_VERSION: VERSION,
+        STUB_AUDIT_STATUS: "1",
+        STUB_AUDIT_OUTPUT: output,
+      });
+      let message = "";
+      try {
+        addReleaseUnderLock(store, VERSION, runtime, env);
+      } catch (error) {
+        message = errorMessage(error);
+      }
+      expect(message).toContain(output.trim());
+      expect(message.includes("--skip-signature-check")).toBe(mentioned);
+    },
+  );
 });
 
 function writeExecutable(path: string, content: string): void {
