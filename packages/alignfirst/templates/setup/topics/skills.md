@@ -50,11 +50,7 @@ When a skill directory refuses the write, report it once and continue without th
 
 `npx skills` tracks what it installed in its lock: `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. If the lock tracks a managed name, AlignFirst leaves the skills and lock unchanged. `{{CMD}} doctor` and `{{CMD}} setup status` report the conflict. `skills install` and `skills remove` fail with the same migration advice.
 
-To let AlignFirst manage the skills, review the two commands in the diagnostic with the user and obtain approval before running them. Removal names each conflicting skill and the former `aligndev` if tracked, regardless of source. It preserves `alignfirst-openclaw-setup` and all unrelated skills.
-
-Before removal, ensure the `skills` lock can be updated. If updates are disabled, obtain approval to set `lockfile: true` in the `skills` config. If the user keeps lock updates disabled, stop before removal.
-
-Use the reinstall command as printed. It runs the verified launcher by absolute path. The diagnostic omits both migration commands if settings are invalid or the launcher cannot start the reporting release for global calls. Fix the reported issue and rerun the diagnostic before removing anything.
+To let AlignFirst manage the skills, run the two commands of the diagnostic with the user's approval. The first removes every skill installed from `paleo/alignfirst`, including `alignfirst-openclaw-setup` and the former `aligndev`. The second installs the skills again through the CLI. When the reinstall would fail, the diagnostic gives the reason and the fix in place of the commands.
 
 To keep `npx skills`, obtain approval to set `"manageSkills": false` instead. After a migration, ignore the `--discover` tip in `npx skills update` for these skills: installing them again through `npx skills` brings back the conflict.
 

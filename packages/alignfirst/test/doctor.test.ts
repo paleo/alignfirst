@@ -311,7 +311,6 @@ describe("doctor managed skills", () => {
       expect(result.stdout.includes("npx -y skills update --global --yes")).toBe(
         adviseExternalUpdate,
       );
-      expect(result.stdout).not.toContain("npx -y skills remove");
     },
   );
 });

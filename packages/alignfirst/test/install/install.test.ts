@@ -145,7 +145,7 @@ describe("install skills step", () => {
     },
     { mode: "--with-skills under an older pin", flags: ["--with-skills"], pin: "0.30.0" },
   ])(
-    "leaves the conflict untouched and only advises migration with a usable launcher on $mode",
+    "leaves the conflict untouched and advises migration unless another release is pinned on $mode",
     async ({ flags, installOptions, pin }) => {
       writeStubRelease(packageVersion);
       if (pin !== undefined) {
@@ -176,8 +176,8 @@ describe("install skills step", () => {
         installOptions === undefined
           ? []
           : [
-              "npx -y skills remove --global --yes alignfirst",
-              `${store.launcher} skills install ${installOptions}`,
+              "npx -y skills remove --global --yes paleo/alignfirst",
+              `alignfirst skills install ${installOptions}`,
             ],
       );
     },

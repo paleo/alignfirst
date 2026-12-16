@@ -109,16 +109,16 @@ The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is s
 
 AlignFirst reads the `npx skills` lock and never writes it. `describeConflict` in `management.ts` provides the diagnostic for `doctor`, `setup status`, `install`, `skills update`, and the `skills install` and `skills remove` errors. The CLI updater relays the incoming release's diagnostic, except under a different machine pin; see [Updater](cli-installation.md#updater). `uninstall` reports why it skipped the skills. During a conflict, inspection reports installed versions and missing skills but omits external update advice.
 
-The diagnostic lists each conflicting lock entry by name. It prints the migration commands only when the settings file is valid and the installed launcher can directly start the reporting release selected for global calls. Reinstall uses the launcher's absolute path, shell-quoted as needed.
-
-For example, if the lock tracks `alspec` and both optional skills:
+The diagnostic lists the conflicting lock entries and prints two commands. For example, if the lock tracks `alspec` and both optional skills:
 
 ```sh
-npx -y skills remove --global --yes alspec alignfirst paseo-alignfirst-workspace
-/home/me/.alignfirst/install/bin/alignfirst skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
+npx -y skills remove --global --yes paleo/alignfirst
+alignfirst skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
 ```
 
-Removal names only the conflicting skills and the former `aligndev` if tracked, regardless of source. It preserves `alignfirst-openclaw-setup` and all unrelated skills. Before removal, ensure updates to the `skills` lock are enabled. If disabled, set `lockfile: true` in the `skills` config.
+Removal targets the source: it also removes `alignfirst-openclaw-setup` and the former `aligndev`. A managed name installed from another repository stays, and so does its conflict.
+
+When the reinstall would fail after the removal, `migrationBlocker` replaces the commands with the reason and the fix: an invalid settings file, no CLI install, or a global call that runs another release (`otherReleaseReason`).
 
 The install command combines the conflicting managed skills with those requested by the caller. Any default skill selects the full default set. For that set alone, it uses bare `skills install`; when both sets are selected, it adds `--commands`. It repeats `--skill` for each selected optional skill, in `OPTIONAL_SKILLS` order.
 

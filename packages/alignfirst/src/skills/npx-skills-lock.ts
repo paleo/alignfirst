@@ -7,28 +7,21 @@ import { errorMessage, isNodeError } from "../errors.js";
 import { isPlainObject } from "../json-shape.js";
 import { MANAGED_SKILLS } from "../skills.js";
 
-// compat(aligndev): remove in v1
-const LEGACY_SKILL = "aligndev";
-
 /** The global lock of `npx skills`. AlignFirst reads it, and never writes it. */
 export interface NpxSkillsLock {
   path: string;
   /** The keys of its `skills` object that name a managed skill, whatever their source. */
   managedEntries: string[];
-  /** The conflicting lock keys and, during a conflict, the former `aligndev` if tracked. */
-  removalTargets: string[];
 }
 
 export function readNpxSkillsLock(ctx: Pick<CommandContext, "home" | "env">): NpxSkillsLock {
   const path = lockPath(ctx);
   const skills = readDocument(path)?.skills;
-  if (!isPlainObject(skills)) return { path, managedEntries: [], removalTargets: [] };
-  const managedEntries = Object.keys(skills).filter((name) => MANAGED_SKILLS.includes(name));
-  const removalTargets =
-    managedEntries.length > 0 && Object.hasOwn(skills, LEGACY_SKILL)
-      ? [...managedEntries, LEGACY_SKILL]
-      : managedEntries;
-  return { path, managedEntries, removalTargets };
+  if (!isPlainObject(skills)) return { path, managedEntries: [] };
+  return {
+    path,
+    managedEntries: Object.keys(skills).filter((name) => MANAGED_SKILLS.includes(name)),
+  };
 }
 
 function lockPath({ home, env }: Pick<CommandContext, "home" | "env">): string {
