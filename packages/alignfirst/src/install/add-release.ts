@@ -21,10 +21,8 @@ import {
 
 const VERSION_CHECK_TIMEOUT_MS = 60_000;
 
-export interface SignatureCheck {
-  skip: boolean;
-  /** How the user skips the check, as a sentence of its error. */
-  skipAdvice: string;
+export interface AddReleaseOptions {
+  skipSignatureCheck?: boolean;
 }
 
 /**
@@ -36,14 +34,14 @@ export async function addRelease(
   version: string,
   runtime: RuntimeRecord,
   env: NodeJS.ProcessEnv,
-  signatureCheck: SignatureCheck,
+  options: AddReleaseOptions = {},
 ): Promise<void> {
   if (hasRelease(store, version)) return;
   await withStoreLock(store, () => {
     // A concurrent `uninstall` removed the store: adding a release would recreate it.
     if (readInstall(store) === undefined)
       throw new CliError(`Error: the CLI is no longer installed in ${store.root}.`);
-    addReleaseUnderLock(store, version, runtime, env, signatureCheck);
+    addReleaseUnderLock(store, version, runtime, env, options);
   });
 }
 
@@ -57,7 +55,7 @@ export function addReleaseUnderLock(
   version: string,
   runtime: RuntimeRecord,
   env: NodeJS.ProcessEnv,
-  signatureCheck: SignatureCheck,
+  options: AddReleaseOptions = {},
 ): void {
   if (hasRelease(store, version)) return;
   if (existsSync(releaseDir(store, version))) removeReleaseTree(store, version);
@@ -65,7 +63,7 @@ export function addReleaseUnderLock(
   rmSync(store.staging, { recursive: true, force: true });
   const staged = join(store.staging, version);
   try {
-    stageRelease(staged, version, runtime, env, signatureCheck);
+    stageRelease(staged, version, runtime, env, options);
     mkdirSync(store.releases, { recursive: true });
     renameSync(staged, releaseDir(store, version));
   } catch (error) {
@@ -79,7 +77,7 @@ function stageRelease(
   version: string,
   runtime: RuntimeRecord,
   env: NodeJS.ProcessEnv,
-  signatureCheck: SignatureCheck,
+  options: AddReleaseOptions,
 ): void {
   mkdirSync(staged, { recursive: true });
   writeFileSync(
@@ -87,7 +85,7 @@ function stageRelease(
     `${JSON.stringify({ private: true, dependencies: { alignfirst: version } }, undefined, 2)}\n`,
   );
   installTree(runtime, staged, env);
-  if (!signatureCheck.skip) checkSignatures(runtime, staged, env, signatureCheck.skipAdvice);
+  if (options.skipSignatureCheck !== true) checkSignatures(runtime, staged, env);
   assertStagedVersion(staged, version, runtime, env);
   if (!existsSync(treeCli(staged))) throw new CliError(`the staged tree has no ${treeCli(staged)}`);
   touch(lastUsedMarker(staged));

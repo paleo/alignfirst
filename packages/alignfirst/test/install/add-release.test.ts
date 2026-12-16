@@ -24,7 +24,6 @@ import {
 import { makeTempDir } from "../helpers.js";
 
 const VERSION = "1.2.3";
-const CHECKED = { skip: false, skipAdvice: "" };
 
 // npm's script, as Node.js installs it: \`bin/npm\` links to it. \`install\` writes a CLI that prints
 // STUB_VERSION, \`audit\` prints STUB_AUDIT_OUTPUT and exits with STUB_AUDIT_STATUS. Each call is
@@ -77,8 +76,8 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe("adding a release", () => {
   it("installs, audits and checks the release once, then moves it to releases/", () => {
     const env = stubEnv({ STUB_VERSION: VERSION });
-    addReleaseUnderLock(store, VERSION, runtime, env, CHECKED);
-    addReleaseUnderLock(store, VERSION, runtime, env, CHECKED);
+    addReleaseUnderLock(store, VERSION, runtime, env);
+    addReleaseUnderLock(store, VERSION, runtime, env);
     expect(existsSync(releaseBin(store, VERSION))).toBe(true);
     expect(existsSync(join(store.staging, VERSION))).toBe(false);
     expect(npmCalls()).toEqual(["install", "audit"]);
@@ -89,13 +88,13 @@ describe("adding a release", () => {
       recursive: true,
     });
     writeFileSync(releaseBin(store, VERSION), "");
-    addReleaseUnderLock(store, VERSION, runtime, stubEnv({ STUB_VERSION: VERSION }), CHECKED);
+    addReleaseUnderLock(store, VERSION, runtime, stubEnv({ STUB_VERSION: VERSION }));
     expect(existsSync(releaseCli(store, VERSION))).toBe(true);
   });
 
   it("refuses to recreate a store that uninstall removed", async () => {
     await expect(
-      addRelease(store, VERSION, runtime, stubEnv({ STUB_VERSION: VERSION }), CHECKED),
+      addRelease(store, VERSION, runtime, stubEnv({ STUB_VERSION: VERSION })),
     ).rejects.toThrow(CliError);
     expect(existsSync(store.root)).toBe(false);
   });
@@ -104,7 +103,7 @@ describe("adding a release", () => {
     ["a failing signature audit", { STUB_VERSION: VERSION, STUB_AUDIT_STATUS: "1" }],
     ["a staged CLI that prints another version", { STUB_VERSION: "9.9.9" }],
   ])("leaves no release after %s", (_, variables) => {
-    expect(() => addReleaseUnderLock(store, VERSION, runtime, stubEnv(variables), CHECKED)).toThrow(
+    expect(() => addReleaseUnderLock(store, VERSION, runtime, stubEnv(variables))).toThrow(
       CliError,
     );
     expect(existsSync(join(store.releases, VERSION))).toBe(false);
@@ -118,45 +117,47 @@ describe("adding a release", () => {
       output:
         "1 package has an invalid registry signature:\n\nalignfirst@1.2.3 (https://registry.npmjs.org/)\n\n" +
         "Someone might have tampered with this package since it was published on the registry!\n",
-      advised: false,
+      mentioned: false,
     },
     {
       failure: "an attestation of another package",
       output:
         "npm error code EATTESTATIONSUBJECT\nnpm error alignfirst@1.2.3 package name and version (PURL): " +
         "pkg:npm/alignfirst@1.2.3 doesn't match what was signed: pkg:npm/alignfirst@1.2.2\n",
-      advised: false,
+      mentioned: false,
     },
     {
       failure: "a missing signing key",
       output:
         "npm error code EMISSINGSIGNATUREKEY\nnpm error alignfirst@1.2.3 has a registry signature with " +
         "keyid: SHA256:x but no corresponding public key can be found\n",
-      advised: true,
+      mentioned: true,
     },
     {
       failure: "a missing signature",
       output:
         "1 package has a missing registry signature but the registry is providing signing keys:\n\n" +
         "alignfirst@1.2.3 (https://registry.npmjs.org/)\n",
-      advised: true,
+      mentioned: true,
     },
-  ])("on $failure, advises to skip the check: $advised", ({ output, advised }) => {
-    const env = stubEnv({
-      STUB_VERSION: VERSION,
-      STUB_AUDIT_STATUS: "1",
-      STUB_AUDIT_OUTPUT: output,
-    });
-    const check = { skip: false, skipAdvice: "<skip advice>" };
-    let message = "";
-    try {
-      addReleaseUnderLock(store, VERSION, runtime, env, check);
-    } catch (error) {
-      message = errorMessage(error);
-    }
-    expect(message).toContain(output.trim());
-    expect(message.includes(check.skipAdvice)).toBe(advised);
-  });
+  ])(
+    "on $failure, mentions the option that skips the check: $mentioned",
+    ({ output, mentioned }) => {
+      const env = stubEnv({
+        STUB_VERSION: VERSION,
+        STUB_AUDIT_STATUS: "1",
+        STUB_AUDIT_OUTPUT: output,
+      });
+      let message = "";
+      try {
+        addReleaseUnderLock(store, VERSION, runtime, env);
+      } catch (error) {
+        message = errorMessage(error);
+      }
+      expect(message).toContain(output.trim());
+      expect(message.includes("--skip-signature-check")).toBe(mentioned);
+    },
+  );
 });
 
 function writeExecutable(path: string, content: string): void {

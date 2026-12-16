@@ -30,16 +30,11 @@ export function installTree(runtime: RuntimeRecord, directory: string, env: Node
 }
 
 /**
- * Verifies the registry signatures and attestations of the tree. Bun has no such check. `advice`
- * completes the error, except for an invalid signature: skipping the check would install a package
- * that may be tampered with.
+ * Verifies the registry signatures and attestations of the tree. Bun has no such check. The error
+ * mentions the option that skips the check, except for an invalid signature: skipping would install
+ * a package that may be tampered with.
  */
-export function checkSignatures(
-  runtime: RuntimeRecord,
-  directory: string,
-  env: NodeJS.ProcessEnv,
-  advice: string,
-) {
+export function checkSignatures(runtime: RuntimeRecord, directory: string, env: NodeJS.ProcessEnv) {
   if (runtime.kind === "bun") return;
   try {
     const args = ["audit", "signatures", "--no-json"];
@@ -48,7 +43,9 @@ export function checkSignatures(
     const details = errorMessage(error).replace(/^Error: /, "");
     const summary = INVALID_SIGNATURE_PATTERN.test(details)
       ? "npm reports an invalid signature or attestation. A package may have been tampered with."
-      : `the signature check failed. ${advice}`;
+      : "npm could not verify the package signatures.\n" +
+        "`install` and `update` have a --skip-signature-check option, for a trusted registry that " +
+        "provides no signatures.";
     throw new CliError(`${summary}\n${details}`);
   }
 }

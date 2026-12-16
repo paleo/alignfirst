@@ -241,10 +241,7 @@ async function ensureTarget(
   if (hasRelease(store, target)) return true;
   ctx.stderr.write(`alignfirst: adding the release ${target} to ${store.root}\n`);
   try {
-    await addRelease(store, target, runningRuntime(), ctx.env, {
-      skip: false,
-      skipAdvice: `To skip it, run \`alignfirst install ${target} --skip-signature-check\`.`,
-    });
+    await addRelease(store, target, runningRuntime(), ctx.env);
     return true;
   } catch (error) {
     const reason = toCliError(error).message;

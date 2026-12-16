@@ -313,11 +313,9 @@ describe("a failing signature check", () => {
       );
       writeFileSync(join(root, "dist", "cli.js"), "");
     });
-    vi.spyOn(packageManager, "checkSignatures").mockImplementation(
-      (_runtime, _dir, _env, advice) => {
-        throw new Error(advice);
-      },
-    );
+    vi.spyOn(packageManager, "checkSignatures").mockImplementation(() => {
+      throw new Error("<reason>\n<details>");
+    });
     return () => vi.restoreAllMocks();
   });
 
@@ -325,17 +323,26 @@ describe("a failing signature check", () => {
     { args: ["install", "--no-link"], version: packageVersion },
     { args: ["install", added], version: added },
     { args: ["update"], version: added },
-  ])("blocks $args and names the option that skips it", async ({ args, version }) => {
+  ])("blocks $args unless the option skips it", async ({ args, version }) => {
     rmSync(join(store.releases, version), { recursive: true, force: true });
     const blocked = await runMain(args, { cwd: home, home, env: {} });
     expect(blocked.code).toBe(1);
-    expect(blocked.stderr).toContain("--skip-signature-check");
+    expect(blocked.stderr).toContain("<reason>");
     expect(existsSync(releaseBin(store, version))).toBe(false);
 
     const skipping = [...args, "--skip-signature-check"];
     const skipped = await runMain(skipping, { cwd: home, home, env: {} });
     expect(skipped.code, skipped.stderr).toBe(0);
     expect(existsSync(releaseBin(store, version))).toBe(true);
+  });
+
+  it("appears in doctor with its reason after a background update", async () => {
+    const update = await runMain(["update"], { cwd: home, home, env: {} });
+    writeFileSync(store.updateLog, `${update.stdout}${update.stderr}`);
+    const doctor = await runMain(["doctor"], { cwd: home, home, env: {} });
+    const line = doctor.stdout.split("\n").find((text) => text.includes("<reason>"));
+    expect(line).toContain(added);
+    expect(doctor.stdout).not.toContain("<details>");
   });
 });
 

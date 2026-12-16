@@ -40,7 +40,7 @@ export async function runUpdate(ctx: CommandContext, args: string[]): Promise<nu
   try {
     await update(ctx, values["skip-signature-check"]);
   } catch (error) {
-    throw updateFailure(error);
+    throw toPrefixedCliError(error);
   }
   return 0;
 }
@@ -62,11 +62,7 @@ async function update(ctx: CommandContext, skipSignatureCheck: boolean): Promise
   const machinePin = peekReleaseSettings(ctx.home).cliVersion;
   const { previous, pruned } = await withStoreLock(store, () => {
     const { record, defaultVersion: previous } = requireInstall(store, ctx.runnerForm);
-    addReleaseUnderLock(store, latest, runtime, ctx.env, {
-      skip: skipSignatureCheck,
-      // `doctor` shows this error after a background update: the advice names the command.
-      skipAdvice: `To skip it, run \`${ctx.form} update --skip-signature-check\`.`,
-    });
+    addReleaseUnderLock(store, latest, runtime, ctx.env, { skipSignatureCheck });
     writeDefaultVersion(store, latest);
     writeInstallRecord(store, { ...record, runtime: installed });
     writeLauncher(store, installed);
@@ -107,10 +103,4 @@ function updateSkills(
     return;
   }
   ctx.stdout.write(`Pinned to ${machinePin}: the CLI and the skills stay on it.\n`);
-}
-
-/** The output of a failed update ends with a line that starts with `Error:`, for the diagnosis. */
-function updateFailure(error: unknown): CliError {
-  const [summary, ...details] = toPrefixedCliError(error).message.split("\n");
-  return new CliError([...details, summary].join("\n"));
 }
