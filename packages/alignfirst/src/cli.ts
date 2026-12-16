@@ -224,7 +224,7 @@ Install:
   ${ctx.runnerForm} install [<version>] [--no-link] [--with-skills]
   ${ctx.form} update
   ${ctx.form} uninstall
-  ${ctx.form} skills install [<name>...]
+  ${ctx.form} skills install [--commands] [--skill <name>]... [<name>...]
   ${ctx.form} skills update
   ${ctx.form} skills remove <name>... | --all
 

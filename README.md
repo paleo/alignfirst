@@ -26,7 +26,7 @@ The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on you
    npx -y alignfirst install --with-skills
    ```
 
-   With Bun: `bunx --bun alignfirst install --with-skills`.
+   Or install with Bun: `bunx --bun alignfirst install --with-skills`.
 
 2. Restart your coding agent, then ask it in your project:
 

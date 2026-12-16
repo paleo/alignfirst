@@ -147,9 +147,10 @@ async function setUpInstall(
     return { defaultVersion, entry, skills };
   });
   writeInstalled(ctx, store, { defaultVersion, runtime: installed, entry, noLink, withSkills });
-  writeInstallSkillsStep(ctx, skills);
+  writeInstallSkillsStep(ctx, skills, noLink);
   const pathStep = await preparePathStep(ctx, store, entry);
   writeNextSteps(ctx, [...pathStep, ...skillsNextStep(skills)]);
+  if (!noLink) writeOnboarding(ctx);
 }
 
 /** The installation takes a while: it says so first. */
@@ -224,8 +225,12 @@ function runInstallSkillsStep(ctx: CommandContext, withSkills: boolean): Install
   };
 }
 
-function writeInstallSkillsStep(ctx: CommandContext, step: InstallSkillsStep): void {
-  if (step.report !== undefined) writeSkillsStep(ctx, step.report);
+function writeInstallSkillsStep(
+  ctx: CommandContext,
+  step: InstallSkillsStep,
+  noLink: boolean,
+): void {
+  if (step.report !== undefined) writeSkillsStep(ctx, step.report, { showRestartReminder: noLink });
   if (step.warning !== undefined) ctx.stderr.write(`Warning: ${step.warning}\n`);
   if (step.untouched === true)
     ctx.stdout.write(
@@ -346,6 +351,14 @@ async function confirm(ctx: CommandContext, question: string): Promise<boolean> 
 function writeNextSteps(ctx: CommandContext, steps: string[]): void {
   if (steps.length === 0) return;
   ctx.stdout.write(`${["", "Next steps:", ...steps].join("\n")}\n`);
+}
+
+function writeOnboarding(ctx: CommandContext): void {
+  ctx.stdout.write(
+    "\nRestart your coding agent, open your project, and send:\n\n" +
+      `> Run \`${INSTALLED_FORM} setup guide\`. What can I set up for AlignFirst on this computer, ` +
+      "and in this project?\n",
+  );
 }
 
 /** Adds one exact release to an existing install, and changes nothing else. */

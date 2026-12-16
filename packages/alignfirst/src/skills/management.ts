@@ -4,8 +4,14 @@ import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { readDefaultVersion, storeOf } from "../install/store.js";
 import { settingsFilePath, settingsOf } from "../settings.js";
-import { callerInvocation, OPTIONAL_SKILLS, skillsCommand } from "../skills.js";
-import { listRemovableEntries, type NpxSkillsLock, readNpxSkillsLock } from "./npx-skills-lock.js";
+import {
+  callerInvocation,
+  DEFAULT_SKILLS,
+  OPTIONAL_SKILLS,
+  SKILLS_SOURCE,
+  skillsCommand,
+} from "../skills.js";
+import { type NpxSkillsLock, readNpxSkillsLock } from "./npx-skills-lock.js";
 
 /** Who manages the skills. Every skill flow obeys it. */
 export type SkillsManagement =
@@ -48,11 +54,6 @@ export function unmanagedReason(management: UnmanagedState): string {
     : `the npx skills lock ${management.lock.path} tracks AlignFirst skills`;
 }
 
-/**
- * The two ways out of a conflict, with the exact commands. AlignFirst never writes the lock:
- * `npx skills` removes what it tracks, then AlignFirst installs it again, with the skills that the
- * command in conflict was installing.
- */
 export function describeConflict(
   ctx: CommandContext,
   lock: NpxSkillsLock,
@@ -62,22 +63,36 @@ export function describeConflict(
     "remove",
     "--global",
     "--yes",
-    ...listRemovableEntries(lock),
+    ...lock.removalTargets,
   ]);
-  const installs = renderInstalls(ctx, [...lock.managedEntries, ...requested]);
-  return (
-    `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them. ` +
-    `Choose one: run \`${remove}\`, then ${installs}, to let AlignFirst manage ` +
-    `them; or set manageSkills: false in ${settingsFilePath(ctx.home)} to keep npx skills.`
+  const install = renderInstall(ctx, [...lock.managedEntries, ...requested]);
+  const lines = [
+    `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them.`,
+  ];
+  if (lock.removalTargets.includes(SKILLS_SOURCE))
+    lines.push(
+      `Removing ${SKILLS_SOURCE} removes every skill from that source, including ` +
+        "alignfirst-openclaw-setup if installed. AlignFirst will not reinstall it.",
+    );
+  const named = lock.removalTargets.filter((name) => lock.managedEntries.includes(name));
+  if (named.length > 0)
+    lines.push(
+      `The reinstall replaces these skills, even from other repositories: ${named.join(", ")}.`,
+    );
+  lines.push(
+    "To switch to AlignFirst, run:",
+    `    ${remove}`,
+    `    ${install}`,
+    `Otherwise, set "manageSkills": false in ${settingsFilePath(ctx.home)} to keep npx skills.`,
   );
+  return lines.join("\n");
 }
 
-/** The default set when `names` holds a skill of it, and the optional skills among `names`. */
-function renderInstalls(ctx: CommandContext, names: readonly string[]): string {
+function renderInstall(ctx: CommandContext, names: readonly string[]): string {
+  const args = [`${ctx.form} skills install`];
   const optional = OPTIONAL_SKILLS.filter((name) => names.includes(name));
-  const commands: string[] = [];
-  if (names.some((name) => !OPTIONAL_SKILLS.includes(name)))
-    commands.push(`${ctx.form} skills install`);
-  if (optional.length > 0) commands.push(`${ctx.form} skills install ${optional.join(" ")}`);
-  return commands.map((command) => `\`${command}\``).join(" and ");
+  if (optional.length > 0 && names.some((name) => DEFAULT_SKILLS.includes(name)))
+    args.push("--commands");
+  for (const name of optional) args.push("--skill", name);
+  return args.join(" ");
 }

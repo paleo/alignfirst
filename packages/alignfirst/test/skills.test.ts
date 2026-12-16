@@ -20,6 +20,19 @@ import { renderShippedSkill } from "../src/skills/shipped.js";
 import { makeTempDir, runMain, writeInstall, writeSettings } from "./helpers.js";
 
 const REPOSITORY_SKILLS = fileURLToPath(new URL("../../../skills", import.meta.url));
+const COMMAND_SET = [
+  "alspec",
+  "alplan",
+  "al",
+  "alcatchup",
+  "alcatchupaad",
+  "alcatchupspec",
+  "almerge",
+  "alreview",
+  "aldescription",
+  "alassistant",
+  "aldispatcher",
+].sort();
 
 const dirs: string[] = [];
 
@@ -47,7 +60,7 @@ describe("skills install", () => {
     const env = { CLAUDE_CONFIG_DIR: envDir };
 
     expect((await skills(home, ["install"], env)).code).toBe(0);
-    expect(installedSkills(home)).toEqual([...DEFAULT_SKILLS].sort());
+    expect(installedSkills(home)).toEqual(COMMAND_SET);
     for (const name of DEFAULT_SKILLS) {
       expect(readFileSync(skillFile(home, name), "utf8")).toBe(committedSkill(name));
       for (const directory of [join(home, ".claude"), envDir, profileDir])
@@ -57,6 +70,52 @@ describe("skills install", () => {
     expect((await skills(home, ["install", "alignfirst"], env)).code).toBe(0);
     expect(installedSkills(home)).toContain("alignfirst");
     expect(isLinked(profileDir, home, "alignfirst")).toBe(true);
+  });
+
+  it.each([
+    { args: ["--commands"], expected: COMMAND_SET },
+    {
+      args: ["--commands", "--skill", "alignfirst", "--skill", "paseo-alignfirst-workspace"],
+      expected: [...COMMAND_SET, "alignfirst", "paseo-alignfirst-workspace"],
+    },
+    { args: ["alignfirst"], expected: ["alignfirst"] },
+    { args: ["--skill", "alignfirst"], expected: ["alignfirst"] },
+    {
+      args: ["alignfirst", "--skill", "paseo-alignfirst-workspace", "--skill", "alignfirst"],
+      expected: ["alignfirst", "paseo-alignfirst-workspace"],
+    },
+  ])("installs exactly the selection for $args", async ({ args, expected }) => {
+    const home = installedHome();
+
+    const result = await skills(home, ["install", ...args]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(installedSkills(home)).toEqual(expected.toSorted());
+  });
+
+  it.each([
+    { args: ["--skill"] },
+    { args: ["--skill", "alignfirst", "--skill", "unknown-skill"] },
+    { args: ["--commands=alignfirst"] },
+  ])("rejects $args before installing any skill", async ({ args }) => {
+    const home = installedHome();
+
+    expect((await skills(home, ["install", ...args])).code).toBe(1);
+    expect(existsSync(join(home, ".agents", "skills"))).toBe(false);
+  });
+
+  it.each([
+    { args: ["update", "--commands"] },
+    { args: ["update", "--skill", "alspec"] },
+    { args: ["remove", "--all", "--commands"] },
+    { args: ["remove", "--all", "--skill", "alignfirst"] },
+  ])("rejects install options in $args without changing installed skills", async ({ args }) => {
+    const home = installedHome();
+    writeOutdatedSkill(home, "alspec");
+    writeOutdatedSkill(home, "alignfirst");
+
+    expect((await skills(home, args)).code).toBe(1);
+    expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
+    expect(readFileSync(skillFile(home, "alignfirst"), "utf8")).toBe("outdated\n");
   });
 
   it("replaces a directory that holds the path of a link", async () => {
@@ -119,9 +178,16 @@ describe("skills install", () => {
 });
 
 describe("in conflict with npx skills", () => {
-  it.each([{ args: ["install"] }, { args: ["remove", "--all"] }])(
-    "fails on $args, changes nothing and gives the commands that end the conflict",
-    async ({ args }) => {
+  it.each([
+    { args: ["install", "--skill", "alignfirst"], outsideSource: {}, targets: "paleo/alignfirst" },
+    {
+      args: ["remove", "--all"],
+      outsideSource: { alplan: { source: "another/repo" }, almerge: {}, alreview: null },
+      targets: "paleo/alignfirst alplan almerge alreview",
+    },
+  ])(
+    "fails on $args and reports how to migrate without writing",
+    async ({ args, outsideSource, targets }) => {
       const home = installedHome();
       writeOutdatedSkill(home, "alspec");
       const path = writeLock(home, {
@@ -129,30 +195,80 @@ describe("in conflict with npx skills", () => {
         skills: {
           alspec: { source: "paleo/alignfirst" },
           other: { source: "someone/else" },
+          "paseo-alignfirst-workspace": { source: "paleo/alignfirst" },
           alignfirst: { source: "paleo/alignfirst" },
           aligndev: { source: "paleo/alignfirst" },
+          ...outsideSource,
         },
       });
       const before = readFileSync(path, "utf8");
 
       const result = await skills(home, args);
       expect(result.code).toBe(1);
-      expect(result.stderr).toContain("skills remove --global --yes alspec alignfirst aligndev`");
-      expect(result.stderr).toContain("alignfirst skills install`");
-      expect(result.stderr).toContain("alignfirst skills install alignfirst`");
+      expect(migrationCommands(result.stderr)).toEqual([
+        `npx -y skills remove --global --yes ${targets}`,
+        "alignfirst skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace",
+      ]);
       expect(readFileSync(path, "utf8")).toBe(before);
       expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
+      expect(installedSkills(home)).toEqual(["alspec"]);
     },
   );
 
-  it("gives the install of the default set when it meets a lock that tracks only an optional skill", async () => {
-    const home = installedHome();
-    writeLock(home, lockWith("alignfirst"));
+  it.each([
+    { args: ["install"], selection: "--commands --skill alignfirst" },
+    { args: ["install", "alignfirst"], selection: "--skill alignfirst" },
+  ])(
+    "preserves the selection of $args in an optional-only conflict",
+    async ({ args, selection }) => {
+      const home = installedHome();
+      writeLock(home, lockWith("alignfirst"));
 
-    const result = await skills(home, ["install"]);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain("alignfirst skills install`");
-    expect(result.stderr).toContain("alignfirst skills install alignfirst`");
+      const result = await skills(home, args);
+      expect(result.code).toBe(1);
+      expect(migrationCommands(result.stderr)).toEqual([
+        "npx -y skills remove --global --yes paleo/alignfirst",
+        `alignfirst skills install ${selection}`,
+      ]);
+    },
+  );
+
+  it("uses names when no managed entry comes from the AlignFirst source", async () => {
+    const home = installedHome();
+    writeOutdatedSkill(home, "alspec");
+    const path = writeLock(home, {
+      version: 3,
+      skills: {
+        alspec: { source: "another/repo" },
+        aligndev: { source: "paleo/alignfirst" },
+        "alignfirst-openclaw-setup": { source: "paleo/alignfirst" },
+      },
+    });
+    const before = readFileSync(path, "utf8");
+
+    const result = await skills(home, ["update"]);
+    expect(result.code).toBe(0);
+    expect(migrationCommands(result.stderr)).toEqual([
+      "npx -y skills remove --global --yes alspec aligndev",
+      "alignfirst skills install",
+    ]);
+    expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  it("updates managed skills when the lock tracks only outside and former skills", async () => {
+    const home = installedHome();
+    writeOutdatedSkill(home, "alspec");
+    writeLock(home, {
+      version: 3,
+      skills: {
+        aligndev: { source: "paleo/alignfirst" },
+        "alignfirst-openclaw-setup": { source: "paleo/alignfirst" },
+      },
+    });
+
+    expect((await skills(home, ["update"])).code).toBe(0);
+    expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe(committedSkill("alspec"));
   });
 });
 
@@ -168,11 +284,6 @@ describe("skills update", () => {
 
   it.each([
     ["conflict", (home: string) => writeLock(home, lockWith("alspec"))],
-    [
-      "conflict with an entry of another source",
-      (home: string) =>
-        writeLock(home, { version: 3, skills: { alspec: { source: "another/repo" } } }),
-    ],
     ["disabled", (home: string) => writeSettings(home, { manageSkills: false })],
     [
       "default release of another version",
@@ -243,6 +354,13 @@ function makeDir(home: string, name: string): string {
 
 function skills(home: string, args: string[], env: NodeJS.ProcessEnv = {}) {
   return runMain(["skills", ...args], { cwd: home, home, env });
+}
+
+function migrationCommands(stderr: string): string[] {
+  return stderr
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => /^(?:npx -y skills remove|alignfirst skills install)\b/.test(line));
 }
 
 function skillFile(home: string, name: string): string {

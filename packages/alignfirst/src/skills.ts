@@ -36,12 +36,13 @@ export const OPTIONAL_SKILLS: readonly string[] = ["alignfirst", "paseo-alignfir
 /** Installed by AlignFirst; `alignfirst-openclaw-setup` stays outside. */
 export const MANAGED_SKILLS: readonly string[] = [...DEFAULT_SKILLS, ...OPTIONAL_SKILLS];
 
+export const SKILLS_SOURCE = "paleo/alignfirst";
 export const SKILLS_UPDATE_ARGS: readonly string[] = [
   "update",
   "--global",
   "--yes",
   "--source",
-  "paleo/alignfirst",
+  SKILLS_SOURCE,
 ];
 
 const SKILL_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"] as const;

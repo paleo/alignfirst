@@ -41,6 +41,10 @@ export interface SkippedItem {
   reason: string;
 }
 
+export interface SkillsReportOptions {
+  showRestartReminder?: boolean;
+}
+
 export function emptyReport(): SkillsReport {
   return { skills: [], claudeDirectories: [], skipped: [], failures: [], warnings: [] };
 }
@@ -50,12 +54,20 @@ export function skippedReport(reason: string, warnings: readonly string[] = []):
 }
 
 /** The report on stdout, then its warnings on stderr. */
-export function writeSkillsReport(ctx: CommandContext, report: SkillsReport): void {
-  ctx.stdout.write(`${renderReport(ctx.home, report).join("\n")}\n`);
+export function writeSkillsReport(
+  ctx: CommandContext,
+  report: SkillsReport,
+  options: SkillsReportOptions = {},
+): void {
+  ctx.stdout.write(`${renderReport(ctx.home, report, options).join("\n")}\n`);
   for (const warning of report.warnings) ctx.stderr.write(`Warning: ${warning}\n`);
 }
 
-function renderReport(home: string, report: SkillsReport): string[] {
+function renderReport(
+  home: string,
+  report: SkillsReport,
+  { showRestartReminder = true }: SkillsReportOptions,
+): string[] {
   if (report.skippedReason !== undefined) return [`Skills skipped: ${report.skippedReason}.`];
   return [
     "Skills, default variant (it calls `alignfirst`):",
@@ -64,7 +76,9 @@ function renderReport(home: string, report: SkillsReport): string[] {
     `Codex, Pi, Grok Build, and the Antigravity App and CLI read ${canonicalSkillsRoot(home)} without a link.`,
     ...renderItems("Skipped:", report.skipped),
     ...renderItems("Failed:", report.failures),
-    ...(hasChanges(report) ? ["Restart the running agents to load the changes."] : []),
+    ...(showRestartReminder && hasChanges(report)
+      ? ["Restart the running agents to load the changes."]
+      : []),
   ];
 }
 

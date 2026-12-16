@@ -5,7 +5,7 @@ import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage, isNodeError } from "../errors.js";
 import { isPlainObject } from "../json-shape.js";
-import { MANAGED_SKILLS } from "../skills.js";
+import { MANAGED_SKILLS, SKILLS_SOURCE } from "../skills.js";
 
 // compat(aligndev): remove in v1
 const LEGACY_SKILL = "aligndev";
@@ -15,19 +15,33 @@ export interface NpxSkillsLock {
   path: string;
   /** The keys of its `skills` object that name a managed skill, whatever their source. */
   managedEntries: string[];
-  /** It also tracks the former `aligndev` skill, which creates no conflict. */
-  tracksLegacySkill: boolean;
+  /** What `npx skills remove` must remove to end a conflict. */
+  removalTargets: string[];
 }
 
 export function readNpxSkillsLock(ctx: Pick<CommandContext, "home" | "env">): NpxSkillsLock {
   const path = lockPath(ctx);
   const skills = readDocument(path)?.skills;
-  const names = isPlainObject(skills) ? Object.keys(skills) : [];
-  return {
-    path,
-    managedEntries: names.filter((name) => MANAGED_SKILLS.includes(name)),
-    tracksLegacySkill: names.includes(LEGACY_SKILL),
-  };
+  if (!isPlainObject(skills)) return { path, managedEntries: [], removalTargets: [] };
+  const managedEntries = Object.keys(skills).filter((name) => MANAGED_SKILLS.includes(name));
+  return { path, managedEntries, removalTargets: removalTargetsOf(skills, managedEntries) };
+}
+
+function removalTargetsOf(skills: Record<string, unknown>, managedEntries: string[]): string[] {
+  if (managedEntries.length === 0) return [];
+  const uncovered = managedEntries.filter((name) => !isAlignFirstSource(skills[name]));
+  const sourceWide = uncovered.length < managedEntries.length;
+  const targets = sourceWide ? [SKILLS_SOURCE, ...uncovered] : uncovered;
+  if (
+    Object.hasOwn(skills, LEGACY_SKILL) &&
+    !(sourceWide && isAlignFirstSource(skills[LEGACY_SKILL]))
+  )
+    targets.push(LEGACY_SKILL);
+  return targets;
+}
+
+function isAlignFirstSource(entry: unknown): boolean {
+  return isPlainObject(entry) && entry.source === SKILLS_SOURCE;
 }
 
 function lockPath({ home, env }: Pick<CommandContext, "home" | "env">): string {
@@ -48,9 +62,4 @@ function readDocument(path: string): Record<string, unknown> | undefined {
   }
   if (isPlainObject(value)) return value;
   throw new CliError(`Error: the npx skills lock ${path} holds no JSON object.`);
-}
-
-/** The skills that `npx skills` must remove to end the conflict, the former `aligndev` with them. */
-export function listRemovableEntries(lock: NpxSkillsLock): string[] {
-  return lock.tracksLegacySkill ? [...lock.managedEntries, LEGACY_SKILL] : lock.managedEntries;
 }

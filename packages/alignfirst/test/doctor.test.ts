@@ -290,19 +290,29 @@ describe("doctor managed skills", () => {
         );
       },
       level: "warn",
+      adviseExternalUpdate: false,
     },
     {
       state: "an info when manageSkills is false",
       setUp: (home: string) => writeSettings(home, { manageSkills: false }),
       level: "info",
+      adviseExternalUpdate: true,
     },
-  ])("reports the management state first: $state", async ({ setUp, level }) => {
-    const home = temp();
-    writeInstall(home);
-    setUp(home);
-    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-    expect(levelOf(result.stdout, "] Skills: ")).toBe(level);
-  });
+  ])(
+    "reports the management state first: $state",
+    async ({ setUp, level, adviseExternalUpdate }) => {
+      const home = temp();
+      writeInstall(home);
+      installSkill(join(home, ".agents", "skills"), "alspec", "4.0.1");
+      setUp(home);
+      const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+      expect(levelOf(result.stdout, "] Skills: ")).toBe(level);
+      expect(levelOf(result.stdout, "alspec 4.0.1")).toBe("warn");
+      expect(result.stdout.includes("npx -y skills update --global --yes")).toBe(
+        adviseExternalUpdate,
+      );
+    },
+  );
 });
 
 /** A CLI install with the default skills, linked into `~/.claude`. */
