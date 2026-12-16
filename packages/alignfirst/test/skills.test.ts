@@ -214,7 +214,7 @@ describe("in conflict with npx skills", () => {
       expect(result.code).toBe(1);
       expect(migrationCommands(result.stderr)).toEqual([
         `npx -y skills remove --global --yes ${targets}`,
-        "alignfirst skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace",
+        `${storeOf(home).launcher} skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace`,
       ]);
       expect(readFileSync(path, "utf8")).toBe(before);
       expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
@@ -235,7 +235,7 @@ describe("in conflict with npx skills", () => {
       expect(result.code).toBe(1);
       expect(migrationCommands(result.stderr)).toEqual([
         "npx -y skills remove --global --yes alignfirst",
-        `alignfirst skills install ${selection}`,
+        `${storeOf(home).launcher} skills install ${selection}`,
       ]);
     },
   );
@@ -257,11 +257,28 @@ describe("in conflict with npx skills", () => {
     expect(result.code).toBe(0);
     expect(migrationCommands(result.stderr)).toEqual([
       "npx -y skills remove --global --yes alspec aligndev",
-      "alignfirst skills install",
+      `${storeOf(home).launcher} skills install`,
     ]);
     expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
     expect(readFileSync(path, "utf8")).toBe(before);
   });
+
+  it.each([{ args: ["doctor"] }, { args: ["setup", "status"] }])(
+    "$args reports the conflict without migration commands when settings block reinstall",
+    async ({ args }) => {
+      const { home, env } = homeWithLauncher();
+      const lock = writeLock(home, lockWith("alignfirst"));
+      const settings = join(home, ".alignfirst", "settings.json");
+      writeFileSync(settings, "{");
+
+      const result = await runMain(args, { cwd: home, home, env });
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain(lock);
+      expect(result.stdout).toContain(settings);
+      expect(migrationCommands(result.stdout)).toEqual([]);
+      expect(result.stdout).toContain("alignfirst setup guide settings");
+    },
+  );
 
   it("updates managed skills when the lock tracks only outside and former skills", async () => {
     const home = installedHome();
@@ -374,11 +391,11 @@ function skills(home: string, args: string[], env: NodeJS.ProcessEnv = {}) {
   return runMain(["skills", ...args], { cwd: home, home, env });
 }
 
-function migrationCommands(stderr: string): string[] {
-  return stderr
+function migrationCommands(output: string): string[] {
+  return output
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => /^(?:npx -y skills remove|alignfirst skills install)\b/.test(line));
+    .filter((line) => /\bskills (?:remove|install)\b/.test(line));
 }
 
 function skillFile(home: string, name: string): string {

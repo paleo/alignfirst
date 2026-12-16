@@ -109,13 +109,13 @@ The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is s
 
 AlignFirst reads the `npx skills` lock and never writes it. `describeConflict` in `management.ts` provides the diagnostic for `doctor`, `setup status`, `install`, `skills update`, and the `skills install` and `skills remove` errors. The CLI updater relays the incoming release's diagnostic, except under a different machine pin; see [Updater](cli-installation.md#updater). `uninstall` reports why it skipped the skills. During a conflict, inspection reports installed versions and missing skills but omits external update advice.
 
-The diagnostic lists each conflicting lock entry by name. It prints two commands only if the installed launcher can start the release reporting the conflict directly, and that release is selected for global calls. It uses `alignfirst` if the first match on `PATH` is the verified launcher, otherwise the launcher's absolute path, shell-quoted as needed.
+The diagnostic lists each conflicting lock entry by name. It prints the migration commands only when the settings file is valid and the installed launcher can directly start the reporting release selected for global calls. Reinstall uses the launcher's absolute path, shell-quoted as needed.
 
-For example, if the lock tracks `alspec` and both optional skills and the verified launcher is first on `PATH`:
+For example, if the lock tracks `alspec` and both optional skills:
 
 ```sh
 npx -y skills remove --global --yes alspec alignfirst paseo-alignfirst-workspace
-alignfirst skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
+/home/me/.alignfirst/install/bin/alignfirst skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
 ```
 
 Removal names only the conflicting skills and the former `aligndev` if tracked, regardless of source. It preserves `alignfirst-openclaw-setup` and all unrelated skills. Before removal, ensure updates to the `skills` lock are enabled. If disabled, set `lockfile: true` in the `skills` config.

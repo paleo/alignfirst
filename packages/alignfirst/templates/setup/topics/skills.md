@@ -54,7 +54,7 @@ To let AlignFirst manage the skills, review the two commands in the diagnostic w
 
 Before removal, ensure the `skills` lock can be updated. If updates are disabled, obtain approval to set `lockfile: true` in the `skills` config. If the user keeps lock updates disabled, stop before removal.
 
-Use the reinstall command as printed. It uses the verified launcher on `PATH` or its absolute path. If the launcher cannot start the release reporting the conflict directly, or a machine pin selects a different release, the diagnostic gives no migration commands. Resolve that issue and rerun the diagnostic before removing anything.
+Use the reinstall command as printed. It runs the verified launcher by absolute path. The diagnostic omits both migration commands if settings are invalid or the launcher cannot start the reporting release for global calls. Fix the reported issue and rerun the diagnostic before removing anything.
 
 To keep `npx skills`, obtain approval to set `"manageSkills": false` instead. After a migration, ignore the `--discover` tip in `npx skills update` for these skills: installing them again through `npx skills` brings back the conflict.
 

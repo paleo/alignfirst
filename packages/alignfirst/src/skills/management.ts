@@ -2,9 +2,9 @@ import { createCommand, renderCommand } from "@alignfirst/docmap/invocation";
 
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
-import { findBinaryOnPath, isExecutable, runsLauncher } from "../install/launcher.js";
+import { isExecutable } from "../install/launcher.js";
 import { hasRelease, readDefaultVersion, readInstall, storeOf } from "../install/store.js";
-import { settingsFilePath, settingsOf } from "../settings.js";
+import { invalidSettingsFile, settingsFilePath, settingsOf } from "../settings.js";
 import { callerInvocation, DEFAULT_SKILLS, OPTIONAL_SKILLS, skillsCommand } from "../skills.js";
 import { type NpxSkillsLock, readNpxSkillsLock } from "./npx-skills-lock.js";
 
@@ -55,6 +55,13 @@ export function describeConflict(
   requested: readonly string[] = [],
 ): string {
   const summary = `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them.`;
+  const settingsProblem = invalidSettingsFile(ctx);
+  if (settingsProblem !== undefined)
+    return [
+      summary,
+      `Leave the skills in place: ${settingsProblem}.`,
+      `Repair the settings (see \`${ctx.form} setup guide settings\`), then rerun the diagnostic.`,
+    ].join("\n");
   const keep = `To keep npx skills, set "manageSkills": false in ${settingsFilePath(ctx.home)}.`;
   const otherRelease = otherReleaseReason(ctx);
   const launcher = otherRelease === undefined ? migrationLauncher(ctx) : undefined;
@@ -95,10 +102,7 @@ function migrationLauncher(ctx: CommandContext): string | undefined {
     !isExecutable(store.launcher)
   )
     return;
-  const binary = findBinaryOnPath(ctx.env.PATH ?? "");
-  return binary !== undefined && runsLauncher(binary, store.launcher)
-    ? "alignfirst"
-    : store.launcher;
+  return store.launcher;
 }
 
 function renderInstall(launcher: string, names: readonly string[]): string {
