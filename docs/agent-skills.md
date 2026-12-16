@@ -23,7 +23,7 @@ The CLI manages thirteen skills, in two sets (`DEFAULT_SKILLS` and `OPTIONAL_SKI
 | Default | `alspec`, `alplan`, `al`, `alcatchup`, `alcatchupaad`, `alcatchupspec`, `almerge`, `alreview`, `aldescription`, `alassistant`, `aldispatcher` |
 | Optional | `alignfirst`, `paseo-alignfirst-workspace` |
 
-Bare `alignfirst skills install` and `alignfirst skills install --commands` both select the eleven default commands. `--commands` takes no value. Name skills with repeated `--skill <name>` options, positional arguments, or both. With names and no `--commands`, only the named skills are selected. In all cases the CLI also refreshes installed skills and repairs their links.
+Bare `alignfirst skills install` and `alignfirst skills install --commands` both select the eleven default commands. `--commands` takes no value. `skills install` and `skills remove` take skill names only through the repeatable `--skill <name>`. With names and no `--commands`, only the named skills are selected. In all cases the CLI also refreshes installed skills and repairs their links.
 
 Each skill except `paseo-alignfirst-workspace` runs a command of the `alignfirst` package. `alassistant` starts the AlignFirst Assistant through `alignfirst assistant guide`. `aldispatcher` runs the same command, and its text carries the user's request to dispatch tickets: the entry guide then routes the session to the dispatcher guide.
 

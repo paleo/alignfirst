@@ -38,19 +38,18 @@ export async function runSkills(ctx: CommandContext, args: string[]): Promise<nu
 
 function renderUsage(ctx: CommandContext): string {
   return `Usage:
-  ${ctx.form} skills install [--commands] [--skill <name>]... [<name>...]
+  ${ctx.form} skills install [--commands] [--skill <name>]...
   ${ctx.form} skills update
-  ${ctx.form} skills remove <name>... | --all
+  ${ctx.form} skills remove --skill <name>... | --all
 
 install  Installs the named skills, or the command set without a name, then updates every
          installed skill. --commands takes no argument and installs the same command set
          as a bare ${ctx.form} skills install.
-         Use --skill <name> once per skill, or pass names as positional arguments.
 update   Rewrites the installed skills from the text shipped in the running CLI, and repairs
          their links. It installs no skill, fetches nothing, and leaves the CLI release unchanged.
 remove   Removes the named skills, or every installed one with --all, and their links.
 
-To install the command set and both optional skills:
+Repeat --skill to name several skills. To install the command set and both optional skills:
   ${ctx.form} skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
 
 The skills are written to ~/.agents/skills, in the variant that calls \`alignfirst\`, and linked
@@ -97,8 +96,6 @@ async function runSkillsUpdate(
 ): Promise<number> {
   const parsed = parseSkillsArgs(args, usage, "update");
   if (parsed.help) return writeUsage(ctx, usage);
-  if (parsed.names.length > 0)
-    throw new CliError(`Unexpected argument: ${parsed.names[0]}\n\n${usage}`);
   return runUnderLock(ctx, { requiresInstall: true }, () => refreshSkills(ctx, []));
 }
 
@@ -110,7 +107,7 @@ async function runSkillsRemove(
   const parsed = parseSkillsArgs(args, usage, "remove");
   if (parsed.help) return writeUsage(ctx, usage);
   if (parsed.all === parsed.names.length > 0)
-    throw new CliError(`Error: name the skills to remove, or pass --all.\n\n${usage}`);
+    throw new CliError(`Error: name the skills to remove with --skill, or pass --all.\n\n${usage}`);
   assertManagedNames(parsed.names);
   return runUnderLock(ctx, { requiresInstall: false }, () => {
     assertManaging(ctx);
@@ -143,14 +140,16 @@ function parseSkillsArgs(
       allowPositionals: true,
     } as const),
   );
+  if (positionals.length > 0)
+    throw new CliError(`Unexpected argument: ${positionals[0]}\n\n${usage}`);
   if (command !== "remove" && values.all === true)
     throw new CliError(`Unexpected option: --all\n\n${usage}`);
   if (command !== "install" && values.commands === true)
     throw new CliError(`Unexpected option: --commands\n\n${usage}`);
-  if (command !== "install" && values.skill !== undefined)
+  if (command === "update" && values.skill !== undefined)
     throw new CliError(`Unexpected option: --skill\n\n${usage}`);
   return {
-    names: [...positionals, ...(values.skill ?? [])],
+    names: values.skill ?? [],
     all: values.all ?? false,
     commands: values.commands ?? false,
     help: values.help,

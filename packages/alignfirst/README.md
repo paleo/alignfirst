@@ -46,14 +46,12 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity and Grok Build. They call the installed CLI, and `alignfirst install --with-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
 
 ```sh
-alignfirst skills install [--commands] [--skill <name>]... [<name>...]
-alignfirst skills update
-alignfirst skills remove <name>... | --all
+alignfirst skills install                  # install the eleven commands, and update the installed skills
+alignfirst skills update                   # update the installed skills, offline
+alignfirst skills remove --skill <name>    # or --all
 ```
 
-`--commands` selects the same eleven commands as a bare `alignfirst skills install`. Each `--skill` takes one name and can be repeated. Positional names still work and can be combined with `--skill`. If you give names without `--commands`, only those names are selected for installation. Both `install` and `update` refresh installed skills and repair their links.
-
-If `npx skills` tracks a managed skill, AlignFirst leaves your skills unchanged. Run `alignfirst doctor` for migration instructions, or set `"manageSkills": false` in `~/.alignfirst/settings.json` to keep using another manager.
+To add an optional skill, name it: `alignfirst skills install --skill alignfirst`. Add `--commands` to install the eleven commands in the same call.
 
 ### The `npx` variant
 
@@ -201,7 +199,7 @@ Run `alignfirst --help` for command usage or `alignfirst guide` to choose a prot
 Install the `alignfirst` skill when a project's `AGENTS.md` does not run `alignfirst context`; it lets the agent recognize a protocol named in prose:
 
 ```sh
-alignfirst skills install alignfirst
+alignfirst skills install --skill alignfirst
 ```
 
 ## Upgrade from v1, v2, v3, or v4

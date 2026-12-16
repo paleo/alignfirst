@@ -3,7 +3,7 @@
 The user works in Paseo when the `PASEO_AGENT_ID` environment variable is set, or when they say so. Recommend the global `paseo-alignfirst-workspace` skill. With the user's approval, install it:
 
 ```sh
-{{CMD}} skills install paseo-alignfirst-workspace
+{{CMD}} skills install --skill paseo-alignfirst-workspace
 ```
 
 It requires the installed CLI; see `{{CMD}} setup guide skills`. Recommend adding this line to the system prompt in Paseo's settings:

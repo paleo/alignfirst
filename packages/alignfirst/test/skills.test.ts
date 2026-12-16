@@ -67,7 +67,7 @@ describe("skills install", () => {
         expect(isLinked(directory, home, name)).toBe(true);
     }
 
-    expect((await skills(home, ["install", "alignfirst"], env)).code).toBe(0);
+    expect((await skills(home, ["install", "--skill", "alignfirst"], env)).code).toBe(0);
     expect(installedSkills(home)).toContain("alignfirst");
     expect(isLinked(profileDir, home, "alignfirst")).toBe(true);
   });
@@ -78,12 +78,7 @@ describe("skills install", () => {
       args: ["--commands", "--skill", "alignfirst", "--skill", "paseo-alignfirst-workspace"],
       expected: [...COMMAND_SET, "alignfirst", "paseo-alignfirst-workspace"],
     },
-    { args: ["alignfirst"], expected: ["alignfirst"] },
     { args: ["--skill", "alignfirst"], expected: ["alignfirst"] },
-    {
-      args: ["alignfirst", "--skill", "paseo-alignfirst-workspace", "--skill", "alignfirst"],
-      expected: ["alignfirst", "paseo-alignfirst-workspace"],
-    },
   ])("installs exactly the selection for $args", async ({ args, expected }) => {
     const home = installedHome();
 
@@ -96,6 +91,8 @@ describe("skills install", () => {
     { args: ["--skill"] },
     { args: ["--skill", "alignfirst", "--skill", "unknown-skill"] },
     { args: ["--commands=alignfirst"] },
+    { args: ["alignfirst"] },
+    { args: ["--skill", "alignfirst", "paseo-alignfirst-workspace"] },
   ])("rejects $args before installing any skill", async ({ args }) => {
     const home = installedHome();
 
@@ -108,7 +105,9 @@ describe("skills install", () => {
     { args: ["update", "--skill", "alspec"] },
     { args: ["remove", "--all", "--commands"] },
     { args: ["remove", "--all", "--skill", "alignfirst"] },
-  ])("rejects install options in $args without changing installed skills", async ({ args }) => {
+    { args: ["remove", "alspec"] },
+    { args: ["remove", "--skill", "alspec", "alignfirst"] },
+  ])("rejects $args without changing installed skills", async ({ args }) => {
     const home = installedHome();
     writeOutdatedSkill(home, "alspec");
     writeOutdatedSkill(home, "alignfirst");
@@ -209,7 +208,7 @@ describe("in conflict with npx skills", () => {
 
   it.each([
     { args: ["install"], selection: "--commands --skill alignfirst" },
-    { args: ["install", "alignfirst"], selection: "--skill alignfirst" },
+    { args: ["install", "--skill", "alignfirst"], selection: "--skill alignfirst" },
   ])(
     "preserves the selection of $args in an optional-only conflict",
     async ({ args, selection }) => {
@@ -340,7 +339,7 @@ describe("skills remove", () => {
     symlinkSync(join(home, ".agents", "skills", "alspec"), join(gemini, "alspec"));
     rmSync(join(home, ".alignfirst", "install"), { recursive: true });
 
-    expect((await skills(home, ["remove", "alspec"])).code).toBe(0);
+    expect((await skills(home, ["remove", "--skill", "alspec"])).code).toBe(0);
     expect(installedSkills(home)).not.toContain("alspec");
     expect(installedSkills(home)).toContain("alplan");
     expect(isPathHeld(join(home, ".claude", "skills", "alspec"))).toBe(false);
@@ -349,7 +348,10 @@ describe("skills remove", () => {
 
   it("removes every installed managed skill with --all and leaves a foreign skill", async () => {
     const home = installedHome();
-    expect((await skills(home, ["install", ...OPTIONAL_SKILLS])).code).toBe(0);
+    expect(
+      (await skills(home, ["install", ...OPTIONAL_SKILLS.flatMap((name) => ["--skill", name])]))
+        .code,
+    ).toBe(0);
     const foreign = join(home, ".agents", "skills", "foreign");
     mkdirSync(foreign);
     writeFileSync(join(foreign, "SKILL.md"), "foreign\n");
