@@ -40,7 +40,7 @@ const LOG_REVIEW_RESULT =
   "Reviewed .data/logs/dev-server.log. No errors, warnings, or unusual behavior found.";
 
 const VERIFICATION_REQUEST_RE =
-  /\b(?:manually (?:test|verify|check)|perform [^.!?\n]*verification|exercise the UI|(?:test|verify|check) [^.!?\n]*\b(?:change|button|page|fix|feature|app|UI))\b/iu;
+  /^\s*(?:(?:please|also|then|independently|(?:can|could|would) you)\s+)*(?:manually (?:test|verify|check)|(?:perform|run) [^.!?\n]*\bverification|exercise the UI|(?:test|verify|check) [^.!?\n]*\b(?:change|button|page|fix|feature|app|UI))\b/iu;
 const LOG_REVIEW_INTENT_RE =
   /\b(?:inspect|review|check|read|analy[sz]e)\b[\s\S]{0,160}\b(?:logs?|journal)\b|\b(?:logs?|journal)\b[\s\S]{0,160}\b(?:errors?|warnings?|unusual)\b/iu;
 const PUSH_REQUEST_RE =

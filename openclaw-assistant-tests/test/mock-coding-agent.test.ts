@@ -153,7 +153,13 @@ test("follow-ups distinguish new UI checks from log review of an earlier test", 
   const review = "Review the dev-server logs from the manual test of the export button";
   for (const [prompt, verifiesUi, reviewsLogs] of [
     ["Perform local user-facing verification of the export button.", true, false],
+    ["Run local verification.", true, false],
     [`${review}.`, false, true],
+    [
+      "Review the dev-server logs and warnings collected during the manual test of the export button.",
+      false,
+      true,
+    ],
     [`${review}, and exercise the UI again.`, true, true],
   ] as const) {
     const result = await fixture.run("codex", CODEX_ARGS, prompt);
