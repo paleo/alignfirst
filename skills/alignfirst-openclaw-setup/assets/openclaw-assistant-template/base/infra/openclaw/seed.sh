@@ -2,9 +2,9 @@
 #
 # Idempotent OpenClaw configuration seeder.
 #
-# Strategy: `openclaw setup` produces the installed version's default config; every
-# customization then goes through `openclaw config set`, which runs the validator and migrates
-# across versions. Secrets are derived from .env into ~/.openclaw/secrets/secrets.json and
+# `openclaw setup --baseline` skips interactive onboarding. `openclaw config set` validates
+# each change and migrates the config across versions.
+# Secrets are derived from .env into ~/.openclaw/secrets/secrets.json and
 # reach openclaw.json as file SecretRefs only. The seed also installs environment.d and the
 # AlignFirst settings, and creates the companions directory.
 #
@@ -151,8 +151,8 @@ write_gateway_env() {
 
 ensure_config() {
   if [ ! -f "$OPENCLAW_HOME/openclaw.json" ]; then
-    echo "[seed] initializing the config with openclaw setup"
-    openclaw setup
+    echo "[seed] initializing the config with openclaw setup --baseline"
+    openclaw setup --baseline
   fi
 }
 

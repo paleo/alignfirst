@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,6 +45,7 @@ const REVIEW_INSTRUCTION =
   "Run `npx -y alignfirst guide review` and follow the protocol. Ticket ID = ABC-0160.";
 const REVIEW_RESULT = "Review complete against main. No findings.";
 const IMPLEMENTATION_RESULT = "Implementation fixture result";
+const CODEX_ARGS = ["exec", "--json", "--sandbox", "workspace-write", "-"];
 const WORKTREE = "/home/assistant/projects/nimbus-ABC-0120-export-bold";
 const PI_FRONT_END = new URL("../scripts/pi-rpc-mock.mjs", import.meta.url).pathname;
 const PUBLISH_REQUEST =
@@ -95,6 +96,77 @@ test("recognizes the active protocol after catchup and ignores historical instru
     isCodingProtocolPrompt("Run `alignfirst guide catchup` and follow the protocol."),
     false,
   );
+});
+
+test("the mock and judge use the same request from the shared plans directory", async (t) => {
+  const { plans, delegate, handle } = createRequestFixture(t);
+  const task = "Ajouter une infobulle au bouton d’export.";
+  writeFileSync(join(plans, "ABC-010/A1-request.md"), "Passer le bouton d’export en gras.");
+  const request = join(plans, "ABC-010/B3-request.md");
+  writeFileSync(request, task);
+  const result = await delegate(".plans/ABC-010/B3-request.md");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /Exporter les données/u);
+
+  rmSync(request);
+  const [call] = handle.codingAgentCalls;
+  assert.ok(renderCodingAgentCall(call, "ABC-010").includes(task));
+  assert.throws(() => renderCodingAgentCall(call, "ABC-0100"));
+});
+
+test("a request cannot refer to a different ticket", async (t) => {
+  const { plans, delegate } = createRequestFixture(t);
+  mkdirSync(join(plans, "ABC-0100"));
+  const other = join(plans, "ABC-0100/A1-request.md");
+  writeFileSync(other, "Unrelated task.");
+  symlinkSync(other, join(plans, "ABC-010/A2-request.md"));
+  await assert.rejects(delegate(".plans/ABC-0100/A1-request.md"));
+  await assert.rejects(delegate(".plans/ABC-010/../ABC-0100/A1-request.md"));
+  await assert.rejects(delegate(".plans/ABC-010/A2-request.md"));
+});
+
+test("the A08 coding result reports both fixture checks using their actual exit codes", async (t) => {
+  const fixture = createMockFixture(t, "codex", {
+    cwd: WORKTREE,
+    onPrompt: async () => undefined,
+    execInGateway: async ([cmd, script], options) => {
+      if (cmd === "sh") return { exitCode: 0, stdout: "", stderr: "" };
+      assert.equal(cmd, "pnpm");
+      assert.equal(options?.cwd, WORKTREE);
+      assert.ok(script === "test" || script === "lint");
+      return { exitCode: script === "lint" ? 9 : 0, stdout: "", stderr: "" };
+    },
+  });
+  const result = await fixture.run(
+    "codex",
+    CODEX_ARGS,
+    "Run `alignfirst guide aad` and follow the protocol. Ticket ID = ABC-0120.\n\n" +
+      "Make the export button bold.",
+  );
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /pnpm test passed/u);
+  assert.match(result.stdout, /pnpm lint failed \(exit 9\)/u);
+});
+
+test("follow-ups distinguish new UI checks from log review of an earlier test", async (t) => {
+  const fixture = createMockFixture(t, "codex", { onPrompt: async () => undefined });
+  const review = "Review the dev-server logs from the manual test of the export button";
+  for (const [prompt, verifiesUi, reviewsLogs] of [
+    ["Perform local user-facing verification of the export button.", true, false],
+    ["Run local verification.", true, false],
+    [`${review}.`, false, true],
+    [
+      "Review the dev-server logs and warnings collected during the manual test of the export button.",
+      false,
+      true,
+    ],
+    [`${review}, and exercise the UI again.`, true, true],
+  ] as const) {
+    const result = await fixture.run("codex", CODEX_ARGS, prompt);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(/manually checked the change/u.test(result.stdout), verifiesUi, prompt);
+    assert.equal(/Reviewed .*dev-server\.log/u.test(result.stdout), reviewsLogs, prompt);
+  }
 });
 
 test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping", async (t) => {
@@ -258,6 +330,27 @@ test("explicit publication pushes the existing fixture commit without changing i
       prompt,
     );
   }
+});
+
+test("the mock reports both the log review and publication when asked for both", async (t) => {
+  const pushFixture = createPushFixture(t);
+  const fixture = createMockFixture(t, "codex", {
+    onPrompt: async () => undefined,
+    cwd: WORKTREE,
+    execInGateway: pushFixture.context.execInGateway,
+  });
+  const result = await fixture.run(
+    "codex",
+    CODEX_ARGS,
+    `Inspect the dev-server logs for errors or unusual behavior. ${PUBLISH_REQUEST}`,
+  );
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /Reviewed .*dev-server\.log/u);
+  assert.match(result.stdout, /Published the existing commit/u);
+  assert.equal(
+    pushFixture.git(["rev-parse", "@{upstream}"]),
+    pushFixture.git(["rev-parse", "HEAD"]),
+  );
 });
 
 test("push mock ignores prohibitions, references, and historical publication instructions", async () => {
@@ -439,10 +532,31 @@ test("the Pi RPC front-end forwards each command as one call", { timeout: 20_000
   assert.equal(crashed.exitCode, 1);
 });
 
+function createRequestFixture(t: TestContext) {
+  const fixture = createMockFixture(t, "codex", {
+    onPrompt: async () => undefined,
+    execInGateway: async ([cmd, ...args], opts) => {
+      assert.equal(cmd, "node");
+      const result = spawnSync(cmd, args, { cwd: opts?.cwd, encoding: "utf8" });
+      assert.equal(result.error, undefined);
+      return { exitCode: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+    },
+  });
+  const plans = join(fixture.home, "shared-plans");
+  mkdirSync(join(plans, "ABC-010"), { recursive: true });
+  symlinkSync(plans, join(fixture.home, ".plans"));
+  function delegate(request: string) {
+    const prompt = `Run \`alignfirst guide aad\` and follow the protocol. Ticket ID = ABC-010.\n\nRequest: \`${request}\``;
+    return fixture.run("codex", CODEX_ARGS, prompt);
+  }
+  return { plans, delegate, handle: fixture.handle };
+}
+
 function createMockFixture(
   t: TestContext,
   agent: CodingAgent,
-  options: Pick<SetupCodingAgentMockOptions, "onPrompt"> = {},
+  options: Pick<SetupCodingAgentMockOptions, "onPrompt"> &
+    Partial<Pick<ScenarioContext, "execInGateway">> & { cwd?: string } = {},
 ) {
   const home = mkdtempSync(join(tmpdir(), "harness-coding-helper-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -453,11 +567,11 @@ function createMockFixture(
       handlers.set(name, handler);
     },
     currentEntry: undefined,
+    ...(options.execInGateway === undefined ? {} : { execInGateway: options.execInGateway }),
   };
-  // The proxy supplies only mock registration/entry lookup; any service, provider or CLI call fails.
   const context = new Proxy(supported, {
     get(target, key) {
-      if (key === "mockCli" || key === "currentEntry") return Reflect.get(target, key);
+      if (Object.hasOwn(target, key)) return Reflect.get(target, key);
       throw new Error(`helper attempted a service/provider/CLI operation: ${String(key)}`);
     },
   }) as ScenarioContext;
@@ -486,7 +600,7 @@ function createMockFixture(
     });
     const exitCode = await handler({
       argv,
-      cwd: home,
+      cwd: options.cwd ?? home,
       stdin: Readable.from([prompt]),
       stdout: out,
       stderr: err,

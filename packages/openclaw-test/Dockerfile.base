@@ -1,14 +1,13 @@
 # Consumer-agnostic base for the openclaw-test runner stack. Built locally by the CLI
 # (`openclaw-test env build`) and tagged `paleo/openclaw-test-base:<pkg-version>`.
-# Ships: Node + `shadow` (for the UID/GID dance), the mock-cli shim binary (no
-# per-command symlinks — consumers add their own), and the exec RPC watcher.
+# `shadow` sets the UID and GID. OpenClaw agent commands require `prlimit` from `util-linux-misc`.
 # The consumer's project `Dockerfile` does `FROM paleo/openclaw-test-base:${OPENCLAW_TEST_BASE_TAG}`
 # and adds whatever else the fixture needs (e.g. git, pnpm via corepack, mock symlinks).
 # Build context: this package's directory (so `dist/mock-cli-shim.js` is COPY-able).
 
 FROM node:26-alpine
 
-RUN apk add --no-cache shadow
+RUN apk add --no-cache shadow util-linux-misc
 
 ARG ASSISTANT_UID=1000
 ARG ASSISTANT_GID=1000
@@ -35,9 +34,8 @@ RUN mkdir -p /opt/openclaw-test/mocks/bin && \
 # Pre-create the mountpoint with `assistant` ownership so a fresh named volume
 # inherits it — otherwise Docker creates it as root:root and the assistant-uid
 # processes get EACCES on the first write.
-COPY --chown=root:root exec-watcher.mjs /usr/local/bin/exec-watcher
-RUN chmod +x /usr/local/bin/exec-watcher && \
-    mkdir -p /var/run/openclaw-test-ipc && chown assistant:assistant /var/run/openclaw-test-ipc
+COPY --chown=root:root --chmod=0755 exec-watcher.mjs /usr/local/bin/exec-watcher
+RUN mkdir -p /var/run/openclaw-test-ipc && chown assistant:assistant /var/run/openclaw-test-ipc
 
 USER assistant
 WORKDIR /opt/openclaw-test/src

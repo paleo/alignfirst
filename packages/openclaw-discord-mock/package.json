@@ -63,14 +63,14 @@
     "test:openclaw": "vitest run"
   },
   "peerDependencies": {
-    "openclaw": "*"
+    "openclaw": ">=2026.11.5 <2027.1.0"
   },
   "dependencies": {
     "@alignfirst/openclaw-channel-mock-core": "0.12.0"
   },
   "devDependencies": {
     "@types/node": "~26.6.12",
-    "openclaw": "2026.10.9",
+    "openclaw": "2026.12.12",
     "rimraf": "~6.1.5",
     "typescript": "~7.0.2",
     "vitest": "~5.1.2"

@@ -114,7 +114,7 @@ grep -qxF "$hook" "$HOME/.bashrc" || printf '\n%s\n' "$hook" >> "$HOME/.bashrc"
 EOS
 ```
 
-The login hook must remain after the environment bridge and any PATH assignments. The [gateway step](#gateway-unit-and-restart) installs or refreshes the systemd drop-in before restarting.
+The login hook must remain after the environment bridge and any PATH assignments. The [gateway step](#gateway-unit-and-suppressed-start) refreshes the runtime drop-in before restarting.
 
 ## AlignFirst CLI
 
@@ -138,6 +138,28 @@ sudo -i -u {{SERVICE_USER}} -- alignfirst update
 # Pinned:
 sudo -i -u {{SERVICE_USER}} -- alignfirst install <version>
 ```
+
+## Suppress scheduling during the update
+
+An update, repair or gateway install can start the service. While the account is contained, install this temporary systemd drop-in to prevent scheduled jobs from running. First check that no custom unit or environment file overrides or unsets `OPENCLAW_SKIP_CRON`.
+
+```sh
+(
+  set -euo pipefail
+  sudo -H -u {{SERVICE_USER}} bash -s <<'EOS'
+set -eu
+unit_dir="$HOME/.config/systemd/user/openclaw-gateway.service.d"
+mkdir -p -m 755 "$unit_dir"
+printf '%s\n' '[Service]' 'Environment=OPENCLAW_SKIP_CRON=1' \
+  > "$unit_dir/90-alignfirst-maintenance-no-scheduling.conf"
+EOS
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reload
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user show -p Environment --value openclaw-gateway.service |
+    grep -E '(^| )OPENCLAW_SKIP_CRON=1( |$)' >/dev/null
+)
+```
+
+Stop if the check fails. Keep the drop-in until the running gateway reports no enabled jobs.
 
 ## npm packages
 
@@ -228,9 +250,11 @@ sudo /usr/local/sbin/alignfirst-assistant-maintenance config workspace -- \
 
 Read its output: every imported or removed file is a change to port into the repository.
 
+If a heartbeat migration is pending, run `openclaw doctor --fix` in the same maintenance scope. Doctor preserves the heartbeat's enabled state. Disable the migrated job [once the gateway is running with scheduling suppressed](#gateway-unit-and-suppressed-start).
+
 ## Re-seed
 
-Re-seed after a core bump, and whenever the `git pull` above changed anything under `infra/openclaw/`: the seed is the configuration's source of truth, and a release that adds a plugin or a tool ships as a seed change. Re-seed through [configure-assistant.md](configure-assistant.md).
+Re-seed after a core upgrade or a change under `infra/openclaw/`. Follow [configure-assistant.md](configure-assistant.md) through profile verification. Skip its Apply section to keep the gateway stopped.
 
 A new OpenClaw release can retire keys the seed sets, change defaults and widen the channel plugin's declared capabilities. `config set` under the new binary rewrites the config in the current schema, and the surface module re-records the plugin consent. A `config set` that fails names a retired key: port its replacement into the seed modules before starting the gateway. The trailing interactive `openclaw doctor` shows the changed defaults; adopt them and record each one in [configuration.md](../configuration.md#stock-defaults).
 
@@ -240,21 +264,66 @@ Then check the current AlignFirst against the service settings, with or without 
 sudo -i -u {{SERVICE_USER}} -- bash -lc 'ALIGNFIRST_ASSISTANT_HARNESS=openclaw alignfirst code --help >/dev/null && echo alignfirst-ok'
 ```
 
-## Gateway unit and restart
+## Gateway unit and suppressed start
 
-After an OpenClaw version bump, doctor may report a unit installed by an older version. Refresh the unit and drop-in, then restart the contained gateway. `gateway install --force` may start it early, so `start` would preserve the old process environment. The installer refuses group-writable paths ([gotchas.md](../gotchas.md#gateway-install-refuses-group-writable-systemd-paths)), hence the `chmod`:
+Refresh the unit and the permanent runtime drop-in. Keep scheduling suppressed through installation and restart because `gateway install --force` can start the service. The installer [refuses group-writable paths](../gotchas.md#gateway-install-refuses-group-writable-systemd-paths).
 
 ```sh
-sudo install -d -m 755 -o {{SERVICE_USER}} -g {{SERVICE_USER}} \
-  /home/{{SERVICE_USER}}/.config/systemd/user/openclaw-gateway.service.d
-sudo -H -u {{SERVICE_USER}} bash -lc 'chmod go-w ~/.config ~/.config/systemd ~/.config/systemd/user ~/.config/systemd/user/openclaw-gateway.service ~/.config/systemd/user/openclaw-gateway.service.d'
-sudo /usr/local/sbin/alignfirst-assistant-maintenance config -- \
-  openclaw gateway install --force
-sudo install -m 644 -o {{SERVICE_USER}} -g {{SERVICE_USER}} \
-  ~/{{ADMIN_REPOSITORY_NAME}}/infra/openclaw/node-runtime/gateway-path.conf \
-  /home/{{SERVICE_USER}}/.config/systemd/user/openclaw-gateway.service.d/20-system-node-path.conf
-sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reload
-sudo -i -u {{SERVICE_USER}} -- systemctl --user restart openclaw-gateway
+(
+  set -euo pipefail
+  sudo -H -u {{SERVICE_USER}} bash -lc 'chmod go-w ~/.config ~/.config/systemd ~/.config/systemd/user ~/.config/systemd/user/openclaw-gateway.service ~/.config/systemd/user/openclaw-gateway.service.d'
+  sudo /usr/local/sbin/alignfirst-assistant-maintenance config -- \
+    openclaw gateway install --force
+  sudo install -m 644 -o {{SERVICE_USER}} -g {{SERVICE_USER}} \
+    ~/{{ADMIN_REPOSITORY_NAME}}/infra/openclaw/node-runtime/gateway-path.conf \
+    /home/{{SERVICE_USER}}/.config/systemd/user/openclaw-gateway.service.d/20-system-node-path.conf
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reexec
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reload
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user restart openclaw-gateway.service
+)
+```
+
+Once the gateway is ready, verify that scheduling is off. If the check fails, the block stops the service and leaves the drop-in in place. Fix the cause and repeat the suppressed start.
+
+```sh
+(
+  set -euo pipefail
+  if ! sudo -i -u {{SERVICE_USER}} -- openclaw automations status --json |
+      jq -es 'length == 1 and (.[0].enabled == false)'; then
+    sudo /usr/local/sbin/alignfirst-assistant-kill
+    exit 1
+  fi
+  sudo -i -u {{SERVICE_USER}} -- openclaw automations list --all
+)
+```
+
+Run `sudo -i -u {{SERVICE_USER}} -- openclaw automations disable <id>` for the migrated job. To remove it instead, replace `disable` with `rm`. Investigate any other enabled jobs before restarting.
+
+## Verify and restart normally
+
+Run this block as a unit. It removes the drop-in only if the gateway confirms that scheduling is off and every job is disabled.
+
+```sh
+(
+  set -euo pipefail
+  if ! sudo -i -u {{SERVICE_USER}} -- openclaw automations status --json |
+      jq -es 'length == 1 and (.[0].enabled == false)' >/dev/null; then
+    sudo /usr/local/sbin/alignfirst-assistant-kill
+    exit 1
+  fi
+  sudo -i -u {{SERVICE_USER}} -- openclaw automations list --all --json |
+    jq -es 'length == 1 and (.[0].jobs | type == "array" and all(.[]; .enabled == false))'
+  sudo /usr/local/sbin/alignfirst-assistant-kill
+  sudo -i -u {{SERVICE_USER}} -- rm -- \
+    /home/{{SERVICE_USER}}/.config/systemd/user/openclaw-gateway.service.d/90-alignfirst-maintenance-no-scheduling.conf
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user daemon-reload
+  sudo -i -u {{SERVICE_USER}} -- systemctl --user restart openclaw-gateway.service
+)
+```
+
+After a successful normal restart, verify the runtime:
+
+```sh
 sudo -i -u {{SERVICE_USER}} -- systemctl --user cat openclaw-gateway.service
 sudo -i -u {{SERVICE_USER}} -- systemctl --user show -p KillMode --value openclaw-gateway.service
 gateway_pid=$(sudo -i -u {{SERVICE_USER}} -- systemctl --user show -p MainPID --value openclaw-gateway.service)
@@ -271,8 +340,7 @@ These are deployment-host acceptance procedures, separate from offline template 
 
 ```sh
 sudo -i -u {{SERVICE_USER}} -- openclaw doctor --non-interactive
-sudo -i -u {{SERVICE_USER}} -- openclaw cron list --all
-sudo -i -u {{SERVICE_USER}} -- /home/{{SERVICE_USER}}/seed/bin/apply-heartbeat-scratch.sh
+sudo -i -u {{SERVICE_USER}} -- openclaw automations list --all
 sudo -H -u {{SERVICE_USER}} bash <<'EOF'
 runtime_prompt='Run this read-only command with exec: PROJECT_SHELL=/opt/{{SERVICE_USER}}/libexec/project-shell DEFAULT_NODE="$(fnm default)" PINNED_NODE=<project-node-version> CODING_AGENT=<claude|codex|pi> /opt/{{SERVICE_USER}}/libexec/check-project-runtimes.sh. Reply exactly RUNTIME_OK when it passes. Otherwise reply RUNTIME_CHECK_FAILED and include the failure output.'
 /opt/{{SERVICE_USER}}/bin/openclaw agent --agent main \
@@ -281,6 +349,8 @@ runtime_prompt='Run this read-only command with exec: PROJECT_SHELL=/opt/{{SERVI
 EOF
 ```
 
-Config-schema warnings here mean a migration that the seed has not ported yet: back to the re-seed step. A repair doctor still proposes after the gateway ran (an orphaned session binding, for instance) needs one more migration window. The job list must show `heartbeat:main` as the only enabled system-owned job; another one is a default the release turned on, to opt out of in `seed/common.sh` ([gotchas.md](../gotchas.md#openclaw-schedules-background-model-runs-on-its-own)). `apply-heartbeat-scratch.sh` reports the scratch unchanged, or pushes `infra/openclaw/heartbeat-scratch.md` back when the release or the assistant rewrote it ([04 § 6](../installations/04-openclaw.md#heartbeat-scratch)). The private gateway turn must return `RUNTIME_OK`; a direct harness pass does not cover OpenClaw's exported shell snapshot.
+Resolve any enabled jobs before closing the update window. For config-schema warnings, update the seed and repeat the re-seed step. If Doctor still proposes repairs, open another migration window.
+
+The private gateway turn must return `RUNTIME_OK`. Only the gateway check exercises OpenClaw's exported shell snapshot.
 
 Once the release has run for a while, `openclaw update cleanup --dry-run` (gateway stopped) previews the retirement of the archived pre-migration files; run it without `--dry-run` to reclaim the space.

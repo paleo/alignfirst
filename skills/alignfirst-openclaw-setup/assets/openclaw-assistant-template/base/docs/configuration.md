@@ -19,7 +19,7 @@ Pin a value only when a stated policy requires it, and record the policy in the 
 ## Sources
 
 - `infra/openclaw/.env` — every deployment value and secret the seed reads (gitignored; `.env.example` documents each variable).
-- `infra/openclaw/seed/common.sh` — the baseline: model, memory opt-outs, heartbeat, skill allowlist, tools, updates, thread sessions, identity, gateway, plugin allowlist. The gateway serves the mobile apps through Tailscale Serve when `GATEWAY_TAILSCALE_SERVE` is on, and the operator approves every device that comes through it: a tailnet identity grants no access. Also the helpers every module calls.
+- `infra/openclaw/seed/common.sh` — shared helpers and settings for models, background runs, memory, skills, tools, updates, thread sessions, identity, the gateway and plugins. `GATEWAY_TAILSCALE_SERVE` lets mobile apps reach the gateway through Tailscale Serve. Each device still needs operator approval.
 - `infra/openclaw/seed/surface.sh` — the channel plugin, its credentials as SecretRefs, the allowlisted channel. On Discord, each DM sender gets a session apart from the apps' Home.
 - `infra/openclaw/seed/coding-agent.sh` — the delegated coding agent's global instructions (merged into its instruction file).
 - `infra/openclaw/environment.d/` — non-secret variables for the gateway and login shells (`common.conf`; `runtime.conf` is generated).
@@ -27,7 +27,6 @@ Pin a value only when a stated policy requires it, and record the policy in the 
 - `infra/openclaw/deployment-profiles.mjs` — complete coding/quota-store and managed-resource inventory. Every coding or enabled quota store needs `configDir: null` for native-default mode or an explicit directory string isolated beneath the service home. Omission is invalid in deployments. Inventory output always contains absolute filesystem paths, including for null. Native invocations retain the original profile/quota mode, even when inventory deduplicates a shared path. Shared same-agent stores are deduplicated; custom stores are supported. `~/` resolves against the service home and relative paths against deployed settings. Managed anchors/non-package resources reject symlinks and hardlinks; package links must resolve entirely within their own tree. Unsafe overlaps, padded paths, `file:` URLs, HOME/session overrides and resource escapes fail closed. The `openclaw` profile's `defaultAgentProfile` must name a profile of the overlay's agent; additional kinds need their own reviewed installation/instructions/authentication. This deployment policy is narrower than the CLI's general profile support.
 - `infra/openclaw/deployment-policy.mjs` — preparation, scope-aware hardening/unlock and private mapped backup/recovery. Install both helpers root-owned under `/opt/{{SERVICE_USER}}/libexec/` for maintenance/backup, as well as in the seed snapshot for setup. Pi resources include context alternatives, system prompts, settings/models/MCP/keybindings, trust, extensions, skills, prompts/themes, native bin helpers, agents, package trees and declared local roots. Executable package modes are preserved. Root-owned sticky writable anchors protect against parent replacement while permitting auth locks and runtime state.
 - `infra/openclaw/workspace/` — the workspace files, applied by `apply-workspace.sh`.
-- `infra/openclaw/heartbeat-scratch.md` — the heartbeat job's checklist, pushed by `apply-heartbeat-scratch.sh` ([04 § 6](installations/04-openclaw.md#heartbeat-scratch)).
 
 ## Profiles, authentication and trust
 
@@ -42,6 +41,8 @@ Save trust manually in `<agent-dir>/trust.json` for one approved parent containi
 ## Module contract
 
 `seed.sh` sources the three modules and calls, in order, `validate_common`, `validate_surface`, `validate_coding_agent`, then `configure_common`, `configure_surface`, `configure_coding_agent`. Each module declares its required variables (`required_*`) and its secret variables (`secret_variables_*`); the surface module also declares `surface_plugin_id`. Every setting goes through `openclaw config set`; every credential through `set_secret_ref`.
+
+The seed adds required entries to `tools.deny` without removing operator restrictions. It stops if it cannot read the list.
 
 The seed validates every enabled coding profile with explicit `--profile`, so a registry entry for its cwd cannot redirect validation. At runtime, `--profile` and project selection override the `openclaw` profile's `defaultAgentProfile`; provision only profiles intended to be available to this service account. Registry routing is not account authorization.
 

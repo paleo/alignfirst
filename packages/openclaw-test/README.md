@@ -24,7 +24,7 @@ npx -y @alignfirst/openclaw-test init <project-dir>
 
 Adds the four `package.json` scripts (`env:build`, `env:up`, `env:down`, `e2e`) if missing, and drops four files:
 
-- `openclaw.json` — gateway config (mode `local`, both channel plugins enabled, main agent placeholder).
+- `openclaw.json` — gateway config (mode `local`, both channel plugins enabled, main agent placeholder, container-local log).
 - `.env.local.example` — copy to `.env.local` and fill in; its comments document every variable.
 - `docker-compose.yml` — thin overlay that `include:`s the base stack from `node_modules/`.
 - `Dockerfile` — consumer-owned; its comments document the common customizations (system tools, mock-CLI symlinks, fixtures, reset scripts).
@@ -35,6 +35,7 @@ For a Bun host, run `bunx --bun @alignfirst/openclaw-test init <project-dir>`. N
 
 Edit `openclaw.json`:
 
+- `logging.file` — set this to `/tmp/openclaw/openclaw-harness.log` when upgrading to OpenClaw 2026.12.12. The runner archives `gateway.log` from `/tmp/openclaw/`, but OpenClaw now defaults to its state directory.
 - `agents.entries.main.model` — a placeholder: `run` and `env up` overwrite it with the selected model's ref.
 - Model IDs — write each as a whole-string `${VAR}` reference set in `.env.local`, for example `"id": "${OPENCLAW_TEST_OPENAI_MODEL}"`. A provider whose model ID or `apiKey` resolves empty is dropped from the rendered config.
 - `agents.entries.main.workspace` — host path to your OpenClaw workspace. Field name is **`workspace`**, not `workspaceDir`.

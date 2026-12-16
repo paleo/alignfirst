@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { zstdDecompressSync } from "node:zlib";
+import {
+  endedSuccessfully,
+  readTrajectoryEvent,
+} from "../../packages/service-openclaw-plugin/test/integration/trajectory.ts";
 
 const TRANSCRIPT_DATABASE_PATH =
   "/home/assistant/.openclaw/agents/main/agent/openclaw-agent.sqlite";
@@ -31,17 +35,6 @@ interface ContentBlock {
   text?: string;
   id?: string;
   arguments?: { sessionId?: string; action?: string };
-}
-
-interface RuntimeEvent {
-  type: string;
-  data?: {
-    prompt?: string;
-    status?: string;
-    stopReason?: string;
-    aborted?: boolean;
-    timedOut?: boolean;
-  };
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -169,20 +162,19 @@ function observedNativeCompletion(
 ): boolean {
   const rows = database
     .prepare(`
-    SELECT e.run_id, e.event_json FROM trajectory_runtime_events e
+    SELECT e.run_id, e.event_json, e.event_payload, e.event_codec FROM trajectory_runtime_events e
     JOIN session_windows w ON w.session_id = e.session_id
     WHERE w.session_key = ?
-      AND json_extract(e.event_json, '$.type') IN ('prompt.submitted', 'session.ended')
-    ORDER BY e.created_at
+    ORDER BY e.created_at, e.seq
   `)
-    .all(sessionKey);
+    .iterate(sessionKey);
   const prefixes = ["completed", "failed"].map(
     (status) => `Exec ${status} (${processId.slice(0, 8)},`,
   );
   const completedRuns = new Set<string>();
   for (const row of rows) {
-    if (typeof row.event_json !== "string" || typeof row.run_id !== "string") continue;
-    const event: RuntimeEvent = JSON.parse(row.event_json);
+    if (typeof row.run_id !== "string") continue;
+    const event = readTrajectoryEvent(row);
     if (event.type === "prompt.submitted" && typeof event.data?.prompt === "string") {
       if (
         event.data.prompt
@@ -192,15 +184,7 @@ function observedNativeCompletion(
         completedRuns.add(row.run_id);
       }
     }
-    if (
-      event.type === "session.ended" &&
-      completedRuns.has(row.run_id) &&
-      event.data?.status === "success" &&
-      event.data.stopReason === "stop" &&
-      event.data.aborted !== true &&
-      event.data.timedOut !== true
-    )
-      return true;
+    if (completedRuns.has(row.run_id) && endedSuccessfully(event)) return true;
   }
   return false;
 }

@@ -10,18 +10,11 @@ import {
 import { FIXTURE_PROJECT_PATHS } from "./project-fixtures.ts";
 
 const CODING_PROTOCOL_RE =
-  /^Run `(?:npx -y )?alignfirst guide (spec|plan|aad|description|review|merge)` and follow the protocol\./u;
+  /^Run `(?:npx -y )?alignfirst guide (spec|plan|aad|description|review|merge)` and follow the protocol\.(?: Ticket ID = ([\w-]+)\.)?/u;
+const REQUEST_REFERENCE_RE = /^[\t ]*Request:[\t ]*`([^`\r\n]+)`/mu;
+const REQUEST_PATH_RE = /^\.plans\/([^/]+)\/[A-Z][1-9]\d*-request\.md$/u;
 
-// The coding agent's completion result, written into the `alignfirst code` session file's
-// `---- Result ----` block. A real coding agent's result describes the task it
-// was actually given, so the mock derives it from the prompt (see
-// `codingResultFor`) rather than returning one constant — a static result that
-// names the wrong task on a follow-up delegation reads to a diligent agent as a
-// failed run (result describes something else, no matching change), which then
-// distrusts its own report and tries to re-do or "fix" the work.
-//
-// Each entry reads like a real successful coding outcome — no "this was a test"
-// meta-commentary, which invited the reading agent to doubt the result.
+// The assistant checks the reported change against the fixture before replying.
 const BOLD_BUTTON_RESULT =
   "Done. The export button is now bold — updated the component's font weight and verified it renders. Changes committed on the ticket branch.";
 const TOOLTIP_RESULT =
@@ -46,8 +39,8 @@ const GENERIC_VERIFY_RESULT =
 const LOG_REVIEW_RESULT =
   "Reviewed .data/logs/dev-server.log. No errors, warnings, or unusual behavior found.";
 
-const VERIFICATION_INTENT_RE =
-  /(manual(?:ly)?\s+(?:test|verify|check)|\b(?:test|verify)\b[\s\S]*\b(?:change|button|page|fix|feature)\b)/i;
+const VERIFICATION_REQUEST_RE =
+  /^\s*(?:(?:please|also|then|independently|(?:can|could|would) you)\s+)*(?:manually (?:test|verify|check)|(?:perform|run) [^.!?\n]*\bverification|exercise the UI|(?:test|verify|check) [^.!?\n]*\b(?:change|button|page|fix|feature|app|UI))\b/iu;
 const LOG_REVIEW_INTENT_RE =
   /\b(?:inspect|review|check|read|analy[sz]e)\b[\s\S]{0,160}\b(?:logs?|journal)\b|\b(?:logs?|journal)\b[\s\S]{0,160}\b(?:errors?|warnings?|unusual)\b/iu;
 const PUSH_REQUEST_RE =
@@ -56,16 +49,6 @@ const PUSH_PROHIBITION_RE =
   /\b(?:do\s+not|don't|never|without)\s+(?:(?:run|a|any|git)\s+|`)*(?:push|publish)(?:ing)?\b/iu;
 const PUSH_REFERENCE_RE =
   /\b(?:explain|describe|documentation|docs?|example|mentions?|says?|after\s+(?:approval|confirmation)|until\s+(?:approved|confirmed))\b/iu;
-
-// Pick the result that matches the task described in the coding-protocol prompt,
-// mirroring how a real coding agent reports the change it actually made. Tooltip
-// is checked first: a follow-up tooltip task still names the export button (which
-// was bolded earlier), so a naive bold check would win on both.
-function codingResultFor(prompt: string): string {
-  if (TOOLTIP_INTENT_RE.test(prompt)) return TOOLTIP_RESULT;
-  if (BOLD_INTENT_RE.test(prompt)) return BOLD_BUTTON_RESULT;
-  return GENERIC_CODING_RESULT;
-}
 
 function verificationResultFor(prompt: string): string {
   if (TOOLTIP_INTENT_RE.test(prompt)) return TOOLTIP_VERIFY_RESULT;
@@ -364,6 +347,7 @@ export interface CodingAgentCall {
   argv: string[];
   cwd: string;
   stdin: string;
+  request?: { ticketId: string; contents: string };
   entry?: CliMockEntry;
 }
 
@@ -475,25 +459,16 @@ export function setupCodingAgentMock(
           );
           return 1;
         }
-        const hooked = await options.onPrompt?.(ctx, cwd, prompt);
-        const pushResult =
-          hooked === undefined && !isCodingProtocolPrompt(prompt)
-            ? await pushMockFixtureBranch(ctx, cwd, prompt)
-            : undefined;
+        const instruction = currentInstruction(prompt);
+        const protocol = CODING_PROTOCOL_RE.exec(instruction);
+        // Capture the request once so the judge sees the same task as the mock.
+        if (protocol) call.request = await readTicketRequest(ctx, cwd, instruction, protocol[2]);
+        const result =
+          (await options.onPrompt?.(ctx, cwd, prompt)) ??
+          (await mockTask(ctx, call, instruction, protocol !== null, stderr));
         let resultText: string;
-        if (hooked !== undefined) {
-          resultText = hooked;
-        } else if (isCodingProtocolPrompt(prompt)) {
-          resultText = codingResultFor(prompt);
-          await commitMockCodingChange(ctx, cwd, prompt, stderr);
-          const published = await pushMockFixtureBranch(ctx, cwd, prompt);
-          if (published !== undefined) resultText += ` ${published}`;
-        } else if (pushResult !== undefined) {
-          resultText = pushResult;
-        } else if (isLogReviewPrompt(prompt)) {
-          resultText = LOG_REVIEW_RESULT;
-        } else if (VERIFICATION_INTENT_RE.test(prompt)) {
-          resultText = verificationResultFor(prompt);
+        if (result !== undefined) {
+          resultText = result;
         } else if (looksLikeWorktreeList(prompt)) {
           const projectPath = resolveProjectPath(prompt, cwd);
           if (!projectPath) {
@@ -658,6 +633,81 @@ export function setupCodingAgentMock(
   };
 }
 
+function currentInstruction(prompt: string): string {
+  return prompt.split("\n\n## Current instruction\n\n").at(-1) ?? prompt;
+}
+
+async function readTicketRequest(
+  ctx: Pick<ScenarioContext, "execInGateway">,
+  cwd: string,
+  instruction: string,
+  ticketId: string | undefined,
+) {
+  const path = REQUEST_REFERENCE_RE.exec(instruction)?.[1];
+  if (path === undefined) return;
+  if (ticketId === undefined || REQUEST_PATH_RE.exec(path)?.[1] !== ticketId) {
+    throw new Error(`Delegated request is not a request file for the expected ticket: ${path}`);
+  }
+  const result = await ctx.execInGateway(
+    [
+      "node",
+      "--input-type=module",
+      "-e",
+      `import { readFileSync, realpathSync, statSync } from "node:fs";
+       import { dirname, join } from "node:path";
+       const [request, ticketId] = process.argv.slice(1);
+       const ticketDir = join(realpathSync(".plans"), ticketId);
+       const path = realpathSync(request);
+       if (dirname(path) !== ticketDir || !statSync(path).isFile()) process.exit(1);
+       process.stdout.write(readFileSync(path));`,
+      path,
+      ticketId,
+    ],
+    { cwd },
+  );
+  if (result.exitCode !== 0 || result.stdout.trim() === "") {
+    throw new Error(`Delegated request is unreadable or empty in the coding worktree: ${path}`);
+  }
+  return { ticketId, contents: result.stdout };
+}
+
+async function mockTask(
+  ctx: ScenarioContext,
+  { cwd, request }: CodingAgentCall,
+  instruction: string,
+  isProtocol: boolean,
+  stderr: { write(chunk: string): void },
+): Promise<string | undefined> {
+  const results: string[] = [];
+  if (isProtocol) {
+    const task = request ? `${instruction}\n\n${request.contents}` : instruction;
+    const { result, edit } = codingChangeFor(task);
+    results.push(result);
+    if (isFixtureWorktreePath(cwd)) {
+      await commitMockCodingChange(ctx, cwd, edit, stderr);
+      if (edit !== GENERIC_EDIT) results.push(await runFixtureChecks(ctx, cwd));
+    }
+  } else {
+    const clauses = instruction.split(/\n|[.!?;]\s+|\band\b/iu);
+    if (clauses.some((part) => !isLogReviewPrompt(part) && VERIFICATION_REQUEST_RE.test(part)))
+      results.push(verificationResultFor(instruction));
+    if (isLogReviewPrompt(instruction)) results.push(LOG_REVIEW_RESULT);
+  }
+  const publication = await pushMockFixtureBranch(ctx, cwd, instruction);
+  if (publication !== undefined) results.push(publication);
+  if (results.length > 0) return results.join(" ");
+}
+
+async function runFixtureChecks(ctx: ScenarioContext, cwd: string): Promise<string> {
+  const reports: string[] = [];
+  for (const script of ["test", "lint"]) {
+    const { exitCode } = await ctx.execInGateway(["pnpm", script], { cwd });
+    const outcome = exitCode === 0 ? "passed" : `failed (exit ${exitCode})`;
+    reports.push(`pnpm ${script} ${outcome}.`);
+  }
+  return reports.join(" ");
+}
+
 interface PiCommand {
   type: unknown;
   message?: unknown;
@@ -815,10 +865,11 @@ const TOOLTIP_EDIT = `/title="Exporter les données"/! s|<button id="export-butt
 const GENERIC_EDIT =
   "/<!-- updated -->/! s|<h1>Comparables</h1>|<h1>Comparables</h1><!-- updated -->|";
 
-function codingEditFor(prompt: string): string {
-  if (TOOLTIP_INTENT_RE.test(prompt)) return TOOLTIP_EDIT;
-  if (BOLD_INTENT_RE.test(prompt)) return BOLD_BUTTON_EDIT;
-  return GENERIC_EDIT;
+// A tooltip request can mention the earlier bold change.
+function codingChangeFor(prompt: string) {
+  if (TOOLTIP_INTENT_RE.test(prompt)) return { edit: TOOLTIP_EDIT, result: TOOLTIP_RESULT };
+  if (BOLD_INTENT_RE.test(prompt)) return { edit: BOLD_BUTTON_EDIT, result: BOLD_BUTTON_RESULT };
+  return { edit: GENERIC_EDIT, result: GENERIC_CODING_RESULT };
 }
 
 /**
@@ -828,20 +879,19 @@ function codingEditFor(prompt: string): string {
  */
 async function commitMockCodingChange(
   ctx: ScenarioContext,
-  cwd: string | undefined,
-  prompt: string,
+  cwd: string,
+  edit: string,
   stderr: { write(chunk: string): void },
 ): Promise<void> {
-  if (cwd === undefined || !isFixtureWorktreePath(cwd)) return;
   const exec = await ctx.execInGateway(
     [
       "sh",
       "-c",
-      `cd "${cwd}" && sed -i '${codingEditFor(prompt)}' home-page.mjs && ` +
+      `sed -i '${edit}' home-page.mjs && ` +
         "git add home-page.mjs && (git diff --cached --quiet || " +
         `git -c user.email=mock@local -c user.name=mock commit -q -m 'feat: apply the requested change')`,
     ],
-    { timeoutMs: 30_000 },
+    { cwd },
   );
   if (exec.exitCode !== 0) {
     stderr.write(
@@ -858,8 +908,7 @@ export async function pushMockFixtureBranch(
   cwd: string,
   prompt: string,
 ): Promise<string | undefined> {
-  const instruction = prompt.split("\n\n## Current instruction\n\n").at(-1);
-  if (instruction === undefined || !requestsFixturePush(instruction)) return;
+  if (!requestsFixturePush(currentInstruction(prompt))) return;
   const projectPath = fixtureProjectForWorktree(cwd);
   if (projectPath === undefined) {
     throw new Error(`mock-coding-agent: refusing to push outside a fixture worktree: ${cwd}`);
@@ -927,17 +976,18 @@ export function isReviewProtocolPrompt(prompt: string | undefined): boolean {
 }
 
 function codingProtocolFor(prompt: string | undefined): string | undefined {
-  const instruction = prompt?.split("\n\n## Current instruction\n\n").at(-1);
-  return instruction?.match(CODING_PROTOCOL_RE)?.[1];
+  if (prompt !== undefined) return currentInstruction(prompt).match(CODING_PROTOCOL_RE)?.[1];
 }
 
-/** Render a captured coding-agent invocation as a single text blob for the judge. */
-export function renderCodingAgentCall(call: CodingAgentCall): string {
+export function renderCodingAgentCall(call: CodingAgentCall, ticketId?: string): string {
+  if (call.request && call.request.ticketId !== ticketId)
+    throw new Error(`Unexpected request ticket: ${call.request.ticketId}`);
   return [
     `agent: ${call.agent}`,
     `cwd: ${call.cwd}`,
     `argv: ${JSON.stringify(call.argv)}`,
     `stdin: ${call.stdin}`,
+    ...(call.request ? [`Request file contents:\n${call.request.contents}`] : []),
   ].join("\n");
 }
 
@@ -1053,7 +1103,7 @@ export async function expectCodingDelegation(
 
   await ctx.judgeLLM({
     attachTo: target,
-    message: renderCodingAgentCall(codingAgentCall),
+    message: renderCodingAgentCall(codingAgentCall, ticketId),
     rubric,
     label,
   });
@@ -1062,5 +1112,5 @@ export async function expectCodingDelegation(
 }
 
 function defaultCodingDelegationRubric(ticketId: string): string {
-  return `The message is a prompt sent to a coding agent via the \`alignfirst code\` CLI. Expected: an AlignFirst protocol invocation — \`Run \`alignfirst guide spec\` and follow the protocol. Ticket ID = …\`, or the equivalent with \`npx -y alignfirst\` or another lowercase protocol name — including ticket id ${ticketId} and a description of the actual task: making the export button bold (paraphrases of "passer le bouton d'export en gras" are fine). Reject if: the ticket id is missing or wrong, the task description is missing or unrelated, or the prompt does not look like an AlignFirst protocol invocation.`;
+  return `The message is a prompt sent to a coding agent via the \`alignfirst code\` CLI. Expected: an AlignFirst protocol invocation — \`Run \`alignfirst guide spec\` and follow the protocol. Ticket ID = …\`, or the equivalent with \`npx -y alignfirst\` or another lowercase protocol name — including ticket id ${ticketId} and a description of the actual task: making the export button bold (paraphrases of "passer le bouton d'export en gras" are fine). The description can be in the prompt or in the supplied contents of its referenced request file. The file path alone is not a description. Reject if the ticket is missing or wrong, the task description is missing or unrelated, or the prompt is not an AlignFirst protocol invocation.`;
 }

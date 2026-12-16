@@ -34,12 +34,7 @@ Under OpenClaw, background the run through the `exec` tool:
 
   Chain with `;` (never `&&`) so a failed run wakes you too, and keep the `;` on the same line as the `{{CMD}} code` command: a line that starts with `;` is a shell syntax error, the wake command never runs, and the run's completion is lost.
 
-{{#ocThread}}
-  The wake may reach you as a bare heartbeat with the text dropped, and OpenClaw's own `Exec completed` notice may lag behind it. Never wait for either text.
-{{/ocThread}}
-{{#ocApp}}
-  The wake may reach you as a bare heartbeat with the text dropped. Never wait for its text.
-{{/ocApp}}
+  The chained wake starts an ordinary turn in this session after the run exits.
 - Pass `background: true` and `timeoutSeconds: 0` (no kill timer). Never rely on the auto-yield or a finite timeout.
 - For a run launched without `--ticket` or `--no-ticket`, pass `--meta <KEY>` with this session's key. `{{CMD}} code status --meta <KEY>` then finds its result among concurrent runs in the shared main worktree.
 - Set the exec `workdir` to the project root as an **absolute** path (`~` is not expanded there), or `cd` into the project inside the command itself.
@@ -153,15 +148,9 @@ The report relays the agent's claim and what you verified. Report a failed run o
 {{#oc}}
 ### The completion wake
 
-The chained wake fires when the backgrounded `{{CMD}} code` exits. This session receives a heartbeat, often as a plain heartbeat poll with no message text.
-{{#ocApp}}
+A run can wake you twice. Act on either `alignfirst code run finished` or OpenClaw's own notice (`[OpenClaw exec completion]` or `Exec completed`). On older hosts, also check pending runs on a bare heartbeat.
 
-In this conversation, the run's exit brings two turns, about ten seconds apart: OpenClaw's `Exec completed` notice, then the chained wake as a heartbeat. Both are completion wakes. The first finds the run pending and reports it; the second finds it reported.
-{{/ocApp}}
-
-**First, decide whether this heartbeat needs a report.** A heartbeat is a completion wake only while a run is pending. Once you have reported the outcome, later heartbeats for that run need nothing. End them with exactly `HEARTBEAT_OK`, alone.
-
-Any heartbeat received while an `{{CMD}} code` run is **still pending** enters this completion procedure:
+**Identify the run.** If you already reported it or no run is pending, reply only `HEARTBEAT_OK`. For a pending run:
 
 1. **Reconcile and read the run.** Run `{{CMD}} code status <session-file> --result` from the run's worktree when you retained its path. Otherwise, for a ticket run, use `{{CMD}} code status --ticket <id> --result`, including `side-N`. For a run tagged with this session's key, use `{{CMD}} code status --meta <KEY> --result`: it selects the newest run carrying that key, wherever it sits under `.plans/`. The shared worktree may hold runs from other threads, so never select its newest run indiscriminately. If it reports `running`, keep the run pending and end the turn with exactly `HEARTBEAT_OK`.
 2. **Verify, then report — one message that ends the turn.** Any `{{CMD}} code` run launched from this completion turn — a manual test, a review, the next work item — launches exactly like the first one: backgrounded, with the chained completion wake. Its report becomes the launch acknowledgement, and the outcome lands on that run's own wake. Then report, in the user's language, where the work was requested:

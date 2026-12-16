@@ -1,15 +1,16 @@
 import { resolveStableChannelMessageIngress } from "openclaw/plugin-sdk/channel-ingress-runtime";
+import { createChannelInboundEnvelopeBuilderAsync } from "openclaw/plugin-sdk/channel-inbound";
 import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
-import {
-  createInboundEnvelopeBuilder,
-  resolveInboundRouteEnvelopeBuilderWithRuntime,
-} from "openclaw/plugin-sdk/inbound-envelope";
 import {
   buildAgentMediaPayload,
   saveMediaBuffer,
   saveMediaSource,
 } from "openclaw/plugin-sdk/media-runtime";
-import { buildAgentSessionKey, resolveThreadSessionKeys } from "openclaw/plugin-sdk/routing";
+import {
+  buildAgentSessionKey,
+  resolveAgentRoute,
+  resolveThreadSessionKeys,
+} from "openclaw/plugin-sdk/routing";
 import {
   type ActiveTurnThreadRoute,
   beginActiveTurnThreadRoute,
@@ -192,7 +193,7 @@ export async function handleInbound(params: {
   const toolCalls: QaBusToolCall[] = [];
   // The SDK adds the peer-kind prefix while building the session key. Supplying the already-routable
   // target here would produce `channel:channel:<id>` instead of the native canonical route.
-  const { route, buildEnvelope } = resolveInboundRouteEnvelopeBuilderWithRuntime({
+  const route = resolveAgentRoute({
     cfg: params.config as OpenClawConfig,
     channel: params.channelId,
     accountId: params.account.accountId,
@@ -205,8 +206,6 @@ export async function handleInbound(params: {
             : "channel",
       id: inbound.conversation.id,
     },
-    runtime: runtime.channel,
-    sessionStore: params.config.session?.store,
   });
   const isGroup = inbound.conversation.kind !== "direct";
   const wasMentioned = isGroup
@@ -269,16 +268,12 @@ export async function handleInbound(params: {
     route,
     threadId: effectiveThreadId,
   });
-  const buildSessionEnvelope =
-    sessionKey === route.sessionKey
-      ? buildEnvelope
-      : createThreadSessionEnvelopeBuilder({
-          runtime,
-          config: params.config,
-          agentId: route.agentId,
-          sessionKey,
-        });
-  const { storePath, body } = buildSessionEnvelope({
+  // Use the thread's previous message timestamp, not the parent channel's.
+  const buildEnvelope = await createChannelInboundEnvelopeBuilderAsync({
+    cfg: params.config as OpenClawConfig,
+    route: { agentId: route.agentId, sessionKey },
+  });
+  const body = buildEnvelope({
     channel: params.channelLabel,
     from: inbound.senderName || inbound.senderId,
     timestamp: inbound.timestamp,
@@ -352,7 +347,9 @@ export async function handleInbound(params: {
       accountId: params.account.accountId,
       agentId: route.agentId,
       routeSessionKey: sessionKey,
-      storePath,
+      storePath: runtime.channel.session.resolveStorePath(params.config.session?.store, {
+        agentId: route.agentId,
+      }),
       ctxPayload,
       recordInboundSession: runtime.channel.session.recordInboundSession,
       dispatchReplyWithBufferedBlockDispatcher:
@@ -438,26 +435,4 @@ export function resolveInboundSessionKey(params: {
     baseSessionKey: params.route.sessionKey,
     threadId: params.threadId,
   }).sessionKey;
-}
-
-// The envelope's "previous message" timestamp must come from the session that receives the turn —
-// the real plugins re-read it with the thread-resolved key (Discord's `effectiveSessionKey`
-// re-read, Slack's `threadKeys.sessionKey`), not the raw route key. The store path itself depends
-// only on the agent id and is unaffected.
-function createThreadSessionEnvelopeBuilder(params: {
-  runtime: PluginRuntime;
-  config: CoreConfig;
-  agentId: string;
-  sessionKey: string;
-}) {
-  const channel = params.runtime.channel;
-  return createInboundEnvelopeBuilder({
-    cfg: params.config as OpenClawConfig,
-    route: { agentId: params.agentId, sessionKey: params.sessionKey },
-    sessionStore: params.config.session?.store,
-    resolveStorePath: channel.session.resolveStorePath,
-    readSessionUpdatedAt: channel.session.readSessionUpdatedAt,
-    resolveEnvelopeFormatOptions: channel.reply.resolveEnvelopeFormatOptions,
-    formatAgentEnvelope: channel.reply.formatAgentEnvelope,
-  });
 }

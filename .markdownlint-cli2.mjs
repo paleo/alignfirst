@@ -41,8 +41,6 @@ export default {
     "packages/*/templates/**",
     "migrations/**",
     "packages/docmap/test/fixtures/**",
-    // Its `#` lines are comments that keep the heartbeat scratch empty.
-    "**/heartbeat-scratch.md",
   ],
   config: {
     default: true,

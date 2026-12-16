@@ -10,7 +10,7 @@ Manual testing is what ends a code change: beyond the automated checks, the chan
 2. Exercise the change the way its users would, through the agent or yourself, with the tool that reaches it (browser automation, `curl`, …). On a project with a dev-server, start it and drive the change in the UI. Anything else: run the CLI, the simulator, … Skip only when the project offers nothing to drive, and say so in the report.
 3. When the test shows something on screen, have the test save screenshots.
 {{#ocThread}}
-   They go under `~/.openclaw/workspace/scratch/`. Attach them to the report (`message`, attachments).
+   Save them under `~/.openclaw/workspace/scratch/`.
 {{/ocThread}}
 {{#ocApp}}
    They go under `~/.openclaw/workspace/scratch/` or the project's `.local/`. Attach each to the report on a line of its own, `MEDIA:<absolute path>`.
@@ -20,6 +20,9 @@ Manual testing is what ends a code change: beyond the automated checks, the chan
 {{/codingAgent}}
 4. After using a dev-server, have a separate no-protocol agent run with the smallest available model (the default one when the agent has no model list) inspect its logs for errors or unusual behavior. Give it the log locations. It is a background run, so the manual test's verdict lands on its completion turn. Clean logs are required for the manual test to pass.
 5. End the turn on the report: the run's outcome as the agent's account, plus what the manual test verified.
+{{#ocThread}}
+   Send any screenshots through `message` with `final: false` before the plain-text report. Use the attachment call in the workspace `AGENTS.md`.
+{{/ocThread}}
 
 An error met while testing is yours to handle, even when it looks unrelated to the change. Investigate, then decide:
 

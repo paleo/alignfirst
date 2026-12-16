@@ -91,13 +91,13 @@ sqlite3 -readonly ~/.openclaw/agents/main/agent/openclaw-agent.sqlite \
    order by created_at desc limit 1;"
 ```
 
-Since OpenClaw 2026.9.6, `transcript_events` stores an event of 1 KiB or more zstd-compressed in `event_zstd`, with `event_json` NULL. The query above sees only smaller events; decompress `event_zstd` with `node:zlib` for the others, as the harness readers do. Confirm the columns after an upgrade with `.schema transcript_events`.
+This query reads only inline JSON. On OpenClaw 2026.12.12, larger live events can have a null `event_json`. Decompress `event_zstd` with `node:zlib` to read them. Cold-archive index rows can lack both payloads. After an upgrade, check `.schema transcript_events`.
 
 `gateway call agent --expect-final` and `openclaw agent --session-key` start regular turns through the `agent` method; they remain useful generic probes.
 
-The `system event` command uses the heartbeat-gated gateway `wake` RPC. It is the guide's `alignfirst code` completion path and a useful probe. It is distinct from the thread-start mechanism and OpenClaw's native exec completion.
+On 2026.12.12, `system event --mode now` returns when the gateway's `wake` RPC queues a turn in the target session. The guide chains this command after `alignfirst code`. To test OpenClaw's own completion notice, let a background `exec` finish.
 
-A takeover uses the exact body `Take over this thread.`; the plugin supplies `AlignFirst Service` as sender context. Inspect provider payloads when diagnosing heartbeat prompts, because saved transcripts replace their user message with a marker.
+The plugin sends `Take over this thread.` as `AlignFirst Service`. Inspect the provider request to see the full prompt. The transcript records only part of it.
 
 For deeper traces, set the gateway variables documented in [OpenClaw Context Engineering](./openclaw-context-engineering.md#debugging-see-what-the-model-actually-receives): `OPENCLAW_ANTHROPIC_PAYLOAD_LOG`, `OPENCLAW_RAW_STREAM`, `OPENCLAW_CACHE_TRACE`, and `OPENCLAW_DEBUG_MODEL_PAYLOAD`.
 

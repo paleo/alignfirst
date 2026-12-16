@@ -9,16 +9,12 @@ FROM paleo/openclaw-test-base:${OPENCLAW_TEST_BASE_TAG}
 
 USER root
 
-# Fixture runtime deps (git for `git init` / worktree, curl for the playbook's
-# verification step — "confirm the app still serves" — pnpm through Corepack for
-# the project's dev scripts). Plus the per-command mock-cli shim symlinks
-# this consumer wants intercepted. `claude`, `codex`, and `gh` are shimmed; `pi`
-# links to the RPC front-end under scripts/ below. `alignfirst` runs for real, and its
-# selected coding-agent subprocess resolves back to the mock via PATH order.
+# The real AlignFirst CLI finds the coding mocks on PATH. Claude and Codex use the
+# shared shim directly. The gh and Pi wrappers live under scripts/.
 RUN apk add --no-cache git curl sqlite && \
     npm install --global corepack@0.36.0 && \
     corepack enable && corepack prepare pnpm@12.14.0 --activate && \
-    for name in claude codex gh; do ln -sf mock-cli-shim "/opt/openclaw-test/mocks/bin/$name"; done && \
+    for name in claude codex; do ln -sf mock-cli-shim "/opt/openclaw-test/mocks/bin/$name"; done && \
     mkdir -p /home/assistant/projects && \
     chown assistant:assistant /home/assistant/projects
 
@@ -42,6 +38,7 @@ COPY --chown=root:root scripts/ /opt/openclaw-test/scripts/
 RUN ln -s ../scripts /opt/openclaw-test/src/scripts && \
     chmod +x /opt/openclaw-test/scripts/*.mjs && \
     ln -sf /opt/openclaw-test/scripts/pi-rpc-mock.mjs /opt/openclaw-test/mocks/bin/pi && \
+    install -m 0755 /opt/openclaw-test/scripts/gh-mock.sh /opt/openclaw-test/mocks/bin/gh && \
     install -m 0755 /opt/openclaw-test/scripts/gateway-entrypoint.sh \
       /usr/local/bin/gateway-entrypoint
 
@@ -84,11 +81,11 @@ COPY --chown=assistant:assistant openclaw.json /home/assistant/.openclaw/opencla
 RUN npm ci --include=dev && \
     export OPENCLAW_CONFIG_PATH=/home/assistant/.openclaw/openclaw.json && \
     npx openclaw plugins install --force --accept-capabilities \
-      npm:@openclaw/codex@2026.10.9 && \
+      npm:@openclaw/codex@2026.12.12 && \
     npx openclaw plugins install --force --accept-capabilities \
-      npm:@openclaw/zai-provider@2026.10.9 && \
+      npm:@openclaw/zai-provider@2026.12.12 && \
     npx openclaw plugins install --force --accept-capabilities \
-      npm:@openclaw/perplexity-plugin@2026.10.9 && \
+      npm:@openclaw/perplexity-plugin@2026.12.12 && \
     npx openclaw plugins registry --refresh && \
     npx openclaw update repair --yes && \
     for attempt in 1 2 3; do \

@@ -74,5 +74,7 @@ Launch through the `exec` tool with `background: true`, `timeoutSeconds: 0` and 
 
 `{{CMD}} watch next --owner <KEY> > /tmp/alignfirst-watch-<KEY>.txt 2>&1 ; openclaw system event --text "alignfirst watch next finished — read its events file" --mode now --session-key <KEY>`
 
-The wake may reach you as a bare heartbeat without its text. On a heartbeat while a `watch next` is pending, read the file and handle its events. Call no `process` action on the `watch next` session.
+Read the events file and handle new events when `alignfirst watch next finished` or an exec-completion notice for `watch next` arrives. On older hosts, also check the file on a bare heartbeat while `watch next` is pending.
+
+If nothing new needs reporting, reply only `HEARTBEAT_OK`. Do not use `process` on the `watch next` session.
 {{/oc}}

@@ -22,7 +22,9 @@ consumes it before side effects, so a retry can prove that only one native start
 `threadOnly: true`, an `outbound-message` fault waits for a send that carries a thread target and
 lets root posts through.
 
-`zod` is a peer dependency pinned to OpenClaw's own version: the config schema composes OpenClaw's zod objects with locally built ones, so both must resolve to the same zod instance. OpenClaw 2026.10.9 pins `4.6.5`, so both the peer and development dependency retain that version even when standalone Zod is newer. When upgrading OpenClaw, move both pins to its Zod version and verify the public plugin schema, tool-policy composition and JSON Schema export.
+The mocks support OpenClaw `>=2026.11.5 <2027.1.0`. The config schema combines objects from the mocks and OpenClaw. Both must use the same instance of Zod `4.6.7`.
+
+When upgrading, check the Zod pin across the supported OpenClaw versions. Verify the public plugin schema, tool-policy composition and JSON Schema export.
 
 ## Attribution
 

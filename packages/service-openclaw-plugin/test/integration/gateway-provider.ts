@@ -16,9 +16,10 @@ type Snapshot = ReturnType<ReturnType<typeof createBus>["state"]["getSnapshot"]>
 /** Scripted behaviour of one conversation. */
 export interface ConversationOptions {
   answerFinalizer?: boolean;
-  nativeExecCompletion?: boolean;
+  nativeCompletionReply?: string;
   duplicateStart?: boolean;
-  starterInThreadCreate?: boolean;
+  threadCreateEnding?: "NO_REPLY" | "";
+  omitStarterFinal?: boolean;
   holdFirstSeed?: boolean;
   silenceAfterClaim?: boolean;
   seedGate?: ProviderGate;
@@ -152,9 +153,9 @@ export function createProviderScript(
 }
 
 function readCurrentFlow(wireMessages: Message[], state: ScriptState) {
-  // Runtime context moves to the wire tail after each tool result; it is not a new turn.
+  // OpenClaw can append context as a user message after the actual prompt.
   const messages = wireMessages.filter(
-    (message) => message.role !== "user" || !isRuntimeContext(message),
+    (message) => message.role !== "user" || !isHostContext(message),
   );
   const boundary = messages.findLastIndex((message) => message.role === "user");
   if (boundary < 0) throw new Error("Provider request has no current user prompt");
@@ -181,11 +182,12 @@ function readCurrentFlow(wireMessages: Message[], state: ScriptState) {
   };
 }
 
-function isRuntimeContext(message: Message): boolean {
+function isHostContext({ content }: Message): boolean {
+  if (typeof content !== "string") return false;
   return (
-    typeof message.content === "string" &&
-    message.content.startsWith("OpenClaw runtime context:\n") &&
-    message.content.endsWith("End OpenClaw runtime context.")
+    content.startsWith("System prompt update. The sections below replace") ||
+    (content.startsWith("OpenClaw runtime context:\n") &&
+      content.endsWith("End OpenClaw runtime context."))
   );
 }
 
@@ -216,7 +218,7 @@ function text(content: unknown): string {
   return serialized;
 }
 
-function readStatus(content: string): unknown {
+export function readStatus(content: string): unknown {
   try {
     return JSON.parse(content).status;
   } catch {
@@ -226,8 +228,8 @@ function readStatus(content: string): unknown {
 
 function replyToTurn(turn: Turn): ProviderReply {
   const { user, options } = turn;
-  if (options.nativeExecCompletion && user.includes("Exec completed ("))
-    return replyToNativeCompletion(turn);
+  if (options.nativeCompletionReply !== undefined && user.includes("Exec completed ("))
+    return replyToNativeCompletion(turn, options.nativeCompletionReply);
   if (user.includes("Keep this turn busy."))
     return respond(turn, { content: "NO_REPLY", gate: options.siblingGate });
   if (user.includes("Continue in this same thread."))
@@ -264,12 +266,11 @@ function resolveConversationId(snapshot: Snapshot, prompt: string): string {
   return conversation.id;
 }
 
-function replyToNativeCompletion(turn: Turn): ProviderReply {
+function replyToNativeCompletion(turn: Turn, content: string): ProviderReply {
   if (!turn.issued)
     return respond(turn, { tool: "thread_handoff", arguments: { action: "claim" } });
   if (!isClaim(turn.issued)) throw new Error("Native completion did not return its own claim");
-  if (turn.status === "alreadyClaimed")
-    return respond(turn, { content: "NATIVE_COMPLETION_REPORTED" });
+  if (turn.status === "alreadyClaimed") return respond(turn, { content });
   throw new Error(`Unexpected native completion claim: ${turn.status}`);
 }
 
@@ -303,7 +304,7 @@ function replyToTakeover(turn: Turn): ProviderReply {
     !resultText?.includes(STARTER_TASK)
   )
     throw new Error("Unexpected takeover tool result");
-  if (options.nativeExecCompletion)
+  if (options.nativeCompletionReply !== undefined)
     return respond(turn, {
       tool: "exec",
       arguments: { command: "sleep 2; printf NATIVE_EXEC_OUTPUT", background: true },
@@ -358,15 +359,11 @@ function replyToParent(turn: Turn): ProviderReply {
     throw new Error("Provider current turn does not match its bus inbound");
   if (issued && issued.name !== "message") throw new Error("Unexpected parent tool result");
   const failed = resultText?.includes("planned recoverable starter failure") === true;
-  if (
-    issued &&
-    !failed &&
-    (turn.surface === "slack" ||
-      issued.arguments.action === "thread-reply" ||
-      options.starterInThreadCreate)
-  ) {
-    if (options.starterInThreadCreate) return respond(turn, { content: "NO_REPLY" });
-    return startHandoff(turn);
+  if (issued && !failed) {
+    if (options.threadCreateEnding !== undefined)
+      return respond(turn, { content: options.threadCreateEnding });
+    if (turn.surface === "slack" || issued.arguments.action === "thread-reply")
+      return startHandoff(turn);
   }
   return deliverStarter(turn, root.id);
 }
@@ -390,6 +387,7 @@ function deliverStarter(turn: Turn, rootId: string): ProviderReply {
         target: `channel:${turn.conversationId}`,
         threadId: rootId,
         message: starterFor(turn.conversationId),
+        ...(turn.options.omitStarterFinal ? {} : { final: false }),
       },
     });
   const thread = turn.snapshot.threads.find(
@@ -402,6 +400,7 @@ function deliverStarter(turn: Turn, rootId: string): ProviderReply {
         action: "thread-reply",
         threadId: thread.id,
         message: starterFor(turn.conversationId),
+        final: false,
       },
     });
   return respond(turn, {
@@ -411,7 +410,9 @@ function deliverStarter(turn: Turn, rootId: string): ProviderReply {
       target: `channel:${turn.conversationId}`,
       threadName: `${turn.conversationId} work`,
       messageId: rootId,
-      ...(turn.options.starterInThreadCreate ? { message: starterFor(turn.conversationId) } : {}),
+      ...(turn.options.threadCreateEnding !== undefined
+        ? { message: starterFor(turn.conversationId) }
+        : {}),
     },
   });
 }

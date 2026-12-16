@@ -267,6 +267,65 @@ test("rendered failed-cleanup recovery uses root-private resolved snapshots", ()
   });
 });
 
+test("the update leaves scheduling suppressed until the live inventory has no enabled jobs", () => {
+  fixture("pi", "slack", (f) => {
+    f.install();
+    const unitDir = join(f.home, ".config/systemd/user/openclaw-gateway.service.d");
+    const dropIn = join(unitDir, "90-alignfirst-maintenance-no-scheduling.conf");
+    const restarted = join(f.root, "gateway-restarted");
+    mkdirSync(unitDir, { recursive: true });
+    writeFileSync(dropIn, "[Service]\nEnvironment=OPENCLAW_SKIP_CRON=1\n");
+    writeFileSync(
+      join(f.env.PATH, "openclaw"),
+      `#!/bin/sh
+case "$*" in
+  'automations status --json') printf '{"enabled":%s}\\n' "$SCHEDULER_ENABLED" ;;
+  'automations list --all --json') printf '%s\\n' "$JOB_INVENTORY"; exit "$INVENTORY_STATUS" ;;
+  *) exit 99 ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(f.env.PATH, "systemctl"),
+      `#!/bin/sh
+case "$*" in
+  '--user daemon-reload') exit 0 ;;
+  '--user restart openclaw-gateway.service') printf 'restarted\\n' > "$STANDIN_ROOT/gateway-restarted" ;;
+  *) exit 99 ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    const resume = f.block(
+      "operations/update-assistant.md",
+      "openclaw automations list --all --json",
+    );
+    const disabled = '{"jobs":[{"id":"heartbeat","enabled":false}]}';
+    for (const [SCHEDULER_ENABLED, JOB_INVENTORY, INVENTORY_STATUS] of [
+      ["true", disabled, "0"],
+      ["false", '{"jobs":[{"id":"heartbeat","enabled":true}]}', "0"],
+      ["false", '{"unexpected":[]}', "0"],
+      ["false", disabled, "1"],
+    ]) {
+      f.run(`set +e; set +o pipefail\n${resume}`, 1, {
+        SCHEDULER_ENABLED,
+        JOB_INVENTORY,
+        INVENTORY_STATUS,
+      });
+      assert(existsSync(dropIn));
+      assert(!existsSync(restarted));
+    }
+    f.run(resume, 0, {
+      SCHEDULER_ENABLED: "false",
+      JOB_INVENTORY: disabled,
+      INVENTORY_STATUS: "0",
+    });
+    assert(!existsSync(dropIn));
+    assert(existsSync(restarted));
+  });
+});
+
 test("runbook stand-ins reject outside paths and unapproved commands", () => {
   fixture("pi", "slack", (f) => {
     f.run("sudo install -d -m 755 /etc/runbook-must-not-exist", 1);
