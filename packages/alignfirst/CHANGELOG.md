@@ -1,5 +1,11 @@
 # alignfirst
 
+## 0.32.0
+
+### Minor Changes
+
+- 9c8e79a: Added `--commands` and repeatable `--skill` options to `alignfirst skills install`, simplified migration from `npx skills` to two commands, and added a setup prompt after linked installs.
+
 ## 0.31.0
 
 ### Minor Changes
