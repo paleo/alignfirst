@@ -159,13 +159,10 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
   if (judge !== null) assertJudgeResolves(ctx, judgeChoice);
   selectName(ctx, owner, source, values.name);
   const snapshot = await pollBaseline(ctx, source);
-  // Another call may have taken the name during the poll.
-  const name = selectName(ctx, owner, source, values.name);
   const now = new Date().toISOString();
-  createWatch(ctx.home, {
+  const record: Omit<WatchRecord, "name"> = {
     id: randomUUID(),
     owner,
-    name,
     source,
     dir: ctx.cwd,
     intervalMs,
@@ -176,7 +173,11 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
     failures: 0,
     createdAt: now,
     polledAt: now,
-  });
+  };
+  // Another call may take the name during the poll, or between the selection and the creation.
+  let name = selectName(ctx, owner, source, values.name);
+  while (!createWatch(ctx.home, { ...record, name }))
+    name = selectName(ctx, owner, source, values.name);
   ctx.stdout.write(`Watch ${name} added for ${owner}.\n`);
   return 0;
 }

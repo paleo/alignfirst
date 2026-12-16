@@ -9,6 +9,11 @@ import type { RuntimeRecord } from "./store.js";
 
 const PACKAGE_NAME = "alignfirst";
 const OUTPUT_LIMIT = 64 * 1024 * 1024;
+/**
+ * What `npm audit signatures` prints for an invalid signature or attestation, then for an
+ * attestation of another package or content. Other failures print neither.
+ */
+const INVALID_SIGNATURE_PATTERN = /might have tampered with|EATTESTATIONSUBJECT/;
 
 /** The runtime of this process, with its path as launched. */
 export function runningRuntime(): RuntimeRecord {
@@ -26,7 +31,8 @@ export function installTree(runtime: RuntimeRecord, directory: string, env: Node
 
 /**
  * Verifies the registry signatures and attestations of the tree. Bun has no such check. `advice`
- * completes the error.
+ * completes the error, except for an invalid signature: skipping the check would install a package
+ * that may be tampered with.
  */
 export function checkSignatures(
   runtime: RuntimeRecord,
@@ -36,10 +42,14 @@ export function checkSignatures(
 ) {
   if (runtime.kind === "bun") return;
   try {
-    runManager(runtime, ["audit", "signatures"], directory, env, "npm audit signatures");
+    const args = ["audit", "signatures", "--no-json"];
+    runManager(runtime, args, directory, env, "npm audit signatures");
   } catch (error) {
     const details = errorMessage(error).replace(/^Error: /, "");
-    throw new CliError(`the signature check failed. ${advice}\n${details}`);
+    const summary = INVALID_SIGNATURE_PATTERN.test(details)
+      ? "npm reports an invalid signature or attestation. A package may have been tampered with."
+      : `the signature check failed. ${advice}`;
+    throw new CliError(`${summary}\n${details}`);
   }
 }
 

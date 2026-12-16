@@ -83,7 +83,7 @@ export function applySkills(ctx: CommandContext, names: readonly string[]): Skil
   for (const name of targets) writeSkill(ctx.home, name, report);
   const installed = MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name));
   for (const directory of resolveClaudeDirectories(ctx))
-    report.linkDirectories.push(linkDirectory(ctx.home, directory, installed, report));
+    report.linkDirectories.push(linkSkills(ctx.home, skillsDirOf(directory), installed, report));
   return report;
 }
 
@@ -134,20 +134,23 @@ function recordFailure(report: SkillsReport, path: string, error: unknown): void
   report.failures.push({ path, reason: error.message });
 }
 
-function linkDirectory(
+function skillsDirOf(directory: ClaudeDirectory): string {
+  return join(directory.path, "skills");
+}
+
+function linkSkills(
   home: string,
-  directory: ClaudeDirectory,
+  skillsDir: string,
   names: readonly string[],
   report: SkillsReport,
 ): LinkDirectoryOutcome {
-  const outcome: LinkDirectoryOutcome = { path: directory.path, links: [] };
+  const outcome: LinkDirectoryOutcome = { path: skillsDir, links: [] };
   try {
-    const skillsDir = join(directory.path, "skills");
     mkdirSync(skillsDir, { recursive: true });
     for (const name of names)
       outcome.links.push({ name, outcome: linkSkill(home, skillsDir, name) });
   } catch (error) {
-    recordFailure(report, directory.path, error);
+    recordFailure(report, skillsDir, error);
   }
   return outcome;
 }
@@ -208,14 +211,9 @@ export function removeSkills(ctx: CommandContext, names?: readonly string[]): Sk
   const report = emptyReport();
   const installed = (names ?? MANAGED_SKILLS).filter((name) => isSkillInstalled(ctx.home, name));
   report.notInstalled.push(...(names ?? []).filter((name) => !installed.includes(name)));
-  for (const directory of resolveClaudeDirectories(ctx)) {
-    const skillsDir = join(directory.path, "skills");
-    report.linkDirectories.push(
-      unlinkSkills(ctx.home, directory.path, skillsDir, installed, report),
-    );
-  }
-  const geminiDir = geminiSkillsDir(ctx.home);
-  report.linkDirectories.push(unlinkSkills(ctx.home, geminiDir, geminiDir, installed, report));
+  const claudeDirs = resolveClaudeDirectories(ctx).map(skillsDirOf);
+  for (const skillsDir of [...claudeDirs, geminiSkillsDir(ctx.home)])
+    report.linkDirectories.push(unlinkSkills(ctx.home, skillsDir, installed, report));
   for (const name of installed) removeFolder(canonicalSkillDir(ctx.home, name), name, report);
   return report;
 }
@@ -223,19 +221,18 @@ export function removeSkills(ctx: CommandContext, names?: readonly string[]): Sk
 /** Removes only the symlinks that resolve to the canonical folders. */
 function unlinkSkills(
   home: string,
-  path: string,
   skillsDir: string,
   names: readonly string[],
   report: SkillsReport,
 ): LinkDirectoryOutcome {
-  const outcome: LinkDirectoryOutcome = { path, links: [] };
+  const outcome: LinkDirectoryOutcome = { path: skillsDir, links: [] };
   try {
     for (const name of names) {
       if (removeLink(join(skillsDir, name), canonicalSkillDir(home, name)))
         outcome.links.push({ name, outcome: "removed" });
     }
   } catch (error) {
-    recordFailure(report, path, error);
+    recordFailure(report, skillsDir, error);
   }
   return outcome;
 }
