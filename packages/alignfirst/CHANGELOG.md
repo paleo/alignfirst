@@ -1,5 +1,12 @@
 # alignfirst
 
+## 0.34.0
+
+### Minor Changes
+
+- 5050a6d: Breaking: in `alignfirst.json`, a `dispatcher` section replaces the `assistant` section. Its `specRequest` and `specReady` are required, and its `maxParallelAssistants` replaces `maxParallelTickets`, without a default: no limit applies unless you set one. `alignfirst assistant new --dispatcher` fails when the main worktree has no such section. A dispatcher now handles tickets of several projects from the repository where it starts, requests a spec before a ticket that needs one, and asks its questions on the ticket board. It takes an answer, a spec path or a review only from a decider: a person its instructions name, else one with write access to the tracker or the repository. With `autoMerge` disabled, it still merges a PR/MR that you ask it to merge. A non-interactive assistant leaves its questions in its report.
+- b3dd222: Shortened the setup prompt to "What can I set up?". `alignfirst doctor` and `alignfirst setup status` now group their output by machine and project, and skip the project part outside a Git repository. The status report marks a failed check with `error:` and checks the companion registry on the machine side. An invalid `cliVersion` no longer hides the install state.
+
 ## 0.33.0
 
 ### Minor Changes
