@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { canonicalPath, type GitContext } from "@alignfirst/workspace/git";
 
 import { openActivity } from "../activity.js";
+import { resolveDispatcherSettings } from "../assistant/dispatcher-settings.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
 import { resolveCallerIdentity } from "../caller-identity.js";
 import { toCliError } from "../cli-error.js";
@@ -15,13 +16,14 @@ import { checkEffectivePlans } from "../commands/plans.js";
 import { openTicket, renderTicketCatchup } from "../commands/ticket.js";
 import type { CommandContext, Output } from "../context.js";
 import { errorMessage } from "../errors.js";
+import { linkedMainWorktree } from "../git.js";
 import { createMemory, type Memory } from "../memory/memory.js";
 import { assertPlansGate } from "../plans/layout.js";
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { reserveSideTicket as reserveSideTicketDir } from "../plans/ticket.js";
 import { readPidStartTime } from "../process-probe.js";
 import { resolveProjectConfig } from "../project-config.js";
-import { type ItemName, layoutOf } from "../project-layout.js";
+import { type ItemName, layoutOf, resolveProjectLayout } from "../project-layout.js";
 import { assistantSettingsOf } from "../settings.js";
 import {
   type AssistantLaunch,
@@ -207,6 +209,7 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   if (command.kind === "models") return await showModels(ctx, settings, command);
   const report = readReport(ctx);
   const args = command.kind === "session" ? command.args : undefined;
+  if (args?.dispatcher === true) assertDispatcherConfigured(ctx);
   if (args !== undefined) validateEffectivePlans(ctx);
   const resumed = args?.resume === undefined ? undefined : readResume(report, ctx, args.resume);
   const previous = resumed?.previous;
@@ -235,6 +238,22 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   const { tree, allRecords } = resumed ?? readSessionState(report, ctx);
   const records = allRecords.filter((record) => record.frontmatter.role === ctx.role);
   return await runSession(command.args, code, ctx, report, tree, records, previous, assistant);
+}
+
+// Runs before any side effect: no ticket, no session file, no model discovery. A dispatcher reads
+// its settings from the main worktree, wherever its session starts.
+function assertDispatcherConfigured(ctx: CodeContext): void {
+  const mainWorktree = linkedMainWorktree(ctx.cwd);
+  const layout =
+    mainWorktree === undefined ? layoutOf(ctx) : resolveProjectLayout(mainWorktree, ctx.home);
+  if (resolveDispatcherSettings(resolveProjectConfig(layout)?.config) !== undefined) return;
+  const where = mainWorktree === undefined ? "this project" : `the main worktree, ${mainWorktree}`;
+  throw new Error(
+    `Error: no dispatcher section in the configuration of ${where}. A dispatcher needs a ` +
+      "`dispatcher` section in the `alignfirst.json` of the project where it starts, with " +
+      "`specRequest` and `specReady`. " +
+      `Run \`${ctx.form} setup guide assistant-project\`.`,
+  );
 }
 
 function readResume(report: ConfigReport, ctx: CodeContext, resume: string) {

@@ -42,6 +42,13 @@ Run the complete `npm run build` from the repository root before checks. Integra
 
 In the main worktree, `.plans` is a symlink to the `alignfirst/` folder in a clone of the work-files repository. The folder is shared with the team and never committed here.
 
+## Models for the playbook texts
+
+Use the best model (Fable or Astra) to write the texts of AlignFirst: guides, playbooks, protocols and skills.
+
+- An implementation that mostly rewrites these texts runs on the best model.
+- An implementation that changes them marginally can run on the regular model. A pass on the best model then checks the texts in the diff.
+
 ## Packaged acceptance
 
 After building, run `npm run release:smoke -- --cli-only`. It installs checkout tarballs, including the workspace kernel, into an isolated CLI tree, checks each CLI's version and module resolution, and runs the default workspace lifecycle (setup, child workspace, list, teardown, remove) in a package-free disposable consumer.

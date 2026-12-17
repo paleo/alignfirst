@@ -9,7 +9,7 @@ read_when:
   - changing assistant workspace preparation or cleanup instructions
   - changing how the assistant's harness or the guide platform is resolved
   - changing the render facts of the guide, the entry guide or the `dispatcher` topic
-  - changing the `assistant` section of `alignfirst.json` or `alignfirst assistant context`
+  - changing the `dispatcher` section of `alignfirst.json` or `alignfirst assistant context`
   - changing the project inventory, its scan or port claims
   - adding a coding agent
   - changing the model memory or the remembered model lists
@@ -29,11 +29,13 @@ The code, the help, the guides and the docs give each notion one name.
 | Term | Meaning |
 | --- | --- |
 | assistant | The session that talks with the user and delegates the coding to agents. An assistant that works on a request carries its ticket. |
-| dispatcher | A kind of assistant. It hands tickets to assistants, each on a ticket of its own, tracks them, and relays answers and reviews. It carries no ticket and holds no authority on the work. |
+| dispatcher | A kind of assistant. It hands the tickets of one or several projects to assistants, each on a ticket of its own, and tracks them. It requests a spec for a ticket that leaves a decision open, asks the user on the ticket board, and relays answers and reviews. It carries no ticket and holds no authority on the work. |
+| start place | The project where the session of a dispatcher started. Every dispatcher setting comes from it: the `dispatcher` section of its `alignfirst.json` and its `ASSISTANTS.md`. The guides name its path START_PATH. |
 | user | The person who decides on the work of an assistant. |
+| decider | A person whose comment or review a dispatcher takes as the user's: one that the `ASSISTANTS.md` of the start place names, else one with write access to the tracker, or to the repository of a PR/MR. |
 | interactive | Said of an assistant the user talks to in its conversation. |
 | non-interactive | Said of an assistant started by `alignfirst assistant new`: nobody answers during its run. A dispatcher, a person or an automation started it. |
-| question channel | Where and how a non-interactive assistant asks the user: the text of `assistant.questionChannel` in the project's `alignfirst.json`. |
+| question channel | How a dispatcher asks the user: the text of `dispatcher.questionChannel` in the `alignfirst.json` of its start place. A non-interactive assistant has none: it leaves its questions in its report. |
 | owner | The caller of the CLI that a run or a watch belongs to. |
 | headless | Said of a harness that runs without its user interface, such as `codex exec`. A fact about the harness, never about the assistant. |
 | entry guide | The page `alignfirst assistant guide` prints without a topic. |
@@ -50,7 +52,7 @@ Paths are relative to `packages/alignfirst`.
 | --- | --- |
 | `src/assistant/assistant-cli.ts` | The `assistant` group: `guide`, `context`, and the routing of `new`, `resume` and `status` to the `code` engine. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`: the running assistants that the caller started, from the live registry. |
-| `src/assistant/project-settings.ts` | The `assistant` section of `alignfirst.json`, with its defaults. |
+| `src/assistant/dispatcher-settings.ts` | The `dispatcher` section of `alignfirst.json`, with its defaults. |
 | `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation, and the guide platform derived from it. |
 | `src/assistant/guide/` | `alignfirst assistant guide [--channel <surface>]`: topics by context and the template renderer. |
 | `src/assistant/guide/global-instructions.ts` | The global section of the entry guide, built from `~/.alignfirst/ASSISTANTS.md`. |
@@ -109,7 +111,25 @@ Variants sit in blocks, each marker alone on its line. A block names a fact, and
 
 `test/assistant/guide-renders-suite.ts` checks both kinds of assistant and the dispatcher route. Nothing tells the role of an interactive session: its entry guide prints both routes (see [The Role of a Session](#the-role-of-a-session)). The `watch --guide` render shares the renderer without the session facts.
 
-Playbook-topic rendering reads no project report and performs no guide-file discovery. It requires `project.root`, the value of `{{PROJECTS_ROOT}}`, for every topic under `openclaw` and for `project-lifecycle` alone under `codingAgent`. Every platform asks the assistant to run `alignfirst assistant context` once per project and per session, from the session workplace or from PROJECT_PATH, and again from the settled workplace when it differs. AlignFirst prints project guidance, a `# Assistant Settings` section, then the project's assistant guide in an `<assistant-instructions scope="project">` block carrying its absolute path. The settings section always prints, with two fixed lines that a non-interactive assistant and a dispatcher read: `QUESTION_CHANNEL: <text>`, or `QUESTION_CHANNEL: none.` without the `assistant.questionChannel` property, then `Dispatcher: at most <n> tickets in parallel; auto-merge <enabled|disabled>.`. The guides call the question channel QUESTION_CHANNEL, after the label of its line. `resolveAssistantProjectSettings` holds the defaults: 2 tickets, auto-merge disabled. The guide is the optional `ASSISTANTS.md`; a missing or blank guide leaves the guidance alone. Editing uses `locations.assistantInstructionsFile` from `alignfirst config --json` in the selected worktree; it always names the file to read, edit or create. Assistant instructions and coding-agent context remain distinct. The `code` topic still reads the report in the actual cwd for independent project profile selection.
+Playbook-topic rendering reads no project report and performs no guide-file discovery. It requires `project.root`, the value of `{{PROJECTS_ROOT}}`, for every topic under `openclaw` and for `project-lifecycle` alone under `codingAgent`. Every platform asks the assistant to run `alignfirst assistant context` once per project and per session, from the session workplace or from PROJECT_PATH, and again from the settled workplace when it differs. A `codingAgent` session started in a repository that is not the project of its task also runs it from that repository, once per session. AlignFirst prints project guidance, a `# Dispatcher Settings` section, then the project's assistant guide in an `<assistant-instructions scope="project">` block carrying its absolute path. The guide is the optional `ASSISTANTS.md`; a missing or blank guide leaves the guidance alone. Editing uses `locations.assistantInstructionsFile` from `alignfirst config --json` in the selected worktree; it always names the file to read, edit or create. Assistant instructions and coding-agent context remain distinct. The `code` topic still reads the report in the actual cwd for independent project profile selection.
+
+The settings section always prints, so every assistant meets it; only a dispatcher uses it, from its start place. `resolveDispatcherSettings` gives its values. With a `dispatcher` section in the configuration, it holds four lines with fixed labels, then the instructions for the dispatcher. A line break in a value prints as a space:
+
+```text
+QUESTION_CHANNEL: <dispatcher.questionChannel, or "none.">
+TICKET_PROJECT: <dispatcher.ticketProject, or "none.">
+SPEC_REQUEST: <dispatcher.specRequest>
+SPEC_READY: <dispatcher.specReady>
+
+Instructions for the dispatcher:
+
+- Run at most <n> assistants in parallel.
+- <the merge instruction>
+```
+
+`dispatcherInstructions` writes the instructions. The first one is absent without `maxParallelAssistants`, which sets no limit, and reads `1 assistant` with a limit of 1. The merge instruction is `Do not merge a PR/MR yourself, unless the user asks you to.`, or `Merge a finished PR/MR yourself when it raises no orange flag.` with `autoMerge: true`.
+
+Without the section, `resolveDispatcherSettings` returns nothing, and the settings section holds one short line: `Dispatcher: not configured. You can't dispatch tickets.` The setup instructions stay where a dispatcher is started: the refusal of `new --dispatcher` and the dispatcher guide. The dispatcher guide names the four values after the labels of their lines, and the instructions after their heading.
 
 ### Delegated Agents
 
@@ -344,7 +364,10 @@ The session ID variables are stripped from every child environment with the othe
 `assistant new`, `resume` and `status` run the `code` engine with the role `assistant`: `runAssistant` hands them to `runCode(ctx, args, "assistant")`, and `CodeContext.role` carries the role. One engine serves both roles: adapters, profiles, models, environment construction, session file, result block, termination, authentication failure and the work-files gate. The role changes the following.
 
 - **Arguments:** `new` accepts `--ticket`, `--message`, `--message-file`, `--dispatcher` (mutually exclusive with `--ticket`) and the run options `--profile`, `--model`, `--effort`, `--quiet` and `--meta`. `resume <sessionId>` accepts the same without `--ticket` and `--dispatcher`. The strict parser rejects `--protocol`, `--catchup` and `--no-ticket`; `quota` and `models` do not exist. The help of each command is the usage of the group. Errors, the failure diagnostic and the recorded `command` name `alignfirst assistant`.
+- **Dispatcher section:** `new --dispatcher` fails with exit code 1 when the configuration of the main worktree has no `dispatcher` section: the dispatcher guide reads its settings there, wherever the session starts. `runCodeCommand` checks it right after it reads the project configuration, before any side effect: ticket, session file, model discovery. `resume` and `guide` have no such check: the dispatcher guide stops a dispatcher whose settings section says `Dispatcher: not configured.`, and has it name `alignfirst setup guide assistant-project`.
 - **Ticket:** `--ticket`, or the recorded one on resume. An assistant gets no ticket inferred from its message, no catch-up and no `## Project context` section. The ticket opening, the model and effort selection, the companion creation and the sandbox directories apply as for an agent.
+
+A dispatcher starts every assistant from its start place and names the project of the ticket in its message. `assistant new` grants the start place and its companion directory: `sandboxDirectories` (`src/code/code-cli.ts`) adds nothing for another project, and nothing at all under `pi` or with `skipPermissions`, where nothing is restricted. Dispatching across repositories is therefore proven on Pi and on profiles with `skipPermissions` only. A harness in its normal permission mode may refuse a write in another project.
 
 ### Environment
 
@@ -363,10 +386,10 @@ The CLI knows the role of a non-interactive run from its environment. It keeps n
 
 | Caller | `assistant guide` (entry guide) | `assistant guide dispatcher` | `assistant new`, `assistant resume` | Held by |
 | --- | --- | --- | --- | --- |
-| Non-interactive assistant started with `--dispatcher` | Prints the dispatcher route only | Served | Accepted | The CLI, from `ALIGNFIRST_DISPATCHER=1` |
+| Non-interactive assistant started with `--dispatcher` | Prints the dispatcher route only | Served | Accepted; `new --dispatcher` needs the `dispatcher` section | The CLI, from `ALIGNFIRST_DISPATCHER=1` |
 | Non-interactive assistant started without it | Prints the working-session route only | Refused, as an unknown topic | Refused, exit code 1 | The CLI, from `ALIGNFIRST_ASSISTANT_ID` set and `ALIGNFIRST_DISPATCHER` unset |
-| Interactive coding-agent session | Prints both routes | Served | Accepted | Its guides only |
-| No assistant: a terminal, a cron, a CI job | Prints both routes | Served | Accepted; `--profile` is required without a recognized harness | Nothing to hold |
+| Interactive coding-agent session | Prints both routes | Served | Accepted; `new --dispatcher` needs the `dispatcher` section | Its guides only |
+| No assistant: a terminal, a cron, a CI job | Prints both routes | Served | Accepted; `--profile` is required without a recognized harness, and `new --dispatcher` needs the `dispatcher` section | Nothing to hold |
 | Delegated coding agent | Refused | Refused | Refused | The CLI, from `ALIGNFIRST_DELEGATED_AGENT=1` |
 | OpenClaw session | Prints the OpenClaw routes | Not served | Refused | The CLI, from the `openclaw` harness |
 
@@ -400,7 +423,7 @@ Each group reads the records of its own role. `runCodeCommand` filters them befo
 
 ### Prompt of an Assistant
 
-A new assistant session receives a `## Run context` section, then its message under `## Current instruction`. The run context tells it that it is an AlignFirst Assistant started by `<form> assistant new`, that it runs non-interactively and its final message is its report to whoever started it, and to run `<form> assistant guide` and follow it. For `agy`, a line before the guide command asks for `BypassSandbox: true` on every `<form>` command, because the sandbox hides the CLI. A resumed session receives its message alone.
+A new assistant session receives a `## Run context` section, then its message under `## Current instruction`. The run context tells it that it is an AlignFirst Assistant started by `<form> assistant new`, that it runs non-interactively and its final message is its report to whoever started it, and to run `<form> assistant guide` and follow it. Right after the line on the non-interactive run, a fixed line encourages it to give its best, to look at the big picture, and to ask only what requires the user's attention. A dispatcher receives it too. For `agy`, a line before the guide command asks for `BypassSandbox: true` on every `<form>` command, because the sandbox hides the CLI. A resumed session receives its message alone.
 
 ### Live Evidence
 

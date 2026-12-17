@@ -1,4 +1,7 @@
-import { resolveAssistantProjectSettings } from "../assistant/project-settings.js";
+import {
+  type DispatcherSettings,
+  resolveDispatcherSettings,
+} from "../assistant/dispatcher-settings.js";
 import type { CommandContext } from "../context.js";
 import { renderConventionsSection } from "../conventions.js";
 import { readInstructions } from "../instructions.js";
@@ -12,6 +15,8 @@ import {
 } from "../project-layout.js";
 import { renderWorkspaceGuidance } from "../workspace-guidance.js";
 
+const NOT_CONFIGURED = "Dispatcher: not configured. You can't dispatch tickets.";
+
 export function runAssistantContext(ctx: CommandContext, args: string[]): number {
   const usage = `Usage: ${ctx.form} assistant context\n`;
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
@@ -21,22 +26,48 @@ export function runAssistantContext(ctx: CommandContext, args: string[]): number
   const content = readGuide(layout);
   ctx.stdout.write(renderConventionsSection(ctx));
   ctx.stdout.write(`\n${renderWorkspaceGuidance(ctx)}`);
-  ctx.stdout.write(`\n${renderAssistantSettings(ctx)}`);
+  ctx.stdout.write(`\n${renderDispatcherSettings(ctx)}`);
   if (content !== undefined) ctx.stdout.write(`\n${renderGuideBlock(location, content)}`);
   return 0;
 }
 
-// A non-interactive assistant reads QUESTION_CHANNEL from the first line: keep the labels fixed.
-function renderAssistantSettings(ctx: CommandContext): string {
-  const settings = resolveAssistantProjectSettings(ctx.projectConfig?.config);
-  const autoMerge = settings.autoMerge ? "enabled" : "disabled";
+// Every assistant reads this section, in every project: without settings, it stays one short line.
+// The dispatcher guide finds each value by its label and the instructions by their heading:
+// keep them fixed.
+function renderDispatcherSettings(ctx: CommandContext): string {
+  const settings = resolveDispatcherSettings(ctx.projectConfig?.config);
+  const lines = settings === undefined ? [NOT_CONFIGURED] : configuredLines(settings);
+  return ["# Dispatcher Settings", "", ...lines, ""].join("\n");
+}
+
+function configuredLines(settings: DispatcherSettings): string[] {
   return [
-    "# Assistant Settings",
+    `QUESTION_CHANNEL: ${onOneLine(settings.questionChannel ?? "none.")}`,
+    `TICKET_PROJECT: ${onOneLine(settings.ticketProject ?? "none.")}`,
+    `SPEC_REQUEST: ${onOneLine(settings.specRequest)}`,
+    `SPEC_READY: ${onOneLine(settings.specReady)}`,
     "",
-    `QUESTION_CHANNEL: ${settings.questionChannel ?? "none."}`,
-    `Dispatcher: at most ${settings.maxParallelTickets} tickets in parallel; auto-merge ${autoMerge}.`,
+    "Instructions for the dispatcher:",
     "",
-  ].join("\n");
+    ...dispatcherInstructions(settings).map((instruction) => `- ${instruction}`),
+  ];
+}
+
+// The guide reads one line per label: a line break in a setting would cut its value.
+function onOneLine(text: string): string {
+  const lines = text.split(/[\r\n]/).map((line) => line.trim());
+  return lines.filter((line) => line !== "").join(" ");
+}
+
+// Without a limit, no instruction mentions one.
+function dispatcherInstructions(settings: DispatcherSettings): string[] {
+  const { maxParallelAssistants, autoMerge } = settings;
+  const merge = autoMerge
+    ? "Merge a finished PR/MR yourself when it raises no orange flag."
+    : "Do not merge a PR/MR yourself, unless the user asks you to.";
+  if (maxParallelAssistants === undefined) return [merge];
+  const assistants = maxParallelAssistants === 1 ? "assistant" : "assistants";
+  return [`Run at most ${maxParallelAssistants} ${assistants} in parallel.`, merge];
 }
 
 /** The trimmed guide, or `undefined` when the file is missing or blank. */

@@ -13,6 +13,7 @@ import {
 } from "./helpers.js";
 
 const dirs: string[] = [];
+const SPEC = { specRequest: "Ask.", specReady: "Answered." };
 const devServer = {
   ports: { first: 28100, last: 28199, declare: ["app"] },
   servers: [
@@ -130,34 +131,73 @@ describe("assistant context command", () => {
     expect(result.stdout).not.toContain("<assistant-instructions");
   });
 
-  // The guides read QUESTION_CHANNEL and the limits of a dispatcher from these exact lines.
+  // The dispatcher guide finds each value on the line that starts with its label.
   it.each([
     {
-      name: "the configured values",
-      assistant: {
+      name: "every text setting",
+      dispatcher: {
         questionChannel: "Comment on the ticket.",
-        dispatcher: { maxParallelTickets: 4, autoMerge: true },
+        ticketProject: "The Linear project names the repository.",
+        specRequest: "Add the label `NEED_SPEC`.",
+        specReady: "The label is removed.",
       },
       lines: [
         "QUESTION_CHANNEL: Comment on the ticket.",
-        "Dispatcher: at most 4 tickets in parallel; auto-merge enabled.",
+        "TICKET_PROJECT: The Linear project names the repository.",
+        "SPEC_REQUEST: Add the label `NEED_SPEC`.",
+        "SPEC_READY: The label is removed.",
       ],
     },
     {
-      name: "the defaults",
-      assistant: undefined,
+      name: "the two required settings alone",
+      dispatcher: SPEC,
       lines: [
         "QUESTION_CHANNEL: none.",
-        "Dispatcher: at most 2 tickets in parallel; auto-merge disabled.",
+        "TICKET_PROJECT: none.",
+        "SPEC_REQUEST: Ask.",
+        "SPEC_READY: Answered.",
       ],
     },
-  ])("prints the assistant settings with $name", async ({ assistant, lines }) => {
+    {
+      name: "a line break in a value",
+      dispatcher: { ...SPEC, specReady: "The label is removed,\r\n  or closed." },
+      lines: ["SPEC_READY: The label is removed, or closed."],
+    },
+  ])("prints the dispatcher settings with $name", async ({ dispatcher, lines }) => {
+    const section = await dispatcherSettings(dispatcher);
+    expect(section.split("\n")).toEqual(expect.arrayContaining(lines));
+  });
+
+  it("gives the dispatcher its limit, if any", async () => {
+    const unlimited = await dispatcherSettings(SPEC);
+    const limited = await dispatcherSettings({ ...SPEC, maxParallelAssistants: 4 });
+    expect(unlimited).not.toMatch(/\d/);
+    expect(limited).toMatch(/\b4\b/);
+  });
+
+  it("forbids the dispatcher to merge unless `autoMerge` is true", async () => {
+    const byDefault = await dispatcherSettings(SPEC);
+    const disabled = await dispatcherSettings({ ...SPEC, autoMerge: false });
+    const enabled = await dispatcherSettings({ ...SPEC, autoMerge: true });
+    expect(byDefault).toContain("Do not merge");
+    expect(disabled).toContain("Do not merge");
+    expect(enabled).toMatch(/merge/i);
+    expect(enabled).not.toContain("Do not merge");
+  });
+
+  it("prints no dispatcher setting without a dispatcher section", async () => {
+    const section = await dispatcherSettings(undefined);
+    expect(section).toContain("Dispatcher: not configured.");
+    expect(section).not.toContain("SPEC_REQUEST");
+  });
+
+  it("keeps the dispatcher settings out of `context`", async () => {
     const cwd = temp();
-    writeFileSync(join(cwd, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, assistant }));
-    const result = await runMain(["assistant", "context"], { cwd });
-    expect(result).toMatchObject({ code: 0, stderr: "" });
-    expect(result.stdout.split("\n")).toEqual(expect.arrayContaining(lines));
-    expect((await runMain(["context"], { cwd })).stdout).not.toContain(lines[1]);
+    writeFileSync(
+      join(cwd, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, dispatcher: SPEC }),
+    );
+    expect((await runMain(["context"], { cwd })).stdout).not.toContain("# Dispatcher Settings");
   });
 
   it("fails before output for an unreadable guide", async () => {
@@ -293,6 +333,15 @@ describe("assistant context command", () => {
     expect(result.stdout).toContain("alignfirst dev status");
   });
 });
+
+/** The `# Dispatcher Settings` section that `assistant context` prints. */
+async function dispatcherSettings(dispatcher: object | undefined): Promise<string> {
+  const cwd = temp();
+  writeFileSync(join(cwd, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, dispatcher }));
+  const result = await runMain(["assistant", "context"], { cwd });
+  expect(result).toMatchObject({ code: 0, stderr: "" });
+  return result.stdout.split("# Dispatcher Settings\n\n")[1];
+}
 
 function temp(): string {
   const dir = makeTempDir("alignfirst-context-");

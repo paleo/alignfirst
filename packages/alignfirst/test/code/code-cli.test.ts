@@ -1413,6 +1413,7 @@ describe("assistant runs", () => {
     project = join(base, "project");
     plans = join(project, ".plans");
     mkdirSync(plans, { recursive: true });
+    writeProjectConfig({ dispatcher: { specRequest: "Ask.", specReady: "Answered." } });
     writeConfig(home, { code: { harness: "claude" } });
     const bin = join(base, "bin");
     // The fake records the role variables it receives and the live registry while it runs.
@@ -1425,12 +1426,22 @@ ${CLAUDE_RESULT}`,
     );
   });
 
-  async function run(group: "assistant" | "code", tokens: string[], env: NodeJS.ProcessEnv = {}) {
+  function writeProjectConfig(sections: object): void {
+    const config = { schemaVersion: 1, ...sections };
+    writeFileSync(join(project, "alignfirst.json"), JSON.stringify(config));
+  }
+
+  async function run(
+    group: "assistant" | "code",
+    tokens: string[],
+    env: NodeJS.ProcessEnv = {},
+    cwd = project,
+  ) {
     const stdout = makeSink();
     const stderr = makeSink();
     const code = await main({
       argv: ["node", "alignfirst", group, ...tokens],
-      cwd: project,
+      cwd,
       home,
       env: { PATH: fake.path, ...CALLER, ...env },
       modelResolver: async (_agent, model) => model,
@@ -1488,6 +1499,33 @@ ${CLAUDE_RESULT}`,
     expect(result.code).toBe(1);
     expect(records()).toHaveLength(0);
     expect(existsSync(join(plans, "7"))).toBe(false);
+  });
+
+  // A late check would leave a session behind for a dispatcher that has no settings to read.
+  it("refuses assistant new --dispatcher without a dispatcher section", async () => {
+    writeProjectConfig({});
+    const result = await run("assistant", ["new", "--dispatcher", "-m", "go"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("no dispatcher section");
+    expect(records()).toHaveLength(0);
+  });
+
+  // The dispatcher guide reads the settings of the main worktree: a section on a branch starts none.
+  it("checks the dispatcher section of the main worktree from a linked worktree", async () => {
+    writeProjectConfig({});
+    execGit(project, "init", "--quiet");
+    addInitialCommit(project);
+    const linked = join(base, "linked");
+    addWorktree(project, linked, "task");
+    const branchConfig = {
+      schemaVersion: 1,
+      dispatcher: { specRequest: "Ask.", specReady: "Done." },
+    };
+    writeFileSync(join(linked, "alignfirst.json"), JSON.stringify(branchConfig));
+    const result = await run("assistant", ["new", "--dispatcher", "-m", "go"], {}, linked);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("no dispatcher section");
+    expect(records()).toHaveLength(0);
   });
 
   it.each(REFUSED)("keeps status and tree available to %s", async (_caller, env) => {
