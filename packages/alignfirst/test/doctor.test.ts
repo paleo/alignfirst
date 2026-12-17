@@ -148,10 +148,11 @@ describe("doctor command", () => {
     const cwd = temp();
     const result = await runMain(["doctor"], { cwd, env: { PATH: "" }, home: cwd });
     expect(result.code).toBe(0);
-    expect(levelOf(result.stdout, "] Git: ")).toBe("info");
-    expect(lineOf(result.stdout, "] Work files: ")).toBeUndefined();
-    expect(lineOf(result.stdout, "] Instructions: ")).toBeUndefined();
-    expect(lineOf(result.stdout, "] CLI: ")).toBeDefined();
+    const lines = result.stdout.trimEnd().split("\n");
+    const project = lines.indexOf("# Project");
+    expect(lines[0]).toBe("# Machine");
+    expect(lines.slice(1, project)).toContainEqual(expect.stringMatching(/^\[\w+\] CLI: /));
+    expect(lines.slice(project + 1)).toEqual([expect.stringMatching(/^\[info\] Git: /)]);
   });
 
   it("keeps the project checks inside a Git repository", async () => {
@@ -398,7 +399,10 @@ describe("doctor legacy names", () => {
     const legacy = lines.filter((line) => line.includes("] Legacy names: "));
     expect(legacy).toHaveLength(1);
     expect(legacy[0]).toMatch(/^\[warn\] .*; upgrade guide: alignfirst setup guide upgrade$/);
-    const machine = lines.slice(0, lines.indexOf("# Project")).filter((line) => line !== "");
+    const project = lines.indexOf("# Project");
+    expect(lines[0]).toBe("# Machine");
+    expect(project).toBeGreaterThan(0);
+    const machine = lines.slice(0, project).filter((line) => line !== "");
     expect(machine.at(-1)).toBe(legacy[0]);
     expect(warn).not.toHaveBeenCalled();
   });

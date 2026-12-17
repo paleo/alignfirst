@@ -9,7 +9,12 @@ import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
 import { gitOutput, gitOutputOrUndefined, linkedMainWorktree } from "../git.js";
 import { ignoreState } from "../ignore-state.js";
-import { inspectGlobalSkills, inspectMissingRepository } from "../inspection.js";
+import {
+  type InspectionLine,
+  inspectCompanionRegistry,
+  inspectGlobalSkills,
+  inspectMissingRepository,
+} from "../inspection.js";
 import { isPlainObject } from "../json-shape.js";
 import { withoutLeadingLauncherBins } from "../launcher-env.js";
 import { describeLegacyName, detectLegacyNames, UPGRADE_TOPIC } from "../legacy-names.js";
@@ -43,7 +48,10 @@ interface LegacySignal {
   topic: string;
 }
 
-/** Read-only. A detection that throws prints its first error line and the report continues. */
+/**
+ * Read-only. A failed check reads `error: <message>`: a detection that throws prints its first
+ * error line and the report continues.
+ */
 export function writeStateReport(ctx: CommandContext): void {
   writeMachineState(ctx);
   ctx.stdout.write("\n");
@@ -52,14 +60,24 @@ export function writeStateReport(ctx: CommandContext): void {
 
 function writeMachineState(ctx: CommandContext): void {
   ctx.stdout.write("# Machine state\n\n");
-  writeItem(ctx, "CLI", () => [
-    inspectCliPins(ctx)
-      .map(({ text }) => text)
-      .join("; "),
-  ]);
+  writeItem(ctx, "CLI", () => [inspectCliPins(ctx).map(itemText).join("; ")]);
   writeItem(ctx, "Global skills", () => inspectSkillsState(ctx));
   writeItem(ctx, "Assistant", () => inspectAssistant(ctx));
-  writeItem(ctx, "Legacy", () => inspectLegacy(ctx, projectRoot(ctx.cwd)));
+  writeItem(ctx, "Companion registry", () => inspectCompanionRegistry(ctx).map(itemText));
+  writeItem(ctx, "Legacy", () => inspectLegacy(ctx, readableRoot(ctx)));
+}
+
+function itemText({ level, text }: InspectionLine): string {
+  return level === "error" ? `error: ${text}` : text;
+}
+
+/** Without a project root, the `Git` item reports the failure. */
+function readableRoot(ctx: CommandContext): string | undefined {
+  try {
+    return projectRoot(ctx.cwd);
+  } catch {
+    return;
+  }
 }
 
 /** Outside a Git repository, the `Git` item stands for the whole project state. */
@@ -67,7 +85,7 @@ function writeProjectState(ctx: CommandContext): void {
   ctx.stdout.write("# Project state\n\n");
   const missing = inspectMissingRepository(ctx, "project items");
   if (missing !== undefined) {
-    writeItem(ctx, "Git", () => [missing.text]);
+    writeItem(ctx, "Git", () => [itemText(missing)]);
     return;
   }
   const root = projectRoot(ctx.cwd);
@@ -89,7 +107,7 @@ function writeItem(ctx: CommandContext, item: string, inspect: () => string[]): 
   try {
     lines = inspect();
   } catch (error) {
-    lines = [errorMessage(error).split("\n", 1)[0]];
+    lines = [`error: ${errorMessage(error).split("\n", 1)[0]}`];
   }
   const [text, ...details] = lines;
   ctx.stdout.write(`- ${item}: ${text}\n`);
@@ -197,7 +215,7 @@ function gitLines(root: string, ...args: string[]): string[] {
   return output.split("\n").filter((line) => line !== "");
 }
 
-function inspectLegacy(ctx: CommandContext, root: string): string[] {
+function inspectLegacy(ctx: CommandContext, root: string | undefined): string[] {
   const signals = detectLegacySignals(ctx, root);
   if (signals.length === 0) return ["none"];
   return [
@@ -208,10 +226,11 @@ function inspectLegacy(ctx: CommandContext, root: string): string[] {
   ];
 }
 
-function detectLegacySignals(ctx: CommandContext, root: string): LegacySignal[] {
+/** Without a root, only the machine signals. */
+function detectLegacySignals(ctx: CommandContext, root: string | undefined): LegacySignal[] {
   const inRoot = (names: string[], topic: string) =>
     names
-      .filter((name) => existsSync(join(root, name)))
+      .filter((name) => root !== undefined && existsSync(join(root, name)))
       .map((name): LegacySignal => ({ signal: name, topic }));
   const inHome = (names: string[], topic: string) =>
     names
@@ -220,7 +239,7 @@ function detectLegacySignals(ctx: CommandContext, root: string): LegacySignal[] 
   return [
     ...inRoot([".alignfirst.json", "workspace.mjs", "dev-server.mjs"], "upgrade-workspaces"),
     ...inRoot(["_docs/alignfirst", "_docs/vibe-flow", "_docs/ai-workflow"], "upgrade-v1"),
-    ...(usesPlansShare(root)
+    ...(root !== undefined && usesPlansShare(root)
       ? [{ signal: "plans-share in package.json", topic: "upgrade-v3" }]
       : []),
     ...resolveSkillRoots(ctx)
@@ -304,7 +323,7 @@ function legacyRuntimeSignals(ctx: CommandContext): LegacySignal[] {
 function inspectSkillsState(ctx: CommandContext): string[] {
   return [
     "on disk; the session's skill list shows availability",
-    ...inspectGlobalSkills(ctx).map(({ text }) => text),
+    ...inspectGlobalSkills(ctx).map(itemText),
   ];
 }
 

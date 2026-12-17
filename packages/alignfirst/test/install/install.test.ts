@@ -108,11 +108,11 @@ describe("install", () => {
 
 describe("install skills step", () => {
   it.each([
-    { mode: "linked", flags: [], guideCommands: ["`alignfirst setup guide`"] },
-    { mode: "unlinked", flags: ["--no-link"], guideCommands: [] },
+    { mode: "linked", flags: [], prompts: ["> Run `alignfirst setup guide`. What can I set up?"] },
+    { mode: "unlinked", flags: ["--no-link"], prompts: [] },
   ])(
-    "installs the default skills and shows the setup command only when linked ($mode)",
-    async ({ flags, guideCommands }) => {
+    "installs the default skills and shows the setup prompt only when linked ($mode)",
+    async ({ flags, prompts }) => {
       writeStubRelease(packageVersion);
       const result = await runMain(["install", "--with-skills", ...flags], {
         cwd: home,
@@ -121,7 +121,8 @@ describe("install skills step", () => {
       });
       expect(result.code, result.stderr).toBe(0);
       expect(installedSkills()).toEqual([...DEFAULT_SKILLS].sort());
-      expect(result.stdout.match(/`[^`\n]*alignfirst setup guide`/g) ?? []).toEqual(guideCommands);
+      const guideLines = result.stdout.split("\n").filter((line) => line.includes("setup guide`"));
+      expect(guideLines).toEqual(prompts);
     },
   );
 
