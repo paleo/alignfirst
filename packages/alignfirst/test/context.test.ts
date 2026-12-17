@@ -166,7 +166,7 @@ describe("assistant context command", () => {
     {
       name: "no dispatcher section",
       dispatcher: undefined,
-      present: [expect.stringMatching(/^Dispatcher: not configured\./)],
+      present: ["Dispatcher: not configured. You can't dispatch tickets."],
       absent: "QUESTION_CHANNEL:",
     },
   ])("prints the dispatcher settings with $name", async ({ dispatcher, present, absent }) => {

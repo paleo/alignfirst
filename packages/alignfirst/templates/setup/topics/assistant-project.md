@@ -69,7 +69,7 @@ The dispatcher requests a spec for a ticket that leaves a decision open, then di
 
 A non-interactive assistant is started by `{{CMD}} assistant new`, and nobody answers during its run. It leaves its questions in its report. The dispatcher asks them on the ticket board: as `dispatcher.questionChannel` says, or in a comment on the ticket without it.
 
-`{{CMD}} assistant context` prints the settings in a section that only a dispatcher reads:
+`{{CMD}} assistant context` prints the settings in a section that only a dispatcher uses:
 
 ```text
 # Dispatcher Settings
@@ -81,7 +81,7 @@ SPEC_READY: The label `NEED_SPEC` is removed.
 Dispatcher: at most 2 tickets in parallel; auto-merge disabled.
 ```
 
-The line of a missing `questionChannel` or `ticketProject` reads `none.`. Without a `dispatcher` section, the settings section holds one line that starts with `Dispatcher: not configured.`, and `{{CMD}} assistant new --dispatcher` fails.
+The line of a missing `questionChannel` or `ticketProject` reads `none.`. Without a `dispatcher` section, the settings section holds one line, `Dispatcher: not configured. You can't dispatch tickets.`, and `{{CMD}} assistant new --dispatcher` fails.
 
 Policies stay prose in the assistant guide of the start place:
 

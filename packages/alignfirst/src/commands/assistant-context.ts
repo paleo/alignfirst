@@ -1,6 +1,5 @@
 import {
   type DispatcherSettings,
-  dispatcherSectionHint,
   resolveDispatcherSettings,
 } from "../assistant/dispatcher-settings.js";
 import type { CommandContext } from "../context.js";
@@ -16,6 +15,8 @@ import {
 } from "../project-layout.js";
 import { renderWorkspaceGuidance } from "../workspace-guidance.js";
 
+const NOT_CONFIGURED = "Dispatcher: not configured. You can't dispatch tickets.";
+
 export function runAssistantContext(ctx: CommandContext, args: string[]): number {
   const usage = `Usage: ${ctx.form} assistant context\n`;
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
@@ -30,15 +31,12 @@ export function runAssistantContext(ctx: CommandContext, args: string[]): number
   return 0;
 }
 
-// Only a dispatcher reads this section. Its guide finds each value by label: keep the labels fixed.
+// Every assistant reads this section, in every project: without settings, it stays one short line.
+// The dispatcher guide finds each value by label: keep the labels fixed.
 function renderDispatcherSettings(ctx: CommandContext): string {
   const settings = resolveDispatcherSettings(ctx.projectConfig?.config);
-  const lines = settings === undefined ? unconfiguredLines(ctx.form) : configuredLines(settings);
+  const lines = settings === undefined ? [NOT_CONFIGURED] : configuredLines(settings);
   return ["# Dispatcher Settings", "", ...lines, ""].join("\n");
-}
-
-function unconfiguredLines(form: string): string[] {
-  return [`Dispatcher: not configured. ${dispatcherSectionHint(form)}`];
 }
 
 function configuredLines(settings: DispatcherSettings): string[] {

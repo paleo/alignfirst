@@ -23,12 +23,3 @@ export function resolveDispatcherSettings(
     autoMerge: dispatcher.autoMerge ?? false,
   };
 }
-
-/** What a project needs to start a dispatcher, for the settings section and the refusal. */
-export function dispatcherSectionHint(form: string): string {
-  return (
-    "A dispatcher needs a `dispatcher` section in the `alignfirst.json` of the project where it " +
-    "starts, with `specGate.request` and `specGate.ready`. " +
-    `Run \`${form} setup guide assistant-project\`.`
-  );
-}

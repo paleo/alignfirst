@@ -18,15 +18,15 @@ The start place is the repository where this session started. You have no workpl
 
 Run `{{CMD}} assistant context` from START_PATH and read its `# Dispatcher Settings` section.
 
-When that section says `Dispatcher: not configured.`, you do not start.
+When that section says `Dispatcher: not configured.`, you do not start: the start place needs a `dispatcher` section, which `{{CMD}} setup guide assistant-project` describes.
 {{#interactive}}
-Give that line to the user and stop.
+Tell the user so and stop.
 {{/interactive}}
 {{#nonInteractive}}
-End your run with `Outcome: failed` and that line.
+End your run with `Outcome: failed` and say so in your report.
 {{/nonInteractive}}
 
-Otherwise its lines give your settings. Each name below stands for the text of the line that starts with it:
+Otherwise each name below stands for the text of the line that starts with it:
 
 - **QUESTION_CHANNEL** — the question channel: how you ask the user a question.
 - **TICKET_PROJECT** — how to find the project of a ticket.
@@ -81,7 +81,7 @@ With a spec, the message ends with one more sentence:
 Its spec is {SPEC_PATH}, relative to the project.
 ```
 
-When a launch is refused for the work files, run `{{GUIDE}} work-files-setup` and follow it, then launch again. For an assistant, its PROJECT_PATH is START_PATH; for an agent run, the ticket's PROJECT_PATH.
+When a launch is refused for the work files, run `{{GUIDE}} work-files-setup` and follow it, then launch again. For an assistant, its PROJECT_PATH is START_PATH.
 
 ## The loop
 
@@ -152,8 +152,6 @@ The exit of an assistant, of an agent run or of `watch next` wakes you. Handle w
 - **A decider's review or comment on a PR/MR in human review** — read it on the PR/MR. Skip what you posted yourself and bare approvals that ask for nothing; otherwise queue a resume with the PR/MR and the specific review or comment URL or identifier.
 - **A PR/MR observed merged** — remove the ticket's watches, run `{{GUIDE}} workspace-cleanup` and follow it with the ticket's PROJECT_PATH, then close the ticket if still open.
 - **A PR/MR closed without merging, or a closed ticket** — remove the ticket's watches, keep any unmerged workspace intact, and count the ticket as closed.
-
-Remove a watch when its wait is over.
 
 ## Questions
 

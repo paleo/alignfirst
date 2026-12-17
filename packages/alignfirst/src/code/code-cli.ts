@@ -6,10 +6,7 @@ import { parseArgs } from "node:util";
 import { canonicalPath, type GitContext } from "@alignfirst/workspace/git";
 
 import { openActivity } from "../activity.js";
-import {
-  dispatcherSectionHint,
-  resolveDispatcherSettings,
-} from "../assistant/dispatcher-settings.js";
+import { resolveDispatcherSettings } from "../assistant/dispatcher-settings.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
 import { resolveCallerIdentity } from "../caller-identity.js";
 import { toCliError } from "../cli-error.js";
@@ -252,8 +249,10 @@ function assertDispatcherConfigured(ctx: CodeContext): void {
   if (resolveDispatcherSettings(resolveProjectConfig(layout)?.config) !== undefined) return;
   const where = mainWorktree === undefined ? "this project" : `the main worktree, ${mainWorktree}`;
   throw new Error(
-    `Error: no dispatcher section in the configuration of ${where}. ` +
-      dispatcherSectionHint(ctx.form),
+    `Error: no dispatcher section in the configuration of ${where}. A dispatcher needs a ` +
+      "`dispatcher` section in the `alignfirst.json` of the project where it starts, with " +
+      "`specGate.request` and `specGate.ready`. " +
+      `Run \`${ctx.form} setup guide assistant-project\`.`,
   );
 }
 
