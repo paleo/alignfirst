@@ -32,7 +32,8 @@ export function runAssistantContext(ctx: CommandContext, args: string[]): number
 }
 
 // Every assistant reads this section, in every project: without settings, it stays one short line.
-// The dispatcher guide finds each value by label: keep the labels fixed.
+// The dispatcher guide finds each value by its label and the instructions by their heading:
+// keep them fixed.
 function renderDispatcherSettings(ctx: CommandContext): string {
   const settings = resolveDispatcherSettings(ctx.projectConfig?.config);
   const lines = settings === undefined ? [NOT_CONFIGURED] : configuredLines(settings);
@@ -40,18 +41,15 @@ function renderDispatcherSettings(ctx: CommandContext): string {
 }
 
 function configuredLines(settings: DispatcherSettings): string[] {
-  const { maxParallelTickets } = settings;
-  const limit =
-    maxParallelTickets === undefined
-      ? "no limit on parallel tickets"
-      : `at most ${maxParallelTickets} tickets in parallel`;
-  const autoMerge = settings.autoMerge ? "enabled" : "disabled";
   return [
     `QUESTION_CHANNEL: ${onOneLine(settings.questionChannel ?? "none.")}`,
     `TICKET_PROJECT: ${onOneLine(settings.ticketProject ?? "none.")}`,
     `SPEC_REQUEST: ${onOneLine(settings.specRequest)}`,
     `SPEC_READY: ${onOneLine(settings.specReady)}`,
-    `Dispatcher: ${limit}; auto-merge ${autoMerge}.`,
+    "",
+    "Instructions for the dispatcher:",
+    "",
+    ...dispatcherInstructions(settings).map((instruction) => `- ${instruction}`),
   ];
 }
 
@@ -59,6 +57,17 @@ function configuredLines(settings: DispatcherSettings): string[] {
 function onOneLine(text: string): string {
   const lines = text.split(/[\r\n]/).map((line) => line.trim());
   return lines.filter((line) => line !== "").join(" ");
+}
+
+// Without a limit, no instruction mentions one.
+function dispatcherInstructions(settings: DispatcherSettings): string[] {
+  const { maxParallelTickets, autoMerge } = settings;
+  const merge = autoMerge
+    ? "Merge a finished PR/MR yourself when it raises no orange flag."
+    : "Do not merge a PR/MR yourself, unless the user asks you to.";
+  if (maxParallelTickets === undefined) return [merge];
+  const assistants = maxParallelTickets === 1 ? "assistant" : "assistants";
+  return [`Run at most ${maxParallelTickets} ${assistants} in parallel.`, merge];
 }
 
 /** The trimmed guide, or `undefined` when the file is missing or blank. */

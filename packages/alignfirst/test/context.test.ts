@@ -130,7 +130,7 @@ describe("assistant context command", () => {
     expect(result.stdout).not.toContain("<assistant-instructions");
   });
 
-  // The dispatcher guide reads its settings from these exact lines.
+  // The dispatcher guide reads its settings and its instructions from these exact lines.
   it.each([
     {
       name: "every value configured",
@@ -142,42 +142,73 @@ describe("assistant context command", () => {
         maxParallelTickets: 4,
         autoMerge: true,
       },
-      present: [
+      section: [
         "QUESTION_CHANNEL: Comment on the ticket.",
         "TICKET_PROJECT: The Linear project names the repository.",
         "SPEC_REQUEST: Add the label `NEED_SPEC`.",
         "SPEC_READY: The label is removed.",
-        "Dispatcher: at most 4 tickets in parallel; auto-merge enabled.",
+        "",
+        "Instructions for the dispatcher:",
+        "",
+        "- Run at most 4 assistants in parallel.",
+        "- Merge a finished PR/MR yourself when it raises no orange flag.",
       ],
     },
     {
       name: "only the spec request and its ready condition",
       dispatcher: { specRequest: "Ask.", specReady: "Answered." },
-      present: [
+      section: [
         "QUESTION_CHANNEL: none.",
         "TICKET_PROJECT: none.",
-        "Dispatcher: no limit on parallel tickets; auto-merge disabled.",
+        "SPEC_REQUEST: Ask.",
+        "SPEC_READY: Answered.",
+        "",
+        "Instructions for the dispatcher:",
+        "",
+        "- Do not merge a PR/MR yourself, unless the user asks you to.",
+      ],
+    },
+    {
+      name: "a limit of one assistant",
+      dispatcher: { specRequest: "Ask.", specReady: "Answered.", maxParallelTickets: 1 },
+      section: [
+        "QUESTION_CHANNEL: none.",
+        "TICKET_PROJECT: none.",
+        "SPEC_REQUEST: Ask.",
+        "SPEC_READY: Answered.",
+        "",
+        "Instructions for the dispatcher:",
+        "",
+        "- Run at most 1 assistant in parallel.",
+        "- Do not merge a PR/MR yourself, unless the user asks you to.",
       ],
     },
     {
       name: "a line break in a value",
       dispatcher: { specRequest: "Ask.", specReady: "The label is removed,\r\n  or closed." },
-      present: ["SPEC_READY: The label is removed, or closed."],
+      section: [
+        "QUESTION_CHANNEL: none.",
+        "TICKET_PROJECT: none.",
+        "SPEC_REQUEST: Ask.",
+        "SPEC_READY: The label is removed, or closed.",
+        "",
+        "Instructions for the dispatcher:",
+        "",
+        "- Do not merge a PR/MR yourself, unless the user asks you to.",
+      ],
     },
     {
       name: "no dispatcher section",
       dispatcher: undefined,
-      present: ["Dispatcher: not configured. You can't dispatch tickets."],
-      absent: "QUESTION_CHANNEL:",
+      section: ["Dispatcher: not configured. You can't dispatch tickets."],
     },
-  ])("prints the dispatcher settings with $name", async ({ dispatcher, present, absent }) => {
+  ])("prints the dispatcher settings with $name", async ({ dispatcher, section }) => {
     const cwd = temp();
     writeFileSync(join(cwd, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, dispatcher }));
     const result = await runMain(["assistant", "context"], { cwd });
     expect(result).toMatchObject({ code: 0, stderr: "" });
-    expect(result.stdout.split("\n")).toEqual(expect.arrayContaining(present));
-    if (absent !== undefined) expect(result.stdout).not.toContain(absent);
-    expect((await runMain(["context"], { cwd })).stdout).not.toContain("Dispatcher:");
+    expect(result.stdout.split("# Dispatcher Settings\n\n")[1]).toBe(`${section.join("\n")}\n`);
+    expect((await runMain(["context"], { cwd })).stdout).not.toContain("# Dispatcher Settings");
   });
 
   it("fails before output for an unreadable guide", async () => {

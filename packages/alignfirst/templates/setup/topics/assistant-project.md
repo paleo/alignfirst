@@ -75,10 +75,14 @@ QUESTION_CHANNEL: Ask in a comment on the ticket. Tag the ticket writer.
 TICKET_PROJECT: The Linear project of a ticket names its repository.
 SPEC_REQUEST: Add the label `NEED_SPEC`.
 SPEC_READY: The label `NEED_SPEC` is removed.
-Dispatcher: at most 2 tickets in parallel; auto-merge disabled.
+
+Instructions for the dispatcher:
+
+- Run at most 2 assistants in parallel.
+- Do not merge a PR/MR yourself, unless the user asks you to.
 ```
 
-The line of a missing `questionChannel` or `ticketProject` reads `none.`. Without `maxParallelTickets`, the last line reads `Dispatcher: no limit on parallel tickets; auto-merge disabled.` Without a `dispatcher` section, the settings section holds one line, `Dispatcher: not configured. You can't dispatch tickets.`, and `{{CMD}} assistant new --dispatcher` fails.
+The line of a missing `questionChannel` or `ticketProject` reads `none.`. Without `maxParallelTickets`, the first instruction is absent. With `autoMerge: true`, the second reads `Merge a finished PR/MR yourself when it raises no orange flag.` Without a `dispatcher` section, the settings section holds one line, `Dispatcher: not configured. You can't dispatch tickets.`, and `{{CMD}} assistant new --dispatcher` fails.
 
 Policies stay prose in the assistant guide of the start place:
 

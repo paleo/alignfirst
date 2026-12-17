@@ -113,17 +113,23 @@ Variants sit in blocks, each marker alone on its line. A block names a fact, and
 
 Playbook-topic rendering reads no project report and performs no guide-file discovery. It requires `project.root`, the value of `{{PROJECTS_ROOT}}`, for every topic under `openclaw` and for `project-lifecycle` alone under `codingAgent`. Every platform asks the assistant to run `alignfirst assistant context` once per project and per session, from the session workplace or from PROJECT_PATH, and again from the settled workplace when it differs. A `codingAgent` session started in a repository that is not the project of its task also runs it from that repository, once per session. AlignFirst prints project guidance, a `# Dispatcher Settings` section, then the project's assistant guide in an `<assistant-instructions scope="project">` block carrying its absolute path. The guide is the optional `ASSISTANTS.md`; a missing or blank guide leaves the guidance alone. Editing uses `locations.assistantInstructionsFile` from `alignfirst config --json` in the selected worktree; it always names the file to read, edit or create. Assistant instructions and coding-agent context remain distinct. The `code` topic still reads the report in the actual cwd for independent project profile selection.
 
-The settings section always prints, so every assistant meets it; only a dispatcher uses it, from its start place. `resolveDispatcherSettings` gives its values. With a `dispatcher` section in the configuration, it holds five lines with fixed labels, and a line break in a value prints as a space:
+The settings section always prints, so every assistant meets it; only a dispatcher uses it, from its start place. `resolveDispatcherSettings` gives its values. With a `dispatcher` section in the configuration, it holds four lines with fixed labels, then the instructions for the dispatcher. A line break in a value prints as a space:
 
 ```text
 QUESTION_CHANNEL: <dispatcher.questionChannel, or "none.">
 TICKET_PROJECT: <dispatcher.ticketProject, or "none.">
 SPEC_REQUEST: <dispatcher.specRequest>
 SPEC_READY: <dispatcher.specReady>
-Dispatcher: <at most <n> tickets in parallel|no limit on parallel tickets>; auto-merge <enabled|disabled>.
+
+Instructions for the dispatcher:
+
+- Run at most <n> assistants in parallel.
+- <the merge instruction>
 ```
 
-Without `maxParallelTickets`, the number of parallel tickets has no limit. Auto-merge is disabled by default. Without the section, `resolveDispatcherSettings` returns nothing, and the settings section holds one short line: `Dispatcher: not configured. You can't dispatch tickets.` The setup instructions stay where a dispatcher is started: the refusal of `new --dispatcher` and the dispatcher guide. The dispatcher guide names the first four values after the labels of their lines.
+`dispatcherInstructions` writes the instructions. The first one is absent without `maxParallelTickets`, which sets no limit, and reads `1 assistant` with a limit of 1. The merge instruction is `Do not merge a PR/MR yourself, unless the user asks you to.`, or `Merge a finished PR/MR yourself when it raises no orange flag.` with `autoMerge: true`.
+
+Without the section, `resolveDispatcherSettings` returns nothing, and the settings section holds one short line: `Dispatcher: not configured. You can't dispatch tickets.` The setup instructions stay where a dispatcher is started: the refusal of `new --dispatcher` and the dispatcher guide. The dispatcher guide names the four values after the labels of their lines, and the instructions after their heading.
 
 ### Delegated Agents
 

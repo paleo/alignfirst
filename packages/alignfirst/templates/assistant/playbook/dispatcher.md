@@ -33,7 +33,7 @@ Otherwise each name below stands for the text of the line that starts with it:
 - **SPEC_REQUEST** — what you do on a ticket to request a spec.
 - **SPEC_READY** — the condition, readable on the ticket, that tells that its spec is ready or that it may go without one.
 
-The `Dispatcher:` line gives the limit on parallel assistants, if any, and whether auto-merge is enabled.
+Below them, the **instructions for the dispatcher** give the limit on parallel assistants, if any, and say when you merge.
 
 The same command prints the assistant instructions of START_PATH. They may redefine readiness, name the tracker's statuses and its launcher, and add orange-flag criteria: they take precedence over the defaults below. The start place is the only project whose assistant instructions and dispatcher settings you read.
 
@@ -118,7 +118,7 @@ Carry the decisions into your request comment.
 
 ### Step 3 — Claim
 
-A slot is free while fewer assistants run than the `Dispatcher:` line allows, and always when it sets no limit. A ticket waiting for an answer, waiting for its spec or in human review holds no slot.
+A slot is free while fewer assistants run than the instructions for the dispatcher allow, and always when they give no limit. A ticket waiting for an answer, waiting for its spec or in human review holds no slot.
 
 Fill free slots with tickets waiting to resume first, then with dispatchable tickets. Read each dispatchable ticket again just before its claim. Leave it unclaimed when it is now assigned to another account, done, blocked or, with the tracker scope, no longer ready, or when case 1 of Step 2 now applies. Otherwise claim it before you start its assistant: assign it to your account and move it to In progress or its equivalent.
 
@@ -149,7 +149,7 @@ The exit of an assistant, of an agent run or of `watch next` wakes you. Handle w
 - **The answer of an investigation** — resume the triage of its ticket at case 4 or case 5 of Step 2.
 - **An event on a ticket waiting for its spec** — read the ticket and check SPEC_READY. When it holds, the ticket is dispatchable, as in case 2 of Step 2.
 - **A decider's answer on a ticket or on your question ticket** — read it. Queue a resume of the assistant that asked, with the answer verbatim. An answer to a question of your own, such as the project of a ticket, lets that ticket go on from the step that asked.
-- **A decider's review or comment on a PR/MR in human review** — read it on the PR/MR. Skip what you posted yourself and bare approvals that ask for nothing; otherwise queue a resume with the PR/MR and the specific review or comment URL or identifier.
+- **A decider's review or comment on a PR/MR in human review** — read it on the PR/MR. Skip what you posted yourself and bare approvals that ask for nothing. A request to merge goes to the merge gate. Otherwise queue a resume with the PR/MR and the specific review or comment URL or identifier.
 - **A PR/MR observed merged** — remove the ticket's watches, run `{{GUIDE}} workspace-cleanup` and follow it with the ticket's PROJECT_PATH, then close the ticket if still open.
 - **A PR/MR closed without merging, or a closed ticket** — remove the ticket's watches, keep any unmerged workspace intact, and count the ticket as closed.
 
@@ -174,11 +174,15 @@ This section owns how you ask: your own questions, the failures you report and t
 
 ## Merge gate
 
-Auto-merge follows the `Dispatcher:` line of the start place, for every ticket. The merge method, the CI and the workspace are those of the ticket's project.
+The instructions for the dispatcher say when you merge, for every ticket.
 
-**Auto-merge disabled.** Every finished PR/MR goes to human review: move the ticket to the tracker's code-review status and watch it as Step 5 describes.
+**Unless they tell you to merge**, every finished PR/MR goes to human review: move the ticket to the tracker's code-review status and watch it (Step 5).
 
-**Auto-merge enabled:**
+**On request.** When the user, or a decider on the board, asks you to merge a PR/MR, record its current head SHA and merge it.
+
+**A merge** runs from PROJECT_PATH, on a recorded head commit SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. After it, clean up as for a PR/MR observed merged.
+
+**When they tell you to merge:**
 
 1. Record the head commit SHA of the PR/MR. Require a mergeable PR/MR and, when the project runs a CI, green CI on that SHA; queue a resume when either is missing.
 2. Check that the ticket's workspace is at that SHA: `{{CMD}} workspace list --json`, run from PROJECT_PATH, gives its path, and `git rev-parse HEAD` there gives its commit. When they differ, queue a resume to push or sync its branch: its `Outcome: done` restarts the gate.
@@ -186,8 +190,8 @@ Auto-merge follows the `Dispatcher:` line of the start place, for every ticket. 
    - complexity increases: a new dependency, a new layer or abstraction, new coupling between modules, or a departure from the existing patterns;
    - a non-trivial change of the database schema;
    - a non-trivial change of a public API or interface. A backend for frontend and an internal interface are private.
-4. Without a raised flag, merge the PR/MR on the recorded SHA only, from PROJECT_PATH: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`, with the project's merge method. When the head has moved, the merge fails: restart the gate. After the merge, clean up as for a PR/MR observed merged.
-5. With a raised flag, post the flags on the PR/MR and send it to human review, as with auto-merge disabled.
+4. Without a raised flag, merge the PR/MR on the recorded SHA. When the head has moved, the merge fails: restart the gate.
+5. With a raised flag, post the flags on the PR/MR and send it to human review.
 
 ## End of the loop
 
