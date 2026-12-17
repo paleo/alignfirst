@@ -44,7 +44,7 @@
       "description": "Settings of a dispatcher started in this project: an AlignFirst Assistant that hands tickets to other assistants and tracks them. They apply to every ticket it dispatches, whatever the project of the ticket. Without this section, no dispatcher starts here. Policies, such as when a ticket is ready, stay in ASSISTANTS.md.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["specGate"],
+      "required": ["specRequest", "specReady"],
       "properties": {
         "questionChannel": {
           "description": "How the dispatcher asks the user a question, such as \"Ask in a comment on the ticket. Tag the ticket writer.\" Without this property, the dispatcher asks in a comment on the ticket.",
@@ -56,26 +56,18 @@
           "type": "string",
           "minLength": 1
         },
-        "specGate": {
-          "description": "How the dispatcher gets a spec from the user before it dispatches a ticket that needs one.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["request", "ready"],
-          "properties": {
-            "request": {
-              "description": "What the dispatcher does on a ticket to request a spec, such as \"Add the label `NEED_SPEC`.\"",
-              "type": "string",
-              "minLength": 1
-            },
-            "ready": {
-              "description": "The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one, such as \"The label `NEED_SPEC` is removed.\"",
-              "type": "string",
-              "minLength": 1
-            }
-          }
+        "specRequest": {
+          "description": "What the dispatcher does on a ticket to request a spec from the user, such as \"Add the label `NEED_SPEC`.\"",
+          "type": "string",
+          "minLength": 1
+        },
+        "specReady": {
+          "description": "The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one, such as \"The label `NEED_SPEC` is removed.\"",
+          "type": "string",
+          "minLength": 1
         },
         "maxParallelTickets": {
-          "description": "The number of assistants the dispatcher runs at the same time. Default: 2.",
+          "description": "The largest number of assistants the dispatcher runs at the same time. Without this property, the number has no limit.",
           "type": "integer",
           "minimum": 1
         },

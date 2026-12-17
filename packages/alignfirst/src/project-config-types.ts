@@ -68,20 +68,14 @@ export interface DispatcherConfig {
   questionChannel?: string;
   /** How to find the project of a ticket; omit when every ticket belongs to the start place. */
   ticketProject?: string;
-  /** How the dispatcher gets a spec from the user. */
-  specGate: SpecGateConfig;
-  /** Assistants running at the same time, at least 1; defaults to 2. */
+  /** What the dispatcher does on a ticket to request a spec. */
+  specRequest: string;
+  /** The condition, readable on the ticket: the spec is ready, or the ticket goes without one. */
+  specReady: string;
+  /** The most assistants running at the same time, at least 1; omit for no limit. */
   maxParallelTickets?: number;
   /** Merge a finished PR/MR that raises no orange flag; defaults to false (human review). */
   autoMerge?: boolean;
-}
-
-/** The spec gate: how the dispatcher requests a spec and how it knows the spec is ready. */
-export interface SpecGateConfig {
-  /** What the dispatcher does on a ticket to request a spec. */
-  request: string;
-  /** The condition, readable on the ticket: the spec is ready, or the ticket goes without one. */
-  ready: string;
 }
 
 /** A successfully read configuration, before project/companion source attribution is attached. */

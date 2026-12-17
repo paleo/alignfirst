@@ -251,7 +251,7 @@ function assertDispatcherConfigured(ctx: CodeContext): void {
   throw new Error(
     `Error: no dispatcher section in the configuration of ${where}. A dispatcher needs a ` +
       "`dispatcher` section in the `alignfirst.json` of the project where it starts, with " +
-      "`specGate.request` and `specGate.ready`. " +
+      "`specRequest` and `specReady`. " +
       `Run \`${ctx.form} setup guide assistant-project\`.`,
   );
 }

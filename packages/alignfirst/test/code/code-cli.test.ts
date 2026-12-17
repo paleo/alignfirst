@@ -1413,7 +1413,7 @@ describe("assistant runs", () => {
     project = join(base, "project");
     plans = join(project, ".plans");
     mkdirSync(plans, { recursive: true });
-    writeProjectConfig({ dispatcher: { specGate: { request: "Ask.", ready: "Answered." } } });
+    writeProjectConfig({ dispatcher: { specRequest: "Ask.", specReady: "Answered." } });
     writeConfig(home, { code: { harness: "claude" } });
     const bin = join(base, "bin");
     // The fake records the role variables it receives and the live registry while it runs.
@@ -1519,7 +1519,7 @@ ${CLAUDE_RESULT}`,
     addWorktree(project, linked, "task");
     const branchConfig = {
       schemaVersion: 1,
-      dispatcher: { specGate: { request: "Ask.", ready: "Done." } },
+      dispatcher: { specRequest: "Ask.", specReady: "Done." },
     };
     writeFileSync(join(linked, "alignfirst.json"), JSON.stringify(branchConfig));
     const result = await run("assistant", ["new", "--dispatcher", "-m", "go"], {}, linked);

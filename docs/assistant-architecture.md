@@ -118,12 +118,12 @@ The settings section always prints, so every assistant meets it; only a dispatch
 ```text
 QUESTION_CHANNEL: <dispatcher.questionChannel, or "none.">
 TICKET_PROJECT: <dispatcher.ticketProject, or "none.">
-SPEC_REQUEST: <dispatcher.specGate.request>
-SPEC_READY: <dispatcher.specGate.ready>
-Dispatcher: at most <n> tickets in parallel; auto-merge <enabled|disabled>.
+SPEC_REQUEST: <dispatcher.specRequest>
+SPEC_READY: <dispatcher.specReady>
+Dispatcher: <at most <n> tickets in parallel|no limit on parallel tickets>; auto-merge <enabled|disabled>.
 ```
 
-The defaults are 2 tickets and auto-merge disabled. Without the section, `resolveDispatcherSettings` returns nothing, and the settings section holds one short line: `Dispatcher: not configured. You can't dispatch tickets.` The setup instructions stay where a dispatcher is started: the refusal of `new --dispatcher` and the dispatcher guide. The dispatcher guide names the first four values after the labels of their lines.
+Without `maxParallelTickets`, the number of parallel tickets has no limit. Auto-merge is disabled by default. Without the section, `resolveDispatcherSettings` returns nothing, and the settings section holds one short line: `Dispatcher: not configured. You can't dispatch tickets.` The setup instructions stay where a dispatcher is started: the refusal of `new --dispatcher` and the dispatcher guide. The dispatcher guide names the first four values after the labels of their lines.
 
 ### Delegated Agents
 

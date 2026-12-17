@@ -40,13 +40,18 @@ function renderDispatcherSettings(ctx: CommandContext): string {
 }
 
 function configuredLines(settings: DispatcherSettings): string[] {
+  const { maxParallelTickets } = settings;
+  const limit =
+    maxParallelTickets === undefined
+      ? "no limit on parallel tickets"
+      : `at most ${maxParallelTickets} tickets in parallel`;
   const autoMerge = settings.autoMerge ? "enabled" : "disabled";
   return [
     `QUESTION_CHANNEL: ${onOneLine(settings.questionChannel ?? "none.")}`,
     `TICKET_PROJECT: ${onOneLine(settings.ticketProject ?? "none.")}`,
-    `SPEC_REQUEST: ${onOneLine(settings.specGate.request)}`,
-    `SPEC_READY: ${onOneLine(settings.specGate.ready)}`,
-    `Dispatcher: at most ${settings.maxParallelTickets} tickets in parallel; auto-merge ${autoMerge}.`,
+    `SPEC_REQUEST: ${onOneLine(settings.specRequest)}`,
+    `SPEC_READY: ${onOneLine(settings.specReady)}`,
+    `Dispatcher: ${limit}; auto-merge ${autoMerge}.`,
   ];
 }
 

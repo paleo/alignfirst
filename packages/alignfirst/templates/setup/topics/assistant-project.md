@@ -36,10 +36,8 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 "dispatcher": {
   "questionChannel": "Ask in a comment on the ticket. Tag the ticket writer.",
   "ticketProject": "The Linear project of a ticket names its repository.",
-  "specGate": {
-    "request": "Add the label `NEED_SPEC`.",
-    "ready": "The label `NEED_SPEC` is removed."
-  },
+  "specRequest": "Add the label `NEED_SPEC`.",
+  "specReady": "The label `NEED_SPEC` is removed.",
   "maxParallelTickets": 2,
   "autoMerge": false
 }
@@ -48,23 +46,20 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 | Property | Type | Required | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `dispatcher` | object | no | none | Settings of a dispatcher started in this project. Without it, no dispatcher starts here. |
-| `dispatcher.specGate` | object | yes | — | How the dispatcher gets a spec from the user. |
-| `dispatcher.specGate.request` | non-empty string | yes | — | What the dispatcher does on a ticket to request a spec. |
-| `dispatcher.specGate.ready` | non-empty string | yes | — | The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one. |
+| `dispatcher.specRequest` | non-empty string | yes | — | What the dispatcher does on a ticket to request a spec. |
+| `dispatcher.specReady` | non-empty string | yes | — | The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one. |
 | `dispatcher.questionChannel` | non-empty string | no | none | How the dispatcher asks the user a question. Without it, the dispatcher comments on the ticket. |
 | `dispatcher.ticketProject` | non-empty string | no | none | How to find the project of a ticket. Without it, every ticket belongs to the start place. |
-| `dispatcher.maxParallelTickets` | integer ≥ 1 | no | `2` | Assistants running at the same time. |
+| `dispatcher.maxParallelTickets` | integer ≥ 1 | no | no limit | The most assistants running at the same time. |
 | `dispatcher.autoMerge` | boolean | no | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag. |
 
-Both objects reject unknown properties.
+The section rejects unknown properties.
 
-The dispatcher requests a spec for a ticket that leaves a decision open, then dispatches the ticket once `specGate.ready` holds. The sample above gates by label. A gate by status:
+The dispatcher requests a spec for a ticket that leaves a decision open, then dispatches the ticket once `specReady` holds. The sample above gates by label. A gate by status:
 
 ```json
-"specGate": {
-  "request": "Move the ticket to the status `Needs spec`.",
-  "ready": "The ticket is back in the status `Todo`."
-}
+"specRequest": "Move the ticket to the status `Needs spec`.",
+"specReady": "The ticket is back in the status `Todo`."
 ```
 
 A non-interactive assistant is started by `{{CMD}} assistant new`, and nobody answers during its run. It leaves its questions in its report. The dispatcher asks them on the ticket board: as `dispatcher.questionChannel` says, or in a comment on the ticket without it.
@@ -81,7 +76,7 @@ SPEC_READY: The label `NEED_SPEC` is removed.
 Dispatcher: at most 2 tickets in parallel; auto-merge disabled.
 ```
 
-The line of a missing `questionChannel` or `ticketProject` reads `none.`. Without a `dispatcher` section, the settings section holds one line, `Dispatcher: not configured. You can't dispatch tickets.`, and `{{CMD}} assistant new --dispatcher` fails.
+The line of a missing `questionChannel` or `ticketProject` reads `none.`. Without `maxParallelTickets`, the last line reads `Dispatcher: no limit on parallel tickets; auto-merge disabled.` Without a `dispatcher` section, the settings section holds one line, `Dispatcher: not configured. You can't dispatch tickets.`, and `{{CMD}} assistant new --dispatcher` fails.
 
 Policies stay prose in the assistant guide of the start place:
 

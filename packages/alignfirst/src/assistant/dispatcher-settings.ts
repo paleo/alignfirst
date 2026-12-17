@@ -1,11 +1,7 @@
-import type { ProjectConfig, SpecGateConfig } from "../project-config-types.js";
+import type { DispatcherConfig, ProjectConfig } from "../project-config-types.js";
 
-// The settings of `alignfirst.json`'s `dispatcher` section, with their defaults.
-export interface DispatcherSettings {
-  questionChannel?: string;
-  ticketProject?: string;
-  specGate: SpecGateConfig;
-  maxParallelTickets: number;
+// The settings of `alignfirst.json`'s `dispatcher` section, with the default of `autoMerge`.
+export interface DispatcherSettings extends DispatcherConfig {
   autoMerge: boolean;
 }
 
@@ -15,11 +11,5 @@ export function resolveDispatcherSettings(
 ): DispatcherSettings | undefined {
   const dispatcher = config?.dispatcher;
   if (dispatcher === undefined) return;
-  return {
-    questionChannel: dispatcher.questionChannel,
-    ticketProject: dispatcher.ticketProject,
-    specGate: dispatcher.specGate,
-    maxParallelTickets: dispatcher.maxParallelTickets ?? 2,
-    autoMerge: dispatcher.autoMerge ?? false,
-  };
+  return { ...dispatcher, autoMerge: dispatcher.autoMerge ?? false };
 }

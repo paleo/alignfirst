@@ -33,7 +33,7 @@ Otherwise each name below stands for the text of the line that starts with it:
 - **SPEC_REQUEST** — what you do on a ticket to request a spec.
 - **SPEC_READY** — the condition, readable on the ticket, that tells that its spec is ready or that it may go without one.
 
-The `Dispatcher:` line gives the number of assistants that run in parallel and whether auto-merge is enabled.
+The `Dispatcher:` line gives the limit on parallel assistants, if any, and whether auto-merge is enabled.
 
 The same command prints the assistant instructions of START_PATH. They may redefine readiness, name the tracker's statuses and its launcher, and add orange-flag criteria: they take precedence over the defaults below. The start place is the only project whose assistant instructions and dispatcher settings you read.
 
@@ -103,7 +103,7 @@ Triage each ticket as it enters the loop, whatever the free slots, and before an
 
 1. **A spec is requested and not ready** — SPEC_READY does not hold, and either the request that SPEC_REQUEST describes is in effect on the ticket, whoever made it, or an earlier comment of yours requested a spec and you have not claimed the ticket. The ticket waits for its spec, even when a comment already gives a spec path: the user may still be writing it. Add an issue watch (Step 5).
 2. **The gate is already passed** — a comment gives a spec path, or an earlier comment of yours requested a spec. The ticket is dispatchable: with its spec path, or without a spec when no comment gives one. After a restart, you therefore never request the same spec twice.
-3. **Otherwise, judge.** A ticket needs a spec when carrying it out requires a decision on behavior, scope or design that the ticket leaves open. When you cannot tell from the ticket, run an investigation, described below. Your judgement leads to case 4 or to case 5.
+3. **Otherwise, judge.** A ticket needs a spec when carrying it out requires a decision on behavior, scope or design that the ticket leaves open. When you cannot tell from the ticket, run an investigation, described below.
 4. **A spec is needed** — do what SPEC_REQUEST says. Then post a comment on the ticket that names the open decisions and asks for the path of the spec, relative to the project, in a comment. The ticket stays unclaimed. Add an issue watch (Step 5).
 5. **No spec is needed** — the ticket is dispatchable.
 
@@ -118,7 +118,7 @@ Carry the decisions into your request comment.
 
 ### Step 3 — Claim
 
-A slot is free while fewer assistants run than the `Dispatcher:` line allows. A ticket waiting for an answer, waiting for its spec or in human review holds no slot.
+A slot is free while fewer assistants run than the `Dispatcher:` line allows, and always when it sets no limit. A ticket waiting for an answer, waiting for its spec or in human review holds no slot.
 
 Fill free slots with tickets waiting to resume first, then with dispatchable tickets. Read each dispatchable ticket again just before its claim. Leave it unclaimed when it is now assigned to another account, done, blocked or, with the tracker scope, no longer ready, or when case 1 of Step 2 now applies. Otherwise claim it before you start its assistant: assign it to your account and move it to In progress or its equivalent.
 

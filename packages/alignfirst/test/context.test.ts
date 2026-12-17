@@ -137,7 +137,8 @@ describe("assistant context command", () => {
       dispatcher: {
         questionChannel: "Comment on the ticket.",
         ticketProject: "The Linear project names the repository.",
-        specGate: { request: "Add the label `NEED_SPEC`.", ready: "The label is removed." },
+        specRequest: "Add the label `NEED_SPEC`.",
+        specReady: "The label is removed.",
         maxParallelTickets: 4,
         autoMerge: true,
       },
@@ -150,17 +151,17 @@ describe("assistant context command", () => {
       ],
     },
     {
-      name: "only the spec gate",
-      dispatcher: { specGate: { request: "Ask.", ready: "Answered." } },
+      name: "only the spec request and its ready condition",
+      dispatcher: { specRequest: "Ask.", specReady: "Answered." },
       present: [
         "QUESTION_CHANNEL: none.",
         "TICKET_PROJECT: none.",
-        "Dispatcher: at most 2 tickets in parallel; auto-merge disabled.",
+        "Dispatcher: no limit on parallel tickets; auto-merge disabled.",
       ],
     },
     {
       name: "a line break in a value",
-      dispatcher: { specGate: { request: "Ask.", ready: "The label is removed,\r\n  or closed." } },
+      dispatcher: { specRequest: "Ask.", specReady: "The label is removed,\r\n  or closed." },
       present: ["SPEC_READY: The label is removed, or closed."],
     },
     {
