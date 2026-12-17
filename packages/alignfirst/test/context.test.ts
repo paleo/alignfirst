@@ -168,15 +168,21 @@ describe("assistant context command", () => {
     expect(section.split("\n")).toEqual(expect.arrayContaining(lines));
   });
 
-  it("gives the dispatcher its limit, if any, and its merge rule", async () => {
+  it("gives the dispatcher its limit, if any", async () => {
     const unlimited = await dispatcherSettings(SPEC);
     const limited = await dispatcherSettings({ ...SPEC, maxParallelAssistants: 4 });
-    const merging = await dispatcherSettings({ ...SPEC, autoMerge: true });
     expect(unlimited).not.toMatch(/\d/);
     expect(limited).toMatch(/\b4\b/);
-    expect(unlimited).toMatch(/merge/i);
-    expect(merging).toMatch(/merge/i);
-    expect(merging).not.toBe(unlimited);
+  });
+
+  it("forbids the dispatcher to merge unless `autoMerge` is true", async () => {
+    const byDefault = await dispatcherSettings(SPEC);
+    const disabled = await dispatcherSettings({ ...SPEC, autoMerge: false });
+    const enabled = await dispatcherSettings({ ...SPEC, autoMerge: true });
+    expect(byDefault).toContain("Do not merge");
+    expect(disabled).toContain("Do not merge");
+    expect(enabled).toMatch(/merge/i);
+    expect(enabled).not.toContain("Do not merge");
   });
 
   it("prints no dispatcher setting without a dispatcher section", async () => {
