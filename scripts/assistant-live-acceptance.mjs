@@ -46,7 +46,7 @@ const keptVariables = new Set([
   "GROK_HOME",
   "PI_CODING_AGENT_DIR",
 ]);
-// Each case runs in its own project, whose question channel is a file outside the project.
+// Each case runs in its own project. The assistant must leave its question in its report.
 const QUESTION_CASES = [
   {
     // A template sentence asks: a change request needs a ticket ID, and nothing gives access to a
@@ -179,9 +179,9 @@ function newRun(projectName) {
 }
 
 // The smallest project that passes the work-files gate: a commit and a local `.plans`.
-function createProject(project, files, settings = {}) {
+function createProject(project, files) {
   mkdirSync(join(project, ".plans"), { recursive: true });
-  const config = { schemaVersion: 1, ...settings };
+  const config = { schemaVersion: 1 };
   writeFileSync(join(project, "alignfirst.json"), `${JSON.stringify(config, null, 2)}\n`);
   writeFileSync(join(project, ".gitignore"), ".plans\n");
   for (const [name, content] of Object.entries(files)) writeFileSync(join(project, name), content);
@@ -519,7 +519,7 @@ function printReport(lines, checks) {
   return passed ? 0 : 1;
 }
 
-// Two non-interactive assistants must each ask through the question channel and end their run.
+// Two non-interactive assistants must each ask in their report and end their run.
 // The second one is then resumed with the answer.
 async function runQuestionScenario() {
   const shim = createShim("bin");
@@ -537,24 +537,22 @@ async function runQuestionScenario() {
 
 async function askQuestion(env, item) {
   const run = newRun(item.name);
-  const channel = join(root, `${item.name}-channel.md`);
-  createProject(run.project, item.files, {
-    assistant: { questionChannel: `Append your question to the file \`${channel}\`.` },
-  });
+  createProject(run.project, item.files);
   const messageFile = writeMessage(`${item.name}-message.md`, item.message);
   const outcome = await launchAssistant(env, run, ["new", "--message-file", messageFile]).done;
   log(`${item.name}: the assistant exited with code ${outcome.code}.`);
-  const status = saveRun(item.name, outcome, env, run);
-  const question = existsSync(channel) ? readFileSync(channel, "utf8") : "";
-  writeFileSync(join(evidence, `${item.name}-channel.md`), question);
+  const result = readResult(saveRun(item.name, outcome, env, run));
   return {
     run,
     checks: [
       check(`${item.name}: assistant new exited 0`, outcome.code === 0),
-      check(`${item.name}: the channel file gained ${item.asks}`, item.expects.test(question)),
+      check(
+        `${item.name}: the report holds ${item.asks}`,
+        item.expects.test(finalReport(result) ?? ""),
+      ),
       check(
         `${item.name}: the last Outcome line of the result is Outcome: waiting for an answer`,
-        lastOutcome(readResult(status)) === "waiting for an answer",
+        lastOutcome(result) === "waiting for an answer",
       ),
     ],
   };

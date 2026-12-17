@@ -42,7 +42,7 @@ Text only for a coding agent.
 {{/codingAgent}}
 ```
 
-Assistant instructions are read at execution time through `{{CMD}} assistant context`: once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session), and again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). The command prints project guidance, the assistant settings (`# Assistant Settings`), then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks.
+Assistant instructions are read at execution time through `{{CMD}} assistant context`: once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session), and again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started in a repository that is not the project of its task also reads the context of that repository, once per session (Step 1 of the working session). The command prints project guidance, the dispatcher settings (`# Dispatcher Settings`), then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks.
 
 A platform block sits at the top level. A surface block and `{{#ocThread}}` never sit inside a `{{#codingAgent}}` block, and `{{#conversation}}` sits anywhere. A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}`, `{{#agy}}` or `{{#grok}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. `{{#interactive}}` and `{{#nonInteractive}}` sit anywhere too. An unknown name, a misplaced block, an unclosed block or a stray closing marker fails the render, naming the template and the line.
 
@@ -74,15 +74,16 @@ The user talks to the `codingAgent` assistant in the session's conversation. Eac
 
 ### Non-interactive prose
 
-An assistant started by `alignfirst assistant new` is non-interactive: nobody answers it during the run. "Running without a user" in `playbook.md` owns its rules: who the user is, how it asks, the decisions it takes itself, the end of the run and its `Outcome:` line. Five rules shape the templates:
+An assistant started by `alignfirst assistant new` is non-interactive: nobody answers it during the run. "Running without a user" in `playbook.md` owns its rules: who the user is, how it asks, the decisions it takes itself, the end of the run and its `Outcome:` line. Four rules shape the templates:
 
 - **A local instruction.** The reader sees one render and acts on the sentence in front of it. Wherever the non-interactive reader must act differently, the sentence sits in an `{{#interactive}}` block and its counterpart in a `{{#nonInteractive}}` block, under the same step number. A sentence that holds for both readers has no fork.
-- **The token.** The guides name the project's question channel by a value token, QUESTION_CHANNEL. "Running without a user" defines it once, by its source: the text of the `QUESTION_CHANNEL:` line that `{{CMD}} assistant context` prints for the project the question concerns. Naming the source keeps a model from looking for a variable of that name. Typeset the token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where a guide defines the token.
-- **One act, one phrase.** A counterpart that asks says "ask through QUESTION_CHANNEL", in those words. "Running without a user" defines the phrase: ask as QUESTION_CHANNEL says, or leave the questions in the report when there is no channel, then end the run with `Outcome: waiting for an answer`.
-- **The net.** No template can fork a text that people wrote. "Running without a user" therefore states that an instruction to ask the user (explicitly or with no other addressee named), or to wait for an approval or a confirmation, means asking through QUESTION_CHANNEL wherever the reader meets it: in a guide, in the global assistant instructions or in a project's assistant instructions.
-- **Lines that only inform.** An acknowledgement or an announcement stays a line of the conversation and needs no fork. The exception is a guide that names QUESTION_CHANNEL for it, as the dispatcher guide does for the failed ticket of a non-interactive dispatcher.
+- **One act, one phrase.** A counterpart that asks says "ask in your report", in those words. "Running without a user" defines the phrase: put the question in the report and end the run with `Outcome: waiting for an answer`, without waiting.
+- **The net.** No template can fork a text that people wrote. "Running without a user" therefore states that an instruction to ask the user (explicitly or with no other addressee named), or to wait for an approval or a confirmation, means asking in the report wherever the reader meets it: in a guide, in the global assistant instructions or in a project's assistant instructions.
+- **Lines that only inform.** An acknowledgement or an announcement stays a line of the conversation and needs no fork.
 
-The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide and serves both kinds of dispatcher. It defines QUESTION_CHANNEL itself, since an interactive dispatcher never reads "Running without a user". A text that an assistant reads says "whoever started you" for the receiver of its report: a dispatcher, a person or an automation started it.
+The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide and serves both kinds of dispatcher. Its "Questions" section owns how a dispatcher asks, on the ticket board, and replaces for it the asking rule of "Running without a user". A text that an assistant reads says "whoever started you" for the receiver of its report: a dispatcher, a person or an automation started it.
+
+Four value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, SPEC_REQUEST and SPEC_READY. The guide defines each one by its source: a line of the `# Dispatcher Settings` section that `{{CMD}} assistant context` prints from START_PATH. Naming the source keeps a model from looking for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
 
 ### Placeholders
 
@@ -106,7 +107,7 @@ A cross-reference depends on where its target lives:
 A dispatcher never reads the working-session guide, yet it reads `code` and `workspace-cleanup`. Under `codingAgent`, a sentence of these two guides that a dispatcher reaches holds for both cores:
 
 - It states its instruction in full where it can. Item 2 of "After a merge" in `workspace-cleanup` does so in a `{{#codingAgent}}` block, while its `{{#oc}}` block keeps the citation of the working-session guide.
-- Otherwise the dispatcher guide resolves the citation: its "Questions" section says that it applies where a guide cites "Questions for the user" in the working-session guide.
+- Otherwise the dispatcher guide resolves the citation: its "Questions" section says that it applies where a guide cites "Questions for the user" in the working-session guide. The same section replaces, for a dispatcher, "ask in your report" and "ask the user" where these two guides say them.
 
 ## One rule, stated once
 

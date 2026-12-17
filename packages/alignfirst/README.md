@@ -128,7 +128,7 @@ A session started on a ticket branch works on that ticket in place. Started on `
 
 The assistant waits on a ticket, a pull request or its CI through a watch, which wakes it when something changes.
 
-In a coding agent, a session can also act as a dispatcher. Ask it to dispatch a list of tickets, the children of an epic or the ready tickets of the project: it starts one assistant per ticket, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation, and asks its questions where the project says to, such as in a comment on the ticket.
+In a coding agent, a session can also act as a dispatcher. Ask it to dispatch a list of tickets, the children of an epic or the ready tickets of the tracker: it starts one assistant per ticket, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation. The dispatcher asks you on the ticket board, requests a spec for a ticket that leaves a decision open, and can dispatch tickets of several projects from the repository where it starts.
 
 ## Set up a project (with your agent)
 
