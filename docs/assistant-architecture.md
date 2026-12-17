@@ -127,7 +127,7 @@ Instructions for the dispatcher:
 - <the merge instruction>
 ```
 
-`dispatcherInstructions` writes the instructions. The first one is absent without `maxParallelTickets`, which sets no limit, and reads `1 assistant` with a limit of 1. The merge instruction is `Do not merge a PR/MR yourself, unless the user asks you to.`, or `Merge a finished PR/MR yourself when it raises no orange flag.` with `autoMerge: true`.
+`dispatcherInstructions` writes the instructions. The first one is absent without `maxParallelAssistants`, which sets no limit, and reads `1 assistant` with a limit of 1. The merge instruction is `Do not merge a PR/MR yourself, unless the user asks you to.`, or `Merge a finished PR/MR yourself when it raises no orange flag.` with `autoMerge: true`.
 
 Without the section, `resolveDispatcherSettings` returns nothing, and the settings section holds one short line: `Dispatcher: not configured. You can't dispatch tickets.` The setup instructions stay where a dispatcher is started: the refusal of `new --dispatcher` and the dispatcher guide. The dispatcher guide names the four values after the labels of their lines, and the instructions after their heading.
 
@@ -444,7 +444,7 @@ Grok Build has no live evidence as a non-interactive assistant.
 
 #### The loop of a dispatcher
 
-A non-interactive dispatcher ran on 2026-12-12 on real platforms: a temporary GitLab project with a one-job pipeline on shared runners, and a Linear workspace through a launcher passed with `--cli`. The dispatcher and its assistants ran on `pi` 1.10.0, in Pi's ordinary OS access, with the model `sol` and the effort `high`. `assistant new --dispatcher --profile pi` started it from an environment without a role or a harness variable, in the project's main worktree. The project set `maxParallelTickets` to 2 and its question channel to a comment on the ticket. Each of the two passes had a list of two trivial tickets as its scope. One account played the user and ran the dispatcher.
+A non-interactive dispatcher ran on 2026-12-12 on real platforms: a temporary GitLab project with a one-job pipeline on shared runners, and a Linear workspace through a launcher passed with `--cli`. The dispatcher and its assistants ran on `pi` 1.10.0, in Pi's ordinary OS access, with the model `sol` and the effort `high`. `assistant new --dispatcher --profile pi` started it from an environment without a role or a harness variable, in the project's main worktree. The project set `maxParallelAssistants` to 2 and its question channel to a comment on the ticket. Each of the two passes had a list of two trivial tickets as its scope. One account played the user and ran the dispatcher.
 
 The first pass ran with auto-merge disabled and lasted 15m50s. The second ran with auto-merge enabled and lasted 10m23s.
 

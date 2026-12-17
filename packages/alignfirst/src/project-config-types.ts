@@ -73,7 +73,7 @@ export interface DispatcherConfig {
   /** The condition, readable on the ticket: the spec is ready, or the ticket goes without one. */
   specReady: string;
   /** The most assistants running at the same time, at least 1; omit for no limit. */
-  maxParallelTickets?: number;
+  maxParallelAssistants?: number;
   /** Merge a finished PR/MR that raises no orange flag; defaults to false (human review). */
   autoMerge?: boolean;
 }

@@ -100,7 +100,7 @@ describe("project config", () => {
         questionChannel: "Ask in a comment on the ticket.",
         ticketProject: "The Linear project of a ticket names its repository.",
         ...SPEC,
-        maxParallelTickets: 3,
+        maxParallelAssistants: 3,
         autoMerge: true,
       },
     };
@@ -130,8 +130,8 @@ describe("project config", () => {
       "/dispatcher/questionChannel",
     ],
     [
-      { schemaVersion: 1, dispatcher: { ...SPEC, maxParallelTickets: 0 } },
-      "/dispatcher/maxParallelTickets",
+      { schemaVersion: 1, dispatcher: { ...SPEC, maxParallelAssistants: 0 } },
+      "/dispatcher/maxParallelAssistants",
     ],
     [{ schemaVersion: 1, dispatcher: { specRequest: "Ask." } }, "/dispatcher/specReady"],
     [{ schemaVersion: 1, dispatcher: { specReady: "Answered." } }, "/dispatcher/specRequest"],

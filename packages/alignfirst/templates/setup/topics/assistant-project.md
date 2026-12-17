@@ -38,7 +38,7 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
   "ticketProject": "The Linear project of a ticket names its repository.",
   "specRequest": "Add the label `NEED_SPEC`.",
   "specReady": "The label `NEED_SPEC` is removed.",
-  "maxParallelTickets": 2,
+  "maxParallelAssistants": 2,
   "autoMerge": false
 }
 ```
@@ -50,12 +50,12 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 | `dispatcher.specReady` | non-empty string | yes | — | The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one. |
 | `dispatcher.questionChannel` | non-empty string | no | none | How the dispatcher asks the user a question. Without it, the dispatcher comments on the ticket. |
 | `dispatcher.ticketProject` | non-empty string | no | none | How to find the project of a ticket. Without it, every ticket belongs to the start place. |
-| `dispatcher.maxParallelTickets` | integer ≥ 1 | no | no limit | The most assistants running at the same time. |
+| `dispatcher.maxParallelAssistants` | integer ≥ 1 | no | no limit | The most assistants running at the same time. |
 | `dispatcher.autoMerge` | boolean | no | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag. |
 
 The section rejects unknown properties.
 
-Each ticket in progress runs its own assistant and coding agents on the machine. When writing the section, recommend that the user set `maxParallelTickets`, and write `2` when the user gives no value.
+Each ticket in progress runs its own assistant and coding agents on the machine. When writing the section, recommend that the user set `maxParallelAssistants`, and write `2` when the user gives no value.
 
 The dispatcher requests a spec for a ticket that leaves a decision open, then dispatches the ticket once `specReady` holds. The sample above gates by label. A gate by status:
 
@@ -82,7 +82,7 @@ Instructions for the dispatcher:
 - Do not merge a PR/MR yourself, unless the user asks you to.
 ```
 
-The line of a missing `questionChannel` or `ticketProject` reads `none.`. Without `maxParallelTickets`, the first instruction is absent. With `autoMerge: true`, the second reads `Merge a finished PR/MR yourself when it raises no orange flag.` Without a `dispatcher` section, the settings section holds one line, `Dispatcher: not configured. You can't dispatch tickets.`, and `{{CMD}} assistant new --dispatcher` fails.
+The line of a missing `questionChannel` or `ticketProject` reads `none.`. Without `maxParallelAssistants`, the first instruction is absent. With `autoMerge: true`, the second reads `Merge a finished PR/MR yourself when it raises no orange flag.` Without a `dispatcher` section, the settings section holds one line, `Dispatcher: not configured. You can't dispatch tickets.`, and `{{CMD}} assistant new --dispatcher` fails.
 
 Policies stay prose in the assistant guide of the start place:
 

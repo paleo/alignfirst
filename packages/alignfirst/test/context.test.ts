@@ -139,7 +139,7 @@ describe("assistant context command", () => {
         ticketProject: "The Linear project names the repository.",
         specRequest: "Add the label `NEED_SPEC`.",
         specReady: "The label is removed.",
-        maxParallelTickets: 4,
+        maxParallelAssistants: 4,
         autoMerge: true,
       },
       section: [
@@ -170,7 +170,7 @@ describe("assistant context command", () => {
     },
     {
       name: "a limit of one assistant",
-      dispatcher: { specRequest: "Ask.", specReady: "Answered.", maxParallelTickets: 1 },
+      dispatcher: { specRequest: "Ask.", specReady: "Answered.", maxParallelAssistants: 1 },
       section: [
         "QUESTION_CHANNEL: none.",
         "TICKET_PROJECT: none.",

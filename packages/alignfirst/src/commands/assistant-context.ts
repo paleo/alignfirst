@@ -61,13 +61,13 @@ function onOneLine(text: string): string {
 
 // Without a limit, no instruction mentions one.
 function dispatcherInstructions(settings: DispatcherSettings): string[] {
-  const { maxParallelTickets, autoMerge } = settings;
+  const { maxParallelAssistants, autoMerge } = settings;
   const merge = autoMerge
     ? "Merge a finished PR/MR yourself when it raises no orange flag."
     : "Do not merge a PR/MR yourself, unless the user asks you to.";
-  if (maxParallelTickets === undefined) return [merge];
-  const assistants = maxParallelTickets === 1 ? "assistant" : "assistants";
-  return [`Run at most ${maxParallelTickets} ${assistants} in parallel.`, merge];
+  if (maxParallelAssistants === undefined) return [merge];
+  const assistants = maxParallelAssistants === 1 ? "assistant" : "assistants";
+  return [`Run at most ${maxParallelAssistants} ${assistants} in parallel.`, merge];
 }
 
 /** The trimmed guide, or `undefined` when the file is missing or blank. */
