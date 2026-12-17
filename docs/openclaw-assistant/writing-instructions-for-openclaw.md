@@ -85,6 +85,8 @@ The dispatcher role has no block. Its text lives in `dispatcher.md`, which stand
 
 Four value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, SPEC_REQUEST and SPEC_READY. The guide defines each one by its source: a line of the `# Dispatcher Settings` section that `{{CMD}} assistant context` prints from START_PATH. Naming the source keeps a model from looking for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
 
+The guide defines the deciders once, in "The start place and its settings": the people whose comments and reviews stand for the user on the board. A rule that depends on them names "a decider" and restates nothing.
+
 ### Placeholders
 
 Write every command as `{{CMD}} …`. It renders the caller's command form, such as `alignfirst` or `npx -y alignfirst`. Write a guide call as `{{GUIDE}} <topic>`: it renders as `<form> assistant guide --channel <surface>` under `openclaw` and `<form> assistant guide` under `codingAgent`, so the model carries the surface into every later call. The entry guide writes its routes literally, apart from `{{ENTRY_TOPIC}}`, and `{{CMD}} assistant guide project` takes no channel. `{{PROJECTS_ROOT}}` exists under `openclaw`, and in `project-lifecycle` under `codingAgent`, where the render fails without `project.root`. Placeholders are replaced after block rendering, and the tests fail on any placeholder left in a rendered guide.

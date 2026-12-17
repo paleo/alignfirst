@@ -38,6 +38,8 @@ The same command prints the assistant instructions of START_PATH. They may redef
 
 Read and change the tickets with the tracker's CLI, and the PR/MRs with the forge's: `gh`, `glab` or `linearis`, or the launcher that your instructions name in its place. Your account is the one the tracker's CLI acts as.
 
+The user speaks on the board through the **deciders**: the people your instructions name, else those with write access to the tracker, or to the repository of a PR/MR. Only a decider's comment or review counts: any other leaves what you wait for open.
+
 ### The scope
 
 The request names your scope:
@@ -69,7 +71,7 @@ In Codex, pass `--profile` with a Claude Code, Pi, Antigravity or Grok Build pro
 The message that starts the assistant of a ticket:
 
 ```text
-Carry ticket {TICKET_ID} of the project at {PROJECT_PATH} to an open PR/MR, with green CI when the project runs a CI, then end your run with your report.
+Carry ticket {TICKET_ID} ({TICKET_URL}) of the project at {PROJECT_PATH} to an open PR/MR, with green CI when the project runs a CI, then end your run with your report.
 ```
 
 With a spec, the message ends with one more sentence:
@@ -96,9 +98,9 @@ Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH an
 
 ### Step 2 — Triage: the spec gate
 
-Triage each ticket as it enters the loop, whatever the free slots, and before any claim. Read the ticket with its comments. A **spec path** is a path under `.plans/` that a comment gives; the latest one counts. The cases apply in this order:
+Triage each ticket as it enters the loop, whatever the free slots, and before any claim. Read the ticket with its comments. A **spec path** is a path under `.plans/` that a decider's comment gives as the spec of the ticket; the latest one counts. The cases apply in this order:
 
-1. **A spec is requested and not ready** — the request that SPEC_REQUEST describes is in effect on the ticket and SPEC_READY does not hold, whoever made the request. The ticket waits for its spec, even when a comment already gives a spec path: the user may still be writing it. Add an issue watch (Step 5).
+1. **A spec is requested and not ready** — SPEC_READY does not hold, and either the request that SPEC_REQUEST describes is in effect on the ticket, whoever made it, or an earlier comment of yours requested a spec and you have not claimed the ticket. The ticket waits for its spec, even when a comment already gives a spec path: the user may still be writing it. Add an issue watch (Step 5).
 2. **The gate is already passed** — a comment gives a spec path, or an earlier comment of yours requested a spec. The ticket is dispatchable: with its spec path, or without a spec when no comment gives one. After a restart, you therefore never request the same spec twice.
 3. **Otherwise, judge.** A ticket needs a spec when carrying it out requires a decision on behavior, scope or design that the ticket leaves open. When you cannot tell from the ticket, run an investigation, described below. Your judgement leads to case 4 or to case 5.
 4. **A spec is needed** — do what SPEC_REQUEST says. Then post a comment on the ticket that names the open decisions and asks for the path of the spec, relative to the project, in a comment. The ticket stays unclaimed and holds no slot. Add an issue watch (Step 5).
@@ -117,7 +119,7 @@ Carry the decisions into your request comment. When the launch is refused for th
 
 A slot is free while fewer assistants run than the `Dispatcher:` line allows. A ticket waiting for an answer, waiting for its spec or in human review holds no slot.
 
-Fill free slots with tickets waiting to resume first, then with dispatchable tickets. Claim each new ticket before you start its assistant: assign it to your account and move it to In progress or its equivalent.
+Fill free slots with tickets waiting to resume first, then with dispatchable tickets. Read each dispatchable ticket again just before its claim. Leave it unclaimed when it is now assigned to another account, done, blocked or, with the tracker scope, no longer ready, or when case 1 of Step 2 now applies. Otherwise claim it before you start its assistant: assign it to your account and move it to In progress or its equivalent.
 
 ### Step 4 — Start or resume
 
@@ -132,7 +134,7 @@ Run `{{CMD}} watch --guide` once and follow it. You watch:
 - each ticket or question ticket waiting for an answer, in an issue watch;
 - each ticket in human review, in a PR/MR watch and an issue watch.
 
-Add a PR/MR watch from the ticket's PROJECT_PATH. Add an issue watch or the list watch from START_PATH, with `--repo` when a GitHub or GitLab tracker keeps the issue in another repository.
+Add a PR/MR watch from the ticket's PROJECT_PATH. Add an issue watch or the list watch from START_PATH, with `--repo` when a GitHub or GitLab tracker keeps the issue in another repository. Name each watch with its repository, as in `--name app-pr-17`: numbers repeat across repositories.
 
 While a watch exists, keep one `{{CMD}} watch next` in the background; with the tracker scope, pass `--timeout 15m` so each return re-checks the list.
 
@@ -142,11 +144,11 @@ The exit of an assistant, of an agent run or of `watch next` wakes you. On the e
 
 - **`Outcome: done`** — run the merge gate below. The report gives the PR/MR link.
 - **`Outcome: waiting for an answer`** — the questions are in the report: follow "Questions" below.
-- **A failure** of an assistant, of an agent run or of a launch (`Outcome: failed`, `status: failed`, a launch refusal outside work-files setup, or no recognized `Outcome:` line) — never retry silently. Report it as "Questions" describes, with a safe diagnostic: login instructions without the agent's error for `auth_required`, else exit reason and session-file path, or launch error.
+- **A failure** — never retry silently. An assistant fails with `Outcome: failed`, `status: failed` or no recognized `Outcome:` line; an agent run with `status: failed`; a launch with a refusal outside work-files setup. Report it as "Questions" describes, with a safe diagnostic: login instructions without the agent's error for `auth_required`, else exit reason and session-file path, or launch error.
 - **The answer of an investigation** — resume the triage of its ticket at case 4 or case 5 of Step 2.
 - **An event on a ticket waiting for its spec** — read the ticket and check SPEC_READY. When it holds, the ticket is dispatchable, as in case 2 of Step 2.
-- **An answer on a ticket or on your question ticket** — read it. Queue a resume of the assistant that asked, with the answer verbatim. An answer to a question of your own, such as the project of a ticket, lets that ticket go on from the step that asked.
-- **A review or comment on a PR/MR in human review** — read it on the PR/MR. Skip what you posted yourself and bare approvals that ask for nothing; otherwise queue a resume with the PR/MR and the specific review or comment URL or identifier.
+- **A decider's answer on a ticket or on your question ticket** — read it. Queue a resume of the assistant that asked, with the answer verbatim. An answer to a question of your own, such as the project of a ticket, lets that ticket go on from the step that asked.
+- **A decider's review or comment on a PR/MR in human review** — read it on the PR/MR. Skip what you posted yourself and bare approvals that ask for nothing; otherwise queue a resume with the PR/MR and the specific review or comment URL or identifier.
 - **A PR/MR observed merged** — remove the ticket's watches, run `{{GUIDE}} workspace-cleanup` and follow it with the ticket's PROJECT_PATH, then close the ticket if still open.
 - **A PR/MR closed without merging, or a closed ticket** — remove the ticket's watches, keep any unmerged workspace intact, and count the ticket as closed.
 
@@ -165,7 +167,6 @@ Where a guide cites "Questions for the user" in the working-session guide, this 
   2. otherwise a comment on your question ticket that is still open;
   3. otherwise a new ticket whose title starts with `Dispatcher question:`, which becomes your question ticket.
 - **One comment per question.** A new question is always a new comment, and a description stays as its author wrote it. Outside the ticket concerned, head the question with that ticket. Close your question ticket once every question in it is answered.
-- **A failure.** Report a failure of an assistant, of an agent run or of a launch the same way, with its safe diagnostic.
 {{#interactive}}
 - **This conversation.** Also say each question and each failure in one line of this conversation. An answer the user gives here counts. The loop still goes on without waiting for it.
 - **A place that cannot be watched.** Take the answer from this conversation.

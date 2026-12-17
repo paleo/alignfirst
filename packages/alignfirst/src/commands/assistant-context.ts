@@ -44,12 +44,17 @@ function unconfiguredLines(form: string): string[] {
 function configuredLines(settings: DispatcherSettings): string[] {
   const autoMerge = settings.autoMerge ? "enabled" : "disabled";
   return [
-    `QUESTION_CHANNEL: ${settings.questionChannel ?? "none."}`,
-    `TICKET_PROJECT: ${settings.ticketProject ?? "none."}`,
-    `SPEC_REQUEST: ${settings.specGate.request}`,
-    `SPEC_READY: ${settings.specGate.ready}`,
+    `QUESTION_CHANNEL: ${onOneLine(settings.questionChannel ?? "none.")}`,
+    `TICKET_PROJECT: ${onOneLine(settings.ticketProject ?? "none.")}`,
+    `SPEC_REQUEST: ${onOneLine(settings.specGate.request)}`,
+    `SPEC_READY: ${onOneLine(settings.specGate.ready)}`,
     `Dispatcher: at most ${settings.maxParallelTickets} tickets in parallel; auto-merge ${autoMerge}.`,
   ];
+}
+
+// The guide reads one line per label: a line break in a setting would cut its value.
+function onOneLine(text: string): string {
+  return text.replace(/\s*[\r\n]\s*/g, " ").trim();
 }
 
 /** The trimmed guide, or `undefined` when the file is missing or blank. */

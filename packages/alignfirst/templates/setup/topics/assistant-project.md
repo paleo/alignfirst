@@ -30,7 +30,7 @@ Keep the assistant guide distinct from the coding agent's `AGENTS.md` or compani
 
 ## Dispatcher Settings
 
-A dispatcher hands tickets to assistants, each on a ticket of its own, and tracks them. It is configured in its start place: the project where it starts, whatever the project of a ticket. The `dispatcher` section of the start place's `alignfirst.json` holds its settings, and the start place's assistant guide holds its policies. The project of a ticket keeps only its Git and ticket conventions: branches, commits, ticket ID pattern, merge method, CI.
+A dispatcher hands tickets to assistants, each on a ticket of its own, and tracks them. It is configured in its start place: the project where it starts, whatever the project of a ticket. The `dispatcher` section of the start place's `alignfirst.json` holds its settings, and the start place's assistant guide holds its policies. A dispatcher reads both in the main worktree of the start place. The project of a ticket keeps only its Git and ticket conventions: branches, commits, ticket ID pattern, merge method, CI.
 
 ```json
 "dispatcher": {
@@ -87,6 +87,7 @@ Policies stay prose in the assistant guide of the start place:
 
 - **Ready ticket** — when it differs from the default: To do, unassigned, in the current cycle or sprint, not blocked, and not waiting for its spec.
 - **Tracker** — the statuses that stand for To do, In progress and code review, and the launcher of the tracker's CLI.
+- **Deciders** — the people whose comments and reviews the dispatcher takes as the user's, when they differ from the default: write access to the tracker, or to the repository of a PR/MR.
 - **Question ticket** — the assignee of the ticket that the dispatcher opens for a question no ticket can carry.
 - **Orange flags** — the start place's criteria, added to the defaults: a complexity increase, a non-trivial change of the database schema, a non-trivial change of a public API or interface. They apply to every ticket, whatever its project.
 

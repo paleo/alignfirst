@@ -75,7 +75,7 @@ Run options (new, resume), with their meaning in \`${ctx.form} code\`: --profile
 
 --dispatcher starts the assistant as a dispatcher: an assistant that hands tickets to assistants,
 each on a ticket of its own, and tracks them. It needs a dispatcher section in the alignfirst.json
-of the working directory's project. resume keeps the role and the identity of the session.
+of the project's main worktree. resume keeps the role and the identity of the session.
 
 The assistant runs under --profile, else its caller's own profile (without following its
 defaultAgentProfile), else the built-ins of the caller's harness. Supported harnesses: claude, pi,

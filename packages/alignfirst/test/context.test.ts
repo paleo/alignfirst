@@ -159,6 +159,11 @@ describe("assistant context command", () => {
       ],
     },
     {
+      name: "a line break in a value",
+      dispatcher: { specGate: { request: "Ask.", ready: "The label is removed,\r\n  or closed." } },
+      present: ["SPEC_READY: The label is removed, or closed."],
+    },
+    {
       name: "no dispatcher section",
       dispatcher: undefined,
       present: [expect.stringMatching(/^Dispatcher: not configured\./)],

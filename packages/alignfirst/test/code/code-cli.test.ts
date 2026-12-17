@@ -1431,12 +1431,17 @@ ${CLAUDE_RESULT}`,
     writeFileSync(join(project, "alignfirst.json"), JSON.stringify(config));
   }
 
-  async function run(group: "assistant" | "code", tokens: string[], env: NodeJS.ProcessEnv = {}) {
+  async function run(
+    group: "assistant" | "code",
+    tokens: string[],
+    env: NodeJS.ProcessEnv = {},
+    cwd = project,
+  ) {
     const stdout = makeSink();
     const stderr = makeSink();
     const code = await main({
       argv: ["node", "alignfirst", group, ...tokens],
-      cwd: project,
+      cwd,
       home,
       env: { PATH: fake.path, ...CALLER, ...env },
       modelResolver: async (_agent, model) => model,
@@ -1500,6 +1505,24 @@ ${CLAUDE_RESULT}`,
   it("refuses assistant new --dispatcher without a dispatcher section", async () => {
     writeProjectConfig({});
     const result = await run("assistant", ["new", "--dispatcher", "-m", "go"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("no dispatcher section");
+    expect(records()).toHaveLength(0);
+  });
+
+  // The dispatcher guide reads the settings of the main worktree: a section on a branch starts none.
+  it("checks the dispatcher section of the main worktree from a linked worktree", async () => {
+    writeProjectConfig({});
+    execGit(project, "init", "--quiet");
+    addInitialCommit(project);
+    const linked = join(base, "linked");
+    addWorktree(project, linked, "task");
+    const branchConfig = {
+      schemaVersion: 1,
+      dispatcher: { specGate: { request: "Ask.", ready: "Done." } },
+    };
+    writeFileSync(join(linked, "alignfirst.json"), JSON.stringify(branchConfig));
+    const result = await run("assistant", ["new", "--dispatcher", "-m", "go"], {}, linked);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("no dispatcher section");
     expect(records()).toHaveLength(0);
