@@ -68,7 +68,7 @@
               "minLength": 1
             },
             "ready": {
-              "description": "The condition, readable on the ticket, that tells the spec is ready or that the ticket may go without one, such as \"The label `NEED_SPEC` is removed.\"",
+              "description": "The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one, such as \"The label `NEED_SPEC` is removed.\"",
               "type": "string",
               "minLength": 1
             }
