@@ -55,6 +55,8 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 
 The section rejects unknown properties.
 
+Each ticket in progress runs its own assistant and coding agents on the machine. When writing the section, recommend that the user set `maxParallelTickets`, and write `2` when the user gives no value.
+
 The dispatcher requests a spec for a ticket that leaves a decision open, then dispatches the ticket once `specReady` holds. The sample above gates by label. A gate by status:
 
 ```json
