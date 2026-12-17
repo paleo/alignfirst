@@ -47,7 +47,7 @@ Run `{{CMD}} setup status` from the root of each project to set up. It is the in
 
 A request is open when the user names nothing to set up, such as "What can I set up?", or asks what to adopt. Base the answer on the `{{CMD}} setup status` report and the session's available skills. Present two parts, the project and the machine, as the report does. Each part opens with what failed, with its repair: an item or a line that reads `error:`, or names a `repair:`. It then names what the report shows as missing. A part is ready only when nothing failed and nothing is missing. Let the user choose any subset before any change.
 
-When the `Git` item reads `not a repository`, say so and present the machine part only. The project part needs a session opened in a project. When the `Git` item reads `error:`, the project was not inspected: report the error instead of the project part.
+When the `Git` item reads `not a repository`, say so and present the machine part only. The project part needs a session opened in a project. When the `Git` item reads `error:` and `project items skipped`, Git could not find the repository: report the error instead of the project part.
 
 ### The project
 
@@ -62,5 +62,5 @@ When the `Git` item reads `not a repository`, say so and present the machine par
 - Recommend the default skills when the `Global skills` item shows them absent: the command skills, `alassistant` and `aldispatcher`, which `install --with-skills` brings. `{{CMD}} setup guide skills` describes them. A project prepared for an assistant gets no skills.
 - When the `Assistant` item shows two or more coding agents on `PATH` and at least one has no profile, ask the user whether to configure the AlignFirst Assistant with all the detected agents. On approval, follow `{{CMD}} setup guide coding-agent-assistant`.
 - When the `Assistant` item shows an invalid settings file or an ignored setting, propose the repair and follow `{{CMD}} setup guide settings`.
-- When the `Companion registry` item reads `error:` or lists a warning, propose the repair and follow `{{CMD}} setup guide companion`.
+- When the `Companion registry` item reads `error:`, propose the repair and follow `{{CMD}} setup guide companion`.
 - Without any of these signals, say that AlignFirst works with its defaults and needs no settings file. Propose `project.root`, `watch.judge` or a pin only on request.

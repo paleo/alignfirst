@@ -19,6 +19,11 @@ import { resolveProjectConfig } from "../project-config.js";
 import { invalidSettingsFile, settingsOf } from "../settings.js";
 import {
   type CompanionLayout,
+  type NestedCompanionDir,
+  nestedCompanionDirs,
+  registryPath,
+  sharedCompanionDirs,
+  strayRegistryKeys,
   ITEM_NAMES,
   type ItemName,
   layoutOf,
@@ -28,7 +33,6 @@ import {
 } from "../project-layout.js";
 import {
   type InspectionLine as DoctorLine,
-  inspectCompanionRegistry,
   inspectGlobalSkills,
   inspectMissingRepository,
 } from "../inspection.js";
@@ -94,6 +98,33 @@ function inspectSettings(ctx: CommandContext): DoctorLine[] {
     return [{ level: "error", text: `${problem}; commands refuse to run` }];
   const { path } = settingsOf(ctx);
   return [{ level: "ok", text: `${path} (${existsSync(path) ? "present" : "absent"})` }];
+}
+
+function inspectCompanionRegistry(ctx: CommandContext): DoctorLine[] {
+  const path = registryPath(ctx.home);
+  return [
+    { level: "ok", text: `${existsSync(path) ? "valid" : "absent"} (${path})` },
+    ...strayRegistryKeys(ctx.home).map(describeStrayKey),
+    ...sharedCompanionDirs(ctx.home).map(describeSharedDir),
+    ...nestedCompanionDirs(ctx.home).map(describeNestedDir),
+  ];
+}
+
+function describeStrayKey(key: string): DoctorLine {
+  return { level: "warn", text: `key ${key} names no git main worktree (ignored)` };
+}
+
+function describeSharedDir({ dir, keys }: { dir: string; keys: string[] }): DoctorLine {
+  return { level: "warn", text: `keys ${keys.join(", ")} share the companion directory ${dir}` };
+}
+
+function describeNestedDir({ dir, keys, outerDir, outerKeys }: NestedCompanionDir): DoctorLine {
+  return {
+    level: "warn",
+    text:
+      `companion directory ${dir} (${keys.join(", ")}) is inside ` +
+      `${outerDir} (${outerKeys.join(", ")})`,
+  };
 }
 
 function readDocmapVersion(): string {

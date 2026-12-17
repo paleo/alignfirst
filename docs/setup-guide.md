@@ -27,9 +27,9 @@ read_when:
 
 The status report, `doctor` and the entry guide's answer to an open request share one split: the machine, then the project. The machine scope covers the CLI and its pins, the settings, the companion registry, the global skills and the legacy signals. The project scope covers the current repository.
 
-`inspectMissingRepository` in `src/inspection.ts` detects the repository for both commands. Outside one, the project scope is a single `Git` line, `not a repository; project items skipped` in the report and `[info] Git: not a repository; project checks skipped` in `doctor`. When the detection fails, such as without Git, that line carries the error and its cause. The entry guide keys on the text `not a repository` to present the machine part only. The `Legacy` item keeps its machine signals without a project root.
+`inspectMissingRepository` in `src/inspection.ts` detects the repository for both commands. Outside one, the project scope is a single `Git` line, `not a repository; project items skipped` in the report and `[info] Git: not a repository; project checks skipped` in `doctor`. When the detection fails, such as without Git, that line carries the error, its cause and the same skip. The entry guide presents the machine part only in both cases, and reports the error. The `Legacy` item keeps its machine signals without a project root.
 
-The report has no levels: each failed check reads `error: <message>`, whether it throws or `doctor` reports it at `error` level. The entry guide calls a part ready only when no item reads `error:` or names a `repair:`. Both commands check the companion registry through `inspectCompanionRegistry`, under the label `Companion registry`.
+The report has no levels: each failed check reads `error: <message>`, whether it throws or `doctor` reports it at `error` level. The entry guide calls a part ready only when no item reads `error:` or names a `repair:`. Under the label `Companion registry`, the report validates the registry file alone, without Git; `doctor` also audits its keys and directories.
 
 ## Templates
 

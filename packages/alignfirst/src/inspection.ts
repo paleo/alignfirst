@@ -1,18 +1,9 @@
-import { existsSync } from "node:fs";
-
 import { renderCommand } from "@alignfirst/docmap/invocation";
 
 import type { CommandContext } from "./context.js";
 import { errorMessage } from "./errors.js";
 import { optionalRepositoryId } from "./git.js";
 import { readInstall, storeOf } from "./install/store.js";
-import {
-  type NestedCompanionDir,
-  nestedCompanionDirs,
-  registryPath,
-  sharedCompanionDirs,
-  strayRegistryKeys,
-} from "./project-layout.js";
 import {
   ASSISTANT_SKILL,
   COMMAND_SKILLS,
@@ -63,42 +54,12 @@ export function inspectMissingRepository(
     if (optionalRepositoryId(ctx.cwd) !== undefined) return;
   } catch (error) {
     // The cause of a Git failure follows its first line.
-    return {
-      level: "error",
-      text: errorMessage(error)
-        .trim()
-        .replaceAll(/\s*\n\s*/g, " "),
-    };
+    const cause = errorMessage(error)
+      .trim()
+      .replaceAll(/\s*\n\s*/g, " ");
+    return { level: "error", text: `${cause}; ${skipped} skipped` };
   }
   return { level: "info", text: `not a repository; ${skipped} skipped` };
-}
-
-/** Throws on an invalid registry. */
-export function inspectCompanionRegistry(ctx: CommandContext): InspectionLine[] {
-  const path = registryPath(ctx.home);
-  return [
-    { level: "ok", text: `${existsSync(path) ? "valid" : "absent"} (${path})` },
-    ...strayRegistryKeys(ctx.home).map(describeStrayKey),
-    ...sharedCompanionDirs(ctx.home).map(describeSharedDir),
-    ...nestedCompanionDirs(ctx.home).map(describeNestedDir),
-  ];
-}
-
-function describeStrayKey(key: string): InspectionLine {
-  return { level: "warn", text: `key ${key} names no git main worktree (ignored)` };
-}
-
-function describeSharedDir({ dir, keys }: { dir: string; keys: string[] }): InspectionLine {
-  return { level: "warn", text: `keys ${keys.join(", ")} share the companion directory ${dir}` };
-}
-
-function describeNestedDir({ dir, keys, outerDir, outerKeys }: NestedCompanionDir): InspectionLine {
-  return {
-    level: "warn",
-    text:
-      `companion directory ${dir} (${keys.join(", ")}) is inside ` +
-      `${outerDir} (${outerKeys.join(", ")})`,
-  };
 }
 
 /**

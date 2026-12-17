@@ -11,7 +11,6 @@ import { gitOutput, gitOutputOrUndefined, linkedMainWorktree } from "../git.js";
 import { ignoreState } from "../ignore-state.js";
 import {
   type InspectionLine,
-  inspectCompanionRegistry,
   inspectGlobalSkills,
   inspectMissingRepository,
 } from "../inspection.js";
@@ -25,7 +24,13 @@ import {
 } from "../legacy-runtime.js";
 import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { resolvePlansMode } from "../plans/mode.js";
-import { layoutOf, projectRoot, readableLayout, registryPath } from "../project-layout.js";
+import {
+  layoutOf,
+  projectRoot,
+  readableLayout,
+  registryFileState,
+  registryPath,
+} from "../project-layout.js";
 import { loadAssistantSettings } from "../settings.js";
 import { resolveSkillRoots } from "../skills.js";
 import {
@@ -63,7 +68,9 @@ function writeMachineState(ctx: CommandContext): void {
   writeItem(ctx, "CLI", () => [inspectCliPins(ctx).map(itemText).join("; ")]);
   writeItem(ctx, "Global skills", () => inspectSkillsState(ctx));
   writeItem(ctx, "Assistant", () => inspectAssistant(ctx));
-  writeItem(ctx, "Companion registry", () => inspectCompanionRegistry(ctx).map(itemText));
+  writeItem(ctx, "Companion registry", () => [
+    `${registryFileState(ctx.home)} (${registryPath(ctx.home)})`,
+  ]);
   writeItem(ctx, "Legacy", () => inspectLegacy(ctx, readableRoot(ctx)));
 }
 
@@ -146,7 +153,7 @@ function inspectWorkFiles(ctx: CommandContext, root: string): string[] {
     assertPlansNotProjectTracked(ctx.cwd, plans, ctx.form);
   } catch (error) {
     if (!(error instanceof CliError)) throw error;
-    return [`project-tracked (${plans.path})`];
+    return [`error: project-tracked (${plans.path})`];
   }
   const mode = resolvePlansMode(ctx.cwd, plans, ctx.form, ctx.home);
   if (mode.kind === "shared") return [`shared with the clone ${mode.repoToplevel}`];

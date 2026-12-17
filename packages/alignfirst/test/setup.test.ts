@@ -23,6 +23,7 @@ import {
   makeSink,
   makeTempDir,
   runMain,
+  writeRegistry,
   writeSettings,
 } from "./helpers.js";
 
@@ -491,14 +492,29 @@ describe("setup state report", () => {
     expect(cli).toContain("install absent");
   });
 
-  it("keeps the machine legacy signals and the Git failure cause without Git", async () => {
+  it("keeps the machine checks and the Git failure cause without Git", async () => {
     const cwd = temp();
     mkdirSync(join(cwd, ".config", "alignfirst"), { recursive: true });
+    mkdirSync(join(cwd, "app"));
+    writeRegistry(cwd, { projects: { "~/app": { dir: "app" } } });
     vi.stubEnv("PATH", "");
     const result = await runMain(["setup", "status"], { cwd, home: cwd, env: { PATH: "" } });
     const { machine, project } = reportSections(result.stdout);
     expect(machine).toContainEqual(expect.stringMatching(/^ {2}- ~\/\.config\/alignfirst; /));
-    expect(project).toEqual([expect.stringMatching(/^- Git: error: .+ENOENT/)]);
+    expect(machine).toContainEqual(expect.stringMatching(/^- Companion registry: valid /));
+    expect(project).toEqual([
+      expect.stringMatching(/^- Git: error: .+ENOENT; project items skipped$/),
+    ]);
+  });
+
+  it("reports project-tracked work files as a failed check", async () => {
+    const project = makeProject();
+    mkdirSync(join(project, ".plans"));
+    writeFileSync(join(project, ".plans", "note.md"), "");
+    git(project, "add", ".plans");
+    git(project, "commit", "--quiet", "-m", "track plans");
+    const result = await runMain(["setup", "status"], { cwd: project });
+    expect(lineOf(result.stdout, "- Work files:")).toMatch(/^- Work files: error: /);
   });
 
   it("reports filesystem legacy signals when alignfirst.json is invalid", async () => {

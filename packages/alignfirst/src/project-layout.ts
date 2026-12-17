@@ -425,6 +425,11 @@ function warnUnknownRegistrySetting(path: string, key: string): void {
   warnUnknownSetting("companion registry", path, key, hint);
 }
 
+/** Validates the registry file alone, without Git; throws on an invalid one. */
+export function registryFileState(home: string): "absent" | "valid" {
+  return readRegistry(home) === undefined ? "absent" : "valid";
+}
+
 export function registryPath(home: string): string {
   return join(home, ".alignfirst", "companions", REGISTRY_FILE);
 }
