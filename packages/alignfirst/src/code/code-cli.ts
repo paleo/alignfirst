@@ -6,6 +6,10 @@ import { parseArgs } from "node:util";
 import { canonicalPath, type GitContext } from "@alignfirst/workspace/git";
 
 import { openActivity } from "../activity.js";
+import {
+  dispatcherSectionHint,
+  resolveDispatcherSettings,
+} from "../assistant/dispatcher-settings.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
 import { resolveCallerIdentity } from "../caller-identity.js";
 import { toCliError } from "../cli-error.js";
@@ -207,6 +211,7 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   if (command.kind === "models") return await showModels(ctx, settings, command);
   const report = readReport(ctx);
   const args = command.kind === "session" ? command.args : undefined;
+  if (args?.dispatcher === true) assertDispatcherConfigured(ctx);
   if (args !== undefined) validateEffectivePlans(ctx);
   const resumed = args?.resume === undefined ? undefined : readResume(report, ctx, args.resume);
   const previous = resumed?.previous;
@@ -235,6 +240,15 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   const { tree, allRecords } = resumed ?? readSessionState(report, ctx);
   const records = allRecords.filter((record) => record.frontmatter.role === ctx.role);
   return await runSession(command.args, code, ctx, report, tree, records, previous, assistant);
+}
+
+// Runs before any side effect: no ticket, no session file, no model discovery.
+function assertDispatcherConfigured(ctx: CodeContext): void {
+  if (resolveDispatcherSettings(ctx.projectConfig?.config) !== undefined) return;
+  throw new Error(
+    "Error: no dispatcher section in the configuration of this project. " +
+      dispatcherSectionHint(ctx.form),
+  );
 }
 
 function readResume(report: ConfigReport, ctx: CodeContext, resume: string) {

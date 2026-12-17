@@ -130,34 +130,48 @@ describe("assistant context command", () => {
     expect(result.stdout).not.toContain("<assistant-instructions");
   });
 
-  // The guides read QUESTION_CHANNEL and the limits of a dispatcher from these exact lines.
+  // The dispatcher guide reads its settings from these exact lines.
   it.each([
     {
-      name: "the configured values",
-      assistant: {
+      name: "every value configured",
+      dispatcher: {
         questionChannel: "Comment on the ticket.",
-        dispatcher: { maxParallelTickets: 4, autoMerge: true },
+        ticketProject: "The Linear project names the repository.",
+        specGate: { request: "Add the label `NEED_SPEC`.", ready: "The label is removed." },
+        maxParallelTickets: 4,
+        autoMerge: true,
       },
-      lines: [
+      present: [
         "QUESTION_CHANNEL: Comment on the ticket.",
+        "TICKET_PROJECT: The Linear project names the repository.",
+        "SPEC_REQUEST: Add the label `NEED_SPEC`.",
+        "SPEC_READY: The label is removed.",
         "Dispatcher: at most 4 tickets in parallel; auto-merge enabled.",
       ],
     },
     {
-      name: "the defaults",
-      assistant: undefined,
-      lines: [
+      name: "only the spec gate",
+      dispatcher: { specGate: { request: "Ask.", ready: "Answered." } },
+      present: [
         "QUESTION_CHANNEL: none.",
+        "TICKET_PROJECT: none.",
         "Dispatcher: at most 2 tickets in parallel; auto-merge disabled.",
       ],
     },
-  ])("prints the assistant settings with $name", async ({ assistant, lines }) => {
+    {
+      name: "no dispatcher section",
+      dispatcher: undefined,
+      present: [expect.stringMatching(/^Dispatcher: not configured\./)],
+      absent: "QUESTION_CHANNEL:",
+    },
+  ])("prints the dispatcher settings with $name", async ({ dispatcher, present, absent }) => {
     const cwd = temp();
-    writeFileSync(join(cwd, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, assistant }));
+    writeFileSync(join(cwd, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, dispatcher }));
     const result = await runMain(["assistant", "context"], { cwd });
     expect(result).toMatchObject({ code: 0, stderr: "" });
-    expect(result.stdout.split("\n")).toEqual(expect.arrayContaining(lines));
-    expect((await runMain(["context"], { cwd })).stdout).not.toContain(lines[1]);
+    expect(result.stdout.split("\n")).toEqual(expect.arrayContaining(present));
+    if (absent !== undefined) expect(result.stdout).not.toContain(absent);
+    expect((await runMain(["context"], { cwd })).stdout).not.toContain("Dispatcher:");
   });
 
   it("fails before output for an unreadable guide", async () => {

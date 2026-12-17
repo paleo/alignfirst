@@ -53,6 +53,9 @@ function assistantRunContext(form: string, harness: CodingAgent): string {
     `You are an AlignFirst Assistant, started by \`${form} assistant new\`.`,
     "You run non-interactively: nobody reads the conversation while you work, and your final " +
       "message is your report to whoever started you.",
+    "I trust you with this task, and I am counting on you. Take it to heart and give it your " +
+      "best. Step back and look at the big picture. Be as autonomous as you can: ask only what " +
+      "truly requires the user's attention.",
   ];
   if (harness === "agy")
     lines.push(

@@ -58,7 +58,7 @@ function assistantUsage(ctx: CommandContext): string {
   ${ctx.form} assistant tree [--all] [--json]
 
 guide prints the AlignFirst Assistant's entry guide, or the guide of a topic. context prints the
-conventions, the assistant settings and the assistant instructions of the project in the working
+conventions, the dispatcher settings and the assistant instructions of the project in the working
 directory.
 
 new starts a non-interactive assistant: nobody answers during its run, and its final message is
@@ -74,8 +74,8 @@ Run options (new, resume), with their meaning in \`${ctx.form} code\`: --profile
 --model <model>, --effort <level>, --quiet, --meta "...".
 
 --dispatcher starts the assistant as a dispatcher: an assistant that hands tickets to assistants,
-each on a ticket of its own, and tracks them. resume keeps the role and the identity of the
-session.
+each on a ticket of its own, and tracks them. It needs a dispatcher section in the alignfirst.json
+of the working directory's project. resume keeps the role and the identity of the session.
 
 The assistant runs under --profile, else its caller's own profile (without following its
 defaultAgentProfile), else the built-ins of the caller's harness. Supported harnesses: claude, pi,

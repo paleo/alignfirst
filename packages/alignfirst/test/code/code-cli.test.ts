@@ -1413,6 +1413,7 @@ describe("assistant runs", () => {
     project = join(base, "project");
     plans = join(project, ".plans");
     mkdirSync(plans, { recursive: true });
+    writeProjectConfig({ dispatcher: { specGate: { request: "Ask.", ready: "Answered." } } });
     writeConfig(home, { code: { harness: "claude" } });
     const bin = join(base, "bin");
     // The fake records the role variables it receives and the live registry while it runs.
@@ -1424,6 +1425,11 @@ cat "$HOME"/.alignfirst/activity/*.json > ${quote(join(bin, "activity.json"))}
 ${CLAUDE_RESULT}`,
     );
   });
+
+  function writeProjectConfig(sections: object): void {
+    const config = { schemaVersion: 1, ...sections };
+    writeFileSync(join(project, "alignfirst.json"), JSON.stringify(config));
+  }
 
   async function run(group: "assistant" | "code", tokens: string[], env: NodeJS.ProcessEnv = {}) {
     const stdout = makeSink();
@@ -1488,6 +1494,15 @@ ${CLAUDE_RESULT}`,
     expect(result.code).toBe(1);
     expect(records()).toHaveLength(0);
     expect(existsSync(join(plans, "7"))).toBe(false);
+  });
+
+  // A late check would leave a session behind for a dispatcher that has no settings to read.
+  it("refuses assistant new --dispatcher without a dispatcher section", async () => {
+    writeProjectConfig({});
+    const result = await run("assistant", ["new", "--dispatcher", "-m", "go"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("no dispatcher section");
+    expect(records()).toHaveLength(0);
   });
 
   it.each(REFUSED)("keeps status and tree available to %s", async (_caller, env) => {

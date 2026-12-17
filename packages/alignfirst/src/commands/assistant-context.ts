@@ -1,4 +1,8 @@
-import { resolveAssistantProjectSettings } from "../assistant/project-settings.js";
+import {
+  type DispatcherSettings,
+  dispatcherSectionHint,
+  resolveDispatcherSettings,
+} from "../assistant/dispatcher-settings.js";
 import type { CommandContext } from "../context.js";
 import { renderConventionsSection } from "../conventions.js";
 import { readInstructions } from "../instructions.js";
@@ -21,22 +25,31 @@ export function runAssistantContext(ctx: CommandContext, args: string[]): number
   const content = readGuide(layout);
   ctx.stdout.write(renderConventionsSection(ctx));
   ctx.stdout.write(`\n${renderWorkspaceGuidance(ctx)}`);
-  ctx.stdout.write(`\n${renderAssistantSettings(ctx)}`);
+  ctx.stdout.write(`\n${renderDispatcherSettings(ctx)}`);
   if (content !== undefined) ctx.stdout.write(`\n${renderGuideBlock(location, content)}`);
   return 0;
 }
 
-// A non-interactive assistant reads QUESTION_CHANNEL from the first line: keep the labels fixed.
-function renderAssistantSettings(ctx: CommandContext): string {
-  const settings = resolveAssistantProjectSettings(ctx.projectConfig?.config);
+// Only a dispatcher reads this section. Its guide finds each value by label: keep the labels fixed.
+function renderDispatcherSettings(ctx: CommandContext): string {
+  const settings = resolveDispatcherSettings(ctx.projectConfig?.config);
+  const lines = settings === undefined ? unconfiguredLines(ctx.form) : configuredLines(settings);
+  return ["# Dispatcher Settings", "", ...lines, ""].join("\n");
+}
+
+function unconfiguredLines(form: string): string[] {
+  return [`Dispatcher: not configured. ${dispatcherSectionHint(form)}`];
+}
+
+function configuredLines(settings: DispatcherSettings): string[] {
   const autoMerge = settings.autoMerge ? "enabled" : "disabled";
   return [
-    "# Assistant Settings",
-    "",
     `QUESTION_CHANNEL: ${settings.questionChannel ?? "none."}`,
+    `TICKET_PROJECT: ${settings.ticketProject ?? "none."}`,
+    `SPEC_REQUEST: ${settings.specGate.request}`,
+    `SPEC_READY: ${settings.specGate.ready}`,
     `Dispatcher: at most ${settings.maxParallelTickets} tickets in parallel; auto-merge ${autoMerge}.`,
-    "",
-  ].join("\n");
+  ];
 }
 
 /** The trimmed guide, or `undefined` when the file is missing or blank. */

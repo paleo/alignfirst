@@ -10,6 +10,7 @@ const projectSchema: Record<string, unknown> = JSON.parse(
   readFileSync(new URL("../schemas/alignfirst-v1.schema.json", import.meta.url), "utf8"),
 );
 const SPAWN_SERVER = { kind: "spawn", name: "app", exec: { run: "true" }, ready: { log: "ready" } };
+const SPEC_GATE = { request: "Add the label `NEED_SPEC`.", ready: "The label is removed." };
 const dirs: string[] = [];
 // Avoid colliding with the runtime's separately loaded schema in the shared Ajv instance.
 delete projectSchema.$id;
@@ -95,9 +96,12 @@ describe("project config", () => {
         },
       },
       plans: { repositoryFolder: "project", autoArchive: true },
-      assistant: {
+      dispatcher: {
         questionChannel: "Ask in a comment on the ticket.",
-        dispatcher: { maxParallelTickets: 3, autoMerge: true },
+        ticketProject: "The Linear project of a ticket names its repository.",
+        specGate: SPEC_GATE,
+        maxParallelTickets: 3,
+        autoMerge: true,
       },
     };
     expect(validateProjectConfig(full, "config")).toEqual(full);
@@ -121,10 +125,22 @@ describe("project config", () => {
     [{ schemaVersion: 1, conventions: { git: { commit: { style: "other" } } } }, "style"],
     [{ schemaVersion: 1, conventions: { git: { commit: {} } } }, "style"],
     [{ schemaVersion: 1, conventions: { ticketIdPattern: "[PRIVATE" } }, "ticketIdPattern"],
-    [{ schemaVersion: 1, assistant: { questionChannel: "" } }, "questionChannel"],
     [
-      { schemaVersion: 1, assistant: { dispatcher: { maxParallelTickets: 0 } } },
-      "maxParallelTickets",
+      { schemaVersion: 1, dispatcher: { specGate: SPEC_GATE, questionChannel: "" } },
+      "/dispatcher/questionChannel",
+    ],
+    [
+      { schemaVersion: 1, dispatcher: { specGate: SPEC_GATE, maxParallelTickets: 0 } },
+      "/dispatcher/maxParallelTickets",
+    ],
+    [{ schemaVersion: 1, dispatcher: { autoMerge: true } }, "/dispatcher/specGate"],
+    [
+      { schemaVersion: 1, dispatcher: { specGate: { request: "Ask." } } },
+      "/dispatcher/specGate/ready",
+    ],
+    [
+      { schemaVersion: 1, dispatcher: { specGate: { ...SPEC_GATE, request: "" } } },
+      "/dispatcher/specGate/request",
     ],
     [
       { schemaVersion: 1, conventions: { ticketIdPattern: "^ABC-\\d+$|^XYZ-\\d+$" } },
@@ -144,8 +160,9 @@ describe("project config", () => {
       "conventions/git/commit/typo",
       { conventions: { git: { commit: { style: "conventionalCommit", typo: true } } } },
     ],
-    ["assistant/typo", { assistant: { typo: true } }],
-    ["assistant/dispatcher/typo", { assistant: { dispatcher: { typo: true } } }],
+    ["assistant", { assistant: {} }],
+    ["dispatcher/typo", { dispatcher: { specGate: SPEC_GATE, typo: true } }],
+    ["dispatcher/specGate/typo", { dispatcher: { specGate: { ...SPEC_GATE, typo: true } } }],
   ])("rejects the retired or unknown setting %s", (pointer, settings) => {
     expect(() => validateProjectConfig({ schemaVersion: 1, ...settings }, "config")).toThrow(
       `/${pointer}`,
