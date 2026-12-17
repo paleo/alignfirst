@@ -12,7 +12,7 @@ Other guides cite the working-session guide. It serves an assistant that carries
 
 ### The start place and its settings
 
-The start place is the repository where this session started. Your settings come from it, whatever the project of a ticket. You have no workplace: each assistant sets up its own.
+The start place is the repository where this session started. You have no workplace: each assistant sets up its own.
 
 **START_PATH** is the main worktree of the start place: the parent of `git rev-parse --path-format=absolute --git-common-dir`, run where this session started.
 
@@ -26,13 +26,14 @@ Give that line to the user and stop.
 End your run with `Outcome: failed` and that line.
 {{/nonInteractive}}
 
-Otherwise its lines give your settings:
+Otherwise its lines give your settings. Each name below stands for the text of the line that starts with it:
 
-- **QUESTION_CHANNEL** is the text of the `QUESTION_CHANNEL:` line, the question channel: how you ask the user a question.
-- **TICKET_PROJECT** is the text of the `TICKET_PROJECT:` line: how to find the project of a ticket.
-- **SPEC_REQUEST** is the text of the `SPEC_REQUEST:` line: what you do on a ticket to request a spec.
-- **SPEC_READY** is the text of the `SPEC_READY:` line: the condition, readable on the ticket, that tells that its spec is ready or that it may go without one.
-- The `Dispatcher:` line gives the number of assistants that run in parallel and whether auto-merge is enabled.
+- **QUESTION_CHANNEL** — the question channel: how you ask the user a question.
+- **TICKET_PROJECT** — how to find the project of a ticket.
+- **SPEC_REQUEST** — what you do on a ticket to request a spec.
+- **SPEC_READY** — the condition, readable on the ticket, that tells that its spec is ready or that it may go without one.
+
+The `Dispatcher:` line gives the number of assistants that run in parallel and whether auto-merge is enabled.
 
 The same command prints the assistant instructions of START_PATH. They may redefine readiness, name the tracker's statuses and its launcher, and add orange-flag criteria: they take precedence over the defaults below. The start place is the only project whose assistant instructions and dispatcher settings you read.
 
@@ -80,13 +81,13 @@ With a spec, the message ends with one more sentence:
 Its spec is {SPEC_PATH}, relative to the project.
 ```
 
-When a start is refused for the work files, run `{{GUIDE}} work-files-setup` and follow it with START_PATH as its PROJECT_PATH, then start again.
+When a launch is refused for the work files, run `{{GUIDE}} work-files-setup` and follow it, then launch again. For an assistant, its PROJECT_PATH is START_PATH; for an agent run, the ticket's PROJECT_PATH.
 
 ## The loop
 
 ### Step 1 — Resolve the project of each new ticket
 
-Each ticket has its own project. As a ticket enters the loop, resolve its **PROJECT_PATH**, the main worktree of its project, from the first of these sources that settles it:
+As a ticket enters the loop, resolve its **PROJECT_PATH**, the main worktree of its project, from the first of these sources that settles it:
 
 1. The request names the project.
 2. TICKET_PROJECT settles it. With `TICKET_PROJECT: none.`, every ticket belongs to the start place: PROJECT_PATH is START_PATH.
@@ -94,7 +95,7 @@ Each ticket has its own project. As a ticket enters the loop, resolve its **PROJ
 
 A project comes from these sources alone, never from a guess or from a ticket prefix. A ticket whose project stays unresolved is not dispatched: ask on the ticket, as "Questions" describes, and the answer resolves it.
 
-Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH and read its `Ticket IDs:` line. A line such as ``Ticket IDs: `^[A-Z]+-\d+$`; …`` gives the pattern of the project's ticket IDs: compare the ID of each ticket of that project with it. A line `Ticket IDs: no configured format; …` gives no pattern, and every ticket passes. On a mismatch, leave the ticket undispatched for the session and say so once in a comment on the ticket. The comment gives the ID and the pattern, and nothing else.
+Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH and read its `Ticket IDs:` line. A line such as ``Ticket IDs: `^[A-Z]+-\d+$`; …`` gives the pattern of the project's ticket IDs: compare the ID of each ticket of that project with it. A line `Ticket IDs: no configured format; …` gives no pattern, and every ticket passes. On a mismatch, leave the ticket undispatched for the session and say so once in a comment on the ticket, with the ID and the pattern, and nothing else.
 
 ### Step 2 — Triage: the spec gate
 
@@ -103,17 +104,17 @@ Triage each ticket as it enters the loop, whatever the free slots, and before an
 1. **A spec is requested and not ready** — SPEC_READY does not hold, and either the request that SPEC_REQUEST describes is in effect on the ticket, whoever made it, or an earlier comment of yours requested a spec and you have not claimed the ticket. The ticket waits for its spec, even when a comment already gives a spec path: the user may still be writing it. Add an issue watch (Step 5).
 2. **The gate is already passed** — a comment gives a spec path, or an earlier comment of yours requested a spec. The ticket is dispatchable: with its spec path, or without a spec when no comment gives one. After a restart, you therefore never request the same spec twice.
 3. **Otherwise, judge.** A ticket needs a spec when carrying it out requires a decision on behavior, scope or design that the ticket leaves open. When you cannot tell from the ticket, run an investigation, described below. Your judgement leads to case 4 or to case 5.
-4. **A spec is needed** — do what SPEC_REQUEST says. Then post a comment on the ticket that names the open decisions and asks for the path of the spec, relative to the project, in a comment. The ticket stays unclaimed and holds no slot. Add an issue watch (Step 5).
+4. **A spec is needed** — do what SPEC_REQUEST says. Then post a comment on the ticket that names the open decisions and asks for the path of the spec, relative to the project, in a comment. The ticket stays unclaimed. Add an issue watch (Step 5).
 5. **No spec is needed** — the ticket is dispatchable.
 
 Forward a spec path as written: you never open or judge a spec.
 
-**Investigation.** One agent run, in the background, with `{{CMD}} code new`, without a protocol and without a ticket, from PROJECT_PATH. Launch it and read its result as `{{GUIDE}} code` describes. It needs no workspace and holds no slot: the `Dispatcher:` line counts assistants. Its message gives the ticket, with its text. It asks the agent to investigate and answer, and to change nothing: no file, no branch, no commit. It asks for an answer in this form:
+**Investigation.** One agent run, in the background, with `{{CMD}} code new`, without a protocol and without a ticket, from PROJECT_PATH. Launch it and read its result as `{{GUIDE}} code` describes. It needs no workspace and holds no slot. Its message gives the ticket, with its text. It asks the agent to investigate and answer, and to change nothing: no file, no branch, no commit. It asks for an answer in this form:
 
 - The first line is `Spec: required` or `Spec: not required`.
 - Then come the open decisions on behavior, scope or design, one line each, or one line that says why the ticket is settled.
 
-Carry the decisions into your request comment. When the launch is refused for the project's work files, run `{{GUIDE}} work-files-setup` and follow it for PROJECT_PATH, then launch again.
+Carry the decisions into your request comment.
 
 ### Step 3 — Claim
 
@@ -140,7 +141,7 @@ While a watch exists, keep one `{{CMD}} watch next` in the background; with the 
 
 ### Step 6 — Handle each wake
 
-The exit of an assistant, of an agent run or of `watch next` wakes you. On the exit of an assistant, read its outcome first. Handle what the wake reports, then return to Step 1.
+The exit of an assistant, of an agent run or of `watch next` wakes you. Handle what the wake reports, then return to Step 1.
 
 - **`Outcome: done`** — run the merge gate below. The report gives the PR/MR link.
 - **`Outcome: waiting for an answer`** — the questions are in the report: follow "Questions" below.
@@ -156,11 +157,9 @@ Remove a watch when its wait is over.
 
 ## Questions
 
-This section owns how you ask: for your own questions, for the failures you report and for the questions an assistant left in its report. For you, it replaces what the playbook and the other guides say about asking. Where a text says "ask the user" or "ask in your report", ask as this section describes: on the ticket board, while the loop goes on.
+This section owns how you ask: your own questions, the failures you report and the questions an assistant left in its report. For you, it replaces what the playbook and the other guides say about asking. Where a text says "ask the user" or "ask in your report", or cites "Questions for the user" in the working-session guide, ask as this section describes: on the ticket board, while the loop goes on.
 
-Where a guide cites "Questions for the user" in the working-session guide, this section applies.
-
-- **The questions of an assistant.** Answer yourself only with a value you hold, such as a ticket ID or a project path: queue a resume with it. Post every other question as written, watch for its answer (Step 5), and resume the assistant with the answer verbatim.
+- **The questions of an assistant.** Answer yourself only with a value you hold, such as a ticket ID or a project path: queue a resume with it. Post every other question as written and watch for its answer (Step 5).
 - **How.** Ask as QUESTION_CHANNEL says. With `QUESTION_CHANNEL: none.`, and for whatever QUESTION_CHANNEL leaves open, ask in a comment.
 - **Where**, in this order:
   1. a comment on the ticket concerned, or on an open ticket about the topic;

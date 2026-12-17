@@ -26,8 +26,7 @@ import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { reserveSideTicket as reserveSideTicketDir } from "../plans/ticket.js";
 import { readPidStartTime } from "../process-probe.js";
 import { resolveProjectConfig } from "../project-config.js";
-import type { ProjectConfig } from "../project-config-types.js";
-import { type ItemName, layoutOf } from "../project-layout.js";
+import { type ItemName, layoutOf, resolveProjectLayout } from "../project-layout.js";
 import { assistantSettingsOf } from "../settings.js";
 import {
   type AssistantLaunch,
@@ -244,23 +243,18 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   return await runSession(command.args, code, ctx, report, tree, records, previous, assistant);
 }
 
-// Runs before any side effect: no ticket, no session file, no model discovery.
+// Runs before any side effect: no ticket, no session file, no model discovery. A dispatcher reads
+// its settings from the main worktree, wherever its session starts.
 function assertDispatcherConfigured(ctx: CodeContext): void {
   const mainWorktree = linkedMainWorktree(ctx.cwd);
-  const config =
-    mainWorktree === undefined ? ctx.projectConfig?.config : configAt(ctx, mainWorktree);
-  if (resolveDispatcherSettings(config) !== undefined) return;
+  const layout =
+    mainWorktree === undefined ? layoutOf(ctx) : resolveProjectLayout(mainWorktree, ctx.home);
+  if (resolveDispatcherSettings(resolveProjectConfig(layout)?.config) !== undefined) return;
   const where = mainWorktree === undefined ? "this project" : `the main worktree, ${mainWorktree}`;
   throw new Error(
     `Error: no dispatcher section in the configuration of ${where}. ` +
       dispatcherSectionHint(ctx.form),
   );
-}
-
-// A dispatcher reads its settings from the main worktree, wherever its session starts.
-function configAt(ctx: CodeContext, cwd: string): ProjectConfig | undefined {
-  const there: CommandContext = { ...ctx, cwd, layout: undefined, configSelection: undefined };
-  return resolveProjectConfig(layoutOf(there))?.config;
 }
 
 function readResume(report: ConfigReport, ctx: CodeContext, resume: string) {

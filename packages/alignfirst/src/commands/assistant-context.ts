@@ -54,7 +54,8 @@ function configuredLines(settings: DispatcherSettings): string[] {
 
 // The guide reads one line per label: a line break in a setting would cut its value.
 function onOneLine(text: string): string {
-  return text.replace(/\s*[\r\n]\s*/g, " ").trim();
+  const lines = text.split(/[\r\n]/).map((line) => line.trim());
+  return lines.filter((line) => line !== "").join(" ");
 }
 
 /** The trimmed guide, or `undefined` when the file is missing or blank. */
