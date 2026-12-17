@@ -54,7 +54,7 @@ A ticket is blocked by a blocking relation in the tracker, or by a dependency on
 
 Each one is an AlignFirst Assistant that works on its ticket, with its own workspace, coding runs and watches. Nobody answers it during its run. Its final message is its report, and opens with its `Outcome:` line.
 
-Before your first launch, of an assistant or of an agent run, run `{{GUIDE}} code` and read how your harness launches a coding run in the background: an assistant launches the same way, and its exit wakes you.
+Before your first launch, of an assistant or of an agent run, run `{{GUIDE}} code` and read how your harness launches a coding run in the background, and how to read its result: an assistant launches the same way, and its exit wakes you.
 
 Every command below runs from START_PATH, whatever the project of the ticket:
 
@@ -102,19 +102,17 @@ Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH an
 Triage each ticket as it enters the loop, whatever the free slots, and before any claim. Read the ticket with its comments. A **spec path** is a path under `.plans/` that a decider's comment gives as the spec of the ticket; the latest one counts. The cases apply in this order:
 
 1. **A spec is requested and not ready** — SPEC_READY does not hold, and either the request that SPEC_REQUEST describes is in effect on the ticket, whoever made it, or an earlier comment of yours requested a spec and you have not claimed the ticket. The ticket waits for its spec, even when a comment already gives a spec path: the user may still be writing it. Add an issue watch (Step 5).
-2. **The gate is already passed** — a comment gives a spec path, or an earlier comment of yours requested a spec. The ticket is dispatchable: with its spec path, or without a spec when no comment gives one. After a restart, you therefore never request the same spec twice.
+2. **The gate is already passed** — a comment gives a spec path, or an earlier comment of yours requested a spec. The ticket is dispatchable: with its spec path, or without a spec when no comment gives one.
 3. **Otherwise, judge.** A ticket needs a spec when carrying it out requires a decision on behavior, scope or design that the ticket leaves open. When you cannot tell from the ticket, run an investigation, described below.
 4. **A spec is needed** — do what SPEC_REQUEST says. Then post a comment on the ticket that names the open decisions and asks for the path of the spec, relative to the project, in a comment. The ticket stays unclaimed. Add an issue watch (Step 5).
 5. **No spec is needed** — the ticket is dispatchable.
 
 Forward a spec path as written: you never open or judge a spec.
 
-**Investigation.** One agent run, in the background, with `{{CMD}} code new`, without a protocol and without a ticket, from PROJECT_PATH. Launch it and read its result as `{{GUIDE}} code` describes. It needs no workspace and holds no slot. Its message gives the ticket, with its text. It asks the agent to investigate and answer, and to change nothing: no file, no branch, no commit. It asks for an answer in this form:
+**Investigation.** One agent run, in the background, with `{{CMD}} code new`, without a protocol and without a ticket, from PROJECT_PATH. It needs no workspace and holds no slot. Its message gives the ticket, with its text. It asks the agent to investigate and answer, and to change nothing: no file, no branch, no commit. It asks for an answer in this form:
 
 - The first line is `Spec: required` or `Spec: not required`.
 - Then come the open decisions on behavior, scope or design, one line each, or one line that says why the ticket is settled.
-
-Carry the decisions into your request comment.
 
 ### Step 3 — Claim
 
@@ -174,11 +172,9 @@ This section owns how you ask: your own questions, the failures you report and t
 
 ## Merge gate
 
-The instructions for the dispatcher say when you merge, for every ticket.
+**Unless the instructions for the dispatcher tell you to merge**, every finished PR/MR goes to human review: move the ticket to the tracker's code-review status and watch it (Step 5).
 
-**Unless they tell you to merge**, every finished PR/MR goes to human review: move the ticket to the tracker's code-review status and watch it (Step 5).
-
-**On request.** When the user, or a decider on the board, asks you to merge a PR/MR, record its current head SHA and merge it.
+**On request.** A request to merge, from the user or a decider on the board, covers the commit they saw: the one its review carries or the one it names, else the head when it was made. While that commit is the head, record its SHA and merge. After a newer commit, or when you cannot tell, the PR/MR stays in human review: ask the decider to confirm the new head.
 
 **A merge** runs from PROJECT_PATH, on a recorded head commit SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. After it, clean up as for a PR/MR observed merged.
 

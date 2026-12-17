@@ -145,6 +145,16 @@ describe("project config", () => {
     expect(() => validateProjectConfig(value, "config")).not.toThrow("PRIVATE");
   });
 
+  it.each(["questionChannel", "ticketProject", "specRequest", "specReady"])(
+    "rejects a dispatcher.%s of whitespace alone",
+    (setting) => {
+      const dispatcher = { ...SPEC, [setting]: " \n" };
+      expect(() => validateProjectConfig({ schemaVersion: 1, dispatcher }, "config")).toThrow(
+        `/dispatcher/${setting}`,
+      );
+    },
+  );
+
   it.each([
     ["cli", { cli: ">=1" }],
     ["portRange", { portRange: { first: 8100, last: 8199 } }],

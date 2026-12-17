@@ -49,22 +49,22 @@
         "questionChannel": {
           "description": "How the dispatcher asks the user a question, such as \"Ask in a comment on the ticket. Tag the ticket writer.\" Without this property, the dispatcher asks in a comment on the ticket.",
           "type": "string",
-          "minLength": 1
+          "pattern": "\\S"
         },
         "ticketProject": {
           "description": "How the dispatcher finds the project of a ticket, such as \"The Linear project of a ticket names its repository.\" Without this property, every ticket belongs to the project where the dispatcher starts.",
           "type": "string",
-          "minLength": 1
+          "pattern": "\\S"
         },
         "specRequest": {
           "description": "What the dispatcher does on a ticket to request a spec from the user, such as \"Add the label `NEED_SPEC`.\"",
           "type": "string",
-          "minLength": 1
+          "pattern": "\\S"
         },
         "specReady": {
           "description": "The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one, such as \"The label `NEED_SPEC` is removed.\"",
           "type": "string",
-          "minLength": 1
+          "pattern": "\\S"
         },
         "maxParallelAssistants": {
           "description": "The largest number of assistants the dispatcher runs at the same time. Without this property, the number has no limit.",

@@ -46,10 +46,10 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 | Property | Type | Required | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `dispatcher` | object | no | none | Settings of a dispatcher started in this project. Without it, no dispatcher starts here. |
-| `dispatcher.specRequest` | non-empty string | yes | — | What the dispatcher does on a ticket to request a spec. |
-| `dispatcher.specReady` | non-empty string | yes | — | The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one. |
-| `dispatcher.questionChannel` | non-empty string | no | none | How the dispatcher asks the user a question. Without it, the dispatcher comments on the ticket. |
-| `dispatcher.ticketProject` | non-empty string | no | none | How to find the project of a ticket. Without it, every ticket belongs to the start place. |
+| `dispatcher.specRequest` | non-blank string | yes | — | What the dispatcher does on a ticket to request a spec. |
+| `dispatcher.specReady` | non-blank string | yes | — | The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one. |
+| `dispatcher.questionChannel` | non-blank string | no | none | How the dispatcher asks the user a question. Without it, the dispatcher comments on the ticket. |
+| `dispatcher.ticketProject` | non-blank string | no | none | How to find the project of a ticket. Without it, every ticket belongs to the start place. |
 | `dispatcher.maxParallelAssistants` | integer ≥ 1 | no | no limit | The most assistants running at the same time. |
 | `dispatcher.autoMerge` | boolean | no | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag. |
 
