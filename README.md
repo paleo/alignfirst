@@ -32,7 +32,7 @@ The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on you
 
 2. Restart your coding agent, then ask it in your project:
 
-   > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
+   > Run `alignfirst setup guide`. What can I set up?
 
 See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall, pins and the skills.
 

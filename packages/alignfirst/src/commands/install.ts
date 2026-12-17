@@ -363,8 +363,7 @@ function writeNextSteps(ctx: CommandContext, steps: string[]): void {
 function writeOnboarding(ctx: CommandContext): void {
   ctx.stdout.write(
     "\nRestart your coding agent, open your project, and send:\n\n" +
-      `> Run \`${INSTALLED_FORM} setup guide\`. What can I set up for AlignFirst on this computer, ` +
-      "and in this project?\n",
+      `> Run \`${INSTALLED_FORM} setup guide\`. What can I set up?\n`,
   );
 }
 

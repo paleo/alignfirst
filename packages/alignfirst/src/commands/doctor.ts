@@ -17,7 +17,6 @@ import { resolvePlansMode } from "../plans/mode.js";
 import { findStoppedRebase } from "../plans/rebase.js";
 import { resolveProjectConfig } from "../project-config.js";
 import { invalidSettingsFile, settingsOf } from "../settings.js";
-import type { ResolvedProjectConfig } from "../project-config-types.js";
 import {
   type CompanionLayout,
   type NestedCompanionDir,
@@ -29,9 +28,14 @@ import {
   type ItemName,
   layoutOf,
   type ProjectLayout,
+  readableLayout,
   renderItemLocation,
 } from "../project-layout.js";
-import { type InspectionLine as DoctorLine, inspectGlobalSkills } from "../inspection.js";
+import {
+  type InspectionLine as DoctorLine,
+  inspectGlobalSkills,
+  inspectMissingRepository,
+} from "../inspection.js";
 import {
   describeInstructions,
   describeLegacySections,
@@ -42,41 +46,23 @@ import {
 export function runDoctor(ctx: CommandContext, args: string[]): number {
   const usage = `Usage: ${ctx.form} doctor\n`;
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
-  writeSection(ctx, "CLI", () => inspectCli(ctx));
-  writeSection(ctx, "CLI version", () => inspectCliPins(ctx));
-  writeSection(ctx, "Settings", () => inspectSettings(ctx));
-  let resolved: ResolvedProjectConfig | undefined;
-  writeSection(ctx, "alignfirst", () => {
-    const location = layoutOf(ctx).locations.alignfirst;
-    resolved = resolveProjectConfig(layoutOf(ctx));
-    return [
-      { level: "ok", text: `${location.path} (${resolved === undefined ? "missing" : "present"})` },
-    ];
-  });
-  writeSection(ctx, "Workspace", () => inspectWorkspace(ctx));
-  writeSection(ctx, "Companion", () => inspectCompanion(ctx));
-  writeSection(ctx, "Assistant", () => [
-    {
-      level: "ok",
-      text: `profile ${layoutOf(ctx).assistant?.profile ?? "none"}`,
-    },
-  ]);
-  writeSection(ctx, "Git", () => inspectGit(ctx, resolved));
-  writeSection(ctx, "Instructions", () => inspectInstructionFiles(ctx));
-  writeSection(ctx, "Work files", () => inspectPlans(ctx));
-  writeSection(ctx, "Docmap", () => inspectDocmap(ctx));
-  writeSection(ctx, "Skills", () => inspectGlobalSkills(ctx));
-  writeSection(ctx, "Legacy names", () => inspectLegacyNames(ctx));
+  writeMachineChecks(ctx);
+  ctx.stdout.write("\n");
+  writeProjectChecks(ctx);
   return 0;
 }
 
-/** An invalid settings file blocks every command but the diagnosis ones. */
-function inspectSettings(ctx: CommandContext): DoctorLine[] {
-  const problem = invalidSettingsFile(ctx);
-  if (problem !== undefined)
-    return [{ level: "error", text: `${problem}; commands refuse to run` }];
-  const { path } = settingsOf(ctx);
-  return [{ level: "ok", text: `${path} (${existsSync(path) ? "present" : "absent"})` }];
+function writeMachineChecks(ctx: CommandContext): void {
+  ctx.stdout.write("# Machine\n");
+  writeSection(ctx, "CLI", () => inspectCli(ctx));
+  writeSection(ctx, "CLI version", () => inspectCliPins(ctx));
+  writeSection(ctx, "Settings", () => inspectSettings(ctx));
+  writeSection(ctx, "Companion registry", () => inspectCompanionRegistry(ctx));
+  writeSection(ctx, "Docmap", () => [
+    { level: "ok", text: `embedded docmap ${readDocmapVersion()}` },
+  ]);
+  writeSection(ctx, "Skills", () => inspectGlobalSkills(ctx));
+  writeSection(ctx, "Legacy names", () => inspectLegacyNames(ctx));
 }
 
 function writeSection(ctx: CommandContext, section: string, inspect: () => DoctorLine[]): void {
@@ -105,40 +91,22 @@ function inspectCli(ctx: CommandContext): DoctorLine[] {
   ];
 }
 
-function inspectWorkspace(ctx: CommandContext): DoctorLine[] {
-  const layout = layoutOf(ctx);
-  const location = layout.locations.alignfirst;
-  return [
-    { level: "ok", text: `${location.path} (${location.exists ? "present" : "missing"})` },
-    ...detectLegacyRuntime(layout.storage).map(
-      (signal): DoctorLine => ({
-        level: "warn",
-        text: `${describeLegacyRuntime(signal)}; upgrade guide: ${upgradeDataDirCommand(ctx.form)}`,
-      }),
-    ),
-  ];
+/** An invalid settings file blocks every command but the diagnosis ones. */
+function inspectSettings(ctx: CommandContext): DoctorLine[] {
+  const problem = invalidSettingsFile(ctx);
+  if (problem !== undefined)
+    return [{ level: "error", text: `${problem}; commands refuse to run` }];
+  const { path } = settingsOf(ctx);
+  return [{ level: "ok", text: `${path} (${existsSync(path) ? "present" : "absent"})` }];
 }
 
-function inspectCompanion(ctx: CommandContext): DoctorLine[] {
+function inspectCompanionRegistry(ctx: CommandContext): DoctorLine[] {
   const path = registryPath(ctx.home);
-  const layout = layoutOf(ctx);
-  const file: DoctorLine = {
-    level: "ok",
-    text: `registry ${existsSync(path) ? "valid" : "absent"} (${path})`,
-  };
-  const registryLines = [
-    file,
+  return [
+    { level: "ok", text: `${existsSync(path) ? "valid" : "absent"} (${path})` },
     ...strayRegistryKeys(ctx.home).map(describeStrayKey),
     ...sharedCompanionDirs(ctx.home).map(describeSharedDir),
     ...nestedCompanionDirs(ctx.home).map(describeNestedDir),
-  ];
-  if (layout.companion === null) return [...registryLines, { level: "ok", text: "none" }];
-  const { companion } = layout;
-  return [
-    ...registryLines,
-    { level: "ok", text: `key ${companion.key}` },
-    { level: "ok", text: `directory ${companion.dir}${companion.exists ? "" : " (missing)"}` },
-    ...ITEM_NAMES.map((name) => describeItem(name, layout, companion)),
   ];
 }
 
@@ -159,6 +127,97 @@ function describeNestedDir({ dir, keys, outerDir, outerKeys }: NestedCompanionDi
   };
 }
 
+function readDocmapVersion(): string {
+  const require = createRequire(import.meta.url);
+  const pkg: unknown = require("@alignfirst/docmap/package.json");
+  if (!isRecord(pkg) || typeof pkg.version !== "string")
+    throw new Error("@alignfirst/docmap package.json has no version");
+  return pkg.version;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+// compat(aligndev): remove in v1
+function inspectLegacyNames(ctx: CommandContext): DoctorLine[] {
+  return detectLegacyNames(ctx).map(
+    (signal): DoctorLine => ({
+      level: "warn",
+      text: `${describeLegacyName(signal)}; upgrade guide: ${upgradeCommand(ctx.form)}`,
+    }),
+  );
+}
+
+/** Outside a Git repository, the `Git` section stands for every project check. */
+function writeProjectChecks(ctx: CommandContext): void {
+  ctx.stdout.write("# Project\n");
+  const missing = inspectMissingRepository(ctx, "project checks");
+  if (missing !== undefined) {
+    writeSection(ctx, "Git", () => [missing]);
+    return;
+  }
+  writeSection(ctx, "Git", () => inspectGit(ctx));
+  writeSection(ctx, "alignfirst", () => inspectProjectConfig(ctx));
+  writeSection(ctx, "Workspace", () => inspectWorkspace(ctx));
+  writeSection(ctx, "Companion", () => inspectProjectCompanion(ctx));
+  writeSection(ctx, "Assistant", () => [
+    {
+      level: "ok",
+      text: `profile ${layoutOf(ctx).assistant?.profile ?? "none"}`,
+    },
+  ]);
+  writeSection(ctx, "Instructions", () => inspectInstructionFiles(ctx));
+  writeSection(ctx, "Work files", () => inspectPlans(ctx));
+  writeSection(ctx, "Docmap", () => [
+    { level: "ok", text: `docs/ ${layoutOf(ctx).locations.docs.exists ? "present" : "none"}` },
+  ]);
+}
+
+/** Tolerates an invalid project configuration: the `alignfirst` section reports it. */
+function inspectGit(ctx: CommandContext): DoctorLine[] {
+  const branch = resolveDefaultBranch(ctx.cwd, readableLayout(ctx)?.projectConfig?.config);
+  if (branch === undefined) return [{ level: "warn", text: "default branch unresolved" }];
+  const source = branch.source === "config" ? "git.defaultBranch" : `cached ${branch.remote}/HEAD`;
+  return [{ level: "ok", text: `default branch ${branch.name} (${source})` }];
+}
+
+function inspectProjectConfig(ctx: CommandContext): DoctorLine[] {
+  const layout = layoutOf(ctx);
+  const present = resolveProjectConfig(layout) !== undefined;
+  return [
+    {
+      level: "ok",
+      text: `${layout.locations.alignfirst.path} (${present ? "present" : "missing"})`,
+    },
+  ];
+}
+
+function inspectWorkspace(ctx: CommandContext): DoctorLine[] {
+  const layout = layoutOf(ctx);
+  const location = layout.locations.alignfirst;
+  return [
+    { level: "ok", text: `${location.path} (${location.exists ? "present" : "missing"})` },
+    ...detectLegacyRuntime(layout.storage).map(
+      (signal): DoctorLine => ({
+        level: "warn",
+        text: `${describeLegacyRuntime(signal)}; upgrade guide: ${upgradeDataDirCommand(ctx.form)}`,
+      }),
+    ),
+  ];
+}
+
+function inspectProjectCompanion(ctx: CommandContext): DoctorLine[] {
+  const layout = layoutOf(ctx);
+  const { companion } = layout;
+  if (companion === null) return [{ level: "ok", text: "none" }];
+  return [
+    { level: "ok", text: `key ${companion.key}` },
+    { level: "ok", text: `directory ${companion.dir}${companion.exists ? "" : " (missing)"}` },
+    ...ITEM_NAMES.map((name) => describeItem(name, layout, companion)),
+  ];
+}
+
 function describeItem(
   name: ItemName,
   layout: ProjectLayout,
@@ -172,16 +231,6 @@ function describeItem(
     level: missingCopy ? "warn" : "ok",
     text: renderItemLocation(name, location, setting),
   };
-}
-
-function inspectGit(
-  ctx: CommandContext,
-  resolved: ResolvedProjectConfig | undefined,
-): DoctorLine[] {
-  const branch = resolveDefaultBranch(ctx.cwd, resolved?.config);
-  if (branch === undefined) return [{ level: "warn", text: "default branch unresolved" }];
-  const source = branch.source === "config" ? "git.defaultBranch" : `cached ${branch.remote}/HEAD`;
-  return [{ level: "ok", text: `default branch ${branch.name} (${source})` }];
 }
 
 function inspectInstructionFiles(ctx: CommandContext): DoctorLine[] {
@@ -217,34 +266,4 @@ function inspectPlans(ctx: CommandContext): DoctorLine[] {
       text: mode.kind === "shared" ? `shared (${mode.repoToplevel})` : "local",
     },
   ];
-}
-
-function inspectDocmap(ctx: CommandContext): DoctorLine[] {
-  const present = layoutOf(ctx).locations.docs.exists;
-  return [
-    { level: "ok", text: `docs/ ${present ? "present" : "none"}` },
-    { level: "ok", text: `embedded docmap ${readDocmapVersion()}` },
-  ];
-}
-
-function readDocmapVersion(): string {
-  const require = createRequire(import.meta.url);
-  const pkg: unknown = require("@alignfirst/docmap/package.json");
-  if (!isRecord(pkg) || typeof pkg.version !== "string")
-    throw new Error("@alignfirst/docmap package.json has no version");
-  return pkg.version;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-// compat(aligndev): remove in v1
-function inspectLegacyNames(ctx: CommandContext): DoctorLine[] {
-  return detectLegacyNames(ctx).map(
-    (signal): DoctorLine => ({
-      level: "warn",
-      text: `${describeLegacyName(signal)}; upgrade guide: ${upgradeCommand(ctx.form)}`,
-    }),
-  );
 }
