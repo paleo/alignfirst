@@ -10,7 +10,7 @@ Once PROJECT_PATH exists, run every `{{CMD}}` command of this runbook from it.
 The allowed parent directories and any port policy come from your instructions. Where they are silent, ask the user. When they permit the requested creation and the user explicitly says to proceed, continue without asking another person. Seek named-role approval only when they require it. `{{CMD}} assistant guide project` is the reference for the inventory commands used below.
 {{/interactive}}
 {{#nonInteractive}}
-The allowed parent directories and any port policy come from your instructions. Where they are silent, ask through QUESTION_CHANNEL. When they permit the requested creation and the request explicitly says to proceed, continue without asking another person. Seek named-role approval only when they require it. `{{CMD}} assistant guide project` is the reference for the inventory commands used below.
+The allowed parent directories and any port policy come from your instructions. Where they are silent, ask in your report. When they permit the requested creation and the request explicitly says to proceed, continue without asking another person. Seek named-role approval only when they require it. `{{CMD}} assistant guide project` is the reference for the inventory commands used below.
 {{/nonInteractive}}
 
 ## Create a project
@@ -25,7 +25,7 @@ Before creating a directory, run `{{CMD}} setup guide assistant-project` and rea
 Creation has a hard user-input gate. Before any filesystem, Git, port-allocation, plan, or delegation effect, the user must have supplied or approved the project name, selected parent, stack, and port requirements, including that no ports are needed. Do not fill these values from your instructions or defaults. If any is missing, ask for all missing values and end the turn. For a new Node.js project whose user did not name an exact version, use the environment's current Node major for the version declaration; do not ask for a version separately.
 {{/interactive}}
 {{#nonInteractive}}
-Creation has a hard user-input gate. Before any filesystem, Git, port-allocation, plan, or delegation effect, the user must have supplied or approved the project name, selected parent, stack, and port requirements, including that no ports are needed. Do not fill these values from your instructions or defaults, and do not guess them. If any is missing, ask through QUESTION_CHANNEL for all missing values. For a new Node.js project whose request names no exact version, use the environment's current Node major for the version declaration; do not ask for a version separately.
+Creation has a hard user-input gate. Before any filesystem, Git, port-allocation, plan, or delegation effect, the user must have supplied or approved the project name, selected parent, stack, and port requirements, including that no ports are needed. Do not fill these values from your instructions or defaults, and do not guess them. If any is missing, ask in your report for all missing values. For a new Node.js project whose request names no exact version, use the environment's current Node major for the version declaration; do not ask for a version separately.
 {{/nonInteractive}}
 
 1. Settle the stack, allowed parent directory, project name, and port requirements with the user. Your instructions constrain the choices.
@@ -74,7 +74,7 @@ End the turn on a message that explains the procedure: a branch created in the m
 Ask the user to approve this procedure and whether `.plans` must be shared through a work-files repository. If yes, ask for the repository URL. If no, `.plans` stays a plain directory. Wait for explicit approval.
 {{/interactive}}
 {{#nonInteractive}}
-Ask through QUESTION_CHANNEL for the approval of this procedure. The question explains it: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
+Ask in your report for the approval of this procedure. The question explains it: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
 
 Ask in the same question whether `.plans` must be shared through a work-files repository, and for the repository URL if so. Otherwise, `.plans` stays a plain directory. Step 4 needs an explicit approval.
 {{/nonInteractive}}
@@ -91,7 +91,7 @@ On approval, the main worktree must be clean and on its default branch: stop and
 5. End the turn on the PR link and state that work resumes once the PR is merged.
 {{/interactive}}
 {{#nonInteractive}}
-5. Ask through QUESTION_CHANNEL to merge the PR, naming its link and stating that onboarding continues once it is merged. When resumed after the merge, continue at Step 5.
+5. Ask in your report to merge the PR, naming its link and stating that onboarding continues once it is merged. When resumed after the merge, continue at Step 5.
 {{/nonInteractive}}
 
 ### Step 5 — After the merge
@@ -116,7 +116,7 @@ The preparation targets the project's companion directory. It writes nothing in 
 4. Unless the user already said, ask whether `.plans` must be shared through a work-files repository, and for its URL if so. Wait for the answer.
 {{/interactive}}
 {{#nonInteractive}}
-4. Unless the request already said, ask through QUESTION_CHANNEL whether `.plans` must be shared through a work-files repository, and for its URL if so.
+4. Unless the request already said, ask in your report whether `.plans` must be shared through a work-files repository, and for its URL if so.
 {{/nonInteractive}}
 5. When the user chose the work-files repository, clone it under `{{PROJECTS_ROOT}}` when no clone exists there.
 6. Run `{{GUIDE}} code`. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide companion` and follow it for an assistant, with the work-files clone path when there is one.
@@ -133,7 +133,7 @@ Removal requires the PROJECT_PATH of a listed project. Refuse it when your sessi
 3. Show the user the complete linked-worktree path list and the main-worktree path. When the project status reports a companion directory, show it too and ask whether to keep or delete it. Wait for explicit confirmation of those exact paths, and for the answer about the companion directory.
 {{/interactive}}
 {{#nonInteractive}}
-3. Ask through QUESTION_CHANNEL for the confirmation of the complete linked-worktree path list and the main-worktree path, each written in full. When the project status reports a companion directory, give it too and ask whether to keep or delete it. Step 4 needs an explicit confirmation of those exact paths, and the answer about the companion directory.
+3. Ask in your report for the confirmation of the complete linked-worktree path list and the main-worktree path, each written in full. When the project status reports a companion directory, give it too and ask whether to keep or delete it. Step 4 needs an explicit confirmation of those exact paths, and the answer about the companion directory.
 {{/nonInteractive}}
 4. Remove each confirmed linked workspace with `{{CMD}} workspace remove <exact-path>` yourself. For externally owned worktrees, run `{{CMD}} workspace teardown <exact-path>` and wait for their owner to delete them. No coding launch or plans preparation is needed for that. Stop immediately if any removal fails; keep the main worktree intact. After linked cleanup succeeds, run `{{CMD}} workspace teardown <PROJECT_PATH>` before unregistering the companion or deleting main. A teardown failure also stops removal and retains all remaining paths/state.
 5. When the project status reports a companion, run `{{CMD}} companion unregister` from PROJECT_PATH. It removes the registry entry and keeps the companion directory. Add `--remove-dir --force` when the user chose to delete the companion directory.

@@ -10,7 +10,7 @@ A code review is the review workflow below: a fresh agent session (`review` prot
 - **The user asks to review a branch or workspace** — check for an open PR/MR on that branch first; if one exists, follow the PR/MR review sequence. Otherwise: on a branch you developed yourself, run the fix step directly; on someone else's branch, summarize the review file to the user — no fixes, no comments. Take the TICKET_ID from the branch name; ask the user when it carries none.
 {{/interactive}}
 {{#nonInteractive}}
-- **The user asks to review a branch or workspace** — check for an open PR/MR on that branch first; if one exists, follow the PR/MR review sequence. Otherwise: on a branch you developed yourself, run the fix step directly; on someone else's branch, summarize the review file in your report — no fixes, no comments. Take the TICKET_ID from the branch name; ask through QUESTION_CHANNEL when it carries none.
+- **The user asks to review a branch or workspace** — check for an open PR/MR on that branch first; if one exists, follow the PR/MR review sequence. Otherwise: on a branch you developed yourself, run the fix step directly; on someone else's branch, summarize the review file in your report — no fixes, no comments. Take the TICKET_ID from the branch name; ask in your report when it carries none.
 {{/nonInteractive}}
 
 The PR/MR review sequence:
@@ -19,7 +19,7 @@ The PR/MR review sequence:
 1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description); ask the user for the ticket only when none carries it.
 {{/interactive}}
 {{#nonInteractive}}
-1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description); ask through QUESTION_CHANNEL for the ticket only when none carries it.
+1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description); ask in your report for the ticket only when none carries it.
 {{/nonInteractive}}
 2. Set up or reuse a workspace on the source branch (`{{GUIDE}} project-workspace-setup`).
 3. Run the `review` protocol with the target branch as base. Do not fix anything unless the user explicitly asks.

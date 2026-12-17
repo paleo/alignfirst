@@ -40,7 +40,7 @@ When the user brings up acceptance testing, first be sure who runs it — ask wh
 - **The user runs it.** They only need the dev-server up with its URL.
 {{/interactive}}
 {{#nonInteractive}}
-When the request brings up acceptance testing, you run it. You need to know what to test: the scenarios may already be in your context — the ticket, the request, the spec artifacts (`{{CMD}} code new --ticket <id> --catchup`). If you can't find them, ask through QUESTION_CHANNEL rather than inventing them. Once known, test as in "Always test the work manually".
+When the request brings up acceptance testing, you run it. You need to know what to test: the scenarios may already be in your context — the ticket, the request, the spec artifacts (`{{CMD}} code new --ticket <id> --catchup`). If you can't find them, ask in your report rather than inventing them. Once known, test as in "Always test the work manually".
 {{/nonInteractive}}
 
 ## Reviewing your own work
@@ -69,7 +69,7 @@ Pushed commits are also how you show code. The user is a developer with the repo
 - A major version bump always requires the user's confirmation.
 {{/interactive}}
 {{#nonInteractive}}
-- A major version bump always requires a confirmation: ask through QUESTION_CHANNEL.
+- A major version bump always requires a confirmation: ask in your report.
 {{/nonInteractive}}
 
 ## Merge/Pull requests

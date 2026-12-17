@@ -75,7 +75,7 @@ On a notice:
 4. Continue authorized verification and dependent work, or ask genuine user questions and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate reporting or launch successor work twice. Never rerun coding merely to retry reporting.
 {{/interactive}}
 {{#nonInteractive}}
-4. Continue authorized verification and dependent work, or ask through QUESTION_CHANNEL when a genuine user question remains, and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate handling or launch successor work twice. Never rerun coding merely to retry reporting.
+4. Continue authorized verification and dependent work, or ask in your report when a genuine user question remains, and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate handling or launch successor work twice. Never rerun coding merely to retry reporting.
 {{/nonInteractive}}
 
 A notice can arrive late, twice or not at all: validate ownership as above.
@@ -343,7 +343,7 @@ A question your reply skips or answers partially stays open under its topic. Acc
 **Functional or UX questions** — product behavior, user-facing decisions, business rules. These need human judgement: escalate to your user under the agent's topic number, as "Questions for the user" in your working-session guide describes, then relay the answer.
 {{/interactive}}
 {{#nonInteractive}}
-**Functional or UX questions** — product behavior, user-facing decisions, business rules. Decide those where a wrong guess is cheap to correct. For the others, ask through QUESTION_CHANNEL under the agent's topic number, as "Questions for the user" in your working-session guide describes.
+**Functional or UX questions** — product behavior, user-facing decisions, business rules. Decide those where a wrong guess is cheap to correct. For the others, ask in your report under the agent's topic number, as "Questions for the user" in your working-session guide describes.
 {{/nonInteractive}}
 
 When in doubt, ask the agent to explore first. Escalate only when the question truly cannot be answered from the codebase.
