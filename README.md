@@ -89,7 +89,7 @@ AlignFirst Assistant for OpenClaw deploys the assistant as an OpenClaw bot. One 
 The AlignFirst CLI guides your agent through the setup of these tools. In your project, ask your agent:
 
 ```text
-Run `npx -y alignfirst setup guide`. What can I set up?
+Run `npx -y alignfirst setup guide`. What can I set up in this project?
 ```
 
 ---
