@@ -32,7 +32,7 @@ The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on you
 
 2. Restart your coding agent, then ask it in your project:
 
-   > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
+   > Run `alignfirst setup guide`. What can I set up?
 
 See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall, pins and the skills.
 
@@ -89,7 +89,7 @@ AlignFirst Assistant for OpenClaw deploys the assistant as an OpenClaw bot. One 
 The AlignFirst CLI guides your agent through the setup of these tools. In your project, ask your agent:
 
 ```text
-Run `npx -y alignfirst setup guide`. What can I set up in this project?
+Run `npx -y alignfirst setup guide`. What can I set up?
 ```
 
 ---

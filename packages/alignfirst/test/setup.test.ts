@@ -461,6 +461,17 @@ describe("setup state report", () => {
     );
   });
 
+  it("reports only the machine state outside a Git repository", async () => {
+    const cwd = temp();
+    const result = await runMain(["setup", "status"], { cwd, home: cwd, env: { PATH: "" } });
+    expect(result.code).toBe(0);
+    expect(lineOf(result.stdout, "- Git:")).toContain("not a repository");
+    expect(lineOf(result.stdout, "- Instructions:")).toBeUndefined();
+    expect(lineOf(result.stdout, "- Configuration:")).toBeUndefined();
+    expect(lineOf(result.stdout, "- CLI:")).toBeDefined();
+    expect(lineOf(result.stdout, "- Assistant:")).toBeDefined();
+  });
+
   it("reports filesystem legacy signals when alignfirst.json is invalid", async () => {
     const project = makeProject();
     writeFileSync(join(project, "alignfirst.json"), "{ invalid");

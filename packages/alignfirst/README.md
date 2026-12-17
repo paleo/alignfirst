@@ -18,7 +18,7 @@ Supported systems: Linux and macOS, and Windows through WSL.
 
 2. Restart your coding agent, then ask it in your project:
 
-   > Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
+   > Run `alignfirst setup guide`. What can I set up?
 
 The CLI installs itself under `~/.alignfirst/install/` and links `alignfirst` from a directory of your `PATH`, such as `~/.local/bin`. When that directory is missing from `PATH`, the command offers to add it to your shell profile. On native Windows, use WSL, or the [`npx` variant](#the-npx-variant) of the skills.
 
@@ -135,7 +135,7 @@ In a coding agent, a session can also act as a dispatcher. Ask it to dispatch a 
 Ask your agent:
 
 ```text
-Run `npx -y alignfirst setup guide`. What AlignFirst tooling could we add in this project?
+Run `npx -y alignfirst setup guide`. What can I set up?
 ```
 
 The guide installs the selected components and configures the repository.

@@ -20,7 +20,7 @@ A successful install that links the launcher ends with this prompt, after any `P
 
 Restart your coding agent, open your project, and send:
 
-> Run `alignfirst setup guide`. What can I set up for AlignFirst on this computer, and in this project?
+> Run `alignfirst setup guide`. What can I set up?
 
 ### The `PATH` entry
 

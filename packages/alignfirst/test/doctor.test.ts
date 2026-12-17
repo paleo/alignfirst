@@ -14,6 +14,8 @@ import {
 } from "../src/project-layout.js";
 import { findInstalledSkill, resolveSkillRoots } from "../src/skills.js";
 import {
+  configureGit,
+  initRepository,
   makeCompanionProject,
   makeSink,
   makeTempDir,
@@ -89,7 +91,7 @@ describe("doctor command", () => {
     { clone: "a legacy clone", entry: ".local-wt/workspace-registry" },
     { clone: "a leftover .local-wt", entry: ".local-wt/logs" },
   ])("warns about $clone with the upgrade command", async ({ entry }) => {
-    const cwd = temp();
+    const cwd = tempRepository();
     mkdirSync(join(cwd, entry), { recursive: true });
     const result = await runMain(["doctor"], { cwd, env: { PATH: "" }, home: cwd });
     expect(lineOf(result.stdout, "upgrade-data-dir")).toMatch(/^\[warn\] Workspace: /);
@@ -107,7 +109,7 @@ describe("doctor command", () => {
   });
 
   it("continues after an invalid project config", async () => {
-    const cwd = temp();
+    const cwd = tempRepository();
     writeFileSync(join(cwd, "alignfirst.json"), "{");
     installSkill(join(cwd, ".agents", "skills"), "alignfirst", "4.2.3");
     const result = await runMain(["doctor"], { cwd, env: { PATH: "" }, home: cwd });
@@ -128,7 +130,7 @@ describe("doctor command", () => {
   });
 
   it("reports the configured default branch and installed skill version", async () => {
-    const cwd = temp();
+    const cwd = tempRepository();
     writeFileSync(
       join(cwd, "alignfirst.json"),
       JSON.stringify({
@@ -140,6 +142,22 @@ describe("doctor command", () => {
     const result = await runMain(["doctor"], { cwd, env: { PATH: "" }, home: cwd });
     expect(result.stdout).toContain("release/integration");
     expect(result.stdout).toContain("3.12.0");
+  });
+
+  it("skips the project checks outside a Git repository", async () => {
+    const cwd = temp();
+    const result = await runMain(["doctor"], { cwd, env: { PATH: "" }, home: cwd });
+    expect(result.code).toBe(0);
+    expect(levelOf(result.stdout, "] Git: ")).toBe("info");
+    expect(lineOf(result.stdout, "] Work files: ")).toBeUndefined();
+    expect(lineOf(result.stdout, "] Instructions: ")).toBeUndefined();
+    expect(lineOf(result.stdout, "] CLI: ")).toBeDefined();
+  });
+
+  it("keeps the project checks inside a Git repository", async () => {
+    const cwd = tempRepository();
+    const result = await runMain(["doctor"], { cwd, env: { PATH: "" }, home: cwd });
+    expect(levelOf(result.stdout, "] Work files: ")).toBe("error");
   });
 
   it("asks for the install only when a runner-free skill is installed without it", async () => {
@@ -369,7 +387,7 @@ describe("doctor legacy names", () => {
         mkdirSync(join(home, ".plans", "_aligndev"), { recursive: true });
       },
     },
-  ])("warns about $leftover in the last section", async ({ setUp, env: leftoverEnv }) => {
+  ])("warns about $leftover in the last machine section", async ({ setUp, env: leftoverEnv }) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const home = temp();
     setUp(home);
@@ -380,7 +398,8 @@ describe("doctor legacy names", () => {
     const legacy = lines.filter((line) => line.includes("] Legacy names: "));
     expect(legacy).toHaveLength(1);
     expect(legacy[0]).toMatch(/^\[warn\] .*; upgrade guide: alignfirst setup guide upgrade$/);
-    expect(lines.at(-1)).toBe(legacy[0]);
+    const machine = lines.slice(0, lines.indexOf("# Project")).filter((line) => line !== "");
+    expect(machine.at(-1)).toBe(legacy[0]);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -557,5 +576,12 @@ function installSkill(root: string, name: string, version: string, body = ""): v
 function temp(): string {
   const dir = makeTempDir("alignfirst-doctor-");
   dirs.push(dir);
+  return dir;
+}
+
+function tempRepository(): string {
+  const dir = temp();
+  configureGit(dir);
+  initRepository(dir);
   return dir;
 }

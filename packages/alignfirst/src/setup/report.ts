@@ -7,14 +7,9 @@ import type { Profile } from "../code/code-settings.js";
 import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
-import {
-  gitOutput,
-  gitOutputOrUndefined,
-  linkedMainWorktree,
-  optionalRepositoryId,
-} from "../git.js";
+import { gitOutput, gitOutputOrUndefined, linkedMainWorktree } from "../git.js";
 import { ignoreState } from "../ignore-state.js";
-import { inspectGlobalSkills } from "../inspection.js";
+import { inspectGlobalSkills, inspectMissingRepository } from "../inspection.js";
 import { isPlainObject } from "../json-shape.js";
 import { withoutLeadingLauncherBins } from "../launcher-env.js";
 import { describeLegacyName, detectLegacyNames, UPGRADE_TOPIC } from "../legacy-names.js";
@@ -25,7 +20,7 @@ import {
 } from "../legacy-runtime.js";
 import { assertPlansNotProjectTracked } from "../plans/layout.js";
 import { resolvePlansMode } from "../plans/mode.js";
-import { layoutOf, type ProjectLayout, projectRoot, registryPath } from "../project-layout.js";
+import { layoutOf, projectRoot, readableLayout, registryPath } from "../project-layout.js";
 import { loadAssistantSettings } from "../settings.js";
 import { resolveSkillRoots } from "../skills.js";
 import {
@@ -50,13 +45,32 @@ interface LegacySignal {
 
 /** Read-only. A detection that throws prints its first error line and the report continues. */
 export function writeStateReport(ctx: CommandContext): void {
-  const root = projectRoot(ctx.cwd);
-  ctx.stdout.write("# Project state\n\n");
+  writeMachineState(ctx);
+  ctx.stdout.write("\n");
+  writeProjectState(ctx);
+}
+
+function writeMachineState(ctx: CommandContext): void {
+  ctx.stdout.write("# Machine state\n\n");
   writeItem(ctx, "CLI", () => [
     inspectCliPins(ctx)
       .map(({ text }) => text)
       .join("; "),
   ]);
+  writeItem(ctx, "Global skills", () => inspectSkillsState(ctx));
+  writeItem(ctx, "Assistant", () => inspectAssistant(ctx));
+  writeItem(ctx, "Legacy", () => inspectLegacy(ctx, projectRoot(ctx.cwd)));
+}
+
+/** Outside a Git repository, the `Git` item stands for the whole project state. */
+function writeProjectState(ctx: CommandContext): void {
+  ctx.stdout.write("# Project state\n\n");
+  const missing = inspectMissingRepository(ctx, "project items");
+  if (missing !== undefined) {
+    writeItem(ctx, "Git", () => [missing.text]);
+    return;
+  }
+  const root = projectRoot(ctx.cwd);
   writeItem(ctx, "Git", () => inspectGitState(ctx));
   writeItem(ctx, "Instructions", () => inspectInstructionState(ctx));
   writeItem(ctx, "Configuration", () => inspectConfiguration(ctx));
@@ -66,9 +80,6 @@ export function writeStateReport(ctx: CommandContext): void {
   writeItem(ctx, "Workspace", () => inspectWorkspace(ctx, root));
   writeItem(ctx, "Package manager", () => [detectPackageManager(root)]);
   writeItem(ctx, "Conventions", () => inspectConventions(ctx, root));
-  writeItem(ctx, "Legacy", () => inspectLegacy(ctx, root));
-  writeItem(ctx, "Global skills", () => inspectSkillsState(ctx));
-  writeItem(ctx, "Assistant", () => inspectAssistant(ctx));
   writeItem(ctx, "Paseo", () => inspectPaseo(root));
 }
 
@@ -86,21 +97,11 @@ function writeItem(ctx: CommandContext, item: string, inspect: () => string[]): 
 }
 
 function inspectGitState(ctx: CommandContext): string[] {
-  if (optionalRepositoryId(ctx.cwd) === undefined) return ["not a repository"];
   const linked = linkedMainWorktree(ctx.cwd);
   const worktree = linked === undefined ? "main worktree" : `linked worktree of ${linked}`;
   const tree = gitOutput(ctx.cwd, "status", "--porcelain") === "" ? "clean" : "dirty";
   const branch = resolveDefaultBranch(ctx.cwd, readableLayout(ctx)?.projectConfig?.config);
   return [`${worktree}, ${tree} working tree, default branch ${branch?.name ?? "unresolved"}`];
-}
-
-/** The layout when it resolves; the Configuration and Companion items report an invalid one. */
-function readableLayout(ctx: CommandContext): ProjectLayout | undefined {
-  try {
-    return layoutOf(ctx);
-  } catch {
-    return;
-  }
 }
 
 function inspectInstructionState(ctx: CommandContext): string[] {

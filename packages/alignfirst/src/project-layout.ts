@@ -196,6 +196,15 @@ export function layoutOf(ctx: CommandContext): ProjectLayout {
   return ctx.layout;
 }
 
+/** The layout when it resolves; the caller leaves an invalid one to the check that reports it. */
+export function readableLayout(ctx: CommandContext): ProjectLayout | undefined {
+  try {
+    return layoutOf(ctx);
+  } catch {
+    return;
+  }
+}
+
 /** The selected configuration file, located without reading it. */
 export function configSelectionOf(ctx: CommandContext): ConfigSelection {
   ctx.configSelection ??= selectConfig(ctx.cwd, ctx.home);
