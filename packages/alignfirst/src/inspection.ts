@@ -2,6 +2,7 @@ import { renderCommand } from "@alignfirst/docmap/invocation";
 
 import type { CommandContext } from "./context.js";
 import { errorMessage } from "./errors.js";
+import { optionalRepositoryId } from "./git.js";
 import { readInstall, storeOf } from "./install/store.js";
 import {
   ASSISTANT_SKILL,
@@ -39,6 +40,26 @@ const OTHER_SKILLS = ["alignfirst", ...OPTIONAL_ROOT_SKILLS];
 export interface InspectionLine {
   level: "ok" | "info" | "warn" | "error";
   text: string;
+}
+
+/**
+ * The `Git` line that stands for the whole project scope outside a Git repository, or when the
+ * detection fails; `undefined` inside a repository.
+ */
+export function inspectMissingRepository(
+  ctx: CommandContext,
+  skipped: string,
+): InspectionLine | undefined {
+  try {
+    if (optionalRepositoryId(ctx.cwd) !== undefined) return;
+  } catch (error) {
+    // The cause of a Git failure follows its first line.
+    const cause = errorMessage(error)
+      .trim()
+      .replaceAll(/\s*\n\s*/g, " ");
+    return { level: "error", text: `${cause}; ${skipped} skipped` };
+  }
+  return { level: "info", text: `not a repository; ${skipped} skipped` };
 }
 
 /**

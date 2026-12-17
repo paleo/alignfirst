@@ -23,6 +23,7 @@ import {
   makeSink,
   makeTempDir,
   runMain,
+  writeRegistry,
   writeSettings,
 } from "./helpers.js";
 
@@ -49,6 +50,7 @@ const CANONICAL_SECTION = readFileSync(
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -461,6 +463,60 @@ describe("setup state report", () => {
     );
   });
 
+  it("reports only the machine state outside a Git repository", async () => {
+    const cwd = temp();
+    const result = await runMain(["setup", "status"], { cwd, home: cwd, env: { PATH: "" } });
+    expect(result.code).toBe(0);
+    const { machine, project } = reportSections(result.stdout);
+    expect(machine).toContainEqual(expect.stringMatching(/^- CLI: /));
+    expect(machine).toContainEqual(expect.stringMatching(/^- Assistant: /));
+    expect(project).toEqual([expect.stringMatching(/^- Git: .*not a repository/)]);
+  });
+
+  it("reports an invalid companion registry as a failed machine check outside Git", async () => {
+    const cwd = temp();
+    mkdirSync(join(cwd, ".alignfirst", "companions"), { recursive: true });
+    writeFileSync(join(cwd, ".alignfirst", "companions", "registry.json"), "{ invalid");
+    const result = await runMain(["setup", "status"], { cwd, home: cwd, env: { PATH: "" } });
+    expect(reportSections(result.stdout).machine).toContainEqual(
+      expect.stringMatching(/^- Companion registry: error: .*registry\.json/),
+    );
+  });
+
+  it("keeps the install state beside an invalid project pin", async () => {
+    const cwd = temp();
+    writeFileSync(join(cwd, "alignfirst.json"), JSON.stringify({ cliVersion: "^1.0.0" }));
+    const result = await runMain(["setup", "status"], { cwd, home: cwd, env: { PATH: "" } });
+    const cli = lineOf(result.stdout, "- CLI:");
+    expect(cli).toMatch(/; error: .*alignfirst\.json.*cliVersion/);
+    expect(cli).toContain("install absent");
+  });
+
+  it("keeps the machine checks and the Git failure cause without Git", async () => {
+    const cwd = temp();
+    mkdirSync(join(cwd, ".config", "alignfirst"), { recursive: true });
+    mkdirSync(join(cwd, "app"));
+    writeRegistry(cwd, { projects: { "~/app": { dir: "app" } } });
+    vi.stubEnv("PATH", "");
+    const result = await runMain(["setup", "status"], { cwd, home: cwd, env: { PATH: "" } });
+    const { machine, project } = reportSections(result.stdout);
+    expect(machine).toContainEqual(expect.stringMatching(/^ {2}- ~\/\.config\/alignfirst; /));
+    expect(machine).toContainEqual(expect.stringMatching(/^- Companion registry: valid /));
+    expect(project).toEqual([
+      expect.stringMatching(/^- Git: error: .+ENOENT; project items skipped$/),
+    ]);
+  });
+
+  it("reports project-tracked work files as a failed check", async () => {
+    const project = makeProject();
+    mkdirSync(join(project, ".plans"));
+    writeFileSync(join(project, ".plans", "note.md"), "");
+    git(project, "add", ".plans");
+    git(project, "commit", "--quiet", "-m", "track plans");
+    const result = await runMain(["setup", "status"], { cwd: project });
+    expect(lineOf(result.stdout, "- Work files:")).toMatch(/^- Work files: error: /);
+  });
+
   it("reports filesystem legacy signals when alignfirst.json is invalid", async () => {
     const project = makeProject();
     writeFileSync(join(project, "alignfirst.json"), "{ invalid");
@@ -484,6 +540,14 @@ function readSetupTemplates(): SetupTemplate[] {
   return readdirSync(SETUP_TEMPLATES, { recursive: true, encoding: "utf-8" })
     .filter((file) => file.endsWith(".md"))
     .map((file) => ({ file, content: readFileSync(join(SETUP_TEMPLATES, file), "utf-8") }));
+}
+
+/** The item lines under each heading of the report. */
+function reportSections(stdout: string): { machine: string[]; project: string[] } {
+  expect(stdout.startsWith("# Machine state\n")).toBe(true);
+  const [machine, project] = stdout.split("\n# Project state\n");
+  const items = (text: string) => text.split("\n").filter((line) => /^( {2})?- /.test(line));
+  return { machine: items(machine), project: items(project ?? "") };
 }
 
 /** The lines of a report item: its first line and its nested lines. */

@@ -196,6 +196,15 @@ export function layoutOf(ctx: CommandContext): ProjectLayout {
   return ctx.layout;
 }
 
+/** The layout when it resolves; the caller leaves an invalid one to the check that reports it. */
+export function readableLayout(ctx: CommandContext): ProjectLayout | undefined {
+  try {
+    return layoutOf(ctx);
+  } catch {
+    return;
+  }
+}
+
 /** The selected configuration file, located without reading it. */
 export function configSelectionOf(ctx: CommandContext): ConfigSelection {
   ctx.configSelection ??= selectConfig(ctx.cwd, ctx.home);
@@ -414,6 +423,11 @@ function warnUnknownRegistrySetting(path: string, key: string): void {
     hint = "Use a symlink at ~/.alignfirst/companions or a per-project dir instead.";
   }
   warnUnknownSetting("companion registry", path, key, hint);
+}
+
+/** Validates the registry file alone, without Git; throws on an invalid one. */
+export function registryFileState(home: string): "absent" | "valid" {
+  return readRegistry(home) === undefined ? "absent" : "valid";
 }
 
 export function registryPath(home: string): string {

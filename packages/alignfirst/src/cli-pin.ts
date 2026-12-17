@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 
 import { CliError } from "./cli-error.js";
 import type { CommandContext } from "./context.js";
+import { errorMessage } from "./errors.js";
 import type { InspectionLine } from "./inspection.js";
 import {
   fallbackEntry,
@@ -23,11 +24,6 @@ interface CliPin {
   version: string;
   /** Absolute path of the file that holds the pin. */
   file: string;
-}
-
-interface CliPins {
-  project?: CliPin;
-  global?: CliPin;
 }
 
 /** Fails when the effective pin requires another version than the running one. */
@@ -53,21 +49,36 @@ export function peekProjectPin(ctx: CommandContext): string | undefined {
 
 /** The running version and the pins, as shown by `doctor` and the `setup status` report. */
 export function inspectCliPins(ctx: CommandContext): InspectionLine[] {
-  const pins = readCliPins(ctx);
-  const lines: InspectionLine[] = [{ level: "ok", text: `running ${ctx.version}` }];
-  if (pins.project !== undefined) {
-    lines.push(describeEffectivePin(ctx, "project", pins.project));
-    if (pins.global !== undefined)
-      lines.push({
-        level: "ok",
-        text: `global pin ${pins.global.version} in ${pins.global.file}, overridden by the project pin`,
-      });
-  } else if (pins.global !== undefined) {
-    lines.push(describeEffectivePin(ctx, "global", pins.global));
-  } else {
-    lines.push({ level: "ok", text: "no pin" });
+  return [
+    { level: "ok", text: `running ${ctx.version}` },
+    ...inspectPins(ctx),
+    ...inspectInstall(ctx),
+  ];
+}
+
+/** An invalid project pin stands for the pins: it fails every other command. */
+function inspectPins(ctx: CommandContext): InspectionLine[] {
+  let project: CliPin | undefined;
+  try {
+    project = readProjectPin(ctx);
+  } catch (error) {
+    return [{ level: "error", text: errorMessage(error) }];
   }
-  return [...lines, ...inspectInstall(ctx)];
+  const global = readGlobalPin(ctx);
+  if (project === undefined)
+    return [
+      global === undefined
+        ? { level: "ok", text: "no pin" }
+        : describeEffectivePin(ctx, "global", global),
+    ];
+  if (global === undefined) return [describeEffectivePin(ctx, "project", project)];
+  return [
+    describeEffectivePin(ctx, "project", project),
+    {
+      level: "ok",
+      text: `global pin ${global.version} in ${global.file}, overridden by the project pin`,
+    },
+  ];
 }
 
 /** The install, its settings, its runtime, the launcher on `PATH` and the last background update. */
@@ -164,10 +175,6 @@ function describeEffectivePin(
   const prefix = `${scope} pin ${pin.version} in ${pin.file}`;
   if (pin.version === ctx.version) return { level: "ok", text: `${prefix}, matches` };
   return { level: "error", text: `${prefix}, differs from the running version` };
-}
-
-function readCliPins(ctx: CommandContext): CliPins {
-  return { project: readProjectPin(ctx), global: readGlobalPin(ctx) };
 }
 
 /**
