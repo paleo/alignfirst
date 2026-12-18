@@ -14,19 +14,19 @@ A review received from outside — a teammate's review comments on your PR/MR, a
 
 ## Someone else's work
 
-Every other review the user asks for: a PR/MR, a branch or a workspace. Its base is the fetched remote ref, such as `origin/develop`: the local branch may be stale. For a branch or a workspace, take the TICKET_ID from the branch name and check for an open PR/MR on it. With one, given or found, follow the PR/MR review sequence below.
+Every other review the user asks for: a PR/MR, a branch or a workspace. For a branch or a workspace, take the TICKET_ID from the branch name and check for an open PR/MR on it. With one, given or found, follow the PR/MR review sequence below. Without one, the base is the ref that Step 4 of `{{GUIDE}} project-workspace-setup` selects.
 {{#interactive}}
-Without one, summarize the review file to the user — no fixes, no comments.
+Then summarize the review file to the user — no fixes, no comments.
 {{/interactive}}
 {{#nonInteractive}}
-Without one, summarize the review file in your report — no fixes, no comments.
+Then summarize the review file in your report — no fixes, no comments.
 {{/nonInteractive}}
 
 The PR/MR review sequence:
 
 1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description).
 2. Set up or reuse a workspace on the source branch (`{{GUIDE}} project-workspace-setup`).
-3. Run the `review` protocol with the target branch's remote ref as base. Do not fix anything unless the user explicitly asks.
+3. Run the `review` protocol with the target branch's fetched remote ref as base, such as `origin/develop`. Do not fix anything unless the user explicitly asks.
 4. Post the review file's findings on the PR/MR — a review request on a PR/MR implies the comments; no confirmation needed. One comment per finding, anchored at the file and line where the diff shows the related code — take the time to locate each one. One general comment for findings with no precise spot. Post yourself via the platform CLI, or delegate to the agent when navigating a huge PR would flood your context.
 5. End the turn on a one-line report: the comment count and a few words on the overall outcome (e.g. "Posted 6 comments on the MR — solid branch, two real bugs.").
 
