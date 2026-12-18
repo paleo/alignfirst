@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import { inspectCliPins } from "../cli-pin.js";
+import { inspectPiJobs } from "../code/pi-jobs-check.js";
 import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
@@ -62,6 +63,7 @@ function writeMachineChecks(ctx: CommandContext): void {
     { level: "ok", text: `embedded docmap ${readDocmapVersion()}` },
   ]);
   writeSection(ctx, "Skills", () => inspectGlobalSkills(ctx));
+  writeSection(ctx, "Pi", () => inspectPiJobs(ctx));
   writeSection(ctx, "Legacy names", () => inspectLegacyNames(ctx));
 }
 

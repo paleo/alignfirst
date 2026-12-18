@@ -436,6 +436,69 @@ describe("doctor legacy names", () => {
   });
 });
 
+describe("doctor Pi extension", () => {
+  it("checks @alignfirst/pi-jobs once per Pi directory of the enabled pi profiles", async () => {
+    const home = temp();
+    const bare = join(home, "bare-pi");
+    writeSettings(home, {
+      code: {
+        profiles: {
+          "pi-main": { harness: "pi" },
+          "pi-agent": { harness: "pi" },
+          "pi-bare": { harness: "pi", configDir: bare },
+          "pi-off": { harness: "pi", configDir: bare, disabled: true },
+          claude: { harness: "claude" },
+        },
+      },
+    });
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: fakePi() }, home });
+    expect(result.code).toBe(0);
+    expect(lineOf(result.stdout, "] Pi:")).toBe(
+      "[ok] Pi: @alignfirst/pi-jobs installed (profiles pi-main, pi-agent)",
+    );
+    expect(lineOf(result.stdout, "pi-bare")).toBe(
+      "[warn] Pi: @alignfirst/pi-jobs missing (profile pi-bare); " +
+        "install it: pi install npm:@alignfirst/pi-jobs",
+    );
+    expect(result.stdout).not.toContain("pi-off");
+  });
+
+  it("warns when a pi profile finds no pi executable", async () => {
+    const home = temp();
+    writeSettings(home, { code: { profiles: { "pi-main": { harness: "pi" } } } });
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: temp() }, home });
+    expect(lineOf(result.stdout, "] Pi:")).toMatch(
+      /^\[warn\] Pi: `pi list` not found \(profile pi-main\)/u,
+    );
+  });
+
+  it("prints no Pi line without an enabled pi profile", async () => {
+    const home = temp();
+    writeSettings(home, { code: { profiles: { claude: { harness: "claude" } } } });
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: fakePi() }, home });
+    expect(result.stdout).not.toContain("] Pi:");
+  });
+});
+
+/**
+ * A directory with a `pi` whose `list --no-approve` shows `@alignfirst/pi-jobs` in the default
+ * directory only.
+ */
+function fakePi(): string {
+  const bin = temp();
+  const script = [
+    "#!/bin/sh",
+    '[ "$1 $2" = "list --no-approve" ] || exit 2',
+    'echo "User packages:"',
+    '[ -n "$PI_CODING_AGENT_DIR" ] && exit 0',
+    'echo "  npm:@alignfirst/pi-jobs"',
+    'echo "    /home/u/.pi/agent/npm/node_modules/@alignfirst/pi-jobs"',
+    "",
+  ].join("\n");
+  writeFileSync(join(bin, "pi"), script, { mode: 0o755 });
+  return bin;
+}
+
 describe("resolveSkillRoots", () => {
   it.each([
     ["unset", undefined, (home: string) => join(home, ".pi", "agent")],

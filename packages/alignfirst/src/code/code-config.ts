@@ -50,7 +50,8 @@ export function resolveQuotaConfig(code: CodeConfig, callerEnv: NodeJS.ProcessEn
   };
 }
 
-function buildNativeEnv(
+/** The caller's environment, adjusted by the directory, `env` and `unset` of the settings. */
+export function buildNativeEnv(
   callerEnv: NodeJS.ProcessEnv,
   settings: CodingProfile | QuotaSettings,
   agent: CodingAgent,
