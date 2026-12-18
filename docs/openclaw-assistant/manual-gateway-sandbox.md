@@ -70,7 +70,7 @@ openclaw gateway call sessions.patch \
 openclaw worktrees list --json
 ```
 
-Give each message a fresh `idempotencyKey`. The run is over when the `chat.history` response has no `inFlightRun`. [OpenClaw Context Engineering](./openclaw-context-engineering.md#gateway-contract) records the parameters and responses of these methods.
+Give each message a fresh `idempotencyKey`. The run is over when the `chat.history` response has no `inFlightRun`. [OpenClaw Webchat Surface](./openclaw-webchat.md#gateway-contract) records the parameters and responses of these methods.
 
 ## Probe the gateway
 

@@ -62,7 +62,7 @@ The assistant commands call the rest of the package in-process: the configuratio
 
 ## The Guide Render
 
-[Shared templates](openclaw-assistant/writing-instructions-for-openclaw.md#shared-templates) gives the rules of the templates: the contexts, the entry topics, the blocks and the placeholders. A render takes its facts from the invocation:
+[Assistant Templates](assistant-templates.md) gives the rules of the templates: the contexts, the entry topics, the blocks and the placeholders. A render takes its facts from the invocation:
 
 | Fact | Source |
 | --- | --- |
@@ -78,7 +78,7 @@ The entry guide and `assistant guide project` are the only `openclaw` renders wi
 
 ## Project Context
 
-["Blocks"](openclaw-assistant/writing-instructions-for-openclaw.md#blocks) says what `alignfirst assistant context` prints and when the guides call it.
+["Project assistant instructions"](assistant-templates.md#project-assistant-instructions) says what `alignfirst assistant context` prints and when the guides call it.
 
 Every assistant meets the dispatcher settings section, and only a dispatcher uses it, from its start place. Without a `dispatcher` section in the configuration, the section holds one line that says so. The setup instructions stay where a dispatcher is started: the refusal of `assistant new --dispatcher`, and the dispatcher guide, which stops a dispatcher whose section is not configured.
 

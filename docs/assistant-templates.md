@@ -1,0 +1,113 @@
+---
+title: Assistant Templates
+summary: How one set of guide templates serves every assistant context, and the rules that keep it coherent.
+read_when:
+  - changing the structure of an assistant guide template, or adding a topic
+  - writing a sentence that differs by platform, surface, harness or role
+---
+
+# Assistant Templates
+
+The guides of the AlignFirst Assistant render from `packages/alignfirst/templates/assistant/`: the entry guide `playbook/entry.md`, the playbook and its topics under `playbook/`, the delegation guide `code.md` and the project guide `project.md`. [The Guide Render](assistant-architecture.md#the-guide-render) gives the facts a render takes from its invocation. [Writing Instructions for OpenClaw](openclaw-assistant/writing-instructions-for-openclaw.md) gives the wording rules that model runs taught.
+
+## Contexts
+
+One set of templates serves four contexts. The `openclaw` platform has three: a Slack thread, a Discord thread and an app conversation. The `codingAgent` platform is a coding agent acting as the assistant. `project.md` serves both platforms, without `--channel`.
+
+## Entry guide, playbook, entry topics
+
+`alignfirst assistant guide` without a topic prints the entry guide, which routes the session to its entry topic: `working-session`, `channel-handling` or `dispatcher`. An entry topic prints the playbook, then the topic, so a session reads its core in two calls. `src/assistant/guide/topics.ts` lists the topics of each context.
+
+Under `codingAgent`, an interactive session takes the dispatcher route only when the user asks for it in so many words. No text may invite an assistant to decide by itself that a situation calls for a dispatcher. A non-interactive run gets the one route of its role.
+
+The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide and serves both kinds of dispatcher.
+
+## Blocks
+
+A block keeps its lines only in the renders that hold its fact. `src/assistant/guide/render-template.ts` lists the facts of each context and the nesting rules. A misplaced, unknown or unclosed block fails the render.
+
+- Blocks have no "or": text shared by several harnesses is repeated in each of their blocks.
+- A harness block names its harness, as in "In Antigravity, …", because the render for an unrecognized harness prints every harness block.
+- Runs of blank lines collapse to one after rendering, which repairs the gaps of dropped blocks. A double blank line in a template is lost the same way.
+
+## One text for every context
+
+The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Reword a sentence so that every context shares it before duplicating its paragraph. A paragraph is one line. A fact that one context adds to a shared list item therefore goes on an indented line of its own, inside that context's block, right after the item.
+
+A rule is stated in one owner section, and other places cite the owner or stay silent:
+
+- the delivery rule: "Delivery" of the playbook;
+- the request capture: "Request capture" of the working session;
+- the background launch and the completion: `code.md`;
+- the content of a delegation message: "What the message carries" of `code.md`.
+
+Three recalls repeat a rule at the point of action, inside their context's block:
+
+- OpenClaw, Step 4 of `project-workspace-setup`: the message that ends the setup turn carries the `[WORKSPACE]` banner again.
+- OpenClaw, `code.md`: the launch acknowledgement is the plain text that ends the launch turn.
+- Thread, before a first coding delegation: apply the playbook's takeover-turn checkpoint. Step 7 of `project-workspace-setup`, Step 3 of `consultation` and the creation procedure of `project-lifecycle` recall it.
+
+The OpenClaw wake procedure of `code.md` also keeps its own final-message rule.
+
+Check an edit by rendering each context's guides before and after it. Editing the OpenClaw text requires no scenario run.
+
+## Step numbers stay aligned
+
+Cross-references cite step numbers, as in "Step 5 of `{{GUIDE}} project-workspace-setup`". When a step differs by context, each context gets its own step under the same number, as Steps 1 and 2 of `working-session` do. The step holds its own content or a one-line skip. Every shared reference then stays valid without renumbering.
+
+## Prose for a coding agent
+
+The user talks to the `codingAgent` assistant in the session's conversation. Each task belongs to one project: by default the repository where the session started, or one designated by a path.
+
+- Its prose names no OpenClaw tool, surface or sentinel: no thread, channel, `message`, `exec`, `thread_handoff`, `HEARTBEAT_OK` or `NO_REPLY`.
+- A `{{#conversation}}` block is `codingAgent` prose too, since the app conversation reuses it. App-only facts go in `{{#ocApp}}`.
+- Only `project-lifecycle` uses `alignfirst project` and the project inventory.
+- A command keeps its bare form, with its directory named in prose, as in "from PROJECT_PATH". The session's working directory never moves, and the playbook states once how to set a directory for one command.
+- "The session's worktree" and "the session's branch" keep their literal meaning: a task on another project has no session workplace.
+
+## Non-interactive prose
+
+An assistant started by `alignfirst assistant new` is non-interactive: nobody answers it during the run. "Running without a user" in `playbook.md` owns its rules, including how an instruction that people wrote applies to it. Three rules shape the templates:
+
+- **A local instruction.** The reader sees one render and acts on the sentence in front of it. Where the non-interactive reader must act differently, the sentence sits in an `{{#interactive}}` block and its counterpart in a `{{#nonInteractive}}` block, under the same step number. A sentence that holds for both readers has no fork.
+- **One act, one phrase.** A counterpart that asks says "ask in your report", in those words, which "Running without a user" defines.
+- **Lines that only inform.** An acknowledgement or an announcement stays a line of the conversation and needs no fork.
+
+A text that an assistant reads says "whoever started you" for the receiver of its report: a dispatcher, a person or an automation started it.
+
+## Dispatcher prose
+
+Four value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, SPEC_REQUEST and SPEC_READY. The guide defines each one by its source, a line of the `# Dispatcher Settings` section, so that a model does not look for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
+
+The guide defines the deciders once. A rule that depends on them names "a decider" and restates nothing.
+
+A dispatcher never reads the working-session guide, yet it reads `code`, `workspace-cleanup` and `work-files-setup`. Under `codingAgent`, a sentence of these guides that a dispatcher reaches holds for both cores. It states its instruction in full where it can, as item 2 of "After a merge" in `workspace-cleanup` does. Otherwise, the "Questions" section of the dispatcher guide resolves the citation, and replaces "ask in your report" and "ask the user" for a dispatcher.
+
+## Placeholders
+
+- Write every command as `{{CMD}} …`. It renders the caller's command form.
+- Write a guide call as `{{GUIDE}} <topic>`. Under `openclaw`, it renders with `--channel <surface>`, so the model carries the surface into every later call.
+- The entry guide writes its routes literally, apart from `{{ENTRY_TOPIC}}`.
+
+`render-template.ts` and `guide-cli.ts` define the placeholders and the renders that hold each one. A test fails on a placeholder left in a rendered guide.
+
+## Core and runbooks
+
+A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). The renders for an unrecognized harness hold every harness block, and no test bounds them. An operator shell receives them, and has no output cap. So does a session whose environment carries the markers of several harnesses. The global assistant instructions that the entry guide appends from `~/.alignfirst/ASSISTANTS.md` fall outside the limits too: their author keeps them short.
+
+When a guide reaches its limit, the limit stays. Challenge every other part of the guide. It can often become sharper and more concise, and its instructions more precise at the same time.
+
+The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. Guidance used only at delegation time, the completion wake included, lives in `code`.
+
+A cross-reference depends on where its target lives:
+
+| Target | Form |
+| --- | --- |
+| Another guide | Its command, `{{GUIDE}} <topic>` |
+| A core section, cited from a runbook or `code.md` | Its title, then "in your working-session guide" or "from your working-session guide". The core is already in the session, so the command is left out. |
+| A section of another guide | Its title, then "in `{{GUIDE}} <topic>`" |
+| A section of the same guide | Its title alone |
+
+## Project assistant instructions
+
+`{{CMD}} assistant context` prints the project's conventions and workspace guidance, the dispatcher settings, then the project's assistant instructions when they exist (`src/commands/assistant-context.ts`). The guides call it once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session). They call it again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started in a repository that is not the project of its task also reads the context of that repository (Step 1 of the working session). Edits go to the file that `locations.assistantInstructionsFile` of `config --json` names. A render reads no project file, so no block depends on one.

@@ -1,126 +1,87 @@
+---
+title: AlignFirst Assistant for OpenClaw
+summary: The maintainer's map of the AlignFirst Assistant on OpenClaw, its layers and the path of a turn.
+read_when:
+  - onboarding to the AlignFirst Assistant for OpenClaw
+  - changing how a channel, a thread or an app conversation reaches the playbook
+---
+
 # AlignFirst Assistant for OpenClaw
 
-Maintainer's map of the AlignFirst Assistant for OpenClaw: the product and its OpenClaw packaging. This
-document is the entry point for working _on_ the product in this repository. For creation and
-deployment, use the [`alignfirst-openclaw-setup`](../../skills/alignfirst-openclaw-setup/SKILL.md) skill.
-
-The [`@alignfirst/service-openclaw-plugin`](../../packages/service-openclaw-plugin/README.md) package supplies the product's OpenClaw capabilities. OpenClaw displays it as **AlignFirst Service**, with plugin ID `alignfirst-service`. Its root entry point registers feature modules; the first, `src/thread-handoff/`, owns the `thread_handoff` tool, delivery hook, recovery service and `openclaw thread-handoff` maintenance commands. Additional assistant capabilities can register through the same plugin.
+This document is the entry point for working on the AlignFirst Assistant for OpenClaw in this repository. The [`alignfirst-openclaw-setup`](../../skills/alignfirst-openclaw-setup/SKILL.md) skill creates and deploys an assistant. The guides and their render are shared with the coding-agent assistant: see [AlignFirst Assistant Architecture](../assistant-architecture.md).
 
 ## Three layers
 
-1. **Reference workspace** —
-   [`openclaw-assistant-tests/workspace/`](../../openclaw-assistant-tests/workspace/). The
-   `myassistant` OpenClaw instance's bootstrap files (`AGENTS.md`, `IDENTITY.md`, `SOUL.md`, `USER.md`)
-   load into the system prompt every turn. `AGENTS.md` makes `alignfirst assistant guide` the first action on
-   every activation. The workspace carries no playbook copy.
-2. **Operating-instructions playbook** — the `alignfirst assistant guide` topics, rendered from
-   [`packages/alignfirst/templates/assistant/playbook/`](../../packages/alignfirst/templates/assistant/playbook/)
-   for three contexts: a Slack thread, a Discord thread and an app conversation. The entry guide
-   (`alignfirst assistant guide`) routes an app conversation to
-   `alignfirst assistant guide --channel app working-session`, a thread session to
-   `alignfirst assistant guide --channel <surface> working-session` and a channel/DM session to
-   `alignfirst assistant guide --channel <surface> channel-handling`; each prints the surface's
-   playbook first. The other topics own the runbooks for project workspace setup, project
-   lifecycle, consultations, side tickets, the change wrap-up, code reviews, workspace cleanup and
-   project rules, and the `message` tool per thread surface.
-   Project discovery comes from `alignfirst project list --json`; the delegation procedure comes
-   from `alignfirst assistant guide --channel <surface> code`, read at workspace setup or at the
-   first delegation.
-3. **Regression-test harness** —
-   [`openclaw-assistant-tests/`](../../openclaw-assistant-tests/). This standalone Dockerised
-   consumer drives the workspace through synthetic Discord and Slack channels and the gateway's app surface, `webchat`, and judges the result.
-   It bind-mounts the workspace and the monorepo root into the gateway, so `alignfirst` runs from the checkout and `alignfirst assistant guide` prints the checkout's playbook.
-   The harness intercepts the agent's Claude Code, Codex or Pi subprocesses through a generated `mock-agent` profile, which the generated `openclaw` profile names as its `defaultAgentProfile`. Its offline helper tests cover mock contracts; scenario and live deployment acceptance remain separate.
+| Layer | Source | Loaded |
+| --- | --- | --- |
+| Workspace | The bootstrap files of the OpenClaw instance: [`openclaw-assistant-tests/workspace/`](../../openclaw-assistant-tests/workspace/) for the harness, the template of the setup skill for a deployment | By OpenClaw, into every turn |
+| Playbook | The guides of `alignfirst assistant guide`, rendered from `packages/alignfirst/templates/assistant/` for a Slack thread, a Discord thread or an app conversation | By the assistant, through `exec`, when a turn needs them |
+| Plugin | [`@alignfirst/service-openclaw-plugin`](../../packages/service-openclaw-plugin/README.md), plugin ID `alignfirst-service`, shown as AlignFirst Service | By the gateway. It starts the thread sessions. |
+
+The workspace `AGENTS.md` makes `alignfirst assistant guide` the first action of every activation, and holds no copy of the playbook.
 
 ## How a turn flows
 
-```text
-user message
-  → workspace AGENTS.md (auto-loaded)                                       layer 1
-  → alignfirst assistant guide (read first)                        layer 2  ← procedural entry guide
-  → alignfirst assistant guide --channel app working-session (app conversation),
-    or alignfirst assistant guide --channel <slack|discord> working-session | channel-handling
-                     (the surface's playbook, then the topic)      layer 2
-  → … project-lifecycle (create/onboard/remove)                    layer 2
-  → … consultation (question, advice, brainstorming)               layer 2
-  → … side-ticket (explicit no-ticket work)                        layer 2
-  → … project-workspace-setup (when the work needs a workspace)    layer 2
-  → … code (delegation guide, a prerequisite of workspace setup,
-            else read at the first delegation)                     layer 2
-  → delegate via alignfirst code
-  → … change-wrap-up | code-review | workspace-cleanup | project-rules
-                     (each read when its situation arises)         layer 2
+```mermaid
+flowchart TD
+  M[Message] --> A["Workspace AGENTS.md, injected by OpenClaw"]
+  A --> E["Entry guide: alignfirst assistant guide"]
+  E -->|"channel is webchat"| W["working-session, app"]
+  E -->|"metadata carries topic_id"| T["working-session, Slack or Discord"]
+  E -->|"otherwise"| C["channel-handling, Slack or Discord"]
+  W --> R["Runbooks, each read when its situation arises"]
+  T --> R
+  R --> D["code: the delegation guide"]
+  D --> X["alignfirst code, in the background"]
 ```
 
-Layer 1 is the only thing OpenClaw injects automatically; everything in layer 2 is pulled in by explicit `alignfirst assistant guide` commands run through `exec`. The entry guide routes on the turn metadata: `channel: "webchat"` for an app conversation, `topic_id` for a thread. It is read **first** and is purely procedural; the `alignfirst assistant guide code` output is read later, once per session, as a prerequisite of workspace setup or at the first delegation of a session without one. The entry point stays free of its protocol vocabulary (see [writing-instructions-for-openclaw.md](./writing-instructions-for-openclaw.md)). The guide also carries the completion procedure for backgrounded runs, so it sits in the delegating session's transcript when the completion turn arrives. How that turn is started is OpenClaw's business, not the plugin's; see [openclaw-plugin.md](./openclaw-plugin.md).
+OpenClaw injects only the workspace. The assistant pulls every guide through `exec`, and an entry topic prints the surface's playbook before the topic. The entry guide is procedural, and the delegation guide comes later, once per session. The file read first sets the frame of a turn ([Writing Instructions for OpenClaw](./writing-instructions-for-openclaw.md#the-file-read-first-sets-the-frame)). The delegation guide also holds the completion procedure, so it sits in the delegating session's transcript when the completion turn arrives.
 
-## The channel session only bootstraps a thread
+## Thread sessions
 
-A channel session answers ordinary messages at the root. For project work, it runs `alignfirst project list --json` and posts a thread starter with the task, request text, URLs, ticket and known project paths. The working session resolves missing or ambiguous details and does the work.
+A channel session answers ordinary messages at its root. For project work, it posts a starter in a thread and hands the thread over to the thread session, which does the work:
 
-Discord anchors `thread-create` to the triggering message and posts the starter with `thread-reply`. Slack uses `send` with the triggering timestamp as `threadId`. Both sends set `final: false` so the channel turn can call `thread_handoff start` after delivery. The plugin records the handoff and sends `Take over this thread.` as `AlignFirst Service` to the thread session. The channel turn ends on `NO_REPLY`.
+```mermaid
+sequenceDiagram
+  participant C as Channel session
+  participant P as Plugin
+  participant T as Thread session
+  C->>C: post the starter in a thread, with final: false
+  P->>P: keep a receipt of the delivered starter
+  C->>P: thread_handoff start
+  C->>C: end the turn on NO_REPLY
+  P->>T: "Take over this thread." as a reply run
+  T->>P: thread_handoff claim
+  T->>T: read the thread, set up the workspace, delegate
+```
 
-Every fresh thread session routes by `topic_id`, calls `thread_handoff` with `{ "action": "claim" }`, and reads its own history before acting. It reacts with 🦞 to the newest visible message from that completed history snapshot before setup or another visible action. This applies to new threads, human-created threads, and fresh sessions taking over existing threads. The static service message only starts a takeover turn. It is internal to OpenClaw, absent from the surface history and therefore cannot be the reaction target. The visible starter carries the request. When the starter already asks for missing input, the takeover waits quietly until a human supplies it. An explicit hold remains in force. A final history read before coding catches human instructions that arrived during setup. Completion and later user turns stay on the same canonical thread session. Project creation and repository onboarding remain exceptions to the initial path requirement. The older manual-follow-up contract and, before it, channel-owned setup both produced avoidable routing failures; the historical artifact at `aligndev-openclaw-tests/artifacts/2026-07-15T10-31-39-655Z/` documents the latter.
-
-The playbook uses `HEARTBEAT_OK` to end quiet takeovers and duplicate completion turns. The [handoff plugin](./openclaw-plugin.md) stopped using heartbeats to start threads after the 2026-09-10 incident. Heartbeats waited behind running turns and had a 600-second limit.
+A thread session inherits nothing from the channel session, so the starter carries the whole request. A thread that a human opens takes the same path without a handoff: every turn of a thread starts with a claim. The completion turn and the later turns stay on the same thread session. `channel-handling` and `working-session` hold the steps, and [AlignFirst Service OpenClaw Plugin](./openclaw-plugin.md) the reasons for the handoff.
 
 ## App conversations
 
-The Control UI, the desktop apps and the mobile apps are clients of one gateway surface, `webchat`. The user creates each conversation, so no plugin is involved: no starter, no handoff, no `message` tool. An app conversation is a working session that follows the `codingAgent` conversation model on OpenClaw's machinery; the templates share that text through `{{#conversation}}` blocks.
-
-- **Home** (`agent:<agentId>:main`) is for chat. An actionable message there gets one reply asking for a new conversation, and no project work.
-- **A conversation on the agent workspace** resolves its project from the request and the inventory, then opens or creates the ticket's workspace.
-- **A conversation on a project folder** runs in the main worktree: the project comes from its working directory, and the work goes to the ticket's workspace.
-- **A conversation with a managed worktree** runs in a fresh checkout on `openclaw/<name>`. The setup runbook adopts it in place: it switches the checkout to the ticket branch and registers it through `alignfirst workspace setup`. Adoption preserves external deletion ownership; run teardown before OpenClaw archives/deletes it, unless the user explicitly transfers that ownership.
-
-The working session identifies the conversation with `session_status`, whose key also addresses the completion wake. The report of a background run returns to the same conversation. [`openclaw-context-engineering.md`](./openclaw-context-engineering.md#webchat-surface) records the gateway facts behind these rules.
-
-## Companion-backed projects
-
-A managed project can keep its AlignFirst files in a companion directory, outside its repository. The seed creates `~/.alignfirst/companions/`. The entire service `~/.alignfirst/` tree, including the AlignFirst settings and future descendants, stays service-owned and writable without immutable or append-only flags. The assistant registers a project in the companion registry there with `alignfirst companion register`, and unregisters it with `alignfirst companion unregister` before removing the project. The playbook reads each file's location from `alignfirst config --json`; `alignfirst project status` remains in project removal. Both platforms directly prepare through `alignfirst workspace`, using the selected merged configuration's recipe or protocol-ready defaults. Companions may supply the complete recipe and external runtime; local placement alone requires ignored checkout runtime storage. Companion plans resolve directly from each worktree without a link. The authorized `work-files-setup` guide topic runs before ticket or session effects when effective plans are missing or project-tracked, leaving old project content untouched without copying it. See [companion-directories.md](../companion-directories.md).
+The Control UI and the desktop and mobile apps are clients of one gateway surface, `webchat`. The user creates each conversation, so no plugin is involved: no starter, no handoff, no `message` tool. An app conversation is a working session that follows the `codingAgent` conversation model on OpenClaw's machinery, and the templates share that text through `{{#conversation}}` blocks. [OpenClaw Webchat Surface](./openclaw-webchat.md) holds the gateway facts behind it.
 
 ## A coding agent as the assistant
 
-The same templates serve a second platform, `codingAgent`: a Claude Code, Codex, Antigravity, Grok Build or persistent Pi session acting as the assistant. Each of its tasks belongs to one project, by default the repository where the session started. `alignfirst assistant guide` derives the platform from the assistant's harness at each invocation: `openclaw` under OpenClaw's exec runtime (`OPENCLAW_SHELL=exec`), `codingAgent` when it detects a coding agent. Each template keeps context-specific paragraphs in fact blocks such as `{{#oc}}`, `{{#ocThread}}`, `{{#conversation}}` and `{{#codingAgent}}`. The `codingAgent` playbook has no surface or thread, and uses the project inventory in `project-lifecycle` only; the `alassistant` skill starts it. [Shared templates](./writing-instructions-for-openclaw.md#shared-templates) gives the authoring rules, and the setup guide's [`coding-agent-assistant`](../../packages/alignfirst/templates/setup/topics/coding-agent-assistant.md) topic, printed by `alignfirst setup guide coding-agent-assistant`, the installation.
+The same templates serve a second platform, `codingAgent`: a Claude Code, Codex, Pi, Antigravity or Grok Build session acting as the assistant. `alignfirst assistant guide` derives the platform from the assistant's harness at each invocation ([The Guide Render](../assistant-architecture.md#the-guide-render)). The setup topic `coding-agent-assistant` installs it.
 
-## Reading order for maintainers
+## Where to read next
 
-- [`openclaw-plugin.md`](./openclaw-plugin.md) — what the plugin is for, the principles that bound it, and what was tried and dropped. Read this before changing how a thread starts.
-- [`openclaw-context-engineering.md`](./openclaw-context-engineering.md) — what OpenClaw auto-loads, the surface/session/subagent model, Discord thread routing, debug env vars. Read this first before touching layer 1 or 2.
-- [`writing-instructions-for-openclaw.md`](./writing-instructions-for-openclaw.md) — heuristics for authoring layer 1 / layer 2 files so they survive a hot model and the test suite.
-- [`running-openclaw-tests.md`](./running-openclaw-tests.md) — setup, credentials, scenario selection, fixtures, artifacts, and maintenance notes.
-- [`openclaw-test-architecture.md`](./openclaw-test-architecture.md) — the harness internals (topology, Dockerfiles, mocked CLIs, scenarios, artifacts, judge).
-
-## Running the suite
-
-[Running the OpenClaw Tests](./running-openclaw-tests.md) is the operator guide for the AlignFirst Assistant harness. It covers setup, safe artifact handling, representative scenario selection, justified coverage expansion, and the ticket-id convention.
+- [AlignFirst Service OpenClaw Plugin](./openclaw-plugin.md) — why the plugin exists, what bounds it, and the approaches it rejected.
+- [OpenClaw Context Engineering](./openclaw-context-engineering.md) — what OpenClaw loads, routes and delivers.
+- [Assistant Templates](../assistant-templates.md) and [Writing Instructions for OpenClaw](./writing-instructions-for-openclaw.md) — the structure and the wording of the guides.
+- [Running the OpenClaw Tests](./running-openclaw-tests.md) — the harness `openclaw-assistant-tests/`: setup, scenario selection and the offline suites.
+- [OpenClaw Test Harness Architecture](./openclaw-test-architecture.md) — the internals and the results of the harness.
+- [Upgrading OpenClaw](./upgrading-openclaw.md) — the move to a new OpenClaw release.
 
 ## Deployment
 
-The [`alignfirst-openclaw-setup`](../../skills/alignfirst-openclaw-setup/SKILL.md) skill owns creation
-and deployment. It assembles a version-controlled admin repository from a common base plus one channel
-overlay, one coding-agent overlay and the optional dev-server gateway. The generated runbooks derive
-configuration from the installed OpenClaw version, keep secrets outside git, and prepare managed
-projects through the complete AlignFirst Assistant contract.
-
-### Native-directory selection
-
-Ordinary developer setup omits `configDir` to inherit the caller's native directory variable unless profile `env`/`unset` changes it. Deployments instead require null or a string for every enabled coding profile and enabled explicit quota source. Generated service defaults use null, removing `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR` so native defaults apply. Custom strings resolve and set the variable; even a string naming the default path remains an explicit selection.
-
-The inventory maps null to the native default beneath the service home and always emits an absolute filesystem path. Authentication/status, configuration/trust, package installation, readiness and update/recovery commands must read mode from the relevant named profile/quota settings, then unset or set the variable after login-shell initialization. Filesystem operations retain the inventory path. Stores deduplicated by path may still need different native invocation modes; coding and explicit quota selections remain independent.
-
-Pi rendering separates `PI_CONFIG_DIR_JSON` (raw JSON null or an encoded string) from `PI_CONFIG_DIR_DISPLAY` (human-facing text). `PI_QUOTA_JSON` is a raw JSON object, with a null/string directory for an enabled native source or only `{"source":"none"}`. These typed values are substituted without surrounding quotes; `PI_CONFIG_DIR` is obsolete.
-
-Confirm the intended mode before changing an existing string. Upgrade the CLI, inventory/policy helpers, settings and matching runbooks together through controlled maintenance; no settings conversion is automatic. On macOS, explicitly setting Claude's default path can select different Keychain credentials from leaving the variable unset. A null reset affects only directory routing, not HOME, PATH or API-key precedence; it includes no login or credential transfer. Authenticate under the same effective environment and cwd as the selected child or quota source.
+The setup skill assembles a version-controlled admin repository from a common base, one channel overlay, one coding-agent overlay and the optional dev-server gateway. The coding-agent overlays cover Claude Code, Codex and Pi, and the inventory helper of a deployment rejects Antigravity and Grok Build (`base/infra/openclaw/deployment-profiles.mjs` in the template). The skill and its runbooks are the reference of a deployment: the native directories, the hardening, the Pi authentication exception.
 
 ### Pi deployment gate
 
-Pi deployment templates install the latest stable Pi on both Slack and Discord. Native deployment acceptance was not rerun for the dependency upgrade recorded in [Pi Extensions](../pi-extensions.md#supported-and-tested-baseline). The earlier credential-policy blocker was resolved by explicit approval of one exception: `<agent-dir>/auth.json` remains private, service-owned and writable/replaceable, including adjacent locking, for normal native OAuth login and automatic credential/refresh-token renewal. It can also declare executable API-key commands. Another process under that UID can persist a command for later Pi execution with the account's privileges. This is account-level persistence, not administrator privilege escalation. Permissions cannot distinguish native renewal from other same-UID writers.
+`npm run test:openclaw-templates` checks the deployment templates offline, after a build of `alignfirst`. It renders three combinations of coding agent and surface. It checks the script syntax, the validation by the real CLI, the default, custom and multi-profile inventories, and the idempotence of the JSON and managed blocks.
 
-Outside the writable service `~/.alignfirst/` tree, all other managed instructions, settings/resource declarations, extensions, skills, npm/git package trees, native `bin` helpers, trust and path anchors retain controlled-maintenance protection. Root-owned sticky writable native anchors permit auth/session/cache writes without permitting replacement of root-owned managed entries. Do not freeze the whole native directory. Project trust governs discovery, not an OS sandbox or protection against project changes. Record one manually approved dedicated project/worktree parent; never silently trust the entire projects root.
+Privileged and native commands are stand-ins that journal each call, with the resulting owner, mode and immutable flag. In the runbooks fixture, a guard module preloaded into every Node process fakes ownership and immutability. A run of the pinned Pi uses fake credentials, disposable state and no network. It proves the startup without a model, the discovery of reserved resources and the credential writes beside read-only resources. The maintenance fixtures cover success, failure, signals, partial unlock, snapshot restoration and backup mapping. The runtime fixtures cover the Node selection of the launcher and of the project tools.
 
-The protected launcher derives the Pi entry and Node requirement from the installed npm package metadata and execs `/usr/bin/node` with its protected CLI entry, preserving cwd, arguments, environment and project PATH. Packaged subagents reuse `process.execPath`. Both installed inventory/policy helpers run from root-owned `/opt/<service-user>/libexec`, not the mutable seed. They inventory all child and optional quota stores, reject ambiguous paths, aliases/overlaps and escaping package links, and retain resolved pre-unlock inventories for failure restoration. Native backup/recovery uses private explicit destination mappings and exact replacement, not a merge of executable trees. See the [deployment gate](../../skills/alignfirst-openclaw-setup/SKILL.md#deployment-gate) of the `alignfirst-openclaw-setup` skill and generated runbooks.
-
-After building `alignfirst`, run `npm run test:openclaw-templates`. The stdlib suite renders each agent on one surface, alternating the gateway and work-files options, and checks script syntax, real AlignFirst validation, default/custom and multi-profile inventory, JSON and managed-block idempotence. Privileged and native commands are stand-ins that journal each call and the resulting owner, mode and immutable flag; the tests assert on that journal. They are POSIX shell scripts, except `install` and the maintenance `runuser`, which are Node scripts. In the runbooks fixture, `install` runs under the Node permission guard; the shell stand-ins do not. A pinned Pi run, with fake credentials, disposable state and network rejection, proves no-model startup, reserved resource discovery and credential writes beside read-only resources. Maintenance fixtures cover success, failure, signals, partial unlock, snapshot restoration and backup mapping. Runtime fixtures prove launcher and project-tool Node selection. These observations do not certify kernel ownership/immutable enforcement or real containment.
-
-OpenClaw remains the assistant's persistent harness and needs no Pi extension to delegate. With `@alignfirst/pi-jobs`, a Pi coding child now keeps running while its background jobs run: the [harness loop](../pi-extensions.md#harness-protocol) supersedes B7's in-Pi hold. Real service-user enforcement, OAuth login/renewal, reboot, recovery and channel-conversation acceptance remain unexecuted by this template work.
+This evidence certifies neither the kernel's enforcement of ownership and immutable flags, nor real containment. Service-user enforcement, OAuth login and renewal, reboot, recovery and acceptance in a channel conversation must still run on a deployment host.

@@ -261,6 +261,8 @@ describe("OpenClaw external-plugin gateway", () => {
           threadId,
           parentConversationId: project.id,
           accountId: fixture.channelId,
+          // The immediate dispatch must claim before recovery: a dispatch that inherits the tool
+          // turn's closed asynchronous scope fails, and a recovery attempt would hide it.
           attemptCount: 1,
           claimedBy: { sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/u) },
         });

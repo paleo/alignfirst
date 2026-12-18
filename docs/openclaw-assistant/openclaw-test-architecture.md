@@ -84,7 +84,7 @@ The mocks are [external plugins](./openclaw-context-engineering.md#external-plug
 
 ## Webchat surface
 
-`webchat` is the surface of the OpenClaw apps. It is a reserved `--channel` ID, included in `all`, and no channel plugin serves it. The driver, `ctx.webchat` (`src/webchat.ts`), runs `openclaw gateway call` in the gateway container through the exec RPC, with the methods the apps use. A reply is read from the session history after the send. The driver records every session key it touched, so the transcript dump covers the app turns. [OpenClaw Context Engineering](./openclaw-context-engineering.md#webchat-surface) holds the gateway facts.
+`webchat` is the surface of the OpenClaw apps. It is a reserved `--channel` ID, included in `all`, and no channel plugin serves it. The driver, `ctx.webchat` (`src/webchat.ts`), runs `openclaw gateway call` in the gateway container through the exec RPC, with the methods the apps use. A reply is read from the session history after the send. The driver records every session key it touched, so the transcript dump covers the app turns. [OpenClaw Webchat Surface](./openclaw-webchat.md) holds the gateway facts.
 
 A scenario declares the surfaces it supports; the [package README](../../packages/openclaw-test/README.md#scenarios) states the rule.
 

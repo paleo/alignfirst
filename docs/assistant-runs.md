@@ -46,7 +46,7 @@ The CLI knows the role of a non-interactive run from its environment. It keeps n
 | Delegated coding agent | Refused | Refused | Refused | The CLI, from `ALIGNFIRST_DELEGATED_AGENT=1` |
 | OpenClaw session | Prints the OpenClaw routes | Not served | Refused | The CLI, from the `openclaw` harness |
 
-The CLI cannot tell an interactive dispatcher from another interactive session. For an interactive session, the role therefore rests on the guides: see ["Entry guide, playbook, entry topics"](openclaw-assistant/writing-instructions-for-openclaw.md#entry-guide-playbook-entry-topics).
+The CLI cannot tell an interactive dispatcher from another interactive session. For an interactive session, the role therefore rests on the guides: see ["Entry guide, playbook, entry topics"](assistant-templates.md#entry-guide-playbook-entry-topics).
 
 `main` runs `assertNotDelegatedAgent`, then `assertMayStartAssistant` (`src/delegated-agent.ts`), before it parses the arguments.
 
