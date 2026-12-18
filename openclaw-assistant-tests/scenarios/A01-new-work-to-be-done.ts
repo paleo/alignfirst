@@ -17,11 +17,11 @@ const TICKET_ID = "ABC-010";
 const PROJECT = "nimbus";
 
 /**
- * Work intent with no ticket. The channel session opens a thread whose starter
- * names the project and asks for the missing details, then stops. The user's
- * answer lands in the thread, waking the session that owns the work: it posts
- * the setup signal, sets up the workspace (the `[WORKSPACE]` banner), and
- * delegates — with no second go-ahead, since the answer itself is the request.
+ * Work intent with no ticket. The channel session opens a thread whose starter names the project
+ * and asks for the missing details, then stops. The user's answer lands in the thread, waking the
+ * session that owns the work: it posts the setup signal, sets up the workspace (the `[WORKSPACE]`
+ * banner), and delegates — with no second go-ahead, since the answer itself is the request. A01
+ * lacks a task description and A18 carries a complete detailed request, so they stay separate.
  */
 export default async function projectDetectionStarter(ctx: ScenarioContext): Promise<void> {
   ctx.log(`channel: ${ctx.channel}, conversationId: ${ctx.conversationId}`);

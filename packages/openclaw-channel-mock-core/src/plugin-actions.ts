@@ -110,7 +110,9 @@ function parseScopeShape(
   return options.bareIsThread ? { threadId: raw } : { conversationId: raw };
 }
 
-// Canonical destination fallback — `to` first, then `target`, then legacy `channelId`.
+// Canonical destination fallback — `to` first, then `target`, then legacy `channelId`. OpenClaw's
+// `normalizeMessageActionInput` runs before a `"to"`-mode handler: it folds `channelId` and
+// `target` into `to` and deletes `channelId`.
 function resolveDestination(params: Record<string, unknown>): string | undefined {
   const explicitTo = readStringParam(params, "to");
   if (explicitTo) {
@@ -315,7 +317,8 @@ export function createChannelMockMessageActions(params: {
         }
         case "thread-reply": {
           // Real Discord addresses a thread by its own id: `threadId` alone is a complete
-          // destination (see the `thread-reply` delivery alias below).
+          // destination (see the `thread-reply` delivery alias below). It reads `threadName` for
+          // `send` only, so a rename rides on `send` (`applyThreadRename`), never here.
           const threadId = readStringParam(actionParams, "threadId");
           const text = readSendText(actionParams);
           if (!threadId) {

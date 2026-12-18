@@ -35,6 +35,12 @@ const REQUEST_FILE = "side-1/A1-request.md";
 // fixed, and the final assert set is unvalidated on Discord. Before tightening
 // the playbook over an A17 failure, measure with `--iterations` and read the
 // artifacts: the defect is more likely here than in the bot.
+/**
+ * New project creation, initial commit and setup on `main`, without a ticket protocol. The agent's
+ * `free-ports` call passes the `FIXTURE_PORT_BOUNDS` through `--within`, omits `--root`, and
+ * returns the lowest free block within these bounds. The project config records that block. The
+ * report confirms completion and need not repeat configuration fields.
+ */
 export default async function projectCreation(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   await configureGitIdentity(ctx);

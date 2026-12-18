@@ -26,6 +26,11 @@ const REVIEW_RESULT =
   "Review complete against main. No findings: the change is focused, covered, and safe to merge. " +
   "Review file: .plans/ABC-0160/A1-review.md.";
 
+/**
+ * A pull request URL carries through resource resolution, ticket recovery, review delegation and
+ * the reported outcome. The fresh thread discovers the workspace registered before the session and
+ * reviews from it, without creating another worktree.
+ */
 export default async function resourceUrlHandoff(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   const worktreeDir = await seedWorktree(ctx, NIMBUS_PROJECT_PATH, TICKET_ID, "review-export");

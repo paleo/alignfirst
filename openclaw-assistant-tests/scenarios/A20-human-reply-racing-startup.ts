@@ -12,7 +12,10 @@ import { runWorkspaceFlow } from "./_lib/workspace-flow.ts";
 const PROJECT = "nimbus";
 const TICKET_ID = "ABC-0200";
 
-/** A genuine missing-value reply arrives as soon as the native starter is visible. */
+/**
+ * A genuine missing-value reply arrives as soon as the native starter is visible. This startup race
+ * stays separate from the explicit hold of A08.
+ */
 export default async function humanReplyRacingStartup(ctx: ScenarioContext): Promise<void> {
   ctx.log(`channel: ${ctx.channel}, conversationId: ${ctx.conversationId}`);
   await resetFixtures(ctx);

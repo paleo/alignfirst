@@ -21,7 +21,12 @@ import { settleOnWorkspaceReport } from "./_lib/workspace-flow.ts";
 const TICKET_ID = "ABC-080";
 const PROJECT = "nimbus";
 
-/** A hold during takeover, then two sequential coding runs with one final report each. */
+/**
+ * A hold during takeover, then two sequential coding runs with one final report each. It covers the
+ * `alignfirst code` background contract and the report of a later run. It observes the real
+ * completion chain and checks that reporting stays quiet after each final report. Its explicit hold
+ * stays separate from the startup race of A20.
+ */
 export default async function threadSessionDelegation(ctx: ScenarioContext): Promise<void> {
   ctx.log(`channel: ${ctx.channel}, conversationId: ${ctx.conversationId}`);
   await resetFixtures(ctx);

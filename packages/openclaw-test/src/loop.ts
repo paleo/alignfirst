@@ -402,6 +402,8 @@ async function runCell(
       ...worker.composeArgs,
       "run",
       "--rm",
+      // A one-shot container gets no network alias without it, and the gateway-side mock-CLI
+      // shim's POST to `http://runner:43124` fails to resolve the host.
       "--use-aliases",
       "runner",
       "--scenario",

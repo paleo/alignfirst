@@ -21,6 +21,12 @@ import { bootstrapThreadFromChannel, sendInThread } from "./_lib/thread-bootstra
 const PROJECT = "nimbus";
 const TICKET_ID = "ABC-0130";
 
+/**
+ * A removal request first shows the exact paths and waits for confirmation. Removing the dirty
+ * worktree fails, and every path and the project config survive. After cleanup and an explicit
+ * reconfirmation, the retry removes the linked worktree before the main one, then refreshes the
+ * project inventory. An unrelated sibling directory survives throughout.
+ */
 export default async function projectRemovalFailure(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   const fixture = await seedRemovalFixture(ctx, TICKET_ID, true);

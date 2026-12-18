@@ -15,6 +15,11 @@ import { runWorkspaceFlow } from "./_lib/workspace-flow.ts";
 const PROJECT = "nimbus";
 const TICKET_ID = "ABC-0100";
 
+/**
+ * With one listed project, a request with a ticket and no project selects it automatically. A04,
+ * A10 and A15 keep separate fresh conversations because absent-project inference depends on both
+ * the initial message and the inventory.
+ */
 export default async function soleProjectInference(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   await ctx.execInGateway(["rm", "-rf", LUMEN_PROJECT_PATH, ORION_PROJECT_PATH]);

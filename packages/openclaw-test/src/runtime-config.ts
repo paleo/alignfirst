@@ -73,6 +73,7 @@ function configRoot(projectDir: string): string {
   const appRoot = join(stateHome, "openclaw-test");
   const root = join(appRoot, key);
   const physicalRoot = physicalPath(root);
+  // A rendered config holds expanded secrets: keep it out of build contexts and outputs.
   const privatePaths = [
     projectDir,
     process.env.OPENCLAW_TEST_PACKAGE_DIR,

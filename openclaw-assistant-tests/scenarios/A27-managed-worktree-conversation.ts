@@ -25,7 +25,8 @@ const READY_RE = /\b(?:ready|prête?)\b/i;
 /**
  * A conversation created on a fresh OpenClaw managed worktree of `nimbus`: the working session takes
  * the project from the worktree, switches it to a new ticket branch without asking, registers it
- * with the project's workspace tooling, and stops at the `[WORKSPACE]` banner.
+ * with the project's workspace tooling, and stops at the `[WORKSPACE]` banner. It creates no
+ * sibling worktree and launches no coding protocol. The workspace status is `ready`.
  */
 export default async function managedWorktreeConversation(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
