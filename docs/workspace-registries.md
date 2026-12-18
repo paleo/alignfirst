@@ -99,7 +99,7 @@ Entering `active` draws a new generation. A cleanup captures it, so a stale clea
 
 1. **Claim.** Under the lock, verify the captured registration, then publish `cleanupOwner` and `cleanupPending`. Recover a dead preparation or startup claim; a live one refuses, even when the checkout is gone.
 2. **Stop.** In an existing target with a recorded run, run a `dev down --retain-cleanup` child. Then stop any recorded PID still alive. A stop failure fails the cleanup, after that fallback.
-3. **Purge.** Run the target's purge recipe. For a missing target with a manifest recipe, run main's recipe from main, with the missing target's identity. Without one, release the target and report the skipped purge on stderr.
+3. **Purge.** Run the target's purge recipe. For a missing target with a manifest recipe, run main's recipe from main, with the missing target's identity. When that recipe declares no purge, release the target and report the skipped purge on stderr.
 4. **Settle.** Under the lock, remove the run record, then the workspace entry. With companion placement, the runtime becomes `retained` for `teardown`, `deletionPending` otherwise.
 5. **Delete.** `remove` deletes the Git worktree, then disposes of the runtime. `prune` disposes of the runtime, then runs `git worktree prune`.
 

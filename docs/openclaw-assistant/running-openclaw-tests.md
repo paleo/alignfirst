@@ -88,6 +88,8 @@ Unique tags isolate names, not CPU, memory, disk or build cache. Agree on a reso
 
 Each scenario starts by running `openclaw-assistant-tests/scripts/reset-fixture.mjs` in the gateway. It materializes three Git repositories from `projects-fixture/template/`: `nimbus` and `lumen` under `/home/assistant/projects`, and `orion` under `/home/assistant/projects/external-projects`. It also creates the empty `external-projects/` and `lifecycle-projects/` directories, whose policy is in the "Projects" section of `workspace/AGENTS.md`. Each project gets its own port block (`openclaw-assistant-tests/scripts/fixture-personalization.ts`).
 
+Before deleting the previous tree, the reset cleans up each project while its workspace recipes still exist: it prunes the orphaned workspaces, stops every dev server, tears down each named workspace, then prunes again. A failed step aborts the reset and keeps the tree and its state for diagnosis.
+
 A24 and A25 then convert `nimbus` into a project without workspace tooling (`openclaw-assistant-tests/scripts/lightweight-fixture.ts`).
 
 A managed worktree of a `webchat` conversation lives in the gateway's state directory, outside the shared fixture volume. A scenario reads it through `ctx.execInGateway`.

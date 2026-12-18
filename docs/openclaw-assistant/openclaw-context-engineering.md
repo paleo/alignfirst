@@ -12,7 +12,9 @@ OpenClaw is an external system. This document holds the facts of it that the Ali
 
 ## What a turn loads
 
-OpenClaw injects the top-level bootstrap files of `~/.openclaw/workspace/` into the system prompt of every turn. `AGENTS.md` is required. `WORKSPACE_BOOTSTRAP_FILENAMES` (`src/agents/workspace-bootstrap-policy.ts`) lists the optional ones, such as `SOUL.md`, `IDENTITY.md` and `USER.md`. A file of a subdirectory is never injected, and a Markdown link to it is only a hint. The `bootstrap-extra-files` hook can force-load another file, but only under a recognized bootstrap name.
+OpenClaw injects the top-level bootstrap files of the configured agent workspace into the system prompt. The harness and the seed set that workspace to `~/.openclaw/workspace/` and keep the default `agents.defaults.contextInjection: "always"`, which injects the files on every turn. `continuation-skip` skips them on continuation turns, and `never` turns injection off. A session that runs in another folder, such as a managed worktree, also gets that folder's `AGENTS.md` as project context.
+
+`AGENTS.md` is required. `WORKSPACE_BOOTSTRAP_FILENAMES` (`src/agents/workspace-bootstrap-policy.ts`) lists the optional ones, such as `SOUL.md`, `IDENTITY.md` and `USER.md`. A file of a subdirectory is never injected, and a Markdown link to it is only a hint. The `bootstrap-extra-files` hook can force-load another file, but only under a recognized bootstrap name.
 
 Some sessions get a subset (`filterBootstrapFilesForSession` in `src/agents/workspace.ts`). A spawned subagent receives only `AGENTS.md`, and a cron session `AGENTS.md`, `SOUL.md`, `IDENTITY.md` and `USER.md`. Subagent, cron, group and channel sessions drop the root `MEMORY.md`.
 
@@ -100,7 +102,7 @@ The harness and the seed also turn off Tool Search and Code Mode, which could hi
 
 ## Debugging: see what the model actually receives
 
-A transcript records only part of the prompt. Environment variables of the gateway capture the rest. Set them in a drop-in such as `openclaw-gateway.service.d/debug.conf` for a `systemd --user` gateway, and in `.env.local` or on the `gateway` service for the harness.
+A transcript records only part of the prompt. Environment variables of the gateway capture the rest. Set them in a drop-in such as `openclaw-gateway.service.d/debug.conf` for a `systemd --user` gateway. In the harness, only `OPENCLAW_RAW_STREAM` passes from `.env.local` to the gateway: add any other variable to the `environment` of the `gateway` service in `openclaw-assistant-tests/docker-compose.yml`.
 
 | Variable | Captures | Output |
 | --- | --- | --- |

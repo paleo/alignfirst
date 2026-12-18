@@ -49,10 +49,12 @@ These rules span the commands:
 flowchart TD
   call["Call"] --> mode{"Store mode?"}
   mode -- no --> launched["Runs in the launched release, which checks the pins"]
-  mode -- yes --> target["Target: the running version for a respawn; else the project pin, the machine pin, the default release when redirected, the running version"]
+  mode -- yes --> target["Target: the running version for a respawn; else the project pin (except for skills), the machine pin, the default release when redirected, the running version"]
   target --> differs{"Target differs from the running version, or redirected?"}
   differs -- no --> launched
-  differs -- yes --> present{"Target in the store?"}
+  differs -- yes --> presplit{"setup guide or setup status, and the target predates 0.28.0?"}
+  presplit -- yes --> launched
+  presplit -- no --> present{"Target in the store?"}
   present -- yes --> handover["Hands over to the target"]
   present -- no --> add["Adds the target"]
   add -- added --> handover

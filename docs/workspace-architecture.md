@@ -57,6 +57,8 @@ A hook runs a project command through `command-executor.ts`, with the phase cont
 
 Each target uses its own recipe: the branch checked out there defines its commands, cwd and ports. A target whose checkout is gone has no recipe, so its purge runs main's recipe with the missing target's identity.
 
+The registry keeps where each target's manifest came from, the project or its companion directory. Every lifecycle step compares the selected manifest with that source (`assertWorkspaceRecipe`) and refuses a missing manifest or a change of placement; a change of extension, between `.json` and `.jsonc`, passes. The purge of a missing target therefore requires main to select its manifest from the same placement.
+
 ## Internal children
 
 The kernel delegates some steps to a child process of the installed CLI, built by `installedCliCommand` ([`invocation.ts`](../packages/workspace/src/invocation.ts)). The child runs in the parent's release, never through a package runner ([CLI Installation](cli-installation.md#contract-between-releases)).

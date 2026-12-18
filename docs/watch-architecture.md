@@ -38,7 +38,7 @@ flowchart LR
 
 A source maps the output of its CLI to one of four readings: an issue, a PR/MR, a list or a command output. The readings are the only boundary between the platforms and the rest: `compareReading` is pure and knows no platform. A new platform adds a file under `src/watch/sources/` and reuses the readings.
 
-A snapshot holds what the next comparison needs, never the full content of an issue or a PR/MR. Likewise, an event names what changed, never the content: the session reads the details with the platform CLI.
+A snapshot holds what the next comparison needs, never the full content of an issue or a PR/MR. Likewise, a platform event names what changed, never the body: the session reads the details with the platform CLI. A command watch's `changed` event carries an excerpt of the added, then the removed lines, at most 10 lines and 1,000 characters, or the judge's summary.
 
 Any failure of the CLI, of its output or of the judge is a failed poll, which keeps the snapshot.
 
@@ -48,7 +48,7 @@ A platform CLI runs from the directory where `watch add` ran, with the environme
 
 A command watch added with `--judge` reports a changed output only when a one-shot coding agent finds that the change meets the condition. The judge runs only when the output differs from the snapshot, so each change costs one run.
 
-The prompt carries untrusted command output. `runOneShot` therefore runs the agent with `RunConfig.restrictTools`: as few tools as each harness reliably allows. Each adapter of `src/code/` sets its own flags. What remains:
+The prompt carries untrusted command output. `runOneShot` therefore runs the agent with `RunConfig.restrictTools`: as few tools as each harness reliably allows. It also turns `skipPermissions` off and passes no extra directory, whatever the profile sets for a normal launch. Each adapter of `src/code/` sets its own flags. What remains:
 
 | Harness | What remains |
 | --- | --- |

@@ -81,7 +81,7 @@ A live claim refuses a registration and a workspace admission. Admission also fa
 
 ## Configuration report
 
-`alignfirst config --json` prints the layout as a `ConfigReport` (`src/commands/config.ts`). It is the contract of every reader outside the process. A reader inside the process calls `readConfigReport` or `reportDirectory` instead of a subprocess. The report executes no command, reads no inherited environment value and creates no storage.
+`alignfirst config --json` prints the layout as a `ConfigReport` (`src/commands/config.ts`). It is the contract of every reader outside the process. A reader inside the process calls `readConfigReport` or `reportDirectory` instead of a subprocess. The report runs only Git, to find the repository and its main worktree, and no configured project command. It reads no inherited environment value itself and creates no storage.
 
 `config --json <dir>...` reports several directories in one process. A failing directory yields an `error` entry, and the exit code stays 0. The project scan of `alignfirst project` reads these per-directory reports.
 

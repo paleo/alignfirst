@@ -15,14 +15,16 @@ The dev commands share one start pipeline in [`dev-server.ts`](../packages/works
 
 | Step | What happens |
 | --- | --- |
-| 1. Already running | `up` reports the running server and returns; a foreground `dev` attaches to it. `--restart` stops it instead. |
-| 2. Settings | A real start resolves the concurrency cap and, through the host, the maximum duration. |
-| 3. Startup claim | The worktree's claim in `dev-startups.json`, held until the end of the start |
+| 1. Already running | `up` reports the running server and returns; a foreground `dev` attaches to it. `--restart` skips this step. |
+| 2. Settings and admission | A real start resolves the concurrency cap and, through the host, the maximum duration. Admission checks the recipe, cleanup and readiness of the workspace. |
+| 3. Startup claim | The worktree's claim in `dev-startups.json`, held until the end of the start. Under it, `--restart` stops the running server, so a refused restart leaves it running. |
 | 4. Implicit `dev setup` | Ports, run files, then the `setup` hook when it has not succeeded yet |
 | 5. Cap | At the cap, the start fails, or `--evict` stops the oldest live environments. |
 | 6. Port check | A stale holder from this worktree is stopped; a foreign holder fails the start. |
 | 7. Spawn | Services start in array order; then every spawn service awaits its ready log. |
 | 8. Register | The run enters `dev-servers.json`; a time-limited run launches its watchdog. |
+
+A start rewrites the existing run files only when their basis changed: the ports and the fingerprints of the declared inputs, stored as `runFilesWrittenWith` on the workspace entry. Otherwise a hand edit survives. `writeRunFiles` clears the basis before the batch and stores it after the last file, so the next start rewrites an interrupted batch. An explicit `dev setup` always rewrites.
 
 Any failure from step 7 on rolls the start back. The rollback first marks the run `cleanupPending`, creating its record when registration was never reached. It then stops what started, with a fresh cancellation lifetime, and removes the record on success.
 

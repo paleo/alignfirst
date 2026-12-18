@@ -431,7 +431,11 @@ function enterWorktree(worktree: string, kernel: Kernel): void {
 }
 
 function printCdHint(worktree: string, output: WorkspaceOutput): void {
-  output.text(`Now run: cd '${worktree}'`);
+  output.text(`Now run: cd ${shellQuote(worktree)}`);
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 type SetupCommand = Extract<WorkspaceCommand, { kind: "setup" }>;

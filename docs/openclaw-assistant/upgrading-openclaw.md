@@ -68,7 +68,7 @@ The official plugins require the OpenClaw version they ship with, so the Dockerf
 
 Match the Zod development and peer pins of mock-core to the host. Test the public plugin config schema from packed packages. `npm ls zod typebox --all` verifies that the mocks and OpenClaw [share one Zod instance](../../packages/openclaw-channel-mock-core/README.md).
 
-Then rebuild the harness image with `npm run env:build` in `openclaw-assistant-tests/`, when its shared base tag is yours alone. On a shared Docker daemon, follow [Shared-daemon isolation](./running-openclaw-tests.md#shared-daemon-isolation) instead.
+Then rebuild the harness image with `npm run env:build` in `openclaw-assistant-tests/`, when its shared base tag is yours alone. On a shared Docker daemon, follow [Shared-daemon isolation](./running-openclaw-tests.md#shared-daemon-isolation) instead, and keep its private image, Compose project and environment for the rest of this procedure. Doctor then runs on `"$OPENCLAW_TEST_CONSUMER_IMAGE"`, and the gateway starts with the raw Compose `up` of its step 5 and answers as `"$project-gateway-1"`. Never run `env:up` or `env:down` on that route: `env:down` stops every worker project named after the consumer directory, other users' projects included.
 
 Before any model-driven scenario, run the [deterministic gateway suite](./running-openclaw-tests.md#deterministic-gateway-suite) against the new host. A plugin that imports proves none of the handoff contracts that the suite combines.
 
@@ -121,7 +121,7 @@ No scenario is run, by the policy of [`ASSISTANTS.md`](../../ASSISTANTS.md#openc
 - Reply delivery: the starter retry (A21) or later reports (A08).
 - Session events or turn queuing: background completion (A08 on Slack, A26 on webchat) or the takeover race (A20).
 
-Then stop the stack:
+Then stop the stack. On a shared daemon, tear down only your project instead, as step 6 of the isolation procedure does.
 
 ```sh
 npm run env:down

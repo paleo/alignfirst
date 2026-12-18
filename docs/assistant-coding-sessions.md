@@ -49,7 +49,7 @@ flowchart LR
 
 The work-files gate is `checkEffectivePlans`, the check of `alignfirst plans check`. The guards check the session records, and reading the records seals the stale ones. A resume reads them before the profile selection, since it keeps the recorded profile. The guards refuse a resume of a running session or on another agent, and a protocol run beside another one in the same worktree or on the same ticket. The model resolution comes after the session file, so a catalog failure is recorded in it.
 
-The CLI creates a missing companion before the spawn, and adds it to the sandbox of the agent as an extra folder: see [Companion Directories](companion-directories.md).
+The CLI creates a missing companion before the spawn ([Companion Directories](companion-directories.md)). In normal permission mode, `sandboxDirectories` adds it to the agent's sandbox as an extra folder. Pi and a `skipPermissions` launch get no extra folder. Grok Build takes it only on a new session, and refuses a companion beside the working directory before the ticket opens. Under Antigravity, a linked worktree also adds its Git common directory, and any extra folder puts the working directory at the top of the prompt.
 
 ## The Child Environment
 
@@ -119,7 +119,7 @@ Grok Build's message events may repeat the text of a turn, so only its final `re
 
 Grok Build and Antigravity take the prompt as text, even when it starts with a slash command. Pi fails a run whose prompt it handled as a command.
 
-A resume checks the native session ID that the agent reports, and the runner stops a child whose ID differs before the prompt runs. On an unknown `--conversation`, Antigravity starts a new conversation instead of failing. Its different ID arrives at `init`, before the model is called, so the same guard stops it. An unknown Grok Build ID fails without starting a new conversation.
+A resume checks the native session ID that the agent reports, and the runner stops a child whose ID is missing or differs as soon as it reads it. Most adapters receive the prompt at spawn, so the prompt may have started by then. Pi reports its ID in answer to `get_state`, and the runner sends the prompt only after that check. On an unknown `--conversation`, Antigravity starts a new conversation instead of failing. Its different ID arrives at `init`, before the model is called, so the same guard stops it early. An unknown Grok Build ID fails without starting a new conversation.
 
 Grok Build 2.0.21 was checked live through `alignfirst code` on 2026-12-15: a new run, a resume, an authentication failure and a background wake. Pi's support is in [Pi Extensions](pi-extensions.md#supported-and-tested-baseline).
 
