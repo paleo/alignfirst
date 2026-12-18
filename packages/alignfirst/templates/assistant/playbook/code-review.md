@@ -26,7 +26,7 @@ The PR/MR review sequence:
 
 1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description).
 2. Set up or reuse a workspace on the source branch (`{{GUIDE}} project-workspace-setup`).
-3. Run the `review` protocol with the target branch's fetched remote ref as base, such as `origin/develop`. Do not fix anything unless the user explicitly asks.
+3. Run the `review` protocol with the target branch's fetched remote ref as base, such as `origin/develop`: the local branch may be stale. Do not fix anything unless the user explicitly asks.
 4. Post the review file's findings on the PR/MR — a review request on a PR/MR implies the comments; no confirmation needed. One comment per finding, anchored at the file and line where the diff shows the related code — take the time to locate each one. One general comment for findings with no precise spot. Post yourself via the platform CLI, or delegate to the agent when navigating a huge PR would flood your context.
 5. End the turn on a one-line report: the comment count and a few words on the overall outcome (e.g. "Posted 6 comments on the MR — solid branch, two real bugs.").
 
