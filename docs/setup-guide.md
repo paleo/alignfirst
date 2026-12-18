@@ -51,7 +51,7 @@ Changing the snippet's wording turns the section of every existing project into 
 
 ## Other Guide Templates
 
-`alignfirst assistant guide` and `alignfirst watch --guide` render their own templates, with blocks: see [AlignFirst Assistant Architecture](assistant-architecture.md) and [Watch Architecture](watch-architecture.md#the-guide).
+`alignfirst assistant guide` and `alignfirst watch --guide` render their own templates, with blocks: see [AlignFirst Assistant Architecture](assistant-architecture.md#the-guide-render) and [Watch Architecture](watch-architecture.md#the-guide).
 
 ## The OpenClaw Skill
 

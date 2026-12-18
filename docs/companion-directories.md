@@ -92,7 +92,7 @@ A live claim refuses a registration and a workspace admission. Admission also fa
 | `context`, `conventions`, `guide`, `ticket` | The settings, `.alignfirst-instructions/context.md`, the work-file paths | `src/commands/` |
 | `plans`, `sync` | The effective plans and a separate session tree (`separateSessionTree`) | `src/plans/` |
 | `docmap` | A `--root` for selected docs outside the caller's `docs/` | `src/commands/docmap.ts` |
-| `code` | The plans gate, the companion as an extra folder of the coding agent | [Running the Agent](assistant-architecture.md#running-the-agent) |
+| `code` | The plans gate, the companion as an extra folder of the coding agent | [Running the Agent](assistant-coding-sessions.md#running-the-agent) |
 | `assistant context` | The assistant guide | [AlignFirst Assistant Architecture](assistant-architecture.md) |
 | `project` | The per-directory reports | [Project Inventory](assistant-architecture.md#project-inventory) |
 | `workspace`, `dev` | The configuration of each worktree, the workspace storage, the admission | [Workspace Architecture](workspace-architecture.md) |

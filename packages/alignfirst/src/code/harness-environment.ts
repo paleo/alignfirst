@@ -15,6 +15,8 @@ export const HARNESS_ENVIRONMENTS: Record<CodingAgent, HarnessEnvironment> = {
   claude: {
     markers: [{ name: "CLAUDECODE", value: "1" }],
     sessionIdVariable: "CLAUDE_CODE_SESSION_ID",
+    // A bounded list, not a `CLAUDE_*` prefix: user settings such as `CLAUDE_CODE_USE_BEDROCK` pass
+    // through. `AI_AGENT` names the agent that runs a command, so the child never inherits it.
     sessionVariables: [
       "AI_AGENT",
       "CLAUDE_CODE_CHILD_SESSION",

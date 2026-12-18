@@ -66,7 +66,7 @@ The prompt carries untrusted command output. `runOneShot` therefore runs the age
 
 ## `watch next`
 
-One `watch next` runs per owner, under a pid lock. It opens an activity record of kind `watch` (see [the live registry](assistant-architecture.md#live-registry)). Each round reads the records again, so a watch added or removed meanwhile counts.
+One `watch next` runs per owner, under a pid lock. It opens an activity record of kind `watch` (see [the live registry](assistant-runs.md#live-registry)). Each round reads the records again, so a watch added or removed meanwhile counts.
 
 ```mermaid
 flowchart TD
