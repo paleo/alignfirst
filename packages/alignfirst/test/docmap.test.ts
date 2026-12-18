@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   configureGit,
+  git,
   initRepository,
   makeCompanionProject,
   makeTempDir,
@@ -69,6 +70,24 @@ describe("docmap command", () => {
     expect(explicit).toMatchObject({ code: 0, stderr: "" });
     expect(explicit.stdout).toContain("docs/decoy.md");
     expect(explicit.stdout).not.toMatch(/topic\.md|local\.md/);
+  });
+
+  it("applies the score threshold of alignfirst.json to the ratchet", async () => {
+    const root = temp();
+    configureGit(root);
+    const project = join(root, "project");
+    initRepository(project);
+    git(project, "branch", "base");
+    mkdirSync(join(project, "docs"));
+    // Each history word is one point: a score of 2.
+    writeFileSync(join(project, "docs", "new.md"), "# New\n\nFormerly this. Previously that.\n");
+    const args = ["docmap", "--check", "--base", "base"];
+    expect((await runMain(args, { cwd: project })).code).toBe(0);
+    writeFileSync(
+      join(project, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, docmap: { scoreThreshold: 1 } }),
+    );
+    expect((await runMain(args, { cwd: project })).code).toBe(1);
   });
 
   it("propagates docmap exit codes", async () => {

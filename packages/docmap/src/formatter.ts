@@ -1,4 +1,4 @@
-import { type Dirent, readdirSync, readFileSync } from "node:fs";
+import { type Dirent, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { extractFallbackTitle, extractMetadata, stripFrontmatter } from "./parser.js";
 
@@ -82,11 +82,6 @@ export interface FormatResult {
   hasFiles: boolean;
 }
 
-export interface CheckIssue {
-  path: string;
-  message: string;
-}
-
 // Turns a listable file into a FileEntry. Markdown files contribute frontmatter and a fallback
 // heading title; other listable files show as a bare path with no metadata, without being read.
 function buildFileEntry(dirPath: string, name: string): FileEntry {
@@ -119,35 +114,6 @@ function bareEntry(name: string): FileEntry {
     error: undefined,
     nameError: validateName(name),
   };
-}
-
-export function checkAll(dirPath: string, relDir: string, prefix: string): CheckIssue[] {
-  const issues: CheckIssue[] = [];
-  let entries: Dirent<string>[];
-  try {
-    entries = readdirSync(dirPath, { withFileTypes: true });
-  } catch {
-    return issues;
-  }
-
-  for (const entry of entries) {
-    const rel = displayPath(prefix, relDir, entry.name);
-
-    if (entry.isDirectory()) {
-      const nameWarning = validateName(entry.name);
-      if (nameWarning) issues.push({ path: rel, message: nameWarning });
-      const subRel = relDir ? `${relDir}/${entry.name}` : entry.name;
-      issues.push(...checkAll(join(dirPath, entry.name), subRel, prefix));
-    } else if (isListable(entry.name)) {
-      const file = buildFileEntry(dirPath, entry.name);
-      if (file.nameError) issues.push({ path: rel, message: file.nameError });
-      if (!isMarkdown(entry.name)) continue;
-      if (file.error) issues.push({ path: rel, message: file.error });
-      if (!file.title) issues.push({ path: rel, message: "Missing title" });
-    }
-  }
-
-  return issues;
 }
 
 export function listDirectory(dirPath: string): DirectoryListing {
@@ -372,15 +338,15 @@ export function countFilesUpTo(dirPath: string, limit: number): number {
   return count;
 }
 
-function displayPath(...parts: string[]): string {
+export function displayPath(...parts: string[]): string {
   return parts.filter((part) => part.length > 0).join("/");
 }
 
-function validateName(name: string): string | undefined {
+export function validateName(name: string): string | undefined {
   return SHELL_SAFE_NAME.test(name) ? undefined : "Name contains spaces or special characters";
 }
 
-function isListable(name: string): boolean {
+export function isListable(name: string): boolean {
   if (name.startsWith("CHANGELOG")) return false;
   if (isSecretEnvFile(name)) return false;
   if (isEnvTemplate(name)) return true;
@@ -418,6 +384,14 @@ function stripTemplateSuffix(name: string): string {
     if (lower.endsWith(suffix)) return name.slice(0, -suffix.length);
   }
   return name;
+}
+
+export function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 export function isUnder(base: string, target: string): boolean {
