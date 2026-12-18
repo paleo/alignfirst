@@ -273,6 +273,14 @@ describe("Codex quota buckets", () => {
     ).not.toThrow();
   });
 
+  it("labels a duration-less window by its slot when an earlier window is discarded", () => {
+    const output = formatCodexQuota({
+      rateLimits: { primary: { usedPercent: 101 }, secondary: { usedPercent: 5 } },
+    });
+    expect(output).toContain("Secondary window: 5% used");
+    expect(output).not.toContain("Primary window");
+  });
+
   it("retains null/absent duration and reset, accepts the full valid percentage range", () => {
     const output = formatCodexQuota(
       {

@@ -4,9 +4,9 @@ x-common-build: &common-build
   args:
     OPENCLAW_TEST_BASE_TAG: ${OPENCLAW_TEST_BASE_TAG}
 
-# Single source of truth for service mounts. `openclaw-test-ipc` is only used by gateway
-# (writer) and runner (reader), but mounting it on `bus` too is harmless and
-# lets all three services share one anchor.
+# Single source of truth for service mounts. The runner and the gateway's exec watcher
+# exchange request and response files on `openclaw-test-ipc`; `bus` never uses it, but
+# mounting it there too lets all three services share one anchor.
 x-common-volumes: &common-volumes
   - ${OPENCLAW_WORKSPACE_DIR}:/home/assistant/.openclaw/workspace
   - ${OPENCLAW_CONFIG_PATH}:/home/assistant/.openclaw/openclaw.json

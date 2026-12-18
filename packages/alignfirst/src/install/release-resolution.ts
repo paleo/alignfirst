@@ -261,6 +261,7 @@ async function handOver(
     argv,
     cwd: ctx.cwd,
     home: ctx.home,
+    stdin: ctx.stdin,
     stdout: ctx.stdout,
     stderr: ctx.stderr,
     codeOverrides: ctx.codeOverrides,

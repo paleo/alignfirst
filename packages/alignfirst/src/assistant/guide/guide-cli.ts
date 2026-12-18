@@ -235,7 +235,8 @@ function renderPlaybookTemplate(
   });
 }
 
-// Under codingAgent, only the project-lifecycle runbook names the projects root.
+// Only the project-lifecycle runbook names the projects root. Under OpenClaw, every guide requires
+// it: a deployment without one fails at its first guide, not at its first project creation.
 function needsProjectsRoot(name: string, active: ActiveBlocks): boolean {
   return active.platform === "openclaw" || name === "project-lifecycle";
 }

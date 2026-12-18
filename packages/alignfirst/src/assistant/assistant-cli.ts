@@ -93,9 +93,10 @@ The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABL
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.
 
 Settings (optional): ~/.alignfirst/settings.json. Each of code.profiles names a harness and its
-native configuration; disabled: true hides one. The assistant's profile delegates to its
-defaultAgentProfile; code.fallbackProfile serves an assistant without a profile or built-in
-defaults. See \`${ctx.form} code --help\` for the selection order.
+native configuration; disabled: true hides one. For \`${ctx.form} code\`, the assistant's profile
+delegates to its defaultAgentProfile, and code.fallbackProfile serves an assistant without a profile
+or built-in defaults; an assistant run follows neither. See \`${ctx.form} code --help\` for the
+selection order.
 
 Global assistant instructions (optional): ~/.alignfirst/ASSISTANTS.md. \`${ctx.form} assistant guide\`
 prints them at the end of the entry guide.

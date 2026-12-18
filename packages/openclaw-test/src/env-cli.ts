@@ -64,7 +64,7 @@ const RUN_USAGE = `usage: openclaw-test run --channel <id|id,id,…|all> [<scena
   Before a cell, a worker's bus and gateway are recreated (docker compose up -d
   --force-recreate --wait bus gateway) for fresh state; this also lazily creates
   a worker that isn't running yet. Each cell is one 'docker compose run --rm
-  runner' invocation.
+  --use-aliases runner' invocation.
 
   Workers this run created are torn down at the end; already-running workers stay
   up. Run 'openclaw-test env up [--parallel K]' beforehand to keep workers warm

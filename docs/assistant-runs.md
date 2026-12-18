@@ -48,7 +48,7 @@ The CLI knows the role of a non-interactive run from its environment. It keeps n
 
 The CLI cannot tell an interactive dispatcher from another interactive session. For an interactive session, the role therefore rests on the guides: see ["Entry guide, playbook, entry topics"](assistant-templates.md#entry-guide-playbook-entry-topics).
 
-`main` runs `assertNotDelegatedAgent`, then `assertMayStartAssistant` (`src/delegated-agent.ts`), before it parses the arguments.
+`main` runs `assertNotDelegatedAgent`, then `assertMayStartAssistant` (`src/delegated-agent.ts`), before it parses the arguments. A help request passes the second guard only.
 
 `new --dispatcher` fails when the configuration of the main worktree has no `dispatcher` section: the dispatcher guide reads its settings there, wherever the session starts.
 

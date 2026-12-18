@@ -47,8 +47,6 @@ From the host, the helper supplies the test sender `ROBIN01` and runs the same r
 sandbox/inbound.sh <channel> <conversation-id> <text> [thread-id]
 ```
 
-The helper addresses the project `openclaw-assistant-tests-w1`, so it fails in a consumer copy under another name.
-
 ## Drive a conversation
 
 An app conversation needs no bus: run the gateway methods the apps use, inside the gateway container.

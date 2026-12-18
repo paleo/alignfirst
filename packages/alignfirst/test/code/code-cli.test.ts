@@ -1488,6 +1488,12 @@ ${CLAUDE_RESULT}`,
     expect(records()).toHaveLength(before);
   });
 
+  it.each(REFUSED.slice(1))("prints the help of assistant new to %s", async (_caller, env) => {
+    const result = await run("assistant", ["new", "--help"], env);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("--dispatcher");
+  });
+
   it("lets a non-interactive dispatcher start an assistant, as its owner", async () => {
     await startAssistant([], { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" });
     expect(newest().frontmatter.owner).toBe("assistant:a1b2c3d4");

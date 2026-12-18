@@ -66,6 +66,22 @@ describe("handoff routing", () => {
     ).toMatchObject({ parentConversationId: "C1" });
   });
 
+  it("accepts a qualified Slack exec route", () => {
+    const context = nativeCompletionContext({
+      deliveryContext: {
+        channel: "slack",
+        to: "channel:C1",
+        accountId: "workspace-1",
+        threadId: "171.ABC",
+      },
+    });
+    expect(readSourceContext(context, configuration)).toMatchObject({
+      parentConversationId: "C1",
+      channelId: "slack",
+      deliveryContext: { to: "channel:C1", threadId: "171.ABC" },
+    });
+  });
+
   it.each([
     { deliveryContext: undefined },
     { deliveryContext: { channel: "slack", accountId: "workspace-1" } },

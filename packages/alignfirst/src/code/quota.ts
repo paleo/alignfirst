@@ -44,6 +44,7 @@ export interface QuotaExecuteOptions extends QuotaProcessOptions {
 }
 
 interface RateLimitWindow {
+  slot: "Primary" | "Secondary";
   usedPercent: number;
   windowDurationMins: number | null;
   resetsAt: number | null;
@@ -402,14 +403,15 @@ function parseCodexBucket(response: unknown): RateLimitBucket {
 
 function parseBucket(value: unknown): RateLimitBucket | undefined {
   if (!isRecord(value)) return;
-  const windows = [parseWindow(value.primary), parseWindow(value.secondary)].filter(
-    (window): window is RateLimitWindow => window !== undefined,
-  );
+  const windows = [
+    parseWindow(value.primary, "Primary"),
+    parseWindow(value.secondary, "Secondary"),
+  ].filter((window): window is RateLimitWindow => window !== undefined);
   if (windows.length === 0) return;
   return { windows };
 }
 
-function parseWindow(value: unknown): RateLimitWindow | undefined {
+function parseWindow(value: unknown, slot: RateLimitWindow["slot"]): RateLimitWindow | undefined {
   if (!isRecord(value) || !finiteNumber(value.usedPercent)) return;
   if (value.usedPercent < 0 || value.usedPercent > 100) return;
   const duration = value.windowDurationMins;
@@ -417,6 +419,7 @@ function parseWindow(value: unknown): RateLimitWindow | undefined {
   const reset = value.resetsAt;
   if (reset != null && (!finiteNumber(reset) || reset < 0 || reset > 8_640_000_000_000)) return;
   return {
+    slot,
     usedPercent: value.usedPercent,
     windowDurationMins: duration ?? null,
     resetsAt: reset ?? null,
@@ -431,16 +434,16 @@ function formatBucket(
   bucket: RateLimitBucket,
   formatTime: (timestampSeconds: number) => string,
 ): string {
-  const windows = bucket.windows.map((window, index) => {
-    const duration = formatDuration(window.windowDurationMins, index);
+  const windows = bucket.windows.map((window) => {
+    const duration = formatDuration(window);
     const reset = window.resetsAt === null ? "" : ` · resets ${formatTime(window.resetsAt)}`;
     return `  ${duration}: ${window.usedPercent}% used${reset}`;
   });
   return `Codex\n${windows.join("\n")}`;
 }
 
-function formatDuration(minutes: number | null, index: number): string {
-  if (minutes === null) return index === 0 ? "Primary window" : "Secondary window";
+function formatDuration({ slot, windowDurationMins: minutes }: RateLimitWindow): string {
+  if (minutes === null) return `${slot} window`;
   if (minutes % 10_080 === 0) return plural(minutes / 10_080, "week");
   if (minutes % 1_440 === 0) return plural(minutes / 1_440, "day");
   if (minutes % 60 === 0) return plural(minutes / 60, "hour");

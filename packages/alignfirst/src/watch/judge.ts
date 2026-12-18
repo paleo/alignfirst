@@ -8,7 +8,7 @@ import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import {
   assertSettingValid,
-  loadAssistantSettings,
+  assistantSettingsOf,
   type ProfileChoice,
   settingsOf,
 } from "../settings.js";
@@ -67,7 +67,7 @@ export function resolveJudgeProfile(
 // A settings file that turned invalid during `watch next` loads without profiles or `watch.judge`:
 // the judge would fall through to the automatic resolution.
 function assertSettingsFileValid(ctx: CommandContext): void {
-  const problem = settingsOf(ctx).invalidFile ?? loadAssistantSettings(ctx).settings.invalidFile;
+  const problem = settingsOf(ctx).invalidFile ?? assistantSettingsOf(ctx).invalidFile;
   if (problem !== undefined) throw new Error(`Error: ${problem}.`);
 }
 

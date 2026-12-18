@@ -147,7 +147,7 @@ export async function main(options?: MainOptions): Promise<number> {
       return 0;
     }
     assertNotDelegatedAgent(env, command, args);
-    assertMayStartAssistant(env, command, args);
+    if (!isHelpRequest(args)) assertMayStartAssistant(env, command, args);
     if (!isSettingsExempt(command, args)) assertSettingsFilesValid(ctx);
     // A respawn runs in the parent's release, which passed its own pin check.
     if (!respawned && !isPinExempt(command, args)) assertPinnedVersion(ctx);

@@ -5,8 +5,10 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 const IPC_DIR = "/var/run/openclaw-test-ipc";
 const MAX_OUTPUT_BYTES = 1_048_576;
 const POLL_INTERVAL_MS = 100;
+const REQUEST_SUFFIX = ".req.json";
 const STALE_SUFFIXES = [
-  ".req.json",
+  REQUEST_SUFFIX,
+  ".req.json.tmp",
   ".req.json.processing",
   ".res.json",
   ".res.json.tmp",
@@ -41,7 +43,7 @@ async function main() {
     } catch {
       entries = [];
     }
-    const reqFiles = entries.filter((f) => f.endsWith(".req.json"));
+    const reqFiles = entries.filter((f) => f.endsWith(REQUEST_SUFFIX));
     for (const f of reqFiles) {
       const reqPath = `${IPC_DIR}/${f}`;
       const claimed = `${reqPath}.processing`;
@@ -50,7 +52,7 @@ async function main() {
       } catch {
         continue;
       }
-      processRequest(claimed).catch((err) => {
+      processRequest(claimed, f.slice(0, -REQUEST_SUFFIX.length)).catch((err) => {
         console.error("exec-watcher: internal error", err);
       });
     }
@@ -58,12 +60,12 @@ async function main() {
   }
 }
 
-async function processRequest(claimedPath) {
-  let id = "unknown";
+// The runner polls `<id>.res.json` for the `<id>.req.json` it wrote: the file name carries the ID,
+// so an unparsable request still gets its response.
+async function processRequest(claimedPath, id) {
   try {
     const raw = readFileSync(claimedPath, "utf8");
     const req = JSON.parse(raw);
-    id = req.id;
     const result = await runChild(req);
     writeResult(id, result);
   } catch (err) {

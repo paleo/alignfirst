@@ -86,8 +86,8 @@ export interface ScenarioContext {
   /** The bus the gateway's channel plugins talk to; for direct bus calls such as fault injection. */
   busUrl: string;
   /**
-   * The most recent agent-action entry (`outboundReceived` / `cliMock` /
-   * `agentToolCall`). Capture this synchronously after `await` resolves to
+   * The most recent agent-action entry (`outboundReceived` / `cliMock`).
+   * Capture this synchronously after `await` resolves to
    * pin a handle to the action before any further awaits could overwrite it.
    * `inboundSent` is scenario-emitted and does not update this property.
    */
@@ -135,7 +135,7 @@ export interface ScenarioContext {
     label: string,
   ): void;
   /**
-   * Anthropic-direct judgement. The verdict is recorded as an `AssertionRecord`
+   * LLM judgement, through Anthropic or OpenRouter. The verdict is recorded as an `AssertionRecord`
    * on the `attachTo` action entry — usually the entry returned by
    * `waitForOutbound` / `sendInbound`, or a snapshot of `ctx.currentEntry`
    * taken right after the relevant `await` resolves.

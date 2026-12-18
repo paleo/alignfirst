@@ -1624,6 +1624,7 @@ async function handleRemove(
         output: kernel.output,
       },
     );
+    printCdHint(ctx.mainWorktree, kernel.output);
     return;
   }
   const branch = getWorktreeBranch(worktree) ?? "(detached)";
@@ -1669,7 +1670,6 @@ async function handleRemove(
   await disposeTargetRuntime(kernel, worktree, runtime, false);
 
   kernel.output.text(`Removed workspace ${name} (branch "${branch}"). Branch "${branch}" kept.`);
-  if (removeHere) kernel.output.text(`Now run: cd ${ctx.mainWorktree}`);
 }
 
 function ensureWorktree(

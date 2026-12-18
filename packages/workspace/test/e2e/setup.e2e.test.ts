@@ -172,7 +172,10 @@ describe("workspace setup (e2e)", () => {
       expect(runDev(fx, ["down"]).status).toBe(0);
       expect(running(pids[0])).toBe(false);
       expect(running(pids[1])).toBe(true);
-      expect(runCli(fx, ["remove", linked, "--force", "--json"]).status).toBe(0);
+      // Removing the current worktree hands over to the main worktree, then prints where to go.
+      const removed = runCli(fx, ["remove", "--force", "--json"], {}, linked);
+      expect(removed.status, removed.stderr).toBe(0);
+      expect(removed.stderr).toContain(`Now run: cd '${repo}'`);
       expect(running(pids[1])).toBe(false);
       expect(existsSync(linked)).toBe(false);
     },

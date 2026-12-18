@@ -56,7 +56,8 @@ function readBareSlackConversation(
   configuration: PluginConfiguration,
   route: DeliveryRoute | undefined,
 ): string | undefined {
-  // Native exec session events retain Slack's bare currentChannelId but no nativeChannelId.
+  // Older OpenClaw native exec session events carry Slack's bare currentChannelId and no
+  // nativeChannelId; newer ones send channel:<id>, which readConversationId reads first.
   if (!route || configuration.channelSurfaces[route.channel] !== "slack") return;
   if (!/^[^:/\s]+$/u.test(route.to)) return;
   const channel = nonempty(context.messageChannel);
