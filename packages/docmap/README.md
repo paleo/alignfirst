@@ -4,7 +4,7 @@ A lightweight documentation system for AI agents and humans. Keep project docs i
 
 See the [product page](https://alignfirst.paroi.tech/docmap) for a demonstration.
 
-The CLI lists, reads, and validates docs, and ships its own authoring guide: run `docmap --guide` to learn the conventions for writing and organizing documents.
+The CLI lists, reads, validates and scores docs, and ships its own authoring guide: run `docmap --guide` to learn what a document holds, and the conventions for naming and organizing documents.
 
 _Inspired by the [OpenClaw](https://github.com/openclaw/openclaw/) docs system, which uses [Mintlify](https://www.mintlify.com/). This project doesn't depend on Mintlify._
 
@@ -69,7 +69,7 @@ docmap
 # Full help
 docmap --help
 
-# Authoring guide (conventions for writing documents)
+# Authoring guide (content rules and conventions)
 docmap --guide
 
 # List one or more subdirectories
@@ -89,8 +89,18 @@ docmap dir-a docs/dir-b/doc-2.md
 # Search documents (any term matches; best matches first)
 docmap --search "api endpoint"
 
-# Validate all files (names, frontmatter)
+# Validate all files (names, frontmatter, links)
 docmap --check
+
+# Also fail when a document got worse than at the merge base with a ref
+docmap --check --base origin/main
+
+# Score the documents; with paths, list every penalty of each
+docmap --report
+docmap --report docs/dir-a/doc-1.md
+
+# Set the score threshold of --report and --check --base (default: 20)
+docmap --report --threshold 30
 
 # Use a custom docs root instead of docs/
 docmap --root path/to/docs

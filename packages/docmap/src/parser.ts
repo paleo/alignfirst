@@ -1,8 +1,27 @@
+// Line 1 of a file holds the opening `---` of its frontmatter.
+const FRONTMATTER_FIRST_LINE = 2;
+const FENCE = /^\s*(`{3,}|~{3,})/;
+
 export interface Metadata {
   title: string | undefined;
   summary: string | undefined;
   readWhen: string[];
+  /** `skip_size_check: true` exempts the document from the size checks. */
+  skipSizeCheck: boolean;
+  /** File lines of the `summary` and of each `read_when` item. */
+  lines: MetadataLines;
   error: string | undefined;
+}
+
+export interface MetadataLines {
+  summary: number | undefined;
+  readWhen: number[];
+}
+
+export interface Body {
+  text: string;
+  /** The file line of the first line of `text`. */
+  firstLine: number;
 }
 
 /**
@@ -10,101 +29,93 @@ export interface Metadata {
  * See https://github.com/openclaw/openclaw/ (MIT, © 2025 Peter Steinberger).
  */
 export function extractMetadata(content: string): Metadata {
-  if (!content.startsWith("---")) {
-    return { title: undefined, summary: undefined, readWhen: [], error: undefined };
-  }
+  const metadata: Metadata = {
+    title: undefined,
+    summary: undefined,
+    readWhen: [],
+    skipSizeCheck: false,
+    lines: { summary: undefined, readWhen: [] },
+    error: undefined,
+  };
+  if (!content.startsWith("---")) return metadata;
 
   const closingIndex = content.indexOf("\n---", 3);
-  if (closingIndex === -1) {
-    return {
-      title: undefined,
-      summary: undefined,
-      readWhen: [],
-      error: "Unterminated frontmatter",
-    };
-  }
+  if (closingIndex === -1) return { ...metadata, error: "Unterminated frontmatter" };
 
   const block = content.slice(4, closingIndex);
-  const lines = block.split("\n");
-
-  let title: string | undefined;
-  let summary: string | undefined;
-  const readWhen: string[] = [];
   let collectingReadWhen = false;
 
-  for (const line of lines) {
+  block.split("\n").forEach((line, index) => {
     const trimmed = line.trim();
+    const fileLine = FRONTMATTER_FIRST_LINE + index;
 
     if (trimmed.startsWith("- ") && collectingReadWhen) {
-      readWhen.push(trimmed.slice(2).trim());
-      continue;
+      metadata.readWhen.push(trimmed.slice(2).trim());
+      metadata.lines.readWhen.push(fileLine);
+      return;
     }
 
     const colonIndex = trimmed.indexOf(":");
-    if (colonIndex !== -1) {
-      const key = trimmed.slice(0, colonIndex).trim();
-      const value = trimmed.slice(colonIndex + 1).trim();
+    if (colonIndex === -1) return;
+    const key = trimmed.slice(0, colonIndex).trim();
+    const value = trimmed.slice(colonIndex + 1).trim();
 
-      if (key === "read_when") {
-        collectingReadWhen = true;
-        continue;
-      }
+    collectingReadWhen = key === "read_when";
+    if (collectingReadWhen) return;
 
-      collectingReadWhen = false;
-
-      const stripped = value.replace(/^["']|["']$/g, "");
-      if (key === "title") {
-        title = stripped;
-      } else if (key === "summary") {
-        summary = stripped;
-      }
+    const stripped = value.replace(/^["']|["']$/g, "");
+    if (key === "title") {
+      metadata.title = stripped;
+    } else if (key === "summary") {
+      metadata.summary = stripped;
+      metadata.lines.summary = fileLine;
+    } else if (key === "skip_size_check") {
+      metadata.skipSizeCheck = value === "true";
+      if (!metadata.skipSizeCheck) metadata.error = "Invalid skip_size_check: expected true";
     }
-  }
+  });
 
-  return { title, summary, readWhen, error: undefined };
+  return metadata;
 }
 
 export function extractFallbackTitle(content: string): string | undefined {
-  const body = stripFrontmatter(content);
-  const lines = body.split("\n");
-
-  let inFence = false;
-  let fenceChar = "";
-  let fenceLen = 0;
-
-  for (const line of lines) {
-    if (inFence) {
-      const trimmed = line.trim();
-      if (
-        trimmed.length >= fenceLen &&
-        [...new Set(trimmed)].length === 1 &&
-        trimmed[0] === fenceChar
-      ) {
-        inFence = false;
-      }
+  let fence: string | undefined;
+  for (const line of stripFrontmatter(content).split("\n")) {
+    if (fence !== undefined) {
+      if (closesFence(line, fence)) fence = undefined;
       continue;
     }
-
-    const fenceMatch = line.match(/^(`{3,}|~{3,})/);
-    if (fenceMatch) {
-      inFence = true;
-      fenceChar = fenceMatch[1][0];
-      fenceLen = fenceMatch[1].length;
-      continue;
-    }
-
+    fence = openingFence(line);
+    if (fence !== undefined) continue;
     const headingMatch = line.match(/^# (.+)/);
-    if (headingMatch) {
-      return headingMatch[1].trim();
-    }
+    if (headingMatch) return headingMatch[1].trim();
   }
+  return;
+}
 
-  return undefined;
+/** The marker of a line that opens a fenced code block. */
+export function openingFence(line: string): string | undefined {
+  return FENCE.exec(line)?.[1];
+}
+
+export function closesFence(line: string, fence: string): boolean {
+  const marker = line.trim();
+  return marker.length >= fence.length && marker === fence[0].repeat(marker.length);
 }
 
 export function stripFrontmatter(content: string): string {
-  if (!content.startsWith("---")) return content;
-  const closingIndex = content.indexOf("\n---", 3);
-  if (closingIndex === -1) return content;
-  return content.slice(closingIndex + 4).replace(/^\n+/, "");
+  const body = splitBody(content);
+  return body.firstLine === 1 ? content : body.text.replace(/^\n+/, "");
+}
+
+/** The text after the frontmatter, whole when the frontmatter is missing or unterminated. */
+export function splitBody(content: string): Body {
+  const closingIndex = content.startsWith("---") ? content.indexOf("\n---", 3) : -1;
+  if (closingIndex === -1) return { text: content, firstLine: 1 };
+  const end = closingIndex + 4;
+  return { text: content.slice(end), firstLine: countLines(content.slice(0, end)) + 1 };
+}
+
+export function countLines(text: string): number {
+  return text.split("\n").length - 1;
 }

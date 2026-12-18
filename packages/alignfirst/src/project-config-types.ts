@@ -14,6 +14,8 @@ export interface ProjectConfig extends WorkspaceManifest {
   plans?: PlansConfig;
   /** Settings of a dispatcher started in this project; omit to start no dispatcher here. */
   dispatcher?: DispatcherConfig;
+  /** Settings of `alignfirst docmap`; omit for the defaults. */
+  docmap?: DocmapConfig;
   /**
    * Deprecated: the assistant guide is `ASSISTANTS.md`. Path of a guide under another name, relative
    * to the selected project or companion root, and lexically within it.
@@ -76,6 +78,12 @@ export interface DispatcherConfig {
   maxParallelAssistants?: number;
   /** Merge a finished PR/MR that raises no orange flag; defaults to false (human review). */
   autoMerge?: boolean;
+}
+
+/** Settings of the documentation checks of `alignfirst docmap`. */
+export interface DocmapConfig {
+  /** Above this score, a document fails the ratchet when it got worse; omit for 20. */
+  scoreThreshold?: number;
 }
 
 /** A successfully read configuration, before project/companion source attribution is attached. */

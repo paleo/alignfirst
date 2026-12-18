@@ -10,7 +10,9 @@ Use this form when the project already uses the AlignFirst CLI. It adds no proje
 2. Add the agent instructions below, with `{{CMD}} docmap` as the command.
 3. Read the authoring guide with `{{CMD}} docmap --guide`.
 
-Validate the documentation in CI with `{{RUNNER_CMD}} docmap --check`.
+Validate the documentation in CI with `{{RUNNER_CMD}} docmap --check --base <ref>`, where `<ref>` names the default branch of the project, such as `origin/main`. The checkout needs the history of that branch. `--base` needs the docs inside the Git repository of the project; for companion docs outside it, use `{{RUNNER_CMD}} docmap --check`.
+
+The optional `docmap.scoreThreshold` setting of `alignfirst.json` sets the score threshold, for `{{CMD}} docmap` only: the standalone package takes `--threshold`.
 
 ## Through `@alignfirst/docmap`
 

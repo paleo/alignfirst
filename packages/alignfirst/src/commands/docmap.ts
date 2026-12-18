@@ -15,6 +15,7 @@ export function runDocmap(
   presentation?: DocmapPresentation,
 ): number {
   const docs = layoutOf(ctx).locations.docs;
+  const config = ctx.projectConfig?.config;
   const needsRoot = docs.in === "companion" || docs.path !== resolve(ctx.cwd, "docs");
   const rootArgs = needsRoot && !args.includes("--root") ? ["--root", docs.path] : [];
   return docmapMain({
@@ -24,5 +25,7 @@ export function runDocmap(
     stderr: ctx.stderr,
     commands: { base: `${ctx.form} docmap`, withArgs: `${ctx.form} docmap` },
     showRootCommandInShortHelp: presentation?.showRootCommandInShortHelp,
+    scoreThreshold: config?.docmap?.scoreThreshold,
+    ticketIdPattern: config?.conventions?.ticketIdPattern,
   });
 }

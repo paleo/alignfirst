@@ -77,6 +77,18 @@
         }
       }
     },
+    "docmap": {
+      "description": "Settings of the documentation checks of alignfirst docmap.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scoreThreshold": {
+          "description": "The score above which a document fails `alignfirst docmap --check --base <ref>` when it scores higher than at the merge base. Without this property, the threshold is 20.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,

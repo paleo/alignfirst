@@ -103,6 +103,7 @@ describe("project config", () => {
         maxParallelAssistants: 3,
         autoMerge: true,
       },
+      docmap: { scoreThreshold: 0 },
     };
     expect(validateProjectConfig(full, "config")).toEqual(full);
     expect(
@@ -136,6 +137,8 @@ describe("project config", () => {
     [{ schemaVersion: 1, dispatcher: { specRequest: "Ask." } }, "/dispatcher/specReady"],
     [{ schemaVersion: 1, dispatcher: { specReady: "Answered." } }, "/dispatcher/specRequest"],
     [{ schemaVersion: 1, dispatcher: { ...SPEC, specRequest: "" } }, "/dispatcher/specRequest"],
+    [{ schemaVersion: 1, docmap: { scoreThreshold: -1 } }, "/docmap/scoreThreshold"],
+    [{ schemaVersion: 1, docmap: { scoreThreshold: 1.5 } }, "/docmap/scoreThreshold"],
     [
       { schemaVersion: 1, conventions: { ticketIdPattern: "^ABC-\\d+$|^XYZ-\\d+$" } },
       "ticketIdPattern",

@@ -261,6 +261,7 @@ export function scriptCommand(
           options.directory,
         ]
       : [];
+  // A plain `bun run` can still honor a Node shebang: `--bun` keeps the script under Bun.
   const runtime = selected === "bun" && options.runtime === "bun" ? ["--bun"] : [];
   return createCommand(selected, [...runtime, ...location, "run", name], selected === "npm");
 }
