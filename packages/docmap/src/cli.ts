@@ -401,6 +401,7 @@ function renderHelp(
 
 function renderGuide(pm: PackageManagerCommands): string {
   const template = readFileSync(new URL("../templates/guide.md", import.meta.url), "utf-8");
+  // Callbacks insert each command verbatim: a replacement string would expand a `$&` in it.
   return template
     .replaceAll("{{COMMANDS}}", () => renderCommands(guideCommands(pm)))
     .replaceAll("{{PM_ARGS}}", () => pm.withArgs)
