@@ -16,6 +16,8 @@ export interface ProjectConfig extends WorkspaceManifest {
   dispatcher?: DispatcherConfig;
   /** Settings of an assistant that works in this project; omit for the defaults. */
   assistant?: AssistantConfig;
+  /** Settings of `alignfirst docmap`; omit for the defaults. */
+  docmap?: DocmapConfig;
   /**
    * Deprecated: the assistant guide is `ASSISTANTS.md`. Path of a guide under another name, relative
    * to the selected project or companion root, and lexically within it.
@@ -84,6 +86,12 @@ export interface DispatcherConfig {
 export interface AssistantConfig {
   /** What an assistant does with work that arrives without a ticket; defaults to "ask". */
   newTicket?: "ask" | "tracker" | "side";
+}
+
+/** Settings of the documentation checks of `alignfirst docmap`. */
+export interface DocmapConfig {
+  /** Above this score, a document fails the ratchet when it got worse; omit for 20. */
+  scoreThreshold?: number;
 }
 
 /** A successfully read configuration, before project/companion source attribution is attached. */

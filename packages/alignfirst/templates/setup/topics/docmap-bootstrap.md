@@ -18,7 +18,7 @@ Group related knowledge into candidate documents. When documentation exists, foc
 - **Architecture**: system overview, key abstractions, data flow.
 - **Code style**: formatting, naming and patterns specific to the project.
 - **Testing**: how to run tests, write new ones, and the test conventions.
-- **Component guides**: one per major module or subsystem.
+- **Module models**: the concepts, the entry points and the invariants of a major module or subsystem.
 - **Setup**: environment setup, first run, prerequisites.
 - **Procedures**: a task an agent performs occasionally, in several ordered steps, such as creating a merge request, writing a changeset, cutting a release or running a migration.
 
@@ -53,9 +53,9 @@ Obtain approval before writing, and adjust to the feedback.
 
 ## 4. Write the documents
 
-Create `docs/` when it is missing. Follow the conventions of `{{CMD}} docmap --guide`. Add `read_when` only when the document's scope is not obvious.
+Create `docs/` when it is missing. Follow the rules of `{{CMD}} docmap --guide`. Add `read_when` only when the document's scope is not obvious.
 
-After writing, run `{{CMD}} docmap --check` and fix every reported file.
+After writing, run `{{CMD}} docmap --check` and fix every error.
 
 ## 5. Point agents at the essentials
 

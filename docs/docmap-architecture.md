@@ -1,118 +1,121 @@
 ---
 title: Docmap Architecture
-summary: How docmap works internally — source structure, CLI flow, frontmatter parsing, and output formatting.
+summary: The modules of docmap, its modes, the model of the check and the score, and the subpaths other packages import.
 read_when:
   - onboarding to the docmap codebase
-  - understanding how the CLI processes docs
-  - adding a new CLI option or changing output format
-  - debugging frontmatter parsing or validation
+  - changing a docmap mode, the check or the score
+  - changing how a CLI suggests its own commands
 ---
 
-# Architecture
+# Docmap Architecture
 
-Docmap is a CLI tool that turns a `docs/` directory of YAML-frontmatted Markdown files into a browsable documentation system. Inspired by [OpenClaw](https://github.com/openclaw/openclaw/)'s `scripts/docs-list.js` — specifically its hand-rolled frontmatter parser and the `read_when`/`summary`/`title` pattern — with no external runtime dependencies.
+Docmap turns a `docs/` tree of Markdown files into documentation that a human or an agent browses from the terminal. The source is in `packages/docmap/src/`. Docmap has no runtime dependency: its frontmatter parser and its Markdown scanner are hand-rolled.
 
-## Source Structure
+## Map
 
-The TypeScript modules in `packages/docmap/src/`, compiled to `packages/docmap/dist/` via `tsc`:
+`packages/docmap/bin/docmap.mjs` runs `main()` of `src/cli.ts`, which returns the exit code.
 
-| Module | Responsibility |
+| Module | Holds |
 | --- | --- |
-| `src/parser.ts` | YAML frontmatter extraction (`extractMetadata`) and stripping (`stripFrontmatter`). |
-| `src/formatter.ts` | Directory reading, listing/formatting, name validation, `--check`, and file resolution (`readDocFile`, direct path then fuzzy basename search; returns `undefined` when nothing resolves). |
-| `src/search.ts` | Ranked `--search`: text folding, tiered scoring, ordering, result cap. |
-| `src/locales/` | Per-language stopwords, prefix-stem rules, and irregular-plural pairs behind the `SearchLocale` contract (`en`, `fr`); an ordered registry in `index.ts`. |
-| `src/cli.ts` | Argument parsing, flow orchestration, invocation adaptation, and help/guide rendering (the `--guide` body is read from `templates/guide.md`). |
-| `src/invocation.ts` | Dependency-free `@alignfirst/docmap/invocation` export: launcher/runtime evidence, verified scripts and structured command rendering for first-party CLIs. |
-| `src/node-version.ts` | Dependency-free `@alignfirst/docmap/node-version` export for the first-party CLIs: `unsupportedNodeHint()` and `runCli()`. See [Unsupported Node.js Hint](#unsupported-nodejs-hint). |
+| `src/cli.ts` | The arguments, the modes, the help, and the rendering of `templates/guide.md` |
+| `src/formatter.ts` | The walk of the tree, the listings and the reads |
+| `src/parser.ts` | The frontmatter |
+| `src/search.ts`, `src/locales/` | `--search`, and the language rules of its query words |
+| `src/check.ts` | `--check` and `--report`: one walk, the errors, the ratchet |
+| `src/document.ts` | A document as blocks, links and anchors |
+| `src/score.ts` | The penalties and their weights |
+| `src/tree.ts` | The reference root, and the trees of the disk and of a commit |
+| `src/report.ts` | The output of `--report` and of the ratchet |
+| `src/invocation.ts` | Public subpath: the commands a CLI suggests to its user |
+| `src/node-version.ts` | Public subpath: the hint for an unsupported Node.js |
 
-Entry point: `packages/docmap/bin/docmap.mjs` → `runCli()` imports `packages/docmap/dist/cli.js` → calls `main()` → returns an exit code.
+```mermaid
+flowchart LR
+  cli --> formatter & search & check
+  formatter & search --> parser
+  search --> locales
+  check --> document & score & tree & report
+  tree --> git[(Git)]
+```
 
-### Unsupported Node.js Hint
+## Modes
 
-The `alignfirst` and `docmap` bins guide a user on a Node.js below the package's `engines` minimum, only when something fails. `unsupportedNodeHint(packageJson)` returns one line naming the running version, the minimum and the `bunx --bun` alternative. It returns `undefined` under Bun, on a supported Node.js, or when `engines.node` is not a plain `>=x.y.z`.
+One call runs one mode. The first flag in this order wins.
 
-Each bin passes its CLI to `runCli()` through a dynamic import, so a CLI that fails to load still gets the hint. `runCli()` writes the hint to stderr after a nonzero exit code or a crash. On a supported Node.js, a crash propagates unchanged. The module must run on Node.js 18: it uses no newer API.
+| Mode | Output | Exit code |
+| --- | --- | --- |
+| `--version`, `--help`, `--guide` | Text | 0 |
+| `--search` | The ranked documents | 0 |
+| `--report` | The errors and the scores | 0, or 2 on a usage error |
+| `--check` | The errors, then the ratchet with `--base` | 1 on a failure, 2 on a usage error |
+| Listing and read | The listings, then the documents | 0 |
 
-## Listable Files
+An unknown flag gets a warning on stderr and is ignored.
 
-Listings, `--recursive`, `--search`, `--check`, and the bare-invocation threshold all walk the tree through one gate: `isListable(name)` in `src/formatter.ts`. It matches the file's lowercased extension against `LISTABLE_EXTENSIONS` — a curated allowlist of readable text formats (Markdown and prose, diagrams-as-text, markup, data/config, schemas/IDLs) grouped by comment blocks in the source. `CHANGELOG*` files are excluded regardless of extension. Binary or hard-to-read formats (PDF, images, office documents) are simply absent from the set, so the choice is a cheap, predictable name check with no byte-sniffing.
+The filesystem classifies a positional path. A directory under the docs root is listed. Anything else is read: the exact path first, then any file whose path ends with it. A missing document prints `⚠ Not found` and keeps the exit code 0.
 
-Two name rules layer on top of the extension match, both keyed on the file's basename:
+A call without a path, a mode or `--recursive` prints the short help, then the listing of the root. Below 20 listable files, that listing is recursive.
 
-- **Secret env files are denied** — a bare `.env`, `.env.local`, or `.env.<stage>.local` (`isSecretEnvFile`). This denial wins over every allow rule and is also enforced in `readDocFile`, so an explicit `docmap .env` refuses rather than dumping secrets into an agent's context.
-- **Env templates and template suffixes are allowed** — `.env.example` and its `.sample`/`.template`/`.dist` variants (`isEnvTemplate`), and more generally any file whose name ends in a `TEMPLATE_SUFFIXES` entry. `extensionOf` strips that trailing suffix before the allowlist lookup, so `config.yaml.example` lists on `.yaml`.
+Every displayed path starts with the display prefix: the docs root relative to the working directory. The path stays openable. On input, the prefix is optional.
 
-A second, narrower predicate `isMarkdown(name)` (extensions `.md`/`.mdx`/`.markdown`) decides which files get Markdown-specific treatment: frontmatter parsing and the fallback `# heading` title in `buildFileEntry`, frontmatter/title validation in `checkAll`, and frontmatter stripping on read in `readDocFile`. A non-Markdown listable file lists as a bare path with no title, is served verbatim, and is exempt from frontmatter/title checks (its name is still validated).
+Every command that docmap suggests runs as given: it carries the command prefix of the caller and the `--root` of the call.
 
-Positional classification (step 5 below) is independent of this allowlist: an explicit path is `statSync`-tested, and any existing file is read regardless of extension — except a secret env file, which `readDocFile` refuses. The allowlist governs what a walk **discovers**, not what an explicit read **accepts**; only the secret-env denial constrains explicit reads.
+## Files
 
-The `--guide` text lives as Markdown in `packages/docmap/templates/guide.md` with three placeholders: `{{PM}}` for a bare invocation, `{{PM_ARGS}}` for one that forwards arguments, and `{{COMMANDS}}` for the rendered "Browsing with the CLI" command block. `{{PM}}` and `{{PM_ARGS}}` differ only for npm, whose `run` script needs a `--` separator before args (`npm run docmap` vs `npm run docmap --`); every other manager forwards args verbatim, so both resolve to the same command. `renderGuide()` reads the file via `new URL("../templates/guide.md", import.meta.url)` — the path resolves from both `src/cli.ts` (dev/test) and `dist/cli.js` (published), each one level under the package root — and substitutes all three tokens. `templates/` is listed in `package.json` `files` so it ships with the package.
+A walk discovers the files that `isListable()` accepts: readable text formats by extension, without `CHANGELOG*`. A path given explicitly is read whatever its extension. A secret env file, such as `.env` or `.env.local`, is neither listed nor read, so that its secrets stay out of an agent's context.
 
-Help and guide command lists are built from shared `CommandRow[]` builders (`browseCommands`, `moreCommands`, `guideCommands`) and rendered through one `renderCommands()` helper that pads each command to the group's longest, so the `#` comments stay vertically aligned for any package-manager prefix. Short help, full help (`Commands:` + `More:`), and the guide's `{{COMMANDS}}` block all flow through it; each group aligns independently. Command blocks use `bash` fences. Search examples share the comment `search documents (prefer browsing the documentation map)`.
+Only Markdown files have a frontmatter, a fallback title from their first `# heading`, a title check and a score. Another listable file lists as a bare path, and is read verbatim. The fields of the frontmatter are in the authoring guide: `docmap --guide`.
 
-`MainOptions.showRootCommandInShortHelp` defaults to `true`. AlignFirst sets it to `false` for `context` to omit the bare root-command example. Listings, full help and the authoring guide are unaffected. When selected docs exist, context adds “Before working on a task, read the documents relevant to it.” above the embedded help.
+## Search
 
-An explicit `--root <value>` is threaded through **every** suggested command, not documented as a standalone row: `commandsWithRoot()` folds `--root <value>` into the `PackageManagerCommands` prefix once, so short help, full help, the guide's `{{COMMANDS}}`, and the `{{PM_ARGS}}` substitutions in the guide body all render commands that target the same custom root (`docmap --root config/docs --recursive`, `npm run docmap -- --root config/docs …`). Because the fold adds an argument, both `base` and `withArgs` derive from `withArgs` — the form that carries npm's `--` separator. The `--root <path>` documentation row lives in `moreCommands` (full help only) and is shown **only when no root is active** (`showRootOption = root === undefined`); once a real root is folded in, every command already demonstrates it, so the generic row is dropped to avoid a doubled `--root`. A bare invocation still prints short help when `--root` is passed, since `--root` is a flag, not a positional.
+`--search` scores every listable file in three tiers: the path and the title weigh 3, the `summary` and the `read_when` items 2, the body 1. A file matches when it holds any query word. The files that match the most distinct words come first.
 
-`detectPackageManager()` adapts the shared invocation helper to docmap's command prefixes. The helper separates launcher identity from actual runtime, which comes from `process.versions.bun`, not a user agent's advertised Node version. Explicit npm/npx, Bun, pnpm or yarn runner evidence takes precedence over project files. npm runner suggestions normalize to noninteractive `npx -y @alignfirst/docmap`; Bun-runtime suggestions use `bunx --bun @alignfirst/docmap`. A direct launch suggests the bare `docmap` under Node.js and under Bun; only a version override forces a package runner from it.
+Only the query words are folded to a stem, never the document. The rules of each language implement `SearchLocale` in `src/locales/`.
 
-A project script is retained only when lifecycle metadata, its manifest entry, the actual CLI entry point and immediate-parent launch evidence agree. Custom names and npm's argument separator are preserved. Shell programs, stale ancestor metadata and fixed-subcommand scripts fall back safely. Lockfiles neither select the standalone runner nor fabricate a script. Bun-owned scripts running under Bun use `bun --bun run <script>`; ordinary `bun run` can still honor a Node shebang.
+## Check and Score
 
-`InvocationCommand` carries executable and argv separately from rendered `base`/`withArgs`. Counterpart package commands never reuse a self script. Yarn 2+ uses `yarn dlx`; Yarn Classic and unknown Yarn versions fall back to `npx -y`. The detected Yarn major is retained separately from verified script ownership, so Classic self scripts remain usable. Template substitutions use callbacks to preserve literal dollar sequences in command text. The public subpath loads independently of CLI startup and must be built before its consumers. AlignFirst injects its enclosing command for embedded docmap, including companion roots; that override wins over standalone detection.
+`--check` and `--report` read each document once.
 
-## CLI Flow
+An **error** is a defect with one fix: an unsafe name, a broken frontmatter, a missing title, a link to a missing file or heading. Any error fails `--check`. A **score** adds the penalties of a document against the authoring guide. Only the ratchet fails a document on its score.
 
-`main()` in `src/cli.ts` drives everything:
+Two roots resolve the paths:
 
-1. **Parse args** — `parseArgs()` extracts the mode flags `--help`, `--guide`, `--search <terms>`, `--recursive`, `--root <path>`, `--check`, collects positional **paths**, and collects unknown `--flags`. `--search` consumes the next token as its value (same shape as `--root`); without a following token it is recorded as unknown. Tokens starting with `--` are never paths; an unknown one is recorded and later warned about on stderr, so a stale or mistyped flag is skipped rather than fatal. `parseArgs` is pure (no writes).
-2. **Resolve base directory** — `--root` or default `docs/` relative to `cwd`. The **display prefix** is `relative(cwd, baseDir)` — `docs` by default, or the root's path for a custom `--root` (e.g. `config/docs`, or `../shared` outside cwd). All displayed paths carry this prefix, so they stay real and openable; the empty prefix (root === cwd) yields bare paths.
-3. **Mode dispatch** — modes are tried in precedence and each returns early after printing only its own output: `--help` (full help) → `--guide` (authoring guide) → `--search` (path + frontmatter match) → `--check` (validation) → listing/read. `--help`/`--guide`/`--search` always return `0`; only `--check` can return `1`. Help and guide text is rendered from the auto-detected package manager so every shown command is copy-pasteable.
-4. **`--search`** → `searchDocs()` in `src/search.ts` walks the tree (`collectAllFiles`), reads each file once, and scores it against the query. Query terms are tokenized (split on non-alphanumeric characters), accent-folded (lowercase, NFD combining marks stripped, `œ`/`æ` expanded), and dropped when any locale flags them as stopwords (an all-stopwords query keeps its terms). Each kept term then becomes a **variant set**: the word plus, when a locale's irregular-pair table has it (index/indices, œil/yeux), its other number — each prefix-stemmed by the first `src/locales/` entry whose rule changes it (`dependency` and `dependencies` → `dependenc`, `chevaux` → `cheva`). Document tokens are only accent-folded, never stemmed: every stem is a prefix of the query word, so a document containing the exact query form always matches, and cross-form matching comes from the shared prefix. Matching is OR: a file matches when any term occurs. Each file exposes three folded haystack tiers — relative path + title (weight 3), summary + read_when (weight 2), body (weight 1) — and a term scores `weight × occurrences` per tier (occurrences = tokens containing any variant, capped at 3), plus 1 when some token equals a variant exactly. Results order by distinct terms matched, then total score, then path. The top 20 render as file bullets, followed by `… and N more matches` when truncated, or a single `No documents match: <terms>` line when nothing matches. A result whose body matched also carries a grep-style snippet sub-line — `> <line>: <text>`, the body line with the most distinct query terms (earliest on tie), clipped to a 150-character window around the first matched term. Line numbers count raw file lines (frontmatter included), so they are correct when opening the file; metadata-only matches get no snippet, since the bullet already shows the matching fields. Snippets are computed only for the 20 displayed results.
-5. **Classify positionals** — each path is normalized (trailing slashes stripped, leading display prefix removed; the bare prefix → root), resolved under the base dir, then `statSync`-tested. Existing directory → listing bucket; everything else (existing file, or missing) → read bucket. `statSync` throwing on a missing path is caught and treated as "not a directory". The filesystem is the source of truth — no extension heuristic here; an explicit file path is read whatever its extension (the listable-extension allowlist gates discovery walks, not explicit reads), the sole exception being a secret env file that `readDocFile` refuses.
-6. **Listings** — produced for each directory-classified path via `listDirectory()`/`formatDirectory()` or `formatRecursive()`. With no positionals at all, or with `--recursive` and no directory positionals, the root is listed. A **bare** invocation (no positionals, none of `--recursive`/`--check`/`--help`/`--guide`/`--search`) is prefixed with short help and lists recursively below 20 listable files (`countFilesUpTo`, capped at the threshold), keeping the top-level listing at ≥20. An explicit `--recursive` is unaffected. Files-only with `--recursive` off produces no listing. `renderListingTarget()` guards the degenerate cases so a listing never collapses to a bare title: a target directory that does not exist (only the root can — positionals are pre-classified by `isDirectory`) is replaced by a `No documentation folder at <root>/` line, and a target that renders no files and no sub-directories keeps its title with a `_No documents here._` note appended. Both keep exit code 0.
-7. **Reads** — each read-bucket path goes through `readDocFile()` (direct path, then fuzzy basename search). A resolved result is wrapped in `<document_file>` tags; an unresolved one becomes a single generic `⚠ Not found: <path>` line (same wording for a mistyped file or directory — classification can't read intent, and a not-found read keeps exit code 0). Reads follow listings, separated by a blank line.
+- The **docs root** holds the documents, and gives their display paths.
+- The **reference root** is the Git top level of the working directory, or the working directory outside a repository. A link that starts with `/` and a path in a code span resolve from it.
 
-## Frontmatter Contract
+The checks read a **tree** for what lies outside a document: the files it names, and the anchors of a linked document. The disk tree serves the errors and the current scores. The tree of the base commit serves the base scores, so that removing a file raises the score of the documents that still name it. Both trees use the ignore rules of the working tree.
 
-A YAML frontmatter block (`---` delimiters) is optional. The parser in `src/parser.ts` is hand-rolled (no YAML library):
+`--check --base <ref>` adds the **ratchet**. It compares each document with the merge base of `<ref>` and `HEAD`:
 
-- Finds the closing `\n---` after the opening `---`.
-- Extracts `title` (string), `summary` (string), `read_when` (list of `- item` entries).
-- Strips surrounding quotes from values.
-- Returns an `error` string for unterminated frontmatter (opened but never closed). Missing frontmatter is not an error.
+| Document | Fails when |
+| --- | --- |
+| Above the score threshold | Its score rose |
+| Above 30,000 characters | It grew |
 
-`title` is optional. When absent (no frontmatter, or frontmatter without `title`), `extractFallbackTitle` scans the document body for the first `# heading` (skipping fenced code blocks). `summary` and `read_when` are recommended but not enforced by `--check`.
+A renamed document compares with its former path. A document absent at the base counts as empty. The ratchet needs Git, and the docs root inside the reference root.
 
-## Formatting and Output
+## Public Subpaths
 
-Listing output is Markdown:
+Other packages of this repository import two subpaths of `@alignfirst/docmap`. Both load without the CLI. The root `build` script builds docmap first, since its consumers read its `dist/`.
 
-- **Flat listing** (`formatDirectory`) — `# Title`, optional `## Sub-directories` tree, then file bullets.
-- **Recursive listing** (`formatRecursive`) — Heading level increases with depth (`#`, `##`, `###`…).
-- **File bullets** — ``- `docs/path/file.md` — Title`` with optional `**Summary:**` and `**Read when:**` lines below.
+`@alignfirst/docmap/invocation` gives a CLI the commands it suggests to its user:
 
-Warnings (⚠) appear inline for name issues or frontmatter errors.
+- The **launcher** is direct, a package runner or a project script. It is resolved apart from the **runtime**, Node.js or Bun.
+- A project script is kept only when its lifecycle variables, its manifest, the entry point and the parent process all agree. Otherwise, the command falls back to a package runner.
+- A command for another package never reuses the script of the caller.
 
-## Validation
+`@alignfirst/docmap/node-version` gives `runCli()`. The `alignfirst` and `docmap` bins run their CLI through it. When the CLI fails on a Node.js below the `engines` minimum of the package, it ends the output with a hint.
 
-`--check` mode (`checkAll` in `src/formatter.ts`) recursively walks the docs tree and reports:
-
-- **Name issues** — Files or directories with spaces or special characters (must match `/^[\w.-]+$/`).
-- **Frontmatter issues** — Missing or unterminated frontmatter blocks.
-
-`CHANGELOG*` files are always skipped.
+AlignFirst embeds docmap as `alignfirst docmap` (`packages/alignfirst/src/commands/docmap.ts`). It calls `main()` with its own command prefix, its docs root, and the score threshold and ticket pattern of `alignfirst.json`.
 
 ## Development
 
 | Command | Purpose |
 | --- | --- |
-| `npm -w @alignfirst/docmap run build` | Compile TypeScript (`src/` → `dist/`) |
-| `npm -w @alignfirst/docmap test` | Run tests with Vitest |
-| `npm run lint` | Biome and markdownlint-cli2 (root) |
+| `npm -w @alignfirst/docmap run build` | Compile `src/` to `dist/` |
+| `npm -w @alignfirst/docmap test` | Run the tests |
+| `npm run lint` | Biome, markdownlint and the docmap check of `docs/`, at the root |
 
-Tests live in `packages/docmap/test/docmap.test.ts` and use fixture directories under `packages/docmap/test/fixtures/` (basic, errors, empty, nested, bad-names, classify, no-frontmatter, large, listable, search). Each fixture is a self-contained `docs/`-like tree passed via `--root`. The `large` fixture (≥20 `.md` files) exercises the top-level listing kept above the recursive-default threshold.
+The tests are in `packages/docmap/test/`. The listing, read and search tests run on the fixture trees of `test/fixtures/`. The check tests build their trees and Git repositories in temporary directories.
 
-## Authoring Guide and Setup
-
-The authoring conventions (frontmatter contract, naming, workflow) ship with the CLI as `templates/guide.md`: `docmap --guide` prints that file, rendered with the project's package-manager prefix. Project setup — bootstrapping a `docs/` tree, wiring docmap into a repo, and migrating existing docs or skills — lives in the `docmap` topics of the AlignFirst setup guide: `alignfirst setup guide docmap`.
+The setup of docmap in a project is in the AlignFirst setup guide: `alignfirst setup guide docmap`.

@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { relative, resolve, sep } from "node:path";
+import { type CheckRequest, checkDocs, reportDocs } from "./check.js";
 import {
   type LaunchEvidence,
   invocationCommand,
@@ -7,17 +8,18 @@ import {
   resolveInvocation,
 } from "./invocation.js";
 import {
-  checkAll,
   collectAllFiles,
   countFilesUpTo,
   formatDirectory,
   formatRecursive,
+  isDirectory,
   isUnder,
   listDirectory,
   readDocFile,
   type FormatResult,
 } from "./formatter.js";
 import { searchDocs } from "./search.js";
+import { findMergeBase, findReferenceRoot } from "./tree.js";
 
 // A bare invocation over fewer listable files than this lists recursively by default.
 const SMALL_SET_THRESHOLD = 20;
@@ -25,6 +27,9 @@ const SMALL_SET_THRESHOLD = 20;
 // Appended under the title when a listing target holds no documents, so an empty folder reads as
 // deliberate rather than a silent, truncated listing.
 const EMPTY_LISTING_NOTE = "_No documents here._";
+
+const DEFAULT_SCORE_THRESHOLD = 20;
+const USAGE_ERROR_CODE = 2;
 
 export interface MainOptions {
   argv?: string[];
@@ -34,6 +39,10 @@ export interface MainOptions {
   evidence?: LaunchEvidence;
   commands?: PackageManagerCommands;
   showRootCommandInShortHelp?: boolean;
+  /** The score threshold of the project. `--threshold` wins. Defaults to 20. */
+  scoreThreshold?: number;
+  /** Anchored regular-expression source of the project's ticket IDs, for the `history` penalty. */
+  ticketIdPattern?: string;
 }
 
 export function main(options?: MainOptions): number {
@@ -43,8 +52,9 @@ export function main(options?: MainOptions): number {
   const cwd = options?.cwd ?? process.cwd();
   const evidence = options?.evidence ?? { ...readLaunchEvidence(), cwd };
 
-  const { paths, unknownFlags, recursive, root, check, help, guide, search, version } =
-    parseArgs(argv);
+  const args = parseArgs(argv);
+  const { paths, unknownFlags, recursive, root, check, report, help, guide, search, version } =
+    args;
   const baseDir = root ? resolve(cwd, root) : resolve(cwd, "docs");
   // cwd-relative form of baseDir, prepended to every displayed path so output is copy-pasteable.
   // A `--root` outside cwd yields a `..`-leading prefix; paths still strip and resolve correctly.
@@ -58,7 +68,7 @@ export function main(options?: MainOptions): number {
   const showRootOption = root === undefined;
 
   // Mode precedence (each prints only its own output, then returns): version → help → guide →
-  // search → check → listing/read.
+  // search → report → check → listing/read.
   if (version) {
     stdout.write(`${readPackageVersion()}\n`);
     return 0;
@@ -79,10 +89,22 @@ export function main(options?: MainOptions): number {
     );
     return 0;
   }
-  if (check) {
-    const issues = checkAll(baseDir, "", prefix);
-    for (const issue of issues) stdout.write(`${issue.path}: ${issue.message}\n`);
-    return issues.length > 0 ? 1 : 0;
+  if (report || check) {
+    const request = resolveCheckRequest({
+      args,
+      baseDir,
+      prefix,
+      cwd,
+      scoreThreshold: options?.scoreThreshold,
+      ticketIdPattern: options?.ticketIdPattern,
+    });
+    if ("usageError" in request) {
+      stderr.write(`${request.usageError}\n`);
+      return USAGE_ERROR_CODE;
+    }
+    const outcome = report ? { lines: reportDocs(request), failed: false } : checkDocs(request);
+    for (const line of outcome.lines) stdout.write(`${line}\n`);
+    return outcome.failed ? 1 : 0;
   }
 
   // A bare invocation always prefixes the listing with short help, so the command vocabulary
@@ -127,9 +149,14 @@ function readPackageVersion(): string {
 export interface ParsedArgs {
   paths: string[];
   unknownFlags: string[];
+  /** The value flags of `--check` and `--report` given without a value. */
+  missingValues: string[];
   recursive: boolean;
   root: string | undefined;
   check: boolean;
+  report: boolean;
+  base: string | undefined;
+  threshold: string | undefined;
   help: boolean;
   guide: boolean;
   search: string | undefined;
@@ -140,9 +167,13 @@ export function parseArgs(argv: string[]): ParsedArgs {
   const args = argv.slice(2);
   const paths: string[] = [];
   const unknownFlags: string[] = [];
+  const missingValues: string[] = [];
   let recursive = false;
   let root: string | undefined;
   let check = false;
+  let report = false;
+  let base: string | undefined;
+  let threshold: string | undefined;
   let help = false;
   let guide = false;
   let search: string | undefined;
@@ -154,10 +185,18 @@ export function parseArgs(argv: string[]): ParsedArgs {
       root = args[++i];
     } else if (arg === "--search" && i + 1 < args.length) {
       search = args[++i];
+    } else if (arg === "--base" || arg === "--threshold") {
+      // An option-shaped value is a missing value: an empty variable, or the next flag.
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith("-")) missingValues.push(arg);
+      else if (arg === "--base") base = args[++i];
+      else threshold = args[++i];
     } else if (arg === "--recursive") {
       recursive = true;
     } else if (arg === "--check") {
       check = true;
+    } else if (arg === "--report") {
+      report = true;
     } else if (arg === "--help") {
       help = true;
     } else if (arg === "--guide") {
@@ -171,7 +210,83 @@ export function parseArgs(argv: string[]): ParsedArgs {
     }
   }
 
-  return { paths, unknownFlags, recursive, root, check, help, guide, search, version };
+  return {
+    paths,
+    unknownFlags,
+    missingValues,
+    recursive,
+    root,
+    check,
+    report,
+    base,
+    threshold,
+    help,
+    guide,
+    search,
+    version,
+  };
+}
+
+interface CheckInput {
+  args: ParsedArgs;
+  baseDir: string;
+  prefix: string;
+  cwd: string;
+  scoreThreshold: number | undefined;
+  ticketIdPattern: string | undefined;
+}
+
+interface UsageError {
+  usageError: string;
+}
+
+function resolveCheckRequest(input: CheckInput): CheckRequest | UsageError {
+  const { args, prefix, cwd } = input;
+  if (args.missingValues.length > 0) {
+    return { usageError: `${args.missingValues[0]} takes a value.` };
+  }
+  const threshold = resolveThreshold(args.threshold, input.scoreThreshold);
+  if (threshold === undefined) {
+    return { usageError: `--threshold takes a non-negative integer, not '${args.threshold}'.` };
+  }
+  const targets: string[] = [];
+  for (const path of args.paths) {
+    const resolved = resolve(input.baseDir, normalizeTarget(path, prefix));
+    if (!isUnder(input.baseDir, resolved) || !existsSync(resolved)) {
+      return { usageError: `No file or directory at ${path} under the docs root.` };
+    }
+    targets.push(relative(input.baseDir, resolved).split(sep).join("/"));
+  }
+  const baseDir = existsSync(input.baseDir) ? realpathSync(input.baseDir) : input.baseDir;
+  const request: CheckRequest = {
+    baseDir,
+    prefix,
+    targets: targets.length > 0 ? targets : [""],
+    referenceRoot: findReferenceRoot(cwd),
+    threshold,
+    ticketIdPattern: input.ticketIdPattern,
+  };
+  // `--report` takes no base.
+  if (args.base === undefined || args.report) return request;
+  if (!request.referenceRoot.isGitTopLevel) {
+    return { usageError: "--base needs a Git repository in the working directory." };
+  }
+  if (!isUnder(request.referenceRoot.path, baseDir)) {
+    return { usageError: "--base needs the docs root inside the Git repository." };
+  }
+  const baseCommit = findMergeBase(request.referenceRoot.path, args.base);
+  if (baseCommit === undefined) {
+    return { usageError: `Cannot find the merge base of ${args.base} and HEAD.` };
+  }
+  return { ...request, baseCommit };
+}
+
+function resolveThreshold(
+  flag: string | undefined,
+  option: number | undefined,
+): number | undefined {
+  if (flag === undefined) return option ?? DEFAULT_SCORE_THRESHOLD;
+  return /^\d+$/.test(flag) ? Number(flag) : undefined;
 }
 
 interface HelpOptions {
@@ -223,7 +338,11 @@ function browseCommands(pm: PackageManagerCommands, showRootCommand = true): Com
 // to avoid a doubled `--root`.
 function moreCommands(pm: PackageManagerCommands, showRootOption: boolean): CommandRow[] {
   const rows: CommandRow[] = [
-    { command: `${pm.withArgs} --check`, comment: "validate names and frontmatter" },
+    ...checkCommands(pm),
+    {
+      command: `${pm.withArgs} --threshold <n>`,
+      comment: `set the score threshold of --report and --check --base (default: ${DEFAULT_SCORE_THRESHOLD})`,
+    },
   ];
   if (showRootOption)
     rows.push({ command: `${pm.withArgs} --root <path>`, comment: "use a custom docs root" });
@@ -236,9 +355,17 @@ function moreCommands(pm: PackageManagerCommands, showRootOption: boolean): Comm
 
 // The guide shows the browse/search set plus validation.
 function guideCommands(pm: PackageManagerCommands): CommandRow[] {
+  return [...browseCommands(pm), ...checkCommands(pm)];
+}
+
+function checkCommands(pm: PackageManagerCommands): CommandRow[] {
   return [
-    ...browseCommands(pm),
-    { command: `${pm.withArgs} --check`, comment: "validate all files" },
+    { command: `${pm.withArgs} --check`, comment: "validate names, frontmatter and links" },
+    {
+      command: `${pm.withArgs} --check --base <ref>`,
+      comment: "also fail on a document that got worse than at the merge base",
+    },
+    { command: `${pm.withArgs} --report`, comment: "score the documents" },
   ];
 }
 
@@ -255,7 +382,7 @@ function renderHelp(
     renderCommands(browseCommands(pm, showRootCommand)),
     "```",
     "",
-    `Before writing a new document or editing an existing one, run \`${pm.withArgs} --guide\` and follow its rules.`,
+    `Before planning or making a documentation change, run \`${pm.withArgs} --guide\` and follow its rules.`,
   ];
   if (full) {
     lines.push(
@@ -274,6 +401,7 @@ function renderHelp(
 
 function renderGuide(pm: PackageManagerCommands): string {
   const template = readFileSync(new URL("../templates/guide.md", import.meta.url), "utf-8");
+  // Callbacks insert each command verbatim: a replacement string would expand a `$&` in it.
   return template
     .replaceAll("{{COMMANDS}}", () => renderCommands(guideCommands(pm)))
     .replaceAll("{{PM_ARGS}}", () => pm.withArgs)
@@ -309,14 +437,6 @@ function normalizeTarget(arg: string, prefix: string): string {
   if (prefix.length > 0 && (trimmed === prefix || trimmed.startsWith(`${prefix}/`)))
     return trimmed.slice(prefix.length).replace(/^\/+/, "");
   return trimmed;
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 function renderListing(

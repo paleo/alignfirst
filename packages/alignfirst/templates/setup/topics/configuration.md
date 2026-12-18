@@ -30,6 +30,7 @@ Keep only the optional fields that apply.
 | `conventions` | Ticket IDs, default branch, branch names, commits, agent attribution | `{{CMD}} setup guide protocols` |
 | `plans` | Work-files repository folder and automatic archival | `{{CMD}} setup guide work-files` |
 | `assistant` | The settings of an assistant that works in the project: what it does with work that arrives without a ticket | `{{CMD}} setup guide assistant-project` |
+| `docmap` | The score threshold of the documentation check | `{{CMD}} setup guide docmap` |
 | `dispatcher` | The settings of a dispatcher started in the project: spec gate, question channel, project of a ticket, limits | `{{CMD}} setup guide assistant-project` |
 | `assistantInstructionsFile` | Deprecated: relative path of an assistant guide not named `ASSISTANTS.md` | `{{CMD}} setup guide upgrade` |
 | `workspace`, `devServer` | Workspace preparation, ports and services; port ranges belong only in `devServer.ports` | `{{CMD}} setup guide workspace` |

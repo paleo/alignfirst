@@ -4,7 +4,7 @@ description: Conventions for writing sharp, concise prose and Markdown, for huma
 license: CC0 1.0
 metadata:
   author: Paleo
-  version: "0.9.2"
+  version: "0.10.0"
   repository: https://github.com/paleo/paleo-skills
 ---
 
@@ -21,16 +21,16 @@ Before writing anything, find the essence of the idea. State the essence. State 
 - Sharp, precise, concise. Straight to the point. The less, the better.
 - Easy language. Keep sentences short and clear.
 - Don't pad. No bloated orders, no filler.
-- Respect the reader. No insistent or authoritarian tone; don't treat them like a child. Make what is important more obvious instead.
+- Respect the reader. No insistent or authoritarian tone. Don't treat them like a child. Make what is important more obvious instead.
 - Keep a formal register.
 
 ## Weigh every word
 
-Pick the word that says exactly what you mean. Prefer the common word; use an elaborate or technical one only when it is more precise.
+Pick the word that says exactly what you mean. Prefer the common word. Use an elaborate or technical one only when it is more precise.
 
 ## Keep a formal register
 
-Stay professional, without stiffness. Write complete sentences; don't clip the opening. No slang, no casual jargon, no emoticons.
+Stay professional, without stiffness. Write complete sentences. Don't clip the opening. No slang, no casual jargon, no emoticons.
 
 ## Structure text like code
 
@@ -39,7 +39,7 @@ Good text is like good code:
 - Avoid repeating or duplicating.
 - Refactor text as you refactor code, so every idea is well-organized and clear.
 
-One idea, one sentence. One concern, one paragraph. When a concern needs several paragraphs, give it a section title; split a complex idea into sub-ideas the same way. Never pack several ideas into one sentence, or several concerns into one paragraph. A sentence that chains clauses with colons and dashes is packing — split it.
+One idea, one sentence. One concern, one paragraph. When a concern needs several paragraphs, give it a section title. Split a complex idea into sub-ideas the same way. Never pack several ideas into one sentence, or several concerns into one paragraph. A sentence that chains clauses with colons and dashes is packing. Split it.
 
 Show the direct path, not your detours. Writing is like climbing an uncharted mountain: you wander and backtrack to find the way, then from the summit you see the straight route. Write that route. Readers want the direct path, not the search that found it.
 
@@ -49,7 +49,7 @@ Say what is, not what is not. A negation forces the reader to invert; a double n
 
 ## Cut the negated echo
 
-A common reflex: affirm, then restate the same idea negated — "X is A, not B", where B is merely the absence of A. Cut the negated half.
+A common reflex is to affirm, then restate the same idea negated: "X is A, not B", where B is merely the absence of A. Cut the negated half.
 
 ## Stop at the last fact
 
@@ -65,21 +65,16 @@ When you add one, invent a neutral case.
 
 In Markdown files, write each prose paragraph on one physical line. Never wrap prose to any width.
 
-## Em-dash: the one audience difference
+## Em-dash and semicolon
 
-The em-dash (`—`) is the main style difference between the two audiences.
+Prefer avoiding the em-dash (`—`) inside a sentence: a precise sentence rarely needs one. The preference applies to the text as a whole. A short text has none, and a book may hold a few.
 
-- **For humans**: use the em-dash only as a visual separator.
-- **For AI agents**: the em-dash is also fine inside prose. Except that a precise, to-the-point sentence rarely needs one.
-
-Valid for both, as a visual separator:
+As a visual separator, the em-dash is welcome:
 
 > - `key1` — description 1
 > - `key2` — description 2
 
-Valid only for AI agents, inside a sentence:
-
-> State the main idea — then add a caveat after the dash.
+Use the semicolon sparingly.
 
 ## Reread and rework
 
@@ -87,4 +82,4 @@ Text written in a file is not final. Reread it, then edit freely: rework, correc
 
 ## Editing means rewriting
 
-Work new content into the existing sentences; append only when none can carry it. A good edit leaves the text as short as before, or shorter.
+Work new content into the existing sentences. Reuse, adapt or generalize an existing section before adding one. Append only when nothing existing can carry the idea. A good edit leaves the text as short as before, or shorter.
