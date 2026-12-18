@@ -255,7 +255,7 @@ function renderHelp(
     renderCommands(browseCommands(pm, showRootCommand)),
     "```",
     "",
-    `Before writing a new document or editing an existing one, run \`${pm.withArgs} --guide\` and follow its rules.`,
+    `Before planning or making a documentation change, run \`${pm.withArgs} --guide\` and follow its rules.`,
   ];
   if (full) {
     lines.push(

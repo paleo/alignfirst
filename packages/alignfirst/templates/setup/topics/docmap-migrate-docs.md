@@ -1,12 +1,12 @@
 # Migrate Existing Documents
 
-Bring an existing folder of Markdown documents to Docmap conventions: kebab-case names, and YAML frontmatter where it adds value. The conventions are in `{{CMD}} docmap --guide`. The migration happens in place unless the user names another target directory. The examples use `{{CMD}} docmap`; use the project's Docmap command (`{{CMD}} setup guide docmap`).
+Bring an existing folder of Markdown documents to Docmap conventions: kebab-case names, and YAML frontmatter where it adds value. The conventions are in `{{CMD}} docmap --guide`. The migration changes names and frontmatter only: it rewrites no content. It happens in place unless the user names another target directory. The examples use `{{CMD}} docmap`; use the project's Docmap command (`{{CMD}} setup guide docmap`).
 
 ## 1. Explore
 
 1. List every file and subdirectory of the target folder, recursively.
 2. Check the file and directory names for kebab-case compliance.
-3. Run `{{CMD}} docmap --check` for a report of naming issues and missing or broken frontmatter.
+3. Run `{{CMD}} docmap --check` to list the naming issues, the missing or broken frontmatter and the dead links.
 4. Summarize what needs to change: the files or directories to rename, the files that need frontmatter added or augmented, and the files already compliant.
 
 Do not read any file. The tree and the `--check` output are enough for the discussion. File contents are read during execution: by subagents when the file count is large, or by you when it is small.
@@ -28,7 +28,7 @@ Obtain explicit approval before proceeding, and let the user adjust the plan.
 
 ### Rename
 
-Rename every non-compliant file and directory to kebab-case. Rename directories before files, to avoid broken paths.
+Rename every non-compliant file and directory to kebab-case. Rename directories before files, to avoid broken paths. Update the links to each renamed path.
 
 ### Frontmatter
 
@@ -45,7 +45,7 @@ For each `.md` file except `CHANGELOG*.md`:
 
 ## 4. Verify
 
-Run `{{CMD}} docmap --check` on the migrated directory and show the output to the user. Confirm that every file passes.
+Run `{{CMD}} docmap --check` on the migrated directory and show the output to the user. Confirm that no naming or frontmatter issue remains; a dead link that predates the migration is left to the user. Then show the scores of `{{CMD}} docmap --report` for the same directory.
 
 ## 5. Point agents at the essentials
 

@@ -13,14 +13,73 @@ Targets are positional paths; the CLI classifies each by inspecting the filesyst
 ## Workflow
 
 1. **Understand the subject** — clarify what to document. Ask the user if unclear.
-2. **Determine placement** — scan existing docs (`{{PM_ARGS}} --recursive`). Decide: new file, existing file, or subdirectory. Discuss if unclear.
-3. **Write** — follow the conventions below.
+2. **Decide whether a document changes** — the default for a change is no document change.
+3. **Determine placement** — scan the existing documents (`{{PM_ARGS}} --recursive`). An existing section comes before a new one, and an existing document before a new file. Discuss if unclear.
+4. **Write** — follow the rules below.
+5. **Check** — run `{{PM_ARGS}} --check` and fix every error.
 
-## Writing Guidelines
+## What a Document Holds
 
-- **Audience:** an experienced newcomer, technically capable but unfamiliar with this project.
-- Be brief and specific: no obvious information, no generic best practices.
-- If the title makes the purpose obvious, omit the `summary`.
+The code is the source of truth. A document is an aggregate of it: it stores the concepts, so that a reader does not derive them from the code again.
+
+The reader is an experienced newcomer, a human or an agent: technically capable, unfamiliar with this project. Their attention is limited. A document spends it on what matters.
+
+### When a sentence is justified
+
+A sentence earns its place in one of two ways:
+
+- It generalizes: it states what several places of the code have in common, or how they work together.
+- It says what the code cannot say: a reason, a constraint from outside, a procedure to follow, the meaning of a word.
+
+State a reason only when a source states it. Never infer one.
+
+A sentence that describes one function, one route, one field or one status repeats the code. Point to the file or the symbol instead.
+
+For each sentence, name the reader who would miss it, and what finding it in the code would cost them.
+
+### One home per fact
+
+| Fact | Home |
+| --- | --- |
+| What a function, a route, a type, a status or a table does | The code |
+| What changed, and when | Git and the pull request |
+| Why one line is written this way | A comment beside the line, only when a reader would otherwise "fix" it wrongly |
+| The map: where things live, where to start | The document |
+| The model: the concepts and their relations | The document |
+| The reasons, and the invariants that span modules | The document |
+| The procedures: the steps of a recurring task | The document |
+| The vocabulary | The document |
+| A fact that another document holds | That document; link to it |
+
+A fact whose home is elsewhere leaves the documentation. It is not moved to another document.
+
+### The aggregate exception
+
+A document copies a fact of the code only when both conditions hold: the derivation is costly, such as a flow across many files, and the fact is stable. The copy stays at the level of the concept: the steps of the flow, never the parameters of its functions.
+
+### What a document leaves out
+
+- History: former names, former behaviors, ticket IDs.
+- The delta of a ticket.
+- The lists the code already holds: routes, fields, enum values, error codes. Name the file that holds the list.
+- The detail of one function. A reader who needs it asks for an explanation generated from the code, and discards it afterwards.
+- Obvious information and generic best practices.
+
+## Shape
+
+A flow, a state machine or a relation between entities is a table or a diagram. Mermaid is the default for a diagram. Prose carries the reasons.
+
+A code element appears as a pointer: the entry point of a module, the file that holds a list.
+
+## Editing
+
+Edit a document as you edit code. Reuse, adapt or generalize an existing section before adding one. Add a section only when no existing one can carry the idea.
+
+A change of behavior inside an existing concept changes no document. Appending a clause, a table row or a `read_when` item for each ticket is the failure this guide exists to prevent.
+
+When a document outgrows its reader, split it by concept, or evict what has another home.
+
+When you rewrite a document, check each statement you keep against the code.
 
 ## File and Directory Naming
 
@@ -38,8 +97,9 @@ Targets are positional paths; the CLI classifies each by inspecting the filesyst
 | Field | Required | Description |
 | --- | --- | --- |
 | `title` | No | Display name shown in listings. Falls back to the first `# heading` when absent. |
-| `summary` | No | One concise sentence. Omit when the title already makes the purpose obvious. |
-| `read_when` | No | A YAML list of short, action-oriented hints. Each completes: *"Read this document when you are…"* |
+| `summary` | No | One short sentence. Omit when the title already makes the purpose obvious. |
+| `read_when` | No | A YAML list of few, short hints. Each names a concept or a situation, never one feature, and completes: *"Read this document when you are…"* |
+| `skip_size_check` | No | `true` exempts the document from the size checks. See [Checking](#checking). |
 
 ## Document Body
 
@@ -58,3 +118,15 @@ read_when:
 
 Start your content here…
 ```
+
+## Checking
+
+`{{PM_ARGS}} --check` reports the errors: an unsafe name, a broken frontmatter, a missing title, a link to a missing file or heading.
+
+`{{PM_ARGS}} --report` scores each document. A score adds penalties: a long body, long sentences, long paragraphs, paragraphs dense in code spans, history words, a long `summary`, many or long `read_when` items, paths that match no file. `{{PM_ARGS}} --report <path>` lists every penalty of a document.
+
+An agent reads a document through a command, and its harness truncates a long output. A document above 30,000 characters is beyond that limit: split it by concept.
+
+`{{PM_ARGS}} --check --base <ref>` also fails when a document got worse than at the merge base with `<ref>`: a document above the score threshold scores higher, or a document above 30,000 characters grew.
+
+`skip_size_check: true` exempts a document from the size penalty and from the 30,000-character limit. It is for a document whose size is no debt, such as generated or reference material. Add it only when the user asks.
