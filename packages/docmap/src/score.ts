@@ -93,7 +93,8 @@ interface Sentence {
 export function historyPatterns(ticketIdPattern: string | undefined): RegExp[] {
   if (ticketIdPattern === undefined) return [HISTORY_WORDS];
   const unanchored = ticketIdPattern.replace(/^\^/, "").replace(END_ANCHOR, "$1");
-  return [HISTORY_WORDS, new RegExp(String.raw`\b(?:${unanchored})\b`, "g")];
+  // Lookarounds, not `\b`: a pattern may start or end with a symbol.
+  return [HISTORY_WORDS, new RegExp(String.raw`(?<!\w)(?:${unanchored})(?!\w)`, "g")];
 }
 
 export function isAboveThreshold({ score }: ScoredDocument, threshold: number): boolean {

@@ -203,7 +203,9 @@ function resolveSymlinks(
     if (++hops > MAX_SYMLINK_HOPS || posix.isAbsolute(target)) return;
     const joined = posix.normalize(posix.join(posix.dirname(next), target));
     if (joined === ".." || joined.startsWith("../")) return;
-    pending = [...(joined === "." ? [] : joined.split("/")), ...pending];
+    // A target may end with `/`, or normalize to `.`.
+    const segments = joined.split("/").filter((part) => part !== "" && part !== ".");
+    pending = [...segments, ...pending];
     resolved = "";
   }
   return resolved;

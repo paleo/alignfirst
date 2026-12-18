@@ -85,7 +85,18 @@ describe("--report score", () => {
     ["a bare-number pattern flags no number", "^\\d+$", "Built in 2026 for 42 users.", []],
     ["a prefixed pattern flags its ticket ID", "^ABC-\\d+$", "Built in ABC-12.", [["history", 1]]],
     ["a fixed-width numeric pattern flags no number", "^\\d{5}$", "Loaded 10000 rows.", []],
-    ["a pattern ending with an escaped dollar", "^ITEM-\\d+\\$", "Built in ITEM-12.", []],
+    [
+      "a pattern ending with an escaped dollar flags its ticket ID",
+      "^ITEM-\\d+\\$",
+      "Built in ITEM-12$ today.",
+      [["history", 1]],
+    ],
+    [
+      "a pattern starting with a symbol flags its ticket ID",
+      "^#\\d+$",
+      "Fixed in #12.",
+      [["history", 1]],
+    ],
   ])("%s", (_label, ticketIdPattern, body, expected) => {
     expect(scoreOf(body, "", { ticketIdPattern })).toEqual(expected);
   });
@@ -226,6 +237,15 @@ describe("--check --base ratchet against an unchanged checkout", () => {
     const cwd = project({ "README.md": heavyDoc(2) });
     mkdirSync(join(cwd, "docs"));
     symlinkSync("../README.md", join(cwd, "docs/alias.md"));
+    commitAsBase(cwd);
+    expect(runIn(cwd, ["--check", "--base", "base", "--threshold", "1"]).code).toBe(0);
+  });
+
+  it("passes a symlink through a directory symlink whose target ends with a slash", () => {
+    const cwd = project({ "guides/real.md": heavyDoc(2) });
+    mkdirSync(join(cwd, "docs"));
+    symlinkSync("../guides/", join(cwd, "docs/shared"));
+    symlinkSync("shared/real.md", join(cwd, "docs/alias.md"));
     commitAsBase(cwd);
     expect(runIn(cwd, ["--check", "--base", "base", "--threshold", "1"]).code).toBe(0);
   });
