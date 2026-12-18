@@ -9,7 +9,9 @@ permissions:
   contents: read
 
 # The Version Packages PR only bumps versions and changelogs. Its jobs skip every step, so the
-# required checks still report under their names and pass.
+# required checks still report under their names and pass. A new step takes the same `if`. A
+# job-level `if` would report the skipped matrix as a single `test` check, so the required
+# `test (24)` and `test (26)` would never report and the PR would stay blocked.
 env:
   RELEASE_PR: ${{ github.head_ref == 'changeset-release/main' }}
 

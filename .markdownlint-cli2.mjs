@@ -38,6 +38,7 @@ export default {
     ".claude/skills/**",
     "**/CHANGELOG.md",
     ".changeset/**",
+    // Their `{{#section}}` markers are not plain Markdown.
     "packages/*/templates/**",
     "migrations/**",
     "packages/docmap/test/fixtures/**",
