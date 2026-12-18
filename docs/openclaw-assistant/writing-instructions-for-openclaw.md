@@ -68,6 +68,7 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | `sync` | "Work files and documentation" in `working-session` |
 | The ticket of a change, and of any work that arrives without one | Step 1 of `change` |
 | The request capture | Step 2 of `change` |
+| The push of a base merge | "Updating a branch with the base branch" in `project-workspace-setup` |
 | The two cases of a code review | The opening of `code-review` |
 | The background launch and the completion, and where `alignfirst code` runs | `code.md` |
 | The content of a delegation message | "What the message carries" in `code.md` |

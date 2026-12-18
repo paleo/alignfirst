@@ -39,7 +39,7 @@ Every change delegation carries TICKET_ID in the `{{CMD}} code` invocation or me
 
 - A named protocol runs as named.
 - A plan handed over is executed: read the spec next to it when one exists — same directory, same leading letter (`A1-spec.md` for `A2-plan.md`) — then hand the plan's path to the agent, as item 3 of the Spec-Plan-Execute workflow does.
-- A spec handed over is planned, then executed: items 2 to 4 of the same workflow.
+- A spec handed over is planned in a fresh session, as item 2 of "At or above 160k" launches it, then executed: items 3 and 4 of the same workflow.
 - Otherwise the workflows below apply.
 
 ## Spec-Plan-Execute workflow
@@ -60,7 +60,7 @@ Run the chain end to end. The plan is a step of the implementation, not a checkp
 
 Planning in the spec's own session is cheaper: the agent already holds the investigation. That advantage ends once the session fills up, because the spec discussion competes with the planning work for the same context window. `contextTokens` in the `{{CMD}} code status` output is the measure; the threshold is **160k**.
 
-Read `contextCompacted` first. When it is `true`, the agent compacted the conversation: the investigation now survives only as a summary, so the advantage of staying is already gone. Plan in a fresh session whatever `contextTokens` says. Treat an empty `contextTokens` the same way — `contextTokensError` says why the figure is missing, and an unknown occupancy is not a reason to gamble on staying.
+Read `contextCompacted` first. When it is `true`, the agent compacted the conversation: the investigation now survives only as a summary. Plan in a fresh session whatever `contextTokens` says. Treat an empty `contextTokens` the same way: `contextTokensError` says why the figure is missing.
 
 **Below 160k — plan in the spec session.** Send the protocol with no message: `{{CMD}} code resume <sessionId> --protocol plan`.
 

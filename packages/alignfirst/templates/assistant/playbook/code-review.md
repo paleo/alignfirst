@@ -14,7 +14,7 @@ A review received from outside — a teammate's review comments on your PR/MR, a
 
 ## Someone else's work
 
-Every other review the user asks for: a PR/MR, a branch or a workspace. For a branch or a workspace, take the TICKET_ID from the branch name and check for an open PR/MR on it. With one, given or found, follow the PR/MR review sequence below.
+Every other review the user asks for: a PR/MR, a branch or a workspace. Its base is the fetched remote ref, such as `origin/develop`: the local branch may be stale. For a branch or a workspace, take the TICKET_ID from the branch name and check for an open PR/MR on it. With one, given or found, follow the PR/MR review sequence below.
 {{#interactive}}
 Without one, summarize the review file to the user — no fixes, no comments.
 {{/interactive}}
@@ -26,7 +26,7 @@ The PR/MR review sequence:
 
 1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description).
 2. Set up or reuse a workspace on the source branch (`{{GUIDE}} project-workspace-setup`).
-3. Run the `review` protocol with the target branch as base. Do not fix anything unless the user explicitly asks.
+3. Run the `review` protocol with the target branch's remote ref as base. Do not fix anything unless the user explicitly asks.
 4. Post the review file's findings on the PR/MR — a review request on a PR/MR implies the comments; no confirmation needed. One comment per finding, anchored at the file and line where the diff shows the related code — take the time to locate each one. One general comment for findings with no precise spot. Post yourself via the platform CLI, or delegate to the agent when navigating a huge PR would flood your context.
 5. End the turn on a one-line report: the comment count and a few words on the overall outcome (e.g. "Posted 6 comments on the MR — solid branch, two real bugs.").
 
@@ -34,7 +34,7 @@ The PR/MR review sequence:
 
 The author of a branch you reviewed pushes fixes and asks you to check them, or you notice new commits on that branch after your comments. This is not a new code review: the review session holds the findings, so it checks the fixes against them instead of starting over.
 
-1. Read the PR/MR through the platform CLI and collect the author's replies to your comments.
+1. With a PR/MR, read it through the platform CLI and collect the author's replies to your comments.
 2. Resume the review session without a protocol: `{{CMD}} code resume <sessionId> --message "Fixes have been pushed, please check."`, with the author's replies appended when there are any. The agent reports which findings are resolved, which remain, and its opinion on each reply. The review file stays as written.
 3. Update the PR/MR discussion: resolve the thread of each fixed finding and answer on each remaining one with what is still missing. Without a PR/MR, report the outcome here instead.
 4. End the turn on a one-line report: what is resolved and what remains.
@@ -59,6 +59,6 @@ Review fixes add code, round after round, and a change can drift into over-engin
 
 When you judge the growth to be over-engineering, run a simplification pass: one fresh AAD session, by default on a bigger available model. Launch it with `{{CMD}} code new --protocol aad --ticket AB-123 --model <model> --message "Review fixes grew this change from +<before> to +<after> added lines since \`<sha>\`. Base branch: \`main\`. Challenge the over-engineering of the whole change: what should we simplify?"`.
 
-Decide the simplifications with the agent, as in any AAD session. Good code balances simplicity and perfection: keep what makes the code proper and robust, and remove what the change does not need. Unit tests can be most of the growth: shrink them to what matters.
+Decide the simplifications with the agent, as in any AAD session: keep what makes the code proper and robust, and remove what the change does not need. Unit tests can be most of the growth: shrink them to what matters.
 
 A pass rewrites code you tested: exercise the change again, as `{{GUIDE}} change-wrap-up` describes. You own the outcome: judge the feedback of the recheck that follows, or of a later review, and do what is reasonable. Give the size before and after the pass in your report.

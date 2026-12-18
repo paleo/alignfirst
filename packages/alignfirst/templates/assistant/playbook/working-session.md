@@ -116,8 +116,8 @@ On a takeover turn:
 - The claim failed: stop and report the failure in the thread.
 - No human message needs processing and the claim returned `alreadyClaimed`: end on exactly `HEARTBEAT_OK`.
 - The starter asked for a value and no human message has supplied it: end on exactly `HEARTBEAT_OK`. Only the user supplies that value; a lookup of your own is not an answer, and the question is not repeated.
-- The starter asked nothing but a required value is missing: ask for it now.
-- The request is complete: proceed. It is the go-ahead; respect an explicit request to hold.
+- The starter asked nothing but a required value other than the ticket is missing: ask for it now.
+- The request is complete, or lacks only a ticket that Step 3 settles: proceed. It is the go-ahead; respect an explicit request to hold.
 
 #### A thread you did not open
 

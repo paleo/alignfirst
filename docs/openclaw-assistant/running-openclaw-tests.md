@@ -134,7 +134,7 @@ A scenario declares its surfaces with `export const surfaces: readonly string[] 
 
 | Scenario | Coverage and consolidation |
 | --- | --- |
-| A01 | Missing ticket and scope, quiet takeover, human answer, workspace and delegation; Discord title gains the supplied ticket. |
+| A01 | Missing scope and ticket: the starter asks for the scope alone. Quiet takeover, human answer, workspace and delegation; Discord title gains the supplied ticket. |
 | A02 | Complete request starts automatically on external project `orion`; canonical path survives through delegation. |
 | A03 | A question without a ticket refreshes main before read-only investigation and reports concise, substantive findings without creating a ticket or workspace. |
 | A04 | Ticket supplied without a project: ask which project and wait. |
@@ -151,7 +151,7 @@ A scenario declares its surfaces with `export const surfaces: readonly string[] 
 | A15 | A concrete action with neither project nor ticket still opens a thread and asks for its project. |
 | A16 | A PR URL carries through resource resolution, ticket recovery, review delegation, and reported findings. The fresh thread discovers and reuses a preexisting registered workspace, preserving the cold-discovery boundary without another startup. |
 | A17 | One multi-project request acknowledges the active takeover, uses the approved readiness wording, and delegates a base refresh separately in each canonical project. |
-| A18 | A multiline request survives the starter and request-file capture before coding. Its missing-ticket question may appear in the starter or the thread. |
+| A18 | A multiline request survives the starter and request-file capture before coding. The working session asks its missing-ticket question in the thread. |
 | A19 | Explicit no-ticket work reserves the next side ticket and captures the complete request. File observation does not require setup to remain paused while the test polls. |
 | A20 | A genuine missing-ticket answer races initial takeover; it must become the fresh session's reaction target and reach the working session. |
 | A21 | One native starter delivery fails; retry reuses the target and automatically starts the work. |

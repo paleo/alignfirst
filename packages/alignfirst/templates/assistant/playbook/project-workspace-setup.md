@@ -69,7 +69,7 @@ Run `{{CMD}} workspace --guide` from PROJECT_PATH.
 
 Select the base ref from the project or user instructions, otherwise use the base branch's configured upstream. Use the local base ref when the repository has no remote; ask when the choice is unclear. Fetch its remote from PROJECT_PATH with `git fetch --prune <remote>` when applicable, and retain the selected base ref for creation and synchronization. Then check what exists for the branch the user selected, otherwise for TICKET_ID:
 
-- **Branch check** — from PROJECT_PATH, list the local and remote branches (`git branch -a`) and look for one matching TICKET_ID. No match is an answer: there is no branch yet. A branch whose PR/MR the forge reports merged counts for a status request only: a follow-up is new work, on a branch that sub-path 3 names with a description of its own.
+- **Branch check** — from PROJECT_PATH, list the local and remote branches (`git branch -a`) and look for one matching TICKET_ID. No match is an answer: there is no branch yet. A branch whose PR/MR the forge reports merged counts for a status request only: a follow-up is new work, on a branch that sub-path 3 creates under a name still free.
 - **Worktree check** — `{{CMD}} workspace list --json` from PROJECT_PATH. Report a missing, locked, or prunable entry instead of repairing it.
 
 Whenever a branch exists, work from its workspace, a status request included: set up the workspace, report its state (the banner below), sync the branch (Step 5), then report the work content (Step 6). Never answer a status request with `git log` from the main worktree. Pick one sub-path and run its setup command yourself, before any coding delegation:

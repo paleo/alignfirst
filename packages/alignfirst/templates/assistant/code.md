@@ -179,7 +179,7 @@ The fix of a failing check is a fresh run with its own completion wake; the wake
 | `--profile <name>` | Select a complete named profile for new/resume/quota or agent-specific help; also accepted by `guide code`. Rejected on status. |
 | `--protocol <p>` | One of `spec`, `plan`, `aad`, `description`, `review`, `merge`. Optional. |
 | `--ticket <id>` | Ticket ID. With `status`, selects that ticket's newest run. `new --protocol` requires it. |
-| `--no-ticket` | `status` only. Selects the newest run outside a ticket. |
+| `--no-ticket` | With `status`, selects the newest run outside a ticket. |
 | `--message "..."` | Message to send, written in English. `-m` is the short form. Required for `spec`, `aad`, and when neither `--protocol` nor `--catchup` is given. A message file also satisfies this requirement. |
 | `--message-file <path>` | Read a UTF-8 message file; `-` reads stdin. Mutually exclusive with `--message`. |
 | `--catchup` | Load the ticket history before the protocol and message. `new` only, requires a ticket. Alone, it returns a short synthesis. |
