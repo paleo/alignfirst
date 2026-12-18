@@ -6,18 +6,20 @@ import { stripVTControlCharacters } from "node:util";
 import type { CommandContext } from "../context.js";
 import type { InspectionLine } from "../inspection.js";
 import { loadAssistantSettings } from "../settings.js";
-import { buildNativeEnv, enabledCodingProfiles } from "./code-config.js";
+import { buildNativeEnv, enabledCodingProfiles, type NamedProfile } from "./code-config.js";
+import type { CodingProfile } from "./code-settings.js";
 import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
 import { quoteShell } from "./login.js";
 import { nativeDirectory } from "./model-lists.js";
 
 const PI_JOBS_PACKAGE = "@alignfirst/pi-jobs";
 const PI_JOBS_INSTALL = `pi install npm:${PI_JOBS_PACKAGE}`;
+const PI_DIRECTORY_VARIABLE = CONFIG_DIRECTORY_VARIABLES.pi;
 const LIST_TIMEOUT_MS = 10_000;
 
 // The profiles whose runs receive the same environment, hence the same `pi`.
 interface PiInvocation {
-  profiles: string[];
+  profiles: NamedProfile<CodingProfile>[];
   env: NodeJS.ProcessEnv;
 }
 
@@ -39,8 +41,8 @@ function groupPiInvocations(ctx: CommandContext): PiInvocation[] {
     const env = buildNativeEnv(ctx.env, profile, "pi");
     const key = environmentKey(env);
     const invocation = invocations.get(key);
-    if (invocation === undefined) invocations.set(key, { profiles: [name], env });
-    else invocation.profiles.push(name);
+    if (invocation === undefined) invocations.set(key, { profiles: [{ name, profile }], env });
+    else invocation.profiles.push({ name, profile });
   }
   return [...invocations.values()];
 }
@@ -51,8 +53,10 @@ function environmentKey(env: NodeJS.ProcessEnv): string {
 }
 
 // `--no-approve` ignores the project-local packages: the check is the machine's.
-function inspectInvocation(ctx: CommandContext, { profiles, env }: PiInvocation): InspectionLine {
-  const owners = `${profiles.length === 1 ? "profile" : "profiles"} ${profiles.join(", ")}`;
+function inspectInvocation(ctx: CommandContext, invocation: PiInvocation): InspectionLine {
+  const { profiles, env } = invocation;
+  const names = profiles.map(({ name }) => name).join(", ");
+  const owners = `${profiles.length === 1 ? "profile" : "profiles"} ${names}`;
   const result = spawnSync("pi", ["list", "--no-approve"], {
     cwd: ctx.cwd,
     env,
@@ -73,7 +77,7 @@ function inspectInvocation(ctx: CommandContext, { profiles, env }: PiInvocation)
     return { level: "ok", text: `${PI_JOBS_PACKAGE} installed (${owners})` };
   return {
     level: "warn",
-    text: `${PI_JOBS_PACKAGE} missing (${owners}); install it: ${installCommand(ctx, env)}`,
+    text: `${PI_JOBS_PACKAGE} missing (${owners}); ${installHint(ctx, invocation)}`,
   };
 }
 
@@ -103,9 +107,27 @@ function packageName(path: string): string | undefined {
   }
 }
 
-// The profile's Pi directory, when it has one: a bare command installs into the shell's.
-function installCommand(ctx: CommandContext, env: NodeJS.ProcessEnv): string {
+/**
+ * Installs into the Pi directory of the invocation from the shell that runs doctor. A directory or
+ * a `HOME` that comes from a profile `env` is named, never printed.
+ */
+function installHint(ctx: CommandContext, { profiles, env }: PiInvocation): string {
+  const whose = profiles.length === 1 ? "the profile's" : "the profiles'";
   const directory = nativeDirectory("pi", { cwd: ctx.cwd, env });
-  if (directory === null) return PI_JOBS_INSTALL;
-  return `${CONFIG_DIRECTORY_VARIABLES.pi}=${quoteShell(directory)} ${PI_JOBS_INSTALL}`;
+  if (directory !== null) {
+    if (profiles.some(({ profile }) => directoryFromEnv(profile)))
+      return `install it with ${PI_DIRECTORY_VARIABLE} set as in ${whose} env: ${PI_JOBS_INSTALL}`;
+    return `install it: ${PI_DIRECTORY_VARIABLE}=${quoteShell(directory)} ${PI_JOBS_INSTALL}`;
+  }
+  // Without a directory, Pi uses its default under HOME.
+  if (env.HOME !== ctx.env.HOME)
+    return `install it with HOME set as in ${whose} env: ${PI_JOBS_INSTALL}`;
+  if (ctx.env[PI_DIRECTORY_VARIABLE] !== undefined && ctx.env[PI_DIRECTORY_VARIABLE] !== "")
+    return `install it: env -u ${PI_DIRECTORY_VARIABLE} ${PI_JOBS_INSTALL}`;
+  return `install it: ${PI_JOBS_INSTALL}`;
+}
+
+// A string `configDir` replaces the directory a profile `env` sets.
+function directoryFromEnv(profile: CodingProfile): boolean {
+  return profile.configDir === undefined && profile.env?.[PI_DIRECTORY_VARIABLE] !== undefined;
 }

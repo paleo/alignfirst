@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { main } from "../src/cli.js";
+import type { CodingProfile } from "../src/code/code-settings.js";
 import type { CommandContext } from "../src/context.js";
 import {
   nestedCompanionDirs,
@@ -483,6 +484,39 @@ describe("doctor Pi extension", () => {
     expect(lineOf(result.stdout, "] Pi:")).toBe(
       "[warn] Pi: @alignfirst/pi-jobs missing (profile pi-main); " +
         "install it: pi install npm:@alignfirst/pi-jobs",
+    );
+  });
+
+  // The listing of `piDir` is empty: every profile misses the package.
+  it.each<[string, (piDir: string) => CodingProfile, NodeJS.ProcessEnv, string]>([
+    [
+      "removes an inherited directory that the profile resets",
+      () => ({ harness: "pi", configDir: null }),
+      { PI_CODING_AGENT_DIR: "/inherited-pi" },
+      "install it: env -u PI_CODING_AGENT_DIR pi install npm:@alignfirst/pi-jobs",
+    ],
+    [
+      "names a directory set in the profile env without its value",
+      (piDir) => ({ harness: "pi", env: { PI_CODING_AGENT_DIR: piDir } }),
+      {},
+      "install it with PI_CODING_AGENT_DIR set as in the profile's env: " +
+        "pi install npm:@alignfirst/pi-jobs",
+    ],
+    [
+      "names a HOME set in the profile env without its value",
+      () => ({ harness: "pi", env: { HOME: "/profile-home" } }),
+      {},
+      "install it with HOME set as in the profile's env: pi install npm:@alignfirst/pi-jobs",
+    ],
+  ])("the install hint %s", async (_label, profileOf, callerEnv, hint) => {
+    const home = temp();
+    const piDir = join(home, "pi-default");
+    writePiListing(piDir, []);
+    writeSettings(home, { code: { profiles: { "pi-main": profileOf(piDir) } } });
+    const env = { ...callerEnv, PATH: fakePi(piDir) };
+    const result = await runMain(["doctor"], { cwd: home, env, home });
+    expect(lineOf(result.stdout, "] Pi:")).toBe(
+      `[warn] Pi: @alignfirst/pi-jobs missing (profile pi-main); ${hint}`,
     );
   });
 

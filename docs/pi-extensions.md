@@ -43,7 +43,7 @@ A harness runs Pi in RPC mode and keeps it alive while jobs hold the run. The RE
 
 A persistent Pi assistant delegates through `alignfirst code`, started as a `background` shell job, never through a direct `subagent` call. AlignFirst owns the adapter, the prompt, the worktree and the run identity. The assistant's instructions are the section "Your harness: Pi" of `packages/alignfirst/templates/assistant/code.md`.
 
-The CLI never checks the extension when it launches Pi: that would cost a `pi list` per run. `alignfirst doctor` runs `pi list --no-approve` once per distinct environment of the enabled `pi` profiles. It warns unless the `package.json` of an installed user package names `@alignfirst/pi-jobs`.
+The CLI never checks the extension when it launches Pi: that would cost a `pi list` per run. `alignfirst doctor` runs `pi list --no-approve` once per distinct environment of the enabled `pi` profiles. It warns unless the `package.json` of an installed user package names `@alignfirst/pi-jobs`. The warning gives the install command for the profile's Pi directory, from the shell that runs doctor. When a profile `env` sets that directory or `HOME`, it names the variable and omits its value.
 
 A Pi coding child runs under the Pi adapter, a harness, so its own subagents and jobs keep it alive. See [Coding Agents](assistant-coding-sessions.md#coding-agents).
 
