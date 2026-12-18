@@ -79,7 +79,12 @@ Before creating it: the applicable checks pass ("Tests, lint, build" in `{{GUIDE
 After creating the MR/PR (via `{{CMD}} code`):
 
 - Post the MR/PR link.
+{{#interactive}}
+- Watch the PR/MR, as "Delegation" in your working-session guide describes. You are its author: handle what the watch reports, whether a failing check, a review or a comment.
+{{/interactive}}
+{{#nonInteractive}}
 - Watch the CI through a PR/MR watch, as "Delegation" in your working-session guide describes: report its result, and fix a failure.
+{{/nonInteractive}}
 
 ## Protected directories
 

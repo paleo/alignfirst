@@ -1,26 +1,13 @@
 # Runbook: Code review
 
-A code review is the review workflow below: a fresh agent session (`review` protocol) writes a review file, then an optional fix step runs in a second fresh session. Whose work is reviewed decides the rest: your own, or someone else's.
+Whose work is reviewed decides what follows the review, unless the user says otherwise.
 
-A review of your own work runs where that work happened. Every other case, a review received from outside and a follow-up included, first completes `{{GUIDE}} project-workspace-setup` on the branch concerned.
+- **Your own work**, this session's — the branch catches up with its base, then the review and fix steps run without asking. Nothing is posted, even with an open PR/MR.
+- **Someone else's work** — with a PR/MR, follow the sequence below. Without one, summarize the review file: no fix, no comment.
 
-## Your own work
+A review received from outside takes the fix step alone.
 
-Your own work is what this session did before the review, nothing wider. "Reviewing your own work" in `{{GUIDE}} change-wrap-up` decides whether the review runs, its scope and its form. Before the review, when the base has new commits, the branch catches up as "Updating a branch with the base branch" in `{{GUIDE}} project-workspace-setup` describes.
-
-Run the review and fix steps automatically: decide the fixes with the agent in the AAD discussion, then recheck when the workflow calls for it. This review stays internal, with an open PR/MR too: the fix step consumes it, nothing is posted anywhere; your report just mentions that the review-and-fix ran.
-
-A review received from outside — a teammate's review comments on your PR/MR, a review file the user points at — takes the fix step alone, with no review run and no recheck: as the workflow describes, point the fix session at wherever the review lives (the file, or the PR/MR reference so the agent fetches the comments itself). Once the fixes are pushed, answer each review comment on the PR/MR in one line: fixed, or declined with the reason. Its reviewer resolves the thread.
-
-## Someone else's work
-
-Every other review the user asks for: a PR/MR, a branch or a workspace. For a branch or a workspace, take the TICKET_ID from the branch name and check for an open PR/MR on it. With one, given or found, follow the PR/MR review sequence below. Without one, the base is the ref that Step 4 of `{{GUIDE}} project-workspace-setup` selects.
-{{#interactive}}
-Then summarize the review file to the user — no fixes, no comments.
-{{/interactive}}
-{{#nonInteractive}}
-Then summarize the review file in your report — no fixes, no comments.
-{{/nonInteractive}}
+Except on this session's work, start with `{{GUIDE}} project-workspace-setup` on the branch.
 
 The PR/MR review sequence:
 
