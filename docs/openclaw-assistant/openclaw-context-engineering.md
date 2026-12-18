@@ -12,7 +12,7 @@ OpenClaw is an external system. This document holds the facts of it that the Ali
 
 ## What a turn loads
 
-OpenClaw injects the top-level bootstrap files of the configured agent workspace into the system prompt. The harness and the seed set that workspace to `~/.openclaw/workspace/` and keep the default `agents.defaults.contextInjection: "always"`, which injects the files on every turn. `continuation-skip` skips them on continuation turns, and `never` turns injection off. A session that runs in another folder, such as a managed worktree, also gets that folder's `AGENTS.md` as project context.
+OpenClaw injects the top-level bootstrap files of the configured agent workspace into the system prompt. The harness and the seed set it to `~/.openclaw/workspace/` and keep the default `agents.defaults.contextInjection: "always"`, which injects the files on every turn. `continuation-skip` skips them on eligible continuation turns, and `never` disables it. A session rooted in another folder, such as a managed worktree, also gets its `AGENTS.md`; a working-directory override alone does not.
 
 `AGENTS.md` is required. `WORKSPACE_BOOTSTRAP_FILENAMES` (`src/agents/workspace-bootstrap-policy.ts`) lists the optional ones, such as `SOUL.md`, `IDENTITY.md` and `USER.md`. A file of a subdirectory is never injected, and a Markdown link to it is only a hint. The `bootstrap-extra-files` hook can force-load another file, but only under a recognized bootstrap name.
 

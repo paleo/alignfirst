@@ -29,7 +29,7 @@ flowchart TD
   E -->|"channel is webchat"| W["working-session, app"]
   E -->|"metadata carries topic_id"| T["working-session, Slack or Discord"]
   E -->|"otherwise"| C["channel-handling, Slack or Discord"]
-  W -->|"Home, the default conversation"| H["Answer chat; send a request to a new conversation"]
+  W -->|"Home, the default conversation"| H["Chat, or ask for a new conversation"]
   W -->|"work conversation"| D["code: the delegation guide, on the first turn"]
   T --> D
   D --> R["Runbooks: change for a request that changes code, the others when their situation arises"]
@@ -60,7 +60,7 @@ A thread session inherits nothing from the channel session, so the starter carri
 
 ## App conversations
 
-The Control UI and the desktop and mobile apps are clients of one gateway surface, `webchat`. The user creates each conversation, so no plugin is involved: no starter, no handoff, no `message` tool. Home, the app's default conversation, answers ordinary conversation and redirects any actionable request to a new conversation, without project work. Every other app conversation is a working session that follows the `codingAgent` conversation model on OpenClaw's machinery, and the templates share that text through `{{#conversation}}` blocks. [OpenClaw Webchat Surface](./openclaw-webchat.md) holds the gateway facts behind it.
+The Control UI and the desktop and mobile apps are clients of one gateway surface, `webchat`. The user creates each conversation, so no plugin is involved: no starter, no handoff, no `message` tool. Home, the app's default conversation, answers chat and asks the user to open a new conversation for any actionable request. Every other app conversation is a working session that follows the `codingAgent` conversation model on OpenClaw's machinery, and the templates share that text through `{{#conversation}}` blocks. [OpenClaw Webchat Surface](./openclaw-webchat.md) holds the gateway facts behind it.
 
 ## A coding agent as the assistant
 

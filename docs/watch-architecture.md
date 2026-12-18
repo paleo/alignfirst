@@ -38,7 +38,7 @@ flowchart LR
 
 A source maps the output of its CLI to one of four readings: an issue, a PR/MR, a list or a command output. The readings are the only boundary between the platforms and the rest: `compareReading` is pure and knows no platform. A new platform adds a file under `src/watch/sources/` and reuses the readings.
 
-A snapshot holds what the next comparison needs, never the full content of an issue or a PR/MR. Likewise, a platform event names what changed, never the body: the session reads the details with the platform CLI. A command watch's `changed` event carries an excerpt of the added, then the removed lines, at most 10 lines and 1,000 characters, or the judge's summary.
+A snapshot holds what the next comparison needs, never the full content of an issue or a PR/MR. Likewise, a platform event names what changed, never the body: the session reads the details with the platform CLI. A command watch's `changed` event carries a bounded excerpt of the added, then the removed lines, or the judge's summary.
 
 Any failure of the CLI, of its output or of the judge is a failed poll, which keeps the snapshot.
 

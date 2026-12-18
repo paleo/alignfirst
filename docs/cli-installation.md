@@ -52,7 +52,7 @@ flowchart TD
   mode -- yes --> target["Target: the running version for a respawn; else the project pin (except for skills), the machine pin, the default release when redirected, the running version"]
   target --> differs{"Target differs from the running version, or redirected?"}
   differs -- no --> launched
-  differs -- yes --> presplit{"setup guide or setup status, and the target predates 0.28.0?"}
+  differs -- yes --> presplit{"setup guide or setup status, with a target before 0.28.0-0?"}
   presplit -- yes --> launched
   presplit -- no --> present{"Target in the store?"}
   present -- yes --> handover["Hands over to the target"]
