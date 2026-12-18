@@ -90,7 +90,7 @@ Your session's working directory never moves. When a guide names another directo
 
 ## Tickets and AlignFirst protocols
 
-Project bootstrap (creation and repository onboarding), workspace cleanup, base-branch refresh, and other operational work use no AlignFirst protocol and create no ticket context. Operational work captures no request. A ticket ID may still identify the workspaces involved.
+Project bootstrap (creation and repository onboarding) and operational work, such as a workspace cleanup or a base-branch refresh, use no AlignFirst protocol. Operational work has no ticket context and captures no request. A ticket ID may still identify the workspaces involved.
 
 Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`. This list is closed: `alassistant` and `aldispatcher` are the skills that start this playbook, never protocols.
 

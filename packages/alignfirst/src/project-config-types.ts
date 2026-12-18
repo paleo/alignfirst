@@ -14,6 +14,8 @@ export interface ProjectConfig extends WorkspaceManifest {
   plans?: PlansConfig;
   /** Settings of a dispatcher started in this project; omit to start no dispatcher here. */
   dispatcher?: DispatcherConfig;
+  /** Settings of an assistant that works in this project; omit for the defaults. */
+  assistant?: AssistantConfig;
   /**
    * Deprecated: the assistant guide is `ASSISTANTS.md`. Path of a guide under another name, relative
    * to the selected project or companion root, and lexically within it.
@@ -76,6 +78,12 @@ export interface DispatcherConfig {
   maxParallelAssistants?: number;
   /** Merge a finished PR/MR that raises no orange flag; defaults to false (human review). */
   autoMerge?: boolean;
+}
+
+/** Settings of an assistant that works in this project. */
+export interface AssistantConfig {
+  /** What an assistant does with work that arrives without a ticket; defaults to "ask". */
+  newTicket?: "ask" | "tracker" | "side";
 }
 
 /** A successfully read configuration, before project/companion source attribution is attached. */

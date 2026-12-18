@@ -77,6 +77,17 @@
         }
       }
     },
+    "assistant": {
+      "description": "Settings of an assistant that works in this project: an AI session that talks with a developer and delegates the coding work to coding agents.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "newTicket": {
+          "description": "What an assistant does when work that needs a ticket arrives without one and the user said nothing about it. \"ask\", the default: ask the user, and offer to create the ticket in the tracker when the assistant has access to it. \"tracker\": create the ticket in the tracker, or ask the user for the ticket ID without access to it. \"side\": reserve a side ticket, which is a ticket outside the tracker.",
+          "enum": ["ask", "tracker", "side"]
+        }
+      }
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,

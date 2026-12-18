@@ -103,6 +103,7 @@ describe("project config", () => {
         maxParallelAssistants: 3,
         autoMerge: true,
       },
+      assistant: { newTicket: "side" },
     };
     expect(validateProjectConfig(full, "config")).toEqual(full);
     expect(
@@ -136,6 +137,7 @@ describe("project config", () => {
     [{ schemaVersion: 1, dispatcher: { specRequest: "Ask." } }, "/dispatcher/specReady"],
     [{ schemaVersion: 1, dispatcher: { specReady: "Answered." } }, "/dispatcher/specRequest"],
     [{ schemaVersion: 1, dispatcher: { ...SPEC, specRequest: "" } }, "/dispatcher/specRequest"],
+    [{ schemaVersion: 1, assistant: { newTicket: "createTicket" } }, "/assistant/newTicket"],
     [
       { schemaVersion: 1, conventions: { ticketIdPattern: "^ABC-\\d+$|^XYZ-\\d+$" } },
       "ticketIdPattern",
@@ -164,7 +166,7 @@ describe("project config", () => {
       "conventions/git/commit/typo",
       { conventions: { git: { commit: { style: "conventionalCommit", typo: true } } } },
     ],
-    ["assistant", { assistant: {} }],
+    ["assistant/questionChannel", { assistant: { questionChannel: "Ask." } }],
     ["dispatcher/typo", { dispatcher: { ...SPEC, typo: true } }],
   ])("rejects the retired or unknown setting %s", (pointer, settings) => {
     expect(() => validateProjectConfig({ schemaVersion: 1, ...settings }, "config")).toThrow(

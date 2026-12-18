@@ -42,7 +42,7 @@ Text only for a coding agent.
 {{/codingAgent}}
 ```
 
-Assistant instructions are read at execution time through `{{CMD}} assistant context`: once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session), and again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started in a repository that is not the project of its task also reads the context of that repository, once per session (Step 1 of the working session). The command prints project guidance, the dispatcher settings (`# Dispatcher Settings`), then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks.
+Assistant instructions are read at execution time through `{{CMD}} assistant context`: once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session), and again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started in a repository that is not the project of its task also reads the context of that repository, once per session (Step 1 of the working session). The command prints project guidance, the assistant settings (`# Assistant Settings`), the dispatcher settings (`# Dispatcher Settings`), then the project's optional assistant guide, `ASSISTANTS.md`. Use `locations.assistantInstructionsFile` from `config --json` to locate edits; it always names the file to read, edit or create. Guide rendering does not inspect project filenames or offer project-file condition blocks. A per-project setting reaches the texts as a line that `assistant context` prints and that a guide cites by its label, never as a block: the renderer reads no project configuration, and one session can carry several projects.
 
 A platform block sits at the top level. A surface block and `{{#ocThread}}` never sit inside a `{{#codingAgent}}` block, and `{{#conversation}}` sits anywhere. A harness block, `{{#claude}}`, `{{#codex}}`, `{{#pi}}`, `{{#agy}}` or `{{#grok}}`, sits inside a `{{#codingAgent}}` block, never inside another harness block. `{{#interactive}}` and `{{#nonInteractive}}` sit anywhere too. An unknown name, a misplaced block, an unclosed block or a stray closing marker fails the render, naming the template and the line.
 
@@ -60,14 +60,15 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | --- | --- |
 | The assistant's role, and what "the agent" is | The opening of `playbook.md` |
 | The delivery rule | "Delivery" in `playbook.md` |
-| Bootstrap and operational work use no protocol and no ticket context | "Tickets and AlignFirst protocols" in `playbook.md` |
+| Bootstrap and operational work use no protocol; operational work has no ticket context | "Tickets and AlignFirst protocols" in `playbook.md` |
 | Who the user is for a non-interactive run | "Running without a user" in `playbook.md` |
 | Reading a guide in full | The closing line of `entry.md`, and the definition of a runbook in "Runbooks" of `working-session` |
 | The values of work on a ticket and asking for a missing one, the work-files gate, the known-ticket preflight | Step 3 of `working-session` |
 | The runbook of a request | Step 4 of `working-session` |
 | `sync` | "Work files and documentation" in `working-session` |
-| The ticket of a change | Step 1 of `change` |
+| The ticket of a change, and of any work that arrives without one | Step 1 of `change` |
 | The request capture | Step 2 of `change` |
+| The two cases of a code review | The opening of `code-review` |
 | The background launch and the completion, and where `alignfirst code` runs | `code.md` |
 | The content of a delegation message | "What the message carries" in `code.md` |
 | Workspace setup comes before any other action | The opening of `project-workspace-setup` |

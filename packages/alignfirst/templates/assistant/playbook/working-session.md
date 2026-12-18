@@ -116,7 +116,7 @@ On a takeover turn:
 - The claim failed: stop and report the failure in the thread.
 - No human message needs processing and the claim returned `alreadyClaimed`: end on exactly `HEARTBEAT_OK`.
 - The starter asked for a value and no human message has supplied it: end on exactly `HEARTBEAT_OK`. Only the user supplies that value; a lookup of your own is not an answer, and the question is not repeated.
-- The starter asked nothing but a required value is missing (a detailed change request without a ticket, for instance): ask for it now.
+- The starter asked nothing but a required value is missing: ask for it now.
 - The request is complete: proceed. It is the go-ahead; respect an explicit request to hold.
 
 #### A thread you did not open
@@ -153,7 +153,7 @@ Branch, worktree, and dev-server URL live in the conversation under `[WORKSPACE]
   Run `{{CMD}} project list --json` when the affected projects are not all recorded.
 {{/oc}}
 - A request may need no project. Do not ask for one until the work itself requires project files.
-- **Work on a ticket** is a change, a code review, a ticket status request or a named protocol. It needs PROJECT, PROJECT_PATH and TICKET_ID. Ask for a value only after the available sources fail to supply it. A change without a ticket gets one in Step 1 of `{{GUIDE}} change`.
+- **Work on a ticket** is a change, a code review, a ticket status request or a named protocol. It needs PROJECT, PROJECT_PATH and TICKET_ID. Ask for a value only after the available sources fail to supply it. Work without a ticket gets one in Step 1 of `{{GUIDE}} change`; a status request asks which ticket.
 
 Once a project's PROJECT_PATH is known, run `{{CMD}} config --json` and `{{CMD}} assistant context` from PROJECT_PATH, once per project and per session.
 {{#conversation}}
@@ -161,7 +161,7 @@ Run them from the project's session workplace instead when it has one.
 {{/conversation}}
 The configuration report gives `locations.assistantInstructionsFile`, the default branch (`config.conventions.git.defaultBranch`, else the project's instructions or its remote; ask when unclear) and the companion directory.
 
-The **work-files gate**: complete `{{GUIDE}} work-files-setup` before the first work-files operation of a project. A work-files operation is `{{CMD}} sync`, a `{{CMD}} ticket` command, a request capture, a `{{CMD}} code` run or a recording.
+The **work-files gate**: complete `{{GUIDE}} work-files-setup` before a project's first work-files operation in the session. A work-files operation is `{{CMD}} sync`, a `{{CMD}} ticket` command, a request capture, a `{{CMD}} code` run or a recording.
 
 The **known-ticket preflight** applies to work on a ticket. As soon as PROJECT_PATH and TICKET_ID are known, and before project work, run `{{CMD}} sync`, then `{{CMD}} ticket {TICKET_ID}` from PROJECT_PATH. The second command validates the id and creates or restores TICKET_DIR before `{{CMD}} code` can create session artifacts. Stop if either command fails. If either value becomes known later in the session, run the preflight then.
 
@@ -238,7 +238,10 @@ Delegate reasoning too, whether for the user or your own next step. Ask the agen
 
 Feel free to do the rest yourself (except coding) when it's more practical.
 
-A wait on something external, such as a CI run, a deployment or a review, never blocks the session. Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back, or check again on a later turn. On a ticket, a ticket list or a PR/MR, that task is a watch: run `{{CMD}} watch --guide` and follow it. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
+A wait on something external, such as a CI run, a deployment or a review, never blocks the session. Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back. On a ticket, a ticket list or a PR/MR, that task is a watch: run `{{CMD}} watch --guide` and follow it. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
+{{#interactive}}
+You may check the wait on a later turn instead.
+{{/interactive}}
 {{#oc}}
 Every `{{CMD}} watch` command takes `--owner <KEY>`, with this session's key. `watch next` chains the completion wake as a coding run does in `{{GUIDE}} code`.
 {{/oc}}

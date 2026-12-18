@@ -25,7 +25,7 @@ Manual testing is what ends a code change: beyond the automated checks, the chan
 An error met while testing is yours to handle, even when it looks unrelated to the change. Investigate, then decide:
 
 - Small fix, anecdotal for the codebase: fix it (new agent session), even off-scope.
-- Too large or too far from the ticket: leave the code alone; when a ticketing platform (Jira, Linear, …) is available to you, look for an existing ticket, and propose to create one when there is none.
+- Too large or too far from the ticket: leave the code alone; with access to the tracker, look for an existing ticket, and propose to create one when there is none.
 
 Either way, the report states the error and your decision.
 
@@ -56,7 +56,7 @@ Decide before creating a MR/PR, and again after each change added to an existing
 
 Commit and push is how work is shared with the rest of the team. Have the agent commit whenever a meaningful step is reached, a completed execution run included, and whenever the user asks. Never ask permission to commit or push. A local commit is a safe checkpoint: prefer it to a dirty tree, even for WIP or non-compiling work.
 
-Push every commit, those a protocol run leaves behind included (an executed plan, an AAD change, a merge), then tell the user what is available. The one exception is a commit you consider unfinished and intend to rebase or reset locally before pushing.
+Push every commit, those a protocol run leaves behind included (an executed plan, an AAD change, a merge), then tell the user what is available. The one exception is a WIP commit: it may stay unpushed, and a rebase may clean it up before it is pushed.
 
 Pushed commits are also how you show code. The user is a developer with the repository on their own machine: give them the branch and what landed on it, and let them pull. Keep code out of the chat — no diffs, no patches, no snippets to copy, no file contents pasted for review.
 

@@ -34,7 +34,7 @@ Under OpenClaw, background the run through the `exec` tool:
 
   The chained wake starts an ordinary turn in this session after the run exits.
 - Pass `background: true` and `timeoutSeconds: 0` (no kill timer). Never rely on the auto-yield or a finite timeout.
-- For a run launched without `--ticket` or `--no-ticket`, pass `--meta <KEY>` with this session's key. `{{CMD}} code status --meta <KEY>` then finds its result among concurrent runs in the shared main worktree.
+- For a run launched without `--ticket`, pass `--meta <KEY>` with this session's key. `{{CMD}} code status --meta <KEY>` then finds its result among concurrent runs in the shared main worktree.
 - Set the exec `workdir` to the project root as an **absolute** path (`~` is not expanded there), or `cd` into the project inside the command itself.
 - The acknowledgement's "Use process (list/poll/log/…) for follow-up" does not apply to an `{{CMD}} code` run. Call no `process` action on the `{{CMD}} code` session, before or after the acknowledgement, including `poll` and `log`.
 
@@ -158,7 +158,7 @@ The fix of a failing check is a fresh run with its own completion wake; the wake
 ## CLI reference
 
 ```
-{{CMD}} code new --protocol <protocol> (--ticket <id> | --no-ticket) [--message "..."]
+{{CMD}} code new --protocol <protocol> --ticket <id> [--message "..."]
 {{CMD}} code new --catchup --ticket <id> [--protocol <protocol>] [--message-file <path|->]
 {{CMD}} code new --message "..."
 {{CMD}} code resume <sessionId> [--protocol <protocol>] [--message "..."]
@@ -178,8 +178,8 @@ The fix of a failing check is a fresh run with its own completion wake; the wake
 |--------|-------------|
 | `--profile <name>` | Select a complete named profile for new/resume/quota or agent-specific help; also accepted by `guide code`. Rejected on status. |
 | `--protocol <p>` | One of `spec`, `plan`, `aad`, `description`, `review`, `merge`. Optional. |
-| `--ticket <id>` | Ticket ID. With `status`, selects that ticket's newest run. `new --protocol` requires it, or `--no-ticket`. |
-| `--no-ticket` | With `status`, selects the newest run outside a ticket. With `new --protocol`, `{{CMD}} code` reserves the next side ticket through `{{CMD}} ticket --side` and passes it to the agent. The reserved id is in the session file's path and `ticket:` frontmatter; pass it as `--ticket side-N` in later runs. |
+| `--ticket <id>` | Ticket ID. With `status`, selects that ticket's newest run. `new --protocol` requires it. |
+| `--no-ticket` | `status` only. Selects the newest run outside a ticket. |
 | `--message "..."` | Message to send, written in English. `-m` is the short form. Required for `spec`, `aad`, and when neither `--protocol` nor `--catchup` is given. A message file also satisfies this requirement. |
 | `--message-file <path>` | Read a UTF-8 message file; `-` reads stdin. Mutually exclusive with `--message`. |
 | `--catchup` | Load the ticket history before the protocol and message. `new` only, requires a ticket. Alone, it returns a short synthesis. |
