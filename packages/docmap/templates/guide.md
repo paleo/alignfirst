@@ -16,7 +16,7 @@ Targets are positional paths; the CLI classifies each by inspecting the filesyst
 2. **Decide whether a document changes** — the default for a change is no document change.
 3. **Determine placement** — scan the existing documents (`{{PM_ARGS}} --recursive`). An existing section comes before a new one, and an existing document before a new file. Discuss if unclear.
 4. **Write** — follow the rules below.
-5. **Check** — run `{{PM_ARGS}} --check` and fix every error.
+5. **Check** — run `{{PM_ARGS}} --check` and fix every error. Then run `{{PM_ARGS}} --report <path>` on the document and reduce its penalties.
 
 ## What a Document Holds
 
@@ -121,12 +121,14 @@ Start your content here…
 
 ## Checking
 
-`{{PM_ARGS}} --check` reports the errors: an unsafe name, a broken frontmatter, a missing title, a link to a missing file or heading.
+`{{PM_ARGS}} --check` reports the errors: an unsafe name, a broken frontmatter, an invalid `skip_size_check`, a missing title, a link to a missing file or heading.
 
 `{{PM_ARGS}} --report` scores each document. A score adds penalties: a long body, long sentences, long paragraphs, paragraphs dense in code spans, history words, a long `summary`, many or long `read_when` items, paths that match no file. `{{PM_ARGS}} --report <path>` lists every penalty of a document.
 
 An agent reads a document through a command, and its harness truncates a long output. A document above 30,000 characters is beyond that limit: split it by concept.
 
 `{{PM_ARGS}} --check --base <ref>` also fails when a document got worse than at the merge base with `<ref>`: a document above the score threshold scores higher, or a document above 30,000 characters grew.
+
+The score threshold defaults to 20. `--threshold <n>` sets it. Under the `alignfirst` CLI, `docmap.scoreThreshold` in `alignfirst.json` sets it too.
 
 `skip_size_check: true` exempts a document from the size penalty and from the 30,000-character limit. It is for a document whose size is no debt, such as generated or reference material. Add it only when the user asks.
