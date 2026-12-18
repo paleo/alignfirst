@@ -59,6 +59,6 @@ Review fixes add code, round after round, and a change can drift into over-engin
 
 When you judge the growth to be over-engineering, run a simplification pass: one fresh AAD session, by default on a bigger available model. Launch it with `{{CMD}} code new --protocol aad --ticket AB-123 --model <model> --message "Review fixes grew this change from +<before> to +<after> added lines since \`<sha>\`. Base branch: \`main\`. Challenge the over-engineering of the whole change: what should we simplify?"`.
 
-Decide the simplifications with the agent, as in any AAD session: keep what makes the code proper and robust, and remove what the change does not need. Unit tests can be most of the growth: shrink them to what matters.
+Decide the simplifications with the agent, as in any AAD session. Good code balances simplicity and perfection: keep what makes the code proper and robust, and remove what the change does not need. Unit tests can be most of the growth: shrink them to what matters.
 
 A pass rewrites code you tested: exercise the change again, as `{{GUIDE}} change-wrap-up` describes. You own the outcome: judge the feedback of the recheck that follows, or of a later review, and do what is reasonable. Give the size before and after the pass in your report.
