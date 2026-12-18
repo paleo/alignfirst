@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -84,6 +84,8 @@ describe("--report score", () => {
   it.each([
     ["a bare-number pattern flags no number", "^\\d+$", "Built in 2026 for 42 users.", []],
     ["a prefixed pattern flags its ticket ID", "^ABC-\\d+$", "Built in ABC-12.", [["history", 1]]],
+    ["a fixed-width numeric pattern flags no number", "^\\d{5}$", "Loaded 10000 rows.", []],
+    ["a pattern ending with an escaped dollar", "^ITEM-\\d+\\$", "Built in ITEM-12.", []],
   ])("%s", (_label, ticketIdPattern, body, expected) => {
     expect(scoreOf(body, "", { ticketIdPattern })).toEqual(expected);
   });
@@ -100,15 +102,23 @@ describe("--check errors", () => {
     ["a repeated heading", "[x](target.md#setup-1)", 0],
     ["a missing heading", "[x](target.md#setup-2)", 1],
     ["an explicit anchor", "[x](target.md#custom)", 0],
+    ["an underlined heading", "[x](target.md#underlined)", 0],
+    ["a heading with closing hashes", "[x](target.md#closed)", 0],
     ["a heading of the document", "[x](#own-heading)", 0],
     ["a missing heading of the document", "[x](#missing)", 1],
     ["a target with a scheme", "[x](https://example.com/missing.md)", 0],
     ["a link in a code span", "`[x](missing.md)`", 0],
     ["a link in a fence", "```\n[x](missing.md)\n```", 0],
+    ["an escaped link", "\\[x](missing.md)", 0],
+    ["a scheme-relative target", "[x](//example.com/missing.md)", 0],
+    ["a missing file with a title", '[x](missing.md "Title")', 1],
+    ["a missing file through a reference", "[x][ref]\n\n[ref]: missing.md", 1],
+    ["a footnote", "Text.[^1]\n\n[^1]: A note.", 0],
   ])("checks a link to %s", (_label, link, code) => {
     const cwd = project({
       "README.md": "# Readme\n",
-      "docs/target.md": '# Target\n\n## Setup\n\n## Setup\n\n<a id="custom"></a>\n',
+      "docs/target.md":
+        '# Target\n\n## Setup\n\n## Setup\n\nUnderlined\n===\n\n## Closed ##\n\n<a id="custom"></a>\n',
       "docs/sub/inner.md": "# Inner\n",
       [DOC]: `# Doc\n\n## Own Heading\n\n${link}\n`,
     });
@@ -122,6 +132,16 @@ describe("--check errors", () => {
     const { code, stdout } = runIn(cwd, ["--check"]);
     expect(code).toBe(1);
     expect(stdout).toMatch(/^docs\/doc\.md: /);
+  });
+
+  it("finds no title in an indented fence", () => {
+    const cwd = project({ [DOC]: "   ```\n# Sample\n   ```\n" });
+    expect(runIn(cwd, ["--check"]).code).toBe(1);
+  });
+
+  it("checks the name of a given directory", () => {
+    const cwd = project({ "docs/bad dir/doc.md": "# Doc\n" });
+    expect(runIn(cwd, ["--check", "bad dir"]).code).toBe(1);
   });
 
   it("checks only the given paths", () => {
@@ -187,6 +207,34 @@ describe("--check --base ratchet", () => {
     expect(code).toBe(1);
     expect(stdout).toContain(DOC);
   });
+
+  it("fails the document that names a file whose directory was removed since the base", () => {
+    const cwd = repository({ [DOC]: "# Doc\n\nRead `src/file.ts`.\n", "src/file.ts": "" });
+    rmSync(join(cwd, "src"), { recursive: true });
+    expect(runIn(cwd, ["--check", "--base", "base", "--threshold", "0"]).code).toBe(1);
+  });
+});
+
+describe("--check --base ratchet against an unchanged checkout", () => {
+  it("passes a document checked out with CRLF line endings", () => {
+    const cwd = repository({ [DOC]: longDoc(30_100) });
+    write(cwd, DOC, longDoc(30_100).replaceAll("\n", "\r\n"));
+    expect(runIn(cwd, ["--check", "--base", "base", "--threshold", "100000"]).code).toBe(0);
+  });
+
+  it("passes a symlink to a document", () => {
+    const cwd = project({ "README.md": heavyDoc(2) });
+    mkdirSync(join(cwd, "docs"));
+    symlinkSync("../README.md", join(cwd, "docs/alias.md"));
+    commitAsBase(cwd);
+    expect(runIn(cwd, ["--check", "--base", "base", "--threshold", "1"]).code).toBe(0);
+  });
+
+  it("passes a renamed document", () => {
+    const cwd = repository({ [DOC]: heavyDoc(2) });
+    git(cwd, "mv", DOC, "docs/moved.md");
+    expect(runIn(cwd, ["--check", "--base", "base", "--threshold", "1"]).code).toBe(0);
+  });
 });
 
 describe("usage errors", () => {
@@ -195,6 +243,7 @@ describe("usage errors", () => {
     ["a fractional threshold", ["--report", "--threshold", "1.5"]],
     ["an unknown base", ["--check", "--base", "unknown"]],
     ["a missing path", ["--check", "docs/missing.md"]],
+    ["a missing base", ["--check", "--base"]],
   ])("returns 2 on %s", (_label, args) => {
     const cwd = repository({ [DOC]: "# Doc\n" });
     const { code, stderr } = runIn(cwd, args);
@@ -275,11 +324,15 @@ function write(cwd: string, path: string, content: string): void {
 /** A repository whose branch `base` holds the given files. */
 function repository(files: Record<string, string>): string {
   const cwd = project(files);
+  commitAsBase(cwd);
+  return cwd;
+}
+
+function commitAsBase(cwd: string): void {
   git(cwd, "init", "--quiet");
   git(cwd, "add", "--all");
   git(cwd, "commit", "--quiet", "--allow-empty", "-m", "base");
   git(cwd, "branch", "base");
-  return cwd;
 }
 
 function git(cwd: string, ...args: string[]): void {

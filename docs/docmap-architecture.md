@@ -103,16 +103,18 @@ Warnings (⚠) appear inline for name issues or frontmatter errors.
 
 `--check` and `--report` share one walk of the docs tree or of the given paths (`src/check.ts`). It reads each document once.
 
-An **error** is a defect with one fix: an unsafe name, a broken frontmatter, a missing title, a dead link. Any error fails `--check`. A **score** sums the penalties of a document against the guide (`src/score.ts`). Only the ratchet fails a document on its score.
+An **error** is a defect with one fix: an unsafe name, a broken frontmatter, a missing title, a dead link. Any error fails `--check`. A given path also gets the name check of its directories. A **score** sums the penalties of a document against the guide (`src/score.ts`). Only the ratchet fails a document on its score.
+
+`src/document.ts` reads Markdown with a hand-rolled scanner, to keep docmap free of dependencies. It covers inline links with a title or an angle-bracket destination, reference definitions, backslash escapes, and ATX and underlined headings. A link with a scheme or a leading `//` is external. Line endings are normalized to LF.
 
 Two roots resolve the paths:
 
 - The **docs root** holds the documents and gives their display paths.
 - The **reference root** is the Git top level of the working directory, or the working directory outside a repository. A link that starts with `/` and a code-span path resolve from it.
 
-The checks read a **tree** for what lies outside a document: its files, and the anchors of a linked document (`src/tree.ts`). The disk tree serves the errors and the current scores. The tree of the base commit serves the base scores: removing a file raises the score of the documents that name it. Both trees use the ignore rules of the working tree.
+The checks read a **tree** for what lies outside a document: its files, and the anchors of a linked document (`src/tree.ts`). The disk tree serves the errors and the current scores. The tree of the base commit serves the base scores: removing a file raises the score of the documents that name it. Both trees use the ignore rules of the working tree. A symlink of the base tree resolves to its target, as on the disk. A code-span path is checked when its first segment is a top-level directory of either tree.
 
-`--check --base <ref>` adds the ratchet. It compares each document with the merge base of `<ref>` and `HEAD`. A document above the threshold fails when its score rose, and a document above the ceiling when it grew. A document absent at the base counts as empty. The ratchet needs Git, and the docs root inside the reference root.
+`--check --base <ref>` adds the ratchet. It compares each document with the merge base of `<ref>` and `HEAD`. A document above the threshold fails when its score rose, and a document above the ceiling when it grew. A renamed document compares with its former path, and a document absent at the base counts as empty. The ratchet needs Git, and the docs root inside the reference root.
 
 ## Development
 

@@ -149,6 +149,8 @@ function readPackageVersion(): string {
 export interface ParsedArgs {
   paths: string[];
   unknownFlags: string[];
+  /** The value flags of `--check` and `--report` given without a value. */
+  missingValues: string[];
   recursive: boolean;
   root: string | undefined;
   check: boolean;
@@ -165,6 +167,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
   const args = argv.slice(2);
   const paths: string[] = [];
   const unknownFlags: string[] = [];
+  const missingValues: string[] = [];
   let recursive = false;
   let root: string | undefined;
   let check = false;
@@ -182,10 +185,12 @@ export function parseArgs(argv: string[]): ParsedArgs {
       root = args[++i];
     } else if (arg === "--search" && i + 1 < args.length) {
       search = args[++i];
-    } else if (arg === "--base" && i + 1 < args.length) {
-      base = args[++i];
-    } else if (arg === "--threshold" && i + 1 < args.length) {
-      threshold = args[++i];
+    } else if (arg === "--base" || arg === "--threshold") {
+      // An option-shaped value is a missing value: an empty variable, or the next flag.
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith("-")) missingValues.push(arg);
+      else if (arg === "--base") base = args[++i];
+      else threshold = args[++i];
     } else if (arg === "--recursive") {
       recursive = true;
     } else if (arg === "--check") {
@@ -208,6 +213,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
   return {
     paths,
     unknownFlags,
+    missingValues,
     recursive,
     root,
     check,
@@ -236,6 +242,9 @@ interface UsageError {
 
 function resolveCheckRequest(input: CheckInput): CheckRequest | UsageError {
   const { args, prefix, cwd } = input;
+  if (args.missingValues.length > 0) {
+    return { usageError: `${args.missingValues[0]} takes a value.` };
+  }
   const threshold = resolveThreshold(args.threshold, input.scoreThreshold);
   if (threshold === undefined) {
     return { usageError: `--threshold takes a non-negative integer, not '${args.threshold}'.` };

@@ -4,10 +4,12 @@ import {
   CODE_SPAN,
   countProseWords,
   isProse,
+  type LineLocator,
+  lineLocator,
   maskCodeSpans,
   type ParsedDocument,
 } from "./document.js";
-import { countLines, type Metadata } from "./parser.js";
+import type { Metadata } from "./parser.js";
 import type { Tree } from "./tree.js";
 
 /** Above this many characters, a harness truncates the output of a command that reads the file. */
@@ -28,8 +30,10 @@ const READ_WHEN_MAX_ITEMS = 6;
 const READ_WHEN_ITEM_MAX_WORDS = 15;
 const DEAD_REFERENCE_POINTS = 2;
 const EXCERPT_WORDS = 8;
-// A ticket pattern that matches one of them would flag every number.
-const BARE_NUMBERS = ["0", "7", "42", "123", "2026", "123456"];
+// A number alone is no ticket ID, even when the ticket pattern matches it.
+const BARE_NUMBER = /^\d+$/;
+// A `$` at the end of a pattern, unless a backslash escapes it.
+const END_ANCHOR = /(?<!\\)((?:\\\\)*)\$$/;
 
 // A sentence ends on `.`, `!` or `?`, closing marks included, before whitespace and an uppercase
 // letter, a backtick, a quote or a bracket. It also ends before a lowercase letter, since a
@@ -74,6 +78,8 @@ export type PenaltyKind =
 export interface ScoreContext {
   /** The tree that the code-span paths resolve in. */
   tree: Tree;
+  /** A code-span path is checked when its first segment is one of them. */
+  topLevelDirectories: Set<string>;
   historyPatterns: RegExp[];
 }
 
@@ -83,15 +89,10 @@ interface Sentence {
   words: number;
 }
 
-/**
- * The history words, and the ticket IDs of an anchored pattern. A pattern that matches a bare
- * number is left out.
- */
+/** The history words, and the ticket IDs of an anchored pattern. */
 export function historyPatterns(ticketIdPattern: string | undefined): RegExp[] {
   if (ticketIdPattern === undefined) return [HISTORY_WORDS];
-  const anchored = new RegExp(ticketIdPattern);
-  if (BARE_NUMBERS.some((digits) => anchored.test(digits))) return [HISTORY_WORDS];
-  const unanchored = ticketIdPattern.replace(/^\^/, "").replace(/\$$/, "");
+  const unanchored = ticketIdPattern.replace(/^\^/, "").replace(END_ANCHOR, "$1");
   return [HISTORY_WORDS, new RegExp(String.raw`\b(?:${unanchored})\b`, "g")];
 }
 
@@ -153,26 +154,27 @@ function readWhenPenalties(items: string[], lines: number[]): Penalty[] {
 
 // Sentence and paragraph penalties read prose only: no table or heading.
 function blockPenalties(block: Block, context: ScoreContext): Penalty[] {
-  const references = deadReferencePenalties(block, context.tree);
+  const lineAt = lineLocator(block);
+  const references = deadReferencePenalties(block, lineAt, context);
   if (!isProse(block)) return references;
-  const sentences = splitSentences(block);
+  const sentences = splitSentences(block, lineAt);
   return [
     ...sentences.flatMap((sentence) => longSentencePenalties(sentence)),
     ...longParagraphPenalties(block, sentences),
     ...codeNarrationPenalties(block, sentences),
-    ...historyPenalties(block, context.historyPatterns),
+    ...historyPenalties(block, lineAt, context.historyPatterns),
     ...references,
   ];
 }
 
-function splitSentences({ text, line }: Block): Sentence[] {
+function splitSentences({ text }: Block, lineAt: LineLocator): Sentence[] {
   const masked = maskCodeSpans(text);
   const starts = [0, ...[...masked.matchAll(SENTENCE_BREAK)].map((match) => match.index)];
   return starts.map((start, index) => {
     const end = starts[index + 1] ?? text.length;
     const leadingBlank = Math.max(masked.slice(start, end).search(/\S/), 0);
     return {
-      line: line + countLines(text.slice(0, start + leadingBlank)),
+      line: lineAt(start + leadingBlank),
       text: text.slice(start, end).trim(),
       words: countProseWords(masked.slice(start, end)),
     };
@@ -207,12 +209,13 @@ function codeNarrationPenalties({ line, text }: Block, sentences: Sentence[]): P
   return [{ line, kind: "codeNarration", points: 1, detail }];
 }
 
-function historyPenalties({ line, text }: Block, patterns: RegExp[]): Penalty[] {
+function historyPenalties({ text }: Block, lineAt: LineLocator, patterns: RegExp[]): Penalty[] {
   return patterns
     .flatMap((pattern) => [...text.matchAll(pattern)])
+    .filter((match) => !BARE_NUMBER.test(match[0]))
     .map(
       (match): Penalty => ({
-        line: line + countLines(text.slice(0, match.index)),
+        line: lineAt(match.index),
         kind: "history",
         points: HISTORY_POINTS,
         detail: `"${match[0]}"`,
@@ -220,12 +223,16 @@ function historyPenalties({ line, text }: Block, patterns: RegExp[]): Penalty[] 
     );
 }
 
-function deadReferencePenalties({ line, text }: Block, tree: Tree): Penalty[] {
+function deadReferencePenalties(
+  { text }: Block,
+  lineAt: LineLocator,
+  context: ScoreContext,
+): Penalty[] {
   return [...text.matchAll(CODE_SPAN)]
-    .filter((match) => isDeadPath(match[2].trim(), tree))
+    .filter((match) => isDeadPath(match[2].trim(), context))
     .map(
       (match): Penalty => ({
-        line: line + countLines(text.slice(0, match.index)),
+        line: lineAt(match.index),
         kind: "deadReference",
         points: DEAD_REFERENCE_POINTS,
         detail: `\`${match[2].trim()}\` matches no file`,
@@ -235,9 +242,9 @@ function deadReferencePenalties({ line, text }: Block, tree: Tree): Penalty[] {
 
 // A bare file name is not checked: it would match by accident, or not at all. The first segment
 // must be a top-level directory of the tree.
-function isDeadPath(span: string, tree: Tree): boolean {
+function isDeadPath(span: string, { tree, topLevelDirectories }: ScoreContext): boolean {
   if (!FILE_PATH.test(span)) return false;
   const path = posix.normalize(span);
-  if (!tree.isTopLevelDirectory(path.split("/")[0])) return false;
+  if (!topLevelDirectories.has(path.split("/")[0])) return false;
   return tree.kindOf(path) === undefined && !tree.isIgnored(path);
 }

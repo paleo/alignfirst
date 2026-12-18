@@ -1,5 +1,6 @@
 // Line 1 of a file holds the opening `---` of its frontmatter.
 const FRONTMATTER_FIRST_LINE = 2;
+const FENCE = /^\s*(`{3,}|~{3,})/;
 
 export interface Metadata {
   title: string | undefined;
@@ -78,41 +79,28 @@ export function extractMetadata(content: string): Metadata {
 }
 
 export function extractFallbackTitle(content: string): string | undefined {
-  const body = stripFrontmatter(content);
-  const lines = body.split("\n");
-
-  let inFence = false;
-  let fenceChar = "";
-  let fenceLen = 0;
-
-  for (const line of lines) {
-    if (inFence) {
-      const trimmed = line.trim();
-      if (
-        trimmed.length >= fenceLen &&
-        [...new Set(trimmed)].length === 1 &&
-        trimmed[0] === fenceChar
-      ) {
-        inFence = false;
-      }
+  let fence: string | undefined;
+  for (const line of stripFrontmatter(content).split("\n")) {
+    if (fence !== undefined) {
+      if (closesFence(line, fence)) fence = undefined;
       continue;
     }
-
-    const fenceMatch = line.match(/^(`{3,}|~{3,})/);
-    if (fenceMatch) {
-      inFence = true;
-      fenceChar = fenceMatch[1][0];
-      fenceLen = fenceMatch[1].length;
-      continue;
-    }
-
+    fence = openingFence(line);
+    if (fence !== undefined) continue;
     const headingMatch = line.match(/^# (.+)/);
-    if (headingMatch) {
-      return headingMatch[1].trim();
-    }
+    if (headingMatch) return headingMatch[1].trim();
   }
+  return;
+}
 
-  return undefined;
+/** The marker of a line that opens a fenced code block. */
+export function openingFence(line: string): string | undefined {
+  return FENCE.exec(line)?.[1];
+}
+
+export function closesFence(line: string, fence: string): boolean {
+  const marker = line.trim();
+  return marker.length >= fence.length && marker === fence[0].repeat(marker.length);
 }
 
 export function stripFrontmatter(content: string): string {

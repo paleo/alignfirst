@@ -5,6 +5,10 @@ import { collectAnchors, type ParsedDocument, parseDocument } from "./document.j
 
 // The file list of a large repository outgrows the default buffer of a child process.
 const GIT_MAX_BUFFER = 256 * 1024 * 1024;
+const SYMLINK_MODE = "120000";
+const SUBMODULE_MODE = "160000";
+// Beyond this many symlinks, a path resolves to nothing, as with the `ELOOP` of the disk.
+const MAX_SYMLINK_HOPS = 40;
 
 /**
  * What a score reads outside its document. Paths are relative to the reference root, with `/`
@@ -12,7 +16,7 @@ const GIT_MAX_BUFFER = 256 * 1024 * 1024;
  */
 export interface Tree {
   kindOf(path: string): PathKind | undefined;
-  isTopLevelDirectory(name: string): boolean;
+  topLevelDirectories(): Set<string>;
   /** Whether the ignore rules of the working tree match the path. */
   isIgnored(path: string): boolean;
   /** The parsed document at the path, or `undefined` when no file is there. */
@@ -48,10 +52,28 @@ export function findReferenceRoot(cwd: string): ReferenceRoot {
 /** The merge base of `ref` and `HEAD`, or `undefined` when Git cannot compute it. */
 export function findMergeBase(root: string, ref: string): string | undefined {
   try {
-    return git(root, ["merge-base", ref, "HEAD"]).trim();
+    return git(root, ["merge-base", "--end-of-options", ref, "HEAD"]).trim();
   } catch {
     return;
   }
+}
+
+/** The files renamed since the commit, from their path on the disk to their path at the commit. */
+export function findRenames(root: string, commit: string): Map<string, string> {
+  const fields = git(root, [
+    "diff",
+    "--no-relative",
+    "--find-renames",
+    "--name-status",
+    "-z",
+    "--diff-filter=R",
+    commit,
+    "--",
+  ]).split("\0");
+  const renames = new Map<string, string>();
+  // A rename gives three fields: the status, the path at the commit, the path on the disk.
+  for (let i = 0; i + 2 < fields.length; i += 3) renames.set(fields[i + 2], fields[i + 1]);
+  return renames;
 }
 
 /** The tree on the disk, untracked files included. */
@@ -75,9 +97,9 @@ function openTree(reader: TreeReader, isIgnored: (path: string) => boolean): Tre
     );
   return {
     kindOf: (path) => reader.kindOf(path),
-    isTopLevelDirectory: (name) => {
+    topLevelDirectories: () => {
       topLevel ??= reader.topLevelDirectories();
-      return topLevel.has(name);
+      return topLevel;
     },
     isIgnored: (path) => cached(ignored, path, () => isIgnored(path)),
     documentOf,
@@ -116,25 +138,78 @@ function diskReader(root: string): TreeReader {
   };
 }
 
+// A symlink resolves as on the disk: to the entry it points to, within the commit.
 function commitReader(root: string, commit: string): TreeReader {
-  const files = new Set(
-    git(root, ["ls-tree", "-r", "-z", "--name-only", commit])
-      .split("\0")
-      .filter((path) => path !== ""),
-  );
-  const directories = collectDirectories(files);
+  const { files, symlinks, directories } = listCommit(root, commit);
+  const targets = new Map<string, string>();
+  const readTarget = (link: string) =>
+    cached(targets, link, () => git(root, ["show", `${commit}:${link}`]));
+  const resolvePath = (path: string) =>
+    symlinks.size === 0 ? path : resolveSymlinks(path, symlinks, readTarget);
   return {
     kindOf: (path) => {
-      if (files.has(path)) return "file";
-      if (directories.has(path)) return "directory";
+      const resolved = resolvePath(path);
+      if (resolved === undefined) return;
+      if (files.has(resolved)) return "file";
+      if (directories.has(resolved)) return "directory";
     },
     topLevelDirectories: () =>
       new Set([...directories].filter((directory) => !directory.includes("/"))),
-    readFile: (path) => git(root, ["show", `${commit}:${path}`]),
+    readFile: (path) => git(root, ["show", `${commit}:${resolvePath(path) ?? path}`]),
   };
 }
 
-function collectDirectories(files: Set<string>): Set<string> {
+interface CommitEntries {
+  files: Set<string>;
+  symlinks: Set<string>;
+  /** The directories that hold an entry, and the submodules. */
+  directories: Set<string>;
+}
+
+function listCommit(root: string, commit: string): CommitEntries {
+  const entries: CommitEntries = { files: new Set(), symlinks: new Set(), directories: new Set() };
+  // An entry reads `<mode> <type> <object>\t<path>`.
+  for (const entry of git(root, ["ls-tree", "-r", "-z", commit]).split("\0")) {
+    if (entry === "") continue;
+    const path = entry.slice(entry.indexOf("\t") + 1);
+    const mode = entry.slice(0, entry.indexOf(" "));
+    if (mode === SYMLINK_MODE) entries.symlinks.add(path);
+    else if (mode === SUBMODULE_MODE) entries.directories.add(path);
+    else entries.files.add(path);
+  }
+  const all = [...entries.files, ...entries.symlinks, ...entries.directories];
+  for (const directory of collectDirectories(all)) entries.directories.add(directory);
+  return entries;
+}
+
+/** The path with its symlinks replaced, or `undefined` when a symlink leads out of the commit. */
+function resolveSymlinks(
+  path: string,
+  symlinks: Set<string>,
+  readTarget: (link: string) => string,
+): string | undefined {
+  let pending = path.split("/");
+  let resolved = "";
+  let hops = 0;
+  while (pending.length > 0) {
+    const [segment, ...rest] = pending;
+    pending = rest;
+    const next = resolved === "" ? segment : `${resolved}/${segment}`;
+    if (!symlinks.has(next)) {
+      resolved = next;
+      continue;
+    }
+    const target = readTarget(next);
+    if (++hops > MAX_SYMLINK_HOPS || posix.isAbsolute(target)) return;
+    const joined = posix.normalize(posix.join(posix.dirname(next), target));
+    if (joined === ".." || joined.startsWith("../")) return;
+    pending = [...(joined === "." ? [] : joined.split("/")), ...pending];
+    resolved = "";
+  }
+  return resolved;
+}
+
+function collectDirectories(files: string[]): Set<string> {
   const directories = new Set<string>();
   for (const file of files) {
     let dir = posix.dirname(file);

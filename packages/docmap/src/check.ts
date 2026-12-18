@@ -11,9 +11,16 @@ import {
   type ScoreContext,
   scoreDocument,
 } from "./score.js";
-import { openCommitTree, openDiskTree, type ReferenceRoot, type Tree } from "./tree.js";
+import {
+  findRenames,
+  openCommitTree,
+  openDiskTree,
+  type ReferenceRoot,
+  type Tree,
+} from "./tree.js";
 
-const LINK_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+// A scheme or a scheme-relative `//host` makes a link external.
+const EXTERNAL_LINK = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const LINK_PLACEHOLDER = /[*<{$]/;
 
 export interface CheckRequest {
@@ -60,19 +67,43 @@ export function checkDocs(request: CheckRequest): CheckOutcome {
   if (request.baseCommit === undefined) {
     return { lines: errorLines, failed: errorLines.length > 0 };
   }
-  const context = scoreContext(request, inspection.tree);
-  const documents = scoreAll(inspection.documents, context);
-  const baseTree = openCommitTree(request.referenceRoot.path, request.baseCommit, inspection.tree);
+  const ratchet = runRatchet(request, request.baseCommit, inspection);
+  return {
+    lines: [...errorLines, ...ratchet.lines],
+    failed: errorLines.length > 0 || ratchet.failed,
+  };
+}
+
+function runRatchet(
+  request: CheckRequest,
+  baseCommit: string,
+  inspection: Inspection,
+): CheckOutcome {
+  const root = request.referenceRoot.path;
+  const { tree } = inspection;
+  const baseTree = openCommitTree(root, baseCommit, tree);
+  // A directory present on one side only keeps its code-span paths checked on both.
+  const topLevelDirectories = new Set([
+    ...tree.topLevelDirectories(),
+    ...baseTree.topLevelDirectories(),
+  ]);
+  const patterns = historyPatterns(request.ticketIdPattern);
+  const context = { tree, topLevelDirectories, historyPatterns: patterns };
   const baseContext = { ...context, tree: baseTree };
+  const documents = scoreAll(inspection.documents, context);
   const { threshold } = request;
   // The base tree is read only for the documents that the ratchet may fail.
-  const comparisons = inspection.documents
+  const candidates = inspection.documents
     .map((inspected, index) => ({ path: inspected.path, document: documents[index] }))
     .filter(
       ({ document }) =>
         isAboveThreshold(document.scored, threshold) || isAboveCeiling(document.scored),
-    )
-    .map(({ path, document }) => ({ document, base: measureBase(path, baseContext) }));
+    );
+  const renames = candidates.length > 0 ? findRenames(root, baseCommit) : new Map<string, string>();
+  const comparisons = candidates.map(({ path, document }) => ({
+    document,
+    base: measureBase(renames.get(path) ?? path, baseContext),
+  }));
   const worse = comparisons.filter(
     ({ document, base }) =>
       isAboveThreshold(document.scored, threshold) && document.scored.score > base.score,
@@ -82,15 +113,21 @@ export function checkDocs(request: CheckRequest): CheckOutcome {
       isAboveCeiling(document.scored) && document.scored.characters > base.characters,
   );
   return {
-    lines: [...errorLines, ...renderRatchet(documents, worse, grown, threshold)],
-    failed: errorLines.length > 0 || worse.length > 0 || grown.length > 0,
+    lines: renderRatchet(documents, worse, grown, threshold),
+    failed: worse.length > 0 || grown.length > 0,
   };
 }
 
 /** The errors, then the scores. With targets, every penalty of the given documents. */
 export function reportDocs(request: CheckRequest): string[] {
   const inspection = inspectDocs(request);
-  const documents = scoreAll(inspection.documents, scoreContext(request, inspection.tree));
+  const { tree } = inspection;
+  const context: ScoreContext = {
+    tree,
+    topLevelDirectories: tree.topLevelDirectories(),
+    historyPatterns: historyPatterns(request.ticketIdPattern),
+  };
+  const documents = scoreAll(inspection.documents, context);
   const detailed = request.targets.some((target) => target !== "");
   return [
     ...inspection.errors.map(formatIssue),
@@ -100,10 +137,6 @@ export function reportDocs(request: CheckRequest): string[] {
 
 function formatIssue(issue: CheckIssue): string {
   return `${issue.path}: ${issue.message}`;
-}
-
-function scoreContext(request: CheckRequest, tree: Tree): ScoreContext {
-  return { tree, historyPatterns: historyPatterns(request.ticketIdPattern) };
 }
 
 function scoreAll(documents: InspectedDocument[], context: ScoreContext): ReportedDocument[] {
@@ -146,6 +179,15 @@ function inspectDocs(request: CheckRequest): Inspection {
     inspection.documents.push({ displayPath: shown, path, document });
   };
 
+  const inspectDirectoryName = (rel: string) => {
+    if (seen.has(rel)) return;
+    seen.add(rel);
+    const nameError = validateName(posix.basename(rel));
+    if (nameError) {
+      inspection.errors.push({ path: displayPath(request.prefix, rel), message: nameError });
+    }
+  };
+
   const walk = (relDir: string) => {
     let entries: Dirent<string>[];
     try {
@@ -159,17 +201,20 @@ function inspectDocs(request: CheckRequest): Inspection {
         inspectFile(rel);
         continue;
       }
-      const nameError = validateName(entry.name);
-      if (nameError && !seen.has(rel)) {
-        inspection.errors.push({ path: displayPath(request.prefix, rel), message: nameError });
-      }
-      seen.add(rel);
+      inspectDirectoryName(rel);
       walk(rel);
     }
   };
 
+  // The directories of a target are checked as in a walk of the whole tree.
   for (const target of request.targets) {
-    if (isDirectory(join(baseDir, target))) walk(target);
+    const isTargetDirectory = isDirectory(join(baseDir, target));
+    const segments = target === "" ? [] : target.split("/");
+    const directoryCount = isTargetDirectory ? segments.length : segments.length - 1;
+    for (let i = 1; i <= directoryCount; ++i) {
+      inspectDirectoryName(segments.slice(0, i).join("/"));
+    }
+    if (isTargetDirectory) walk(target);
     else inspectFile(target);
   }
   return inspection;
@@ -194,7 +239,7 @@ function documentErrors(path: string, document: ParsedDocument, tree: Tree): str
 }
 
 function findDeadLink(target: string, path: string, tree: Tree): string | undefined {
-  if (LINK_SCHEME.test(target) || LINK_PLACEHOLDER.test(target)) return;
+  if (EXTERNAL_LINK.test(target) || LINK_PLACEHOLDER.test(target)) return;
   const hash = target.indexOf("#");
   const linkedPath = decodeLinkPart(hash === -1 ? target : target.slice(0, hash));
   const anchor = hash === -1 ? "" : decodeLinkPart(target.slice(hash + 1));
