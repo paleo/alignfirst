@@ -54,7 +54,28 @@ After block removal, runs of blank lines collapse to one, which repairs the gaps
 
 The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Prefer rewording a sentence so that every context shares it over duplicating its paragraph. A paragraph is one line, so a fact that one context adds to a shared list item goes on an indented line of its own, inside that context's block, right after the item.
 
-A rule is stated in one owner section: the delivery rule in "Delivery" of the playbook, the request capture in Step 2 of `change`, the background launch and completion in `code.md`, the content of a delegation message in "What the message carries" of `code.md`. Other places cite the owner or stay silent. Three recalls repeat a rule outside its owner, each as one line in its context's block, at the point of action:
+A rule is stated in one owner section. Other places cite the owner or stay silent.
+
+| Rule | Owner |
+| --- | --- |
+| The assistant's role, and what "the agent" is | The opening of `playbook.md` |
+| The delivery rule | "Delivery" in `playbook.md` |
+| Bootstrap and operational work use no protocol and no ticket context | "Tickets and AlignFirst protocols" in `playbook.md` |
+| Who the user is for a non-interactive run | "Running without a user" in `playbook.md` |
+| Reading a guide in full | The closing line of `entry.md`, and the definition of a runbook in "Runbooks" of `working-session` |
+| The values of work on a ticket and asking for a missing one, the work-files gate, the known-ticket preflight | Step 3 of `working-session` |
+| The runbook of a request | Step 4 of `working-session` |
+| `sync` | "Work files and documentation" in `working-session` |
+| The ticket of a change | Step 1 of `change` |
+| The request capture | Step 2 of `change` |
+| The background launch and the completion, and where `alignfirst code` runs | `code.md` |
+| The content of a delegation message | "What the message carries" in `code.md` |
+| Workspace setup comes before any other action | The opening of `project-workspace-setup` |
+| The `[WORKSPACE]` banner | Step 4 of `project-workspace-setup` |
+
+A numbered sequence keeps a bare command at its place when the order matters; its explanation and its condition live in the owner.
+
+Three recalls repeat a rule outside its owner, each as one line in its context's block, at the point of action:
 
 - OpenClaw, Step 4 of `project-workspace-setup` — the message that ends the setup turn carries the `[WORKSPACE]` banner again.
 - OpenClaw, `code.md` — the launch acknowledgement is the plain text that ends the launch turn.
@@ -74,9 +95,10 @@ The user talks to the `codingAgent` assistant in the session's conversation. Eac
 
 ### Non-interactive prose
 
-An assistant started by `alignfirst assistant new` is non-interactive: nobody answers it during the run. "Running without a user" in `playbook.md` owns its rules: who the user is, how it asks, the decisions it takes itself, the end of the run and its `Outcome:` line. Four rules shape the templates:
+An assistant started by `alignfirst assistant new` is non-interactive: nobody answers it during the run. "Running without a user" in `playbook.md` owns its rules: who the user is, how it asks, the decisions it takes itself, the end of the run and its `Outcome:` line. Five rules shape the templates:
 
 - **A local instruction.** The reader sees one render and acts on the sentence in front of it. Wherever the non-interactive reader must act differently, the sentence sits in an `{{#interactive}}` block and its counterpart in a `{{#nonInteractive}}` block, under the same step number. A sentence that holds for both readers has no fork.
+- **A fork holds the sentence that differs.** The sentences shared by both readers sit outside it, each on a line of its own. In a list item, the forked sentence is an indented line right after the item. A fork whose two sides act differently stays whole.
 - **One act, one phrase.** A counterpart that asks says "ask in your report", in those words. "Running without a user" defines the phrase: put the question in the report and end the run with `Outcome: waiting for an answer`, without waiting.
 - **The net.** No template can fork a text that people wrote. "Running without a user" therefore states that an instruction to ask the user (explicitly or with no other addressee named), or to wait for an approval or a confirmation, means asking in the report wherever the reader meets it: in a guide, in the global assistant instructions or in a project's assistant instructions.
 - **Lines that only inform.** An acknowledgement or an announcement stays a line of the conversation and needs no fork.
@@ -97,7 +119,7 @@ A harness truncates a long command output, so every rendered guide stays under 2
 
 When a guide reaches its limit, the limit stays. Challenge every other part of the guide: there is often a way to make it sharper and more concise, and to make its instructions more precise at the same time.
 
-The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too. The core recognizes a request, routes it and holds the go-ahead rule. `change` carries a request that changes code, workflows included. `code` is the manual of running the agent, read at session start. Guidance used only on the completion turn lives in `change-wrap-up`.
+The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too. The core resolves what a request needs, routes it and holds the go-ahead rule. Step 4 of `working-session` is the only place that names the runbook of a request, and its "Runbooks" section lists the runbooks read at a moment of their own. `change` carries a request that changes code, workflows included. `code` is the manual of running the agent, read at session start. Guidance used only on the completion turn lives in `change-wrap-up`.
 
 A cross-reference depends on where its target lives:
 

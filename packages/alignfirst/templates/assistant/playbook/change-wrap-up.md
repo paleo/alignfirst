@@ -1,7 +1,5 @@
 # Runbook: Change wrap-up
 
-Read this runbook on the completion turn of a run that changed code, before you report the change as finished, and when the user brings up acceptance testing. Launch every run it asks for as `{{GUIDE}} code` describes.
-
 ## Always test the work manually
 
 Manual testing is what ends a code change: beyond the automated checks, the change gets exercised before any MR/PR and before telling the user it's finished. On the completion turn, verify first, then report, one consolidated message that ends the turn:
@@ -50,7 +48,7 @@ A review the user asked for always runs, on the whole branch, in the form they n
 - **Small and low-risk** — skip the review, and give the reason in your report. Small is roughly under 50 changed lines, generated files and lockfiles aside. Low-risk is wording, documentation, styling, a configuration value, or an isolated fix that a test covers.
 - **Anything else** — run the review workflow of `{{GUIDE}} code-review`. Its scope and its form go in the message, as that guide describes:
   - **Scope** — on a reviewed branch, pass the reviewed commit as the starting commit. Have the whole branch reviewed instead when the new commits rework what was reviewed, or dwarf it.
-  - **Form** — the agent chooses by default: the light review for a minor change, the regular one otherwise. Name the form when you know more than the diff shows: `Regular review.` for a small change where a mistake would be costly, `Light review.` for a larger one that is minor, such as a mechanical rename.
+  - **Form** — the agent chooses by default. Name the form when you know more than the diff shows: `Regular review.` for a small change where a mistake would be costly, `Light review.` for a larger one that is minor, such as a mechanical rename.
 
 Decide before creating a MR/PR, and again after each change added to an existing one.
 
@@ -81,7 +79,7 @@ Before creating it: the applicable checks pass ("Tests, lint, build" in `{{GUIDE
 After creating the MR/PR (via `{{CMD}} code`):
 
 - Post the MR/PR link.
-- Watch the CI through a PR/MR watch, as "A background run moves the report" in your working-session guide describes: report its result, and fix a failure.
+- Watch the CI through a PR/MR watch, as "Delegation" in your working-session guide describes: report its result, and fix a failure.
 
 ## Protected directories
 

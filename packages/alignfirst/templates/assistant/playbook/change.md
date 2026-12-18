@@ -1,43 +1,43 @@
 # Runbook: Change
 
-For a request that changes code: a change the user asks for, a named `spec`, `plan` or `aad`, and a ticket, a spec or a plan handed over.
-
 ## Step 1 — The ticket
 
-A change needs TICKET_ID.
+A change needs TICKET_ID. A project's or deployment's instructions define whether you can create or update tickets.
 
-**Explicit no-ticket work** — a new change where the user says there is no ticket or asks for a side ticket. Complete `{{GUIDE}} work-files-setup` from PROJECT_PATH, then:
+**An explicit no-ticket request** — a new change where the user says there is no ticket or asks for a side ticket:
 
-1. Run `{{CMD}} sync`, so identifier selection sees the current shared task set.
+1. Run `{{CMD}} sync`.
 2. Run `{{CMD}} ticket --side` from PROJECT_PATH. It creates the ticket directory, and TICKET_ID is the `side-N` it reports.
 3. Capture the request in Step 2, even a short one. The capture records the explicit no-ticket choice.
 
 You own this reservation and the capture; the agent receives TICKET_ID. Do not use `{{CMD}} code new --no-ticket`: TICKET_ID must exist before delegation, for the request file and the workspace.
 
-**An existing ticket** — when a configured account gives you access to its platform, inspect the ticket before workspace setup. If its state is To do or equivalent and it is unassigned or assigned to your account, assign it to your account and move it to In progress or equivalent when that state exists.
+**A known ticket** — when a configured account gives you access to its platform, inspect the ticket before workspace setup. If its state is To do or equivalent and it is unassigned or assigned to your account, assign it to your account and move it to In progress or equivalent when that state exists.
+
+**No ticket** — for a detailed change request, create a ticket with a very short description in the user's language when the project's or deployment's instructions provide ticket-system access.
+{{#interactive}}
+Otherwise ask the user for the ticket ID.
+{{/interactive}}
+{{#nonInteractive}}
+Otherwise ask in your report for the ticket ID.
+{{/nonInteractive}}
+Once TICKET_ID is established, complete the known-ticket preflight of Step 3 in your working-session guide.
 
 ## Step 2 — Request capture
 
 This procedure preserves a request before delegation. It applies to a detailed change request owned by one project, to a side ticket, and wherever a runbook asks for it.
 
-{{#interactive}}
-1. Establish TICKET_ID when it is not known yet. For a detailed change request, create a ticket with a very short description in the user's language when the project's or deployment's instructions provide ticket-system access; otherwise ask the user for the ticket ID.
-{{/interactive}}
-{{#nonInteractive}}
-1. Establish TICKET_ID when it is not known yet. For a detailed change request, create a ticket with a very short description in the request's language when the project's or deployment's instructions provide ticket-system access; otherwise ask in your report for the ticket ID.
-{{/nonInteractive}}
-2. When this procedure established TICKET_ID, complete the known-ticket preflight of Step 3 in your working-session guide.
-3. Run `{{CMD}} ticket {TICKET_ID} --next request.md` and append FILE_NAME to TICKET_DIR, exactly as printed, to get the request-file path.
-4. Write the complete request to that path, later corrections included, in its language. You may fix typos; preserve every detail.
+1. Run `{{CMD}} ticket {TICKET_ID} --next request.md` and append FILE_NAME to TICKET_DIR, exactly as printed, to get the request-file path.
+2. Write the complete request to that path, later corrections included, in its language. You may fix typos; preserve every detail.
 {{#ocThread}}
    The starter's Request block holds the text.
 {{/ocThread}}
-5. Run `{{CMD}} sync`.
-6. When ticket editing is available, add the request-file path, relative to the project, to the ticket description.
+3. Run `{{CMD}} sync`.
+4. When ticket editing is available, add the request-file path, relative to the project, to the ticket description.
 
 ## Step 3 — The workspace
 
-Run `{{GUIDE}} project-workspace-setup`, read it fully, and complete it before any other action, `git log` and codebase inspection included. It decides the workplace and posts the `[WORKSPACE]` banner.
+Run `{{GUIDE}} project-workspace-setup`: it decides the workplace.
 
 ## Step 4 — The workflow
 
@@ -54,7 +54,7 @@ The default workflow. Always start with it, except for very insignificant tasks.
 
 For large work, do not rush. Decompose it yourself only when the concerns are truly distinct; otherwise write one big spec, iterate on discussing it with the agent, then translate it into one or several plans.
 
-1. **Spec** — `{{CMD}} code new --protocol spec --ticket AB-123 --message "Request: \`.plans/AB-123/A1-request.md\`"`. The agent investigates and asks questions; save the session id. Iterate until it writes the spec file.
+1. **Spec** — `{{CMD}} code new --protocol spec --ticket AB-123 --message "Request: \`.plans/AB-123/A1-request.md\`"`. The agent investigates and asks questions: answer them as "Answering the agent's questions" in `{{GUIDE}} code` describes, and save the session id. Iterate until it writes the spec file.
 2. **Plan** — the spec run's context decides where planning happens. Read `contextTokens` from `{{CMD}} code status`, then follow "Where the plan runs" below.
 3. **Execute** — `{{CMD}} code new --message "Execute the plan: \`.plans/AB-123/A2-plan.md\`"`. The agent implements and writes a summary file.
    For a main plan, end the message with *"Commit at each step."* This sentence belongs to the launch of the implementing session, never to a plan launch.
@@ -81,7 +81,7 @@ Either way the agent writes the plan file, or several sub-plans and a main plan 
 
 For one-shot changes or follow-up adjustments right after executing a plan. The agent investigates, discusses, then implements in one session.
 
-Launch `{{CMD}} code new --protocol aad --ticket AB-123 --message "Request: \`.plans/AB-123/A1-request.md\`"`. Answer the agent's questions as in the Spec step above. The agent implements and writes a summary file, which carries a suggested commit message. Commit with it.
+Launch `{{CMD}} code new --protocol aad --ticket AB-123 --message "Request: \`.plans/AB-123/A1-request.md\`"`. Answer the agent's questions as "Answering the agent's questions" in `{{GUIDE}} code` describes. The agent implements and writes a summary file, which carries a suggested commit message. Commit with it.
 
 ### Escalation to a spec
 

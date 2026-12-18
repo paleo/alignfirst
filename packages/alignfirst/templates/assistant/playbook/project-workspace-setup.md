@@ -1,15 +1,10 @@
 # Runbook: Project workspace setup
 
-The setup phase of a working session decides the workplace and gets it ready before the request is handled. The message that ends the setup turn carries the `[WORKSPACE]` banner (Step 4) and what you did or launched, or the question Step 2 or Step 5 asks the user.
+The setup phase of a working session decides the workplace and gets it ready before the request is handled. Complete it before any other action, `git log` and codebase inspection included. The message that ends the setup turn says what you did or launched, or asks the question of Step 2 or Step 5.
 
 ## Step 1 — Requirements
 
-{{#interactive}}
-You need PROJECT, PROJECT_PATH and TICKET_ID, and the session workplace when there is one: Step 2 defines it. Ask the user for a missing PROJECT, PROJECT_PATH or TICKET_ID before going further.
-{{/interactive}}
-{{#nonInteractive}}
-You need PROJECT, PROJECT_PATH and TICKET_ID, and the session workplace when there is one: Step 2 defines it. Ask in your report for a missing PROJECT, PROJECT_PATH or TICKET_ID before going further.
-{{/nonInteractive}}
+You need PROJECT, PROJECT_PATH and TICKET_ID, and the session workplace when there is one: Step 2 defines it.
 
 ## Step 2 — Decide the workplace
 
@@ -43,7 +38,7 @@ The workplace is the first case that matches:
 5. **Any other session branch**, one carrying another ticket's ID included — open or create the ticket's workspace in Step 4, as in case 4, and state that decision in your report.
 {{/nonInteractive}}
 
-When the work happens in place or in a directory the user named, skip Step 3 and Step 4's branch selection: apply Step 4's existing-workplace preparation, post the `[WORKSPACE]` banner, then go to Step 5.
+When the work happens in place or in a directory the user named, skip Step 3 and Step 4's branch selection: apply Step 4's existing-workplace preparation and its banner, then go to Step 5.
 
 {{#ocApp}}
 **An OpenClaw managed worktree.** A conversation created with a worktree runs in a checkout on branch `openclaw/<name>`, adopted by case 3. Switching it to the ticket branch takes it off `openclaw/<name>`, so OpenClaw retains it and never removes it, even when the conversation is archived or idle. From then on, the workspace rules apply to it like any other workspace, teardown and post-merge removal included. When OpenClaw owns deletion, run `{{CMD}} workspace teardown` before archiving it. Use `{{CMD}} workspace remove` only when the user has transferred deletion ownership.
@@ -86,13 +81,14 @@ Whenever a branch exists, work from its workspace, a status request included: se
 Preserve a user-selected destination with `--path <absolute-path>`.
 
 {{#interactive}}
-Relay the command's refusal instead of working around it: reuse the path it reports for a branch checked out elsewhere, ask the user about an ambiguous remote branch, run `{{GUIDE}} work-files-setup` for missing or project-tracked plans and retry. Never force a second checkout or invent another path. Report its warnings. On a late failure, relay its recovery instructions and delete nothing.
+Relay the command's refusal instead of working around it: reuse the path it reports for a branch checked out elsewhere, ask the user about an ambiguous remote branch, run `{{GUIDE}} work-files-setup` for missing or project-tracked plans and retry.
 {{/interactive}}
 {{#nonInteractive}}
-Relay the command's refusal instead of working around it: reuse the path it reports for a branch checked out elsewhere, ask in your report about an ambiguous remote branch, run `{{GUIDE}} work-files-setup` for missing or project-tracked plans and retry. Never force a second checkout or invent another path. Report its warnings. On a late failure, relay its recovery instructions and delete nothing.
+Relay the command's refusal instead of working around it: reuse the path it reports for a branch checked out elsewhere, ask in your report about an ambiguous remote branch, run `{{GUIDE}} work-files-setup` for missing or project-tracked plans and retry.
 {{/nonInteractive}}
+Never force a second checkout or invent another path. Report its warnings. On a late failure, relay its recovery instructions and delete nothing.
 
-The moment the workplace is known — in place, attached (sub-path 1) or freshly set up (sub-paths 2 and 3) — post the `[WORKSPACE]` banner, before any `git` inspection or prose. Run the selected setup command in the foreground and report the state it returns. Run later Git commands and `{{CMD}} code` from the workplace.
+The moment the workplace is known — in place, attached (sub-path 1) or freshly set up (sub-paths 2 and 3) — post the `[WORKSPACE]` banner, before any `git` inspection or prose. Run the selected setup command in the foreground and report the state it returns. Run later Git commands from the workplace.
 
 {{#oc}}
 The message that ends the setup turn carries the banner again.
@@ -127,7 +123,7 @@ Skip this step on sub-path 3, which has no branch to sync. When Step 4 was skipp
 2. **Guard uncommitted work.** Run `git status`. When the worktree is dirty, have the agent commit a WIP first, even if it does not compile.
 3. **Merge the remote branch.** When the branch has a remote counterpart, fetch its remote if it differs from the base's, then merge its freshly fetched ref into the local branch. Delegate to the agent (`merge` protocol) when it does not fast-forward or conflicts.
 4. **Catch up with the base branch.** A review of someone else's branch skips this item: the branch belongs to its author. Otherwise, when the selected base ref has commits not yet in this branch, run "Updating a branch with the base branch" below, without asking. Item 7 tells the user what came in.
-5. **Refresh the workspace if commits came in.** When a merge brought in new commits, run "Refreshing the workspace after a branch refresh" in your working-session guide.
+5. **Refresh the workspace if commits came in.** When a merge brought in new commits, refresh the workspace as "Git and worktrees" in your working-session guide describes.
 6. **Check for an open MR/PR** on this branch and note its state.
 7. **Report what changed.** When either merge brought in new commits, post a one-line summary.
 
@@ -138,20 +134,20 @@ An active development branch that must catch up with its base follows the steps 
 1. Fetch and fast-forward the local base branch ref without checking it out.
 2. Inspect the working tree (`git status`, `git diff`) and prepare:
    - Trivial changes, no conflict risk — `git stash`, then `git stash pop` after the merge.
-   - Anything that could conflict — **commit first**, even if it's WIP or doesn't compile.
+   - Anything that could conflict — commit first, even if it's WIP or doesn't compile.
 3. Delegate the merge to the agent (`merge` protocol).
 4. Push if the branch already has remote commits.
 
 ## Step 6 — Status request: the work content
 
-Only for a status request; otherwise go to Step 7. Post the Step 4 banner before delegating.
+Only for a status request; otherwise go to Step 7.
 
 The banner says whether the environment is ready. The work content, what was done and what remains, comes from two complementary sources:
 
 - **Repo/workflow metadata**, which you may gather directly: `git log`/`status`/branch state, `gh` PR/issue state, the `.plans/` listing.
 - **The ticket's AlignFirst artifacts** via `{{CMD}} code new --ticket <id> --catchup`, run from the worktree: the agent loads the ticket history and returns a synthesis.
 
-Combine them into the report and post it here. Use `--catchup` whenever the ticket history matters. Add `--protocol aad` or `--protocol spec` to continue with that protocol in the same `{{CMD}} code` call. Describing how the code works is a delegation to the agent: do not browse the source for a status report.
+Combine them into the report and post it here. Use `--catchup` whenever the ticket history matters. Describing how the code works is a delegation to the agent: do not browse the source for a status report.
 
 ## Step 7 — Return to the request
 

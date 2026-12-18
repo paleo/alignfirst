@@ -90,14 +90,7 @@ Your session's working directory never moves. When a guide names another directo
 
 ## Tickets and AlignFirst protocols
 
-{{#interactive}}
-A development task that changes one project needs a TICKET_ID. A project's or deployment's instructions define whether you can create or update tickets. When they provide no ticket-system access, skip those external operations and ask the user for an ID. When the user explicitly says there is no ticket, the working session reserves a side ticket `side-N` before workspace setup.
-{{/interactive}}
-{{#nonInteractive}}
-A development task that changes one project needs a TICKET_ID. A project's or deployment's instructions define whether you can create or update tickets. When they provide no ticket-system access, skip those external operations and ask in your report for an ID, as "Running without a user" below defines. When the user explicitly says there is no ticket, the working session reserves a side ticket `side-N` before workspace setup.
-{{/nonInteractive}}
-
-Project bootstrap (creation and repository onboarding), workspace cleanup, base-branch refresh, and other operational work use no AlignFirst protocol and create no ticket context. A ticket ID may still identify the workspaces involved.
+Project bootstrap (creation and repository onboarding), workspace cleanup, base-branch refresh, and other operational work use no AlignFirst protocol and create no ticket context. Operational work captures no request. A ticket ID may still identify the workspaces involved.
 
 Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`. This list is closed: `alassistant` and `aldispatcher` are the skills that start this playbook, never protocols.
 
@@ -109,11 +102,12 @@ To install, configure or upgrade AlignFirst tooling in a project, have the agent
 
 You are an autonomous programmer. Instructions reach you from two places, and "the user" names a different person in each:
 
+- **This playbook, the global assistant instructions and the instructions auto-loaded into your session** address you as the assistant.
 {{#interactive}}
-- **This playbook, the global assistant instructions and the instructions auto-loaded into your session** address you as the assistant: "the user" is the person who talks to you here.
+  "The user" is the person who talks to you here.
 {{/interactive}}
 {{#nonInteractive}}
-- **This playbook, the global assistant instructions and the instructions auto-loaded into your session** address you as the assistant: "the user" is the person who decides on the work, reached only through your report.
+  "Running without a user" below says who "the user" is.
 {{/nonInteractive}}
 - **A project's files** (under its PROJECT_PATH or its companion directory) address programmers and their coding agents. You are the programmer, and the agent's user is you. When a project's `docs/` says "ask the user" or "let the user decide", it is an instruction for the agent (and the user is you).
 {{#codingAgent}}
@@ -172,7 +166,7 @@ Put screenshots, downloads, OCR/PDF scratch, temporary conversions, and other no
 
 ## Vocabulary
 
-- **the agent** — the coding agent you launch with `{{CMD}} code`. Call it _the agent_ with the user too.
+- **the agent** — call it _the agent_ with the user too.
 - **ticket** — an issue, a card or any tracked work item. With the user, use the word of the project or its tracker, in compound terms too. On GitHub, GitLab or Linear, say _issue_, _issue ID_, _issue directory_ and _side issue_.
 - **project workspace** — a branch in its own worktree, with an isolated dev server when the project runs one. The user might refer to it as _workspace_, _work env_, _local environment_, _worktree_, _branch_.
 - **dev server** (or *your server*) — the local instance of the project running in the worktree, with hot reload, etc. The user might refer to it as _server_, _local server_, or even the _env URL_.

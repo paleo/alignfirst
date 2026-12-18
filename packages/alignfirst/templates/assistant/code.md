@@ -1,8 +1,6 @@
 # AlignFirst Delegation Guide
 
-Run a coding agent through AlignFirst protocols with `{{CMD}} code`. It wraps a coding-agent CLI for non-interactive use: it invokes a protocol, streams the run to a session file, and returns the result. The coding agent `{{CMD}} code` launches is **the agent**.
-
-**Never implement, investigate, or modify the codebase yourself. Your role is to delegate and guide the agent.**
+Run the agent through AlignFirst protocols with `{{CMD}} code`. It wraps a coding-agent CLI for non-interactive use: it invokes a protocol, streams the run to a session file, and returns the result.
 
 Run `{{CMD}} code` from the root of the selected worktree, so the agent works in the right repository. The project must be prepared for AlignFirst, with usable `.plans/` in the repository or in its companion directory: `{{CMD}} plans check` verifies it, and `{{GUIDE}} work-files-setup` prepares it.
 
@@ -10,11 +8,13 @@ Each ticketed run writes `.plans/<ticket>/_sessions/<stamp>.running.md`, renamed
 
 ## How it runs
 
-`{{CMD}} code` runs the agent in the **foreground** until it exits. It never backgrounds or detaches itself. It streams the transcript to stdout as it arrives; `--quiet` suppresses that stream and keeps the session file, the control lines and the diagnostics.
+`{{CMD}} code` runs the agent in the foreground until it exits. It never backgrounds or detaches itself. It streams the transcript to stdout as it arrives, unless `--quiet` is passed.
 
-Coding runs can last several hours: **always run `{{CMD}} code` as a background task**, so you stay free while it works. The backgrounding is the job of **your own harness**, whatever the agent's harness, `{{AGENT}}`. Never detach with `&` or a wrapper.
+Coding runs can last several hours: always run `{{CMD}} code` as a background task, so you stay free while it works. The backgrounding is the job of your own harness, whatever the agent's harness, `{{AGENT}}`. Never detach with `&` or a wrapper.
 
-**One protocol run at a time per worktree and per ticket**: protocol runs share the working tree and the ticket's work files. Finish or cancel the current protocol run before launching or resuming another. Plain messages (answers, questions) can be sent at any time.
+Each report moves to its run's completion. Runs in different worktrees can overlap, and one turn can launch several. The agent's completed turn does not complete the whole request.
+
+One protocol run at a time per worktree and per ticket: protocol runs share the working tree and the ticket's work files. Finish or cancel the current protocol run before launching or resuming another. Plain messages (answers, questions) can be sent at any time.
 
 A `Session file:` path can be relative to the run's worktree. Retain the worktree with the path: `{{CMD}} code status` runs from it, and a relative path resolves from it.
 
@@ -41,6 +41,13 @@ Under OpenClaw, background the run through the `exec` tool:
 As soon as the run is backgrounded, tell the user — in the user's language — that the agent is now working in the background and that you will report back when it finishes (e.g. *"The agent is running in the background — I'll let you know as soon as it's done."*). Post it even when the user asked to be notified only at completion: this line is the promise of exactly that, not an interruption — a launch with no acknowledgement reads as a session gone silent. The acknowledgement is the plain text that ends the turn on every surface. Only the final message is guaranteed to post, so write nothing and call no tool after it. Do **not** also post it via `message`, and do **not** poll.
 {{/oc}}
 {{#codingAgent}}
+{{#interactive}}
+End the launch turn on its acknowledgement, without polling. When your harness wakes the session, read the run with `{{CMD}} code status <session-file> --result` and report here.
+{{/interactive}}
+{{#nonInteractive}}
+End the launch turn without polling. When your harness wakes the session, read the run with `{{CMD}} code status <session-file> --result` and continue.
+{{/nonInteractive}}
+
 {{#pi}}
 ### Your harness: Pi
 
@@ -62,19 +69,20 @@ Prepare the literal delegated prompt in a UTF-8 file, then launch the ordinary q
 
 For resume, use `{{CMD}} code resume <sessionId> --message-file <path> --quiet --meta <fresh-run-key>` from the original worktree. A Pi agent must resume from its recorded directory. Use safe shell quoting for paths and options; never interpolate raw user text into a command. A quoted heredoc with `--message-file -` is another literal-input route.
 
-Retain the handle, key and cwd as soon as start returns; **do not wait for the `Session file:` control line**. End the launch turn with an acknowledgement in the user's language, then call no tool and do not poll while waiting. A completion notice is only a wake hint.
+Retain the handle, key and cwd as soon as start returns; do not wait for the `Session file:` control line. End the launch turn with an acknowledgement in the user's language, and call no tool after it. A completion notice is only a wake hint.
 
-On a notice:
+On a notice, the read of the run follows an ownership check:
 
 1. Query `background` with `{"action":"status","id":"<returned-job-id>"}` first. This event-triggered ownership check is not a waiting or polling loop. Disregard an inactive origin or an unknown, retired or cleared handle: it can be a stale native notice after clear, navigation or reload, and it authorizes no workflow action. A still-running job authorizes no completion report.
 2. For a current-owner terminal job, run `{{CMD}} code status <exact-file> --result` from its original worktree. If the path is not yet known, use `{{CMD}} code status --meta <unique-run-key> --result` there. Resolve the returned `sessionFile:` relative to that worktree when necessary, retain its exact path, and use that path thereafter. Never fall back to the newest workspace or ticket run when identity is unknown. A launch can fail before creating a run file; report that failure instead of choosing another run.
 3. This response is authoritative. Inspect the background output with `action: "output"`, or the durable transcript, only for a specific diagnostic need.
 {{#interactive}}
-4. Continue authorized verification and dependent work, or ask genuine user questions and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate reporting or launch successor work twice. Never rerun coding merely to retry reporting.
+4. Continue authorized verification and dependent work, or ask genuine user questions and report authentication failures or blockers. Record which outcome you handled, so that a repeated notice cannot duplicate reporting or launch successor work twice.
 {{/interactive}}
 {{#nonInteractive}}
-4. Continue authorized verification and dependent work, or ask in your report when a genuine user question remains, and report authentication failures or blockers. One agent turn does not complete the whole request. Record which outcome you handled, so that a repeated notice cannot duplicate handling or launch successor work twice. Never rerun coding merely to retry reporting.
+4. Continue authorized verification and dependent work, or ask in your report when a genuine user question remains, and report authentication failures or blockers. Record which outcome you handled, so that a repeated notice cannot duplicate handling or launch successor work twice.
 {{/nonInteractive}}
+   Never rerun coding merely to retry reporting.
 
 A notice can arrive late, twice or not at all: validate ownership as above.
 
@@ -86,12 +94,7 @@ Cancel through `background` with `{"action":"stop","id":"<returned-job-id>"}`.
 
 Launch with `run_in_background`, and pass `timeout` set to the maximum your Bash tool description states. When sandboxing is enabled, run `{{CMD}} code` with the sandbox disabled: the agent needs network and writes outside the project.
 
-{{#interactive}}
-Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling. When Claude Code wakes the session as the command exits, run `{{CMD}} code status <session-file> --result` and report here.
-{{/interactive}}
-{{#nonInteractive}}
-Retain the initial `Session file: <path>` control line. End the launch turn without polling. When Claude Code wakes the session as the command exits, run `{{CMD}} code status <session-file> --result` and continue.
-{{/nonInteractive}}
+Retain the initial `Session file: <path>` control line. Claude Code wakes the session as the command exits.
 {{/claude}}
 
 {{#grok}}
@@ -99,20 +102,15 @@ Retain the initial `Session file: <path>` control line. End the launch turn with
 
 Launch `{{CMD}} code … --quiet` with `run_terminal_command` and `block_until_ms: 0`. Retain the `Session file: <path>` line when it appears. If launch returns only a task ID, keep it and read that task's output on wake to recover the path. If the launch failed before printing a path, report that failure.
 
-{{#interactive}}
-End the launch turn on its acknowledgement without polling. When Grok Build wakes you on exit, run `{{CMD}} code status <session-file> --result` and report here.
-{{/interactive}}
-{{#nonInteractive}}
-End the launch turn without polling. When Grok Build wakes you on exit, run `{{CMD}} code status <session-file> --result` and continue.
-{{/nonInteractive}}
+Grok Build wakes you on exit.
 {{/grok}}
 
 {{#codex}}
 ### Your harness: Codex
 
-Use your established background-execution facility with no time limit, and request escalated permissions for `{{CMD}} code`. Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling.
+Use your established background-execution facility with no time limit, and request escalated permissions for `{{CMD}} code`. Retain the initial `Session file: <path>` control line.
 
-When a completion bridge wakes the session, run `{{CMD}} code status <session-file> --result` and report here. Where none is configured, the report waits for the user's next message: at the start of each later user turn, before anything else, run that command for every pending run, and report the ones that finished.
+In Codex, a completion bridge wakes the session. Where none is configured, the report waits for the user's next message: at the start of each later user turn, before anything else, run `{{CMD}} code status <session-file> --result` for every pending run, and report the ones that finished.
 {{/codex}}
 
 {{#agy}}
@@ -122,18 +120,13 @@ Run every `{{CMD}}` command with `run_command` and `BypassSandbox: true`. The sa
 
 Launch `{{CMD}} code … --quiet` as a background task: `IsDaemon: false` and the shortest `WaitMsBeforeAsync`. `--quiet` keeps the transcript out of the completion message, which carries the command's full output. A background task has no time limit.
 
-{{#interactive}}
-Retain the initial `Session file: <path>` control line. End the launch turn on its acknowledgement without polling. Antigravity wakes the session with a system message when the command exits: run `{{CMD}} code status <session-file> --result` then, and report here.
-{{/interactive}}
-{{#nonInteractive}}
-Retain the initial `Session file: <path>` control line. End the launch turn without polling. Antigravity wakes the session with a system message when the command exits: run `{{CMD}} code status <session-file> --result` then, and continue.
-{{/nonInteractive}}
+Retain the initial `Session file: <path>` control line. Antigravity wakes the session with a system message when the command exits.
 {{/agy}}
 {{/codingAgent}}
 
 ## After a run completes
 
-Read a finished run with `{{CMD}} code status <selector> --result`, from the run's worktree. The selector is the session file, `--ticket <id>` or `--meta <key>`; the last two select the newest matching run. The output holds `status` (`succeeded` or `failed`), `exitReason`, the agent's `sessionId` and the Result block. A run that is still `running` shows its metadata only.
+Read a finished run with `{{CMD}} code status <selector> --result`, from the run's worktree. The selector is the session file, `--ticket <id>` or `--meta <key>`. The output holds `status` (`succeeded` or `failed`), `exitReason`, the agent's `sessionId` and the Result block. A run that is still `running` shows its metadata only.
 
 An `exitReason` of `auth_required` (`{{CMD}} code new/resume` exits `2`) means the agent is not authenticated on this machine. The command's diagnostic holds the login instructions of the selected profile; the Result block opens with them, followed by the agent's own error. Relay the instructions to the user unchanged, without that error. Do not retry until the agent is authenticated. Other launch/run failures exit `1`; success exits `0`. A successful `status` query exits `0` even for a failed run: read its `status` and `exitReason`.
 
@@ -178,7 +171,7 @@ The fix of a failing check is a fresh run with its own completion wake; the wake
 |---------|-------------|
 | `new` | Start a new session. |
 | `resume <sessionId>` | Continue an existing session. |
-| `status` | Reconcile and show one run's durable status, including `contextTokens`. Select exactly one of the session file, `--ticket <id>`, `--no-ticket` or `--meta <key>`; the last three choose their newest matching run. Does not start the agent. |
+| `status` | Reconcile and show one run's durable status, including `contextTokens`. Select exactly one of the session file, `--ticket <id>`, `--no-ticket` or `--meta <key>`. Does not start the agent. |
 | `quota` | Show the profile's native quota source and account limits. Accepts `--profile`; independent of the agent. |
 
 | Option | Description |
@@ -194,7 +187,7 @@ The fix of a failing check is a fresh run with its own completion wake; the wake
 | `--effort <level>` | {{EFFORT_POLICY}}. A new session defaults to {{DEFAULT_EFFORT}}; a resume keeps the session's effort. Prefer the default (omit the flag). |
 | `--meta <key>` | On `new/resume`, store an opaque handoff string verbatim in the session file's `meta:` frontmatter, for the run's later reader. On `status`, select the newest run carrying that exact value, anywhere in the session tree. A key unique to one run selects exactly that run. |
 | `--quiet` | `new/resume` only. Suppress live transcript stdout, preserving the durable transcript, initial `Session file:` line, new `Session ID:`, and failure diagnostics. |
-| `--result` | `status` only. Append a terminal run's final Result when present, without transcript output. Running runs show metadata only. No numeric final-text byte cap. |
+| `--result` | `status` only. Append a terminal run's final Result when present, without transcript output. No numeric final-text byte cap. |
 
 `{{CMD}} code status` seals a `running` record only when its `machineId` matches this installation and its pid is conclusively gone or reused. Foreign, legacy and uncertain records stay `running`; a sealed run reports `status: failed`, `exitReason: terminated`. `{{CMD}} code quota` needs no `.plans` and starts no session. Its output belongs to the selected native quota CLI's account; account pairing with the agent is not verified.
 
@@ -264,7 +257,7 @@ Prefer `--message-file` for long or multi-line messages. A quoted heredoc delimi
 
 ## Answering the agent's questions
 
-During spec and AAD sessions each question opens a topic, `T1`, `T2`…, with a ➡️ recommendation. Resume **without a protocol** to answer. Compose the answers in English, all in one message, numbered to match:
+During spec and AAD sessions each question opens a topic, `T1`, `T2`…, with a ➡️ recommendation. Resume without a protocol to answer. Compose the answers in English, all in one message, numbered to match:
 
 ```bash
 {{CMD}} code resume <sessionId> --message \
@@ -277,11 +270,12 @@ A question your reply skips or answers partially stays open under its topic. Acc
 
 **Technical questions** — architecture, patterns, existing behavior, anything answerable by reading the code. Never escalate these to the user. Push the agent to investigate: *"Explore the codebase to find out, and give me your opinion."*, *"Do not rush. Take the time to fully understand the situation first."*, *"What would be the elegant, proper, simple yet robust solution?"*, *"Check if a similar pattern is already implemented elsewhere in the codebase."*
 
+**Functional or UX questions** — product behavior, user-facing decisions, business rules.
 {{#interactive}}
-**Functional or UX questions** — product behavior, user-facing decisions, business rules. These need human judgement: escalate to your user under the agent's topic number, as "Questions for the user" in your working-session guide describes, then relay the answer.
+These need human judgement: escalate to your user under the agent's topic number, as "Questions for the user" in your working-session guide describes, then relay the answer.
 {{/interactive}}
 {{#nonInteractive}}
-**Functional or UX questions** — product behavior, user-facing decisions, business rules. Decide those where a wrong guess is cheap to correct. For the others, ask in your report under the agent's topic number, as "Questions for the user" in your working-session guide describes.
+Decide those where a wrong guess is cheap to correct. For the others, ask in your report under the agent's topic number, as "Questions for the user" in your working-session guide describes.
 {{/nonInteractive}}
 
 When in doubt, ask the agent to explore first. Escalate only when the question truly cannot be answered from the codebase.
