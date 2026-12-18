@@ -115,7 +115,7 @@ On 2026.12.12, the deterministic suite reported no deprecated call of the mock S
 
 ## Run the regression scenarios
 
-Select a few representative scenarios for the release's changed behavior, as [Scenario selection](./running-openclaw-tests.md#scenario-selection) describes. Pick them by the behavior at risk:
+No scenario is run, by the policy of [`ASSISTANTS.md`](../../ASSISTANTS.md#openclaw-regression-policy). The selection below stays as reference. A run selects a few representative scenarios for the release's changed behavior, as [Scenario selection](./running-openclaw-tests.md#scenario-selection) describes. Pick them by the behavior at risk:
 
 - Plugin loading, or tool and hook registration: the handoff (A01).
 - Reply delivery: the starter retry (A21) or later reports (A08).

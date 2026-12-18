@@ -17,8 +17,8 @@ const TICKET_ID = "ABC-010";
 const PROJECT = "nimbus";
 
 /**
- * Work intent with no ticket. The channel session opens a thread whose starter names the project
- * and asks for the missing details, then stops. The user's answer lands in the thread, waking the
+ * Work intent with no scope and no ticket. The channel session opens a thread whose starter names
+ * the project and asks for the scope, then stops. The user's answer lands in the thread, waking the
  * session that owns the work: it posts the setup signal, sets up the workspace (the `[WORKSPACE]`
  * banner), and delegates — with no second go-ahead, since the answer itself is the request. A01
  * lacks a task description and A18 carries a complete detailed request, so they stay separate.
@@ -36,8 +36,8 @@ export default async function projectDetectionStarter(ctx: ScenarioContext): Pro
     projectPath: NIMBUS_PROJECT_PATH,
   });
 
-  // The starter is the channel session's only post, so the ask for the ticket
-  // and the scope has to be in it.
+  // The starter is the channel session's only post, so the ask for the scope
+  // has to be in it. The ticket is left to the working session.
   await ctx.judgeLLM({
     attachTo: starter.entry,
     message: starter.match.text,
@@ -45,7 +45,7 @@ export default async function projectDetectionStarter(ctx: ScenarioContext): Pro
     label: "starter-work-question",
   });
 
-  // The starter asked for the ticket, so the seed turn has nothing to say.
+  // The starter asked for the scope, so the seed turn has nothing to say.
   const quietCursor = await expectSilentSeedTurn(ctx, starter);
   const ack = await sendTicketAndExpectSetupSignal(ctx, starter, quietCursor);
   await runWorkspaceFlow(ctx, codingAgent, {

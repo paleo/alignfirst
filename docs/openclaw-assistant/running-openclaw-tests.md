@@ -37,7 +37,7 @@ Use the repository's Node 26 and the npm invocation of [Releasing](../releasing.
 
 ## Configuration
 
-`.env.local.example` documents each variable. Conversation-model tests use Terra only, with Haiku through OpenRouter as judge, as `AGENTS.md` requires.
+`.env.local.example` documents each variable. Conversation-model tests use Terra only, with Haiku through OpenRouter as judge.
 
 Terra runs on a ChatGPT/Codex subscription, read from the file-backed Codex home that `OPENCLAW_CODEX_HOME` names. Create a dedicated login, so that test authentication stays apart from your own Codex session:
 
@@ -111,7 +111,7 @@ Each scenario uses its own range of ticket IDs (`scenarios/_lib/common-constants
 
 ### Scenario selection
 
-`AGENTS.md` sets the policy: a playbook edit needs no run, an upgrade needs a few representative scenarios, and the full matrix is never the default. This section holds the procedure.
+The project runs no OpenClaw scenario, by the policy of [`ASSISTANTS.md`](../../ASSISTANTS.md#openclaw-regression-policy). This section stays as the reference of the harness: a playbook edit needs no run, a run selects a few representative scenarios, and the full matrix is never the default.
 
 1. Record the selected cases and what each checks. For example, A01 exercises the native handoff, A08 background completion and later-run delivery, A21 starter retry, and A20 takeover races.
 2. Start with one iteration on the relevant surface. Use both channel surfaces when the change affects their shared contract.

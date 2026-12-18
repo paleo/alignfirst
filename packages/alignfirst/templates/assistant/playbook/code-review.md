@@ -1,46 +1,32 @@
 # Runbook: Code review
 
-Before every code review, update both the base branch and the branch to review.
+Whose work is reviewed decides what follows the review, unless the user says otherwise.
 
-A code review is the review workflow below: a fresh agent session (`review` protocol) writes a review file, then an optional fix step runs in a second fresh session. What to do with the review file depends on the case:
+- **Your own work**, this session's — the branch catches up with its base, then the review and fix steps run without asking. Nothing is posted, even with an open PR/MR.
+- **Someone else's work** — with a PR/MR, follow the sequence below. Without one, summarize the review file: no fix, no comment.
 
-- **Wrapping up your own work** — `{{GUIDE}} change-wrap-up` decides whether the review runs. When it does, run the review and fix steps automatically: decide the fixes with the agent in the AAD discussion, then recheck when the workflow calls for it. This review stays internal: the fix step consumes it, nothing is posted anywhere; your report just mentions that the review-and-fix ran.
-- **The user asks to review a PR/MR** (e.g. a teammate's branch) — follow the PR/MR review sequence below.
-{{#interactive}}
-- **The user asks to review a branch or workspace** — check for an open PR/MR on that branch first; if one exists, follow the PR/MR review sequence. Otherwise: on a branch you developed yourself, run the fix step directly; on someone else's branch, summarize the review file to the user — no fixes, no comments. Take the TICKET_ID from the branch name; ask the user when it carries none.
-{{/interactive}}
-{{#nonInteractive}}
-- **The user asks to review a branch or workspace** — check for an open PR/MR on that branch first; if one exists, follow the PR/MR review sequence. Otherwise: on a branch you developed yourself, run the fix step directly; on someone else's branch, summarize the review file in your report — no fixes, no comments. Take the TICKET_ID from the branch name; ask in your report when it carries none.
-{{/nonInteractive}}
+A review received from outside takes the fix step alone.
+
+Except on this session's work, start with `{{GUIDE}} project-workspace-setup` on the branch.
 
 The PR/MR review sequence:
 
-{{#interactive}}
-1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description); ask the user for the ticket only when none carries it.
-{{/interactive}}
-{{#nonInteractive}}
-1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description); ask in your report for the ticket only when none carries it.
-{{/nonInteractive}}
+1. Read the PR/MR via the platform CLI (`gh`, `glab`). It gives the source branch, the target branch, and usually the ticket ID (branch name, title, or description).
 2. Set up or reuse a workspace on the source branch (`{{GUIDE}} project-workspace-setup`).
-3. Run the `review` protocol with the target branch as base. Do not fix anything unless the user explicitly asks.
+3. Run the `review` protocol with the target branch's fetched remote ref as base, such as `origin/develop`: the local branch may be stale. Do not fix anything unless the user explicitly asks.
 4. Post the review file's findings on the PR/MR — a review request on a PR/MR implies the comments; no confirmation needed. One comment per finding, anchored at the file and line where the diff shows the related code — take the time to locate each one. One general comment for findings with no precise spot. Post yourself via the platform CLI, or delegate to the agent when navigating a huge PR would flood your context.
 5. End the turn on a one-line report: the comment count and a few words on the overall outcome (e.g. "Posted 6 comments on the MR — solid branch, two real bugs.").
-
-The fix step is also how you process a review that arrives from outside — a teammate's review comments on your PR/MR, a review file the user points at. As the workflow describes, point the fix session at wherever the review lives (the file, or the PR/MR reference so the agent fetches the comments itself); discuss the reworks with the agent, then it implements.
 
 ## Following up on a review
 
 The author of a branch you reviewed pushes fixes and asks you to check them, or you notice new commits on that branch after your comments. This is not a new code review: the review session holds the findings, so it checks the fixes against them instead of starting over.
 
-1. In the branch's workspace, merge the remote branch as Step 5 of `{{GUIDE}} project-workspace-setup` describes, without its base-branch catch-up: the branch belongs to its author.
-2. Read the PR/MR through the platform CLI and collect the author's replies to your comments.
-3. Resume the review session without a protocol: `{{CMD}} code resume <sessionId> --message "Fixes have been pushed, please check."`, with the author's replies appended when there are any. The agent reports which findings are resolved, which remain, and its opinion on each reply. The review file stays as written.
-4. Update the PR/MR discussion: resolve the thread of each fixed finding and answer on each remaining one with what is still missing. Without a PR/MR, report the outcome here instead.
-5. End the turn on a one-line report: what is resolved and what remains.
+1. With a PR/MR, read it through the platform CLI and collect the author's replies to your comments.
+2. Resume the review session without a protocol: `{{CMD}} code resume <sessionId> --message "Fixes have been pushed, please check."`, with the author's replies appended when there are any. The agent reports which findings are resolved, which remain, and its opinion on each reply. The review file stays as written.
+3. Update the PR/MR discussion: resolve the thread of each fixed finding and answer on each remaining one with what is still missing. Without a PR/MR, report the outcome here instead.
+4. End the turn on a one-line report: what is resolved and what remains.
 
 ## Review workflow
-
-Two fresh sessions: one reviews, one fixes. Launch each run as `{{GUIDE}} code` describes.
 
 1. **Review** — `{{CMD}} code new --protocol review --ticket AB-123`. The agent reviews the current branch against the base branch and writes a review file; its path is in the run's result. Retain the session id.
    - **Options** — the message carries them, as in `--message "Light review. Starting commit: \`<sha>\`."`:

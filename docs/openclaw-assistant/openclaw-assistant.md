@@ -29,13 +29,13 @@ flowchart TD
   E -->|"channel is webchat"| W["working-session, app"]
   E -->|"metadata carries topic_id"| T["working-session, Slack or Discord"]
   E -->|"otherwise"| C["channel-handling, Slack or Discord"]
-  W --> R["Runbooks, each read when its situation arises"]
-  T --> R
-  R --> D["code: the delegation guide"]
-  D --> X["alignfirst code, in the background"]
+  W --> D["code: the delegation guide, on the first turn"]
+  T --> D
+  D --> R["Runbooks: change for a request that changes code, the others when their situation arises"]
+  R --> X["alignfirst code, in the background"]
 ```
 
-OpenClaw injects only the workspace. The assistant pulls every guide through `exec`, and an entry topic prints the surface's playbook before the topic. The entry guide is procedural, and the delegation guide comes later, once per session. The file read first sets the frame of a turn ([Writing Instructions for OpenClaw](./writing-instructions-for-openclaw.md#the-file-read-first-sets-the-frame)). The delegation guide also holds the completion procedure, so it sits in the delegating session's transcript when the completion turn arrives.
+OpenClaw injects only the workspace. The assistant pulls every guide through `exec`, and an entry topic prints the surface's playbook before the topic. The entry guide is procedural, and the delegation guide comes next, on the first turn of a working session. The workflows of a change live in the `change` runbook, read once a change is routed. The file read first sets the frame of a turn ([Writing Instructions for OpenClaw](./writing-instructions-for-openclaw.md#the-file-read-first-sets-the-frame)). The delegation guide also holds the completion procedure, so it sits in the delegating session's transcript when the completion turn arrives.
 
 ## Thread sessions
 

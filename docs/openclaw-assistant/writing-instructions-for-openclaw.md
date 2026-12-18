@@ -12,7 +12,7 @@ These rules come from regressions of the `myassistant` workspace (`openclaw-assi
 
 ## The file read first sets the frame
 
-The file the assistant reads first on a turn sets its frame. When that file is heavy in vocabulary, such as protocol names or workflow taxonomies, its words leak into the output. Pointed first at a coaching skill, the assistant named a protocol in its acknowledgement instead of announcing the workspace setup. The workspace `AGENTS.md` therefore points straight at the procedural entry guide, and the delegation guide waits until the assistant delegates.
+The file the assistant reads first on a turn sets its frame. When that file is heavy in vocabulary, such as protocol names or workflow taxonomies, its words leak into the output. Pointed first at a coaching skill, the assistant named a protocol in its acknowledgement instead of announcing the workspace setup. The workspace `AGENTS.md` therefore points straight at the procedural entry guide. The delegation guide comes after the core, at session start, and holds no workflow taxonomy: the workflow vocabulary lives in `change`, read once a change is routed.
 
 ## The message the model receives outranks the playbook
 

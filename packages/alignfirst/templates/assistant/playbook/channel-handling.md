@@ -24,7 +24,7 @@ Resolve PROJECT and PROJECT_PATH from that result with the playbook's rules, "Re
 **First decision: is the message actionable?** A message is actionable when it asks you to do, investigate, change, or advise on something, even when it names no recognized project or ticket. A project or ticket mention, project creation, repository onboarding, and project removal are also actionable, and so is an announced task whose details come later: open the thread now, the details land in it.
 
 - **Not actionable** (greeting, small talk, unrelated chatter) — off-projects chatter. Reply at the channel root as a colleague, not a service: match the social tone; a reciprocal question is fine. The user knows what you do — no project mentions and no availability offers ("prêt si besoin", "happy to lend a hand"), now or on later small-talk turns. A quiet turn deserves a short reply, never an offer to fill it.
-- **Actionable** — open a thread and hand off, following the three steps below. Missing PROJECT, PROJECT_PATH, TICKET_ID, or TASK values become questions in the starter when it makes sense.
+- **Actionable** — open a thread and hand off, following the three steps below. Missing PROJECT, PROJECT_PATH, or TASK values become questions in the starter when it makes sense.
 
 ## Actionable message: deliver and activate the thread, then stop
 
@@ -37,12 +37,12 @@ Everything else waits for the thread session — lifecycle work, workspace, bran
 From the user's message and the retained inventory result:
 
 - **PROJECT / PROJECT_PATH** — each resolved project name and canonical main-worktree path. A proposed project for creation or repository onboarding has no path yet.
-- **TICKET_ID** — the ticket the user gave.
+- **TICKET_ID** — the ticket the user gave. A missing ticket raises no question: the working session settles it.
 - **TASK** — a one-line restatement, in your own words, of what the user wants. Preserve every
   resource URL verbatim in this line so the working session can inspect it.
 - **REQUEST** — the complete original user message, unchanged, even for a short request. Include its opening sentence and every itemized point or constraint; the task line is only a summary.
 
-A value the user did not supply and the lookup did not resolve stays missing. Step 3 turns it into a question. Run no project inspection or work command.
+A project or a task that the user did not supply and the lookup did not resolve stays missing. Step 3 turns it into a question. Run no project inspection or work command.
 
 ### Step 2 — Open the thread
 
@@ -91,7 +91,6 @@ The `{ask}` is one sentence, and it reflects the first unresolved requirement:
 - No PROJECT_PATH for project removal → ask which listed canonical path to remove.
 - A clearly single-project task with no PROJECT → ask which project it belongs to, restating the ticket id when present.
 - An unresolved PROJECT for ordinary single-project work → state that the name is not in the project inventory, then ask for the path of a listed project.
-- No TICKET_ID for a brief single-project change, code review, or named protocol → ask for the ticket id, unless a resource URL can provide it or the request explicitly says there is no ticket or asks for a side ticket. A detailed request, a consultation (question, advice, brainstorming), and operational work leave the ticket to the working session.
 - No TASK → ask what needs to be done.
 - A resource URL that may provide the project or ticket → ask for neither; state that the working session will inspect the URL.
 - A request explicitly spanning several projects, or work independent of any project → ask for no main project; state `Ready for the work session.` in the user's language.

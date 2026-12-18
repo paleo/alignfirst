@@ -34,12 +34,28 @@ A block keeps its lines only in the renders that hold its fact. `src/assistant/g
 
 The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Reword a sentence so that every context shares it before duplicating its paragraph. A paragraph is one line. A fact that one context adds to a shared list item therefore goes on an indented line of its own, inside that context's block, right after the item.
 
-A rule is stated in one owner section, and other places cite the owner or stay silent:
+A rule is stated in one owner section. Other places cite the owner or stay silent.
 
-- the delivery rule: "Delivery" of the playbook;
-- the request capture: "Request capture" of the working session;
-- the background launch and the completion: `code.md`;
-- the content of a delegation message: "What the message carries" of `code.md`.
+| Rule | Owner |
+| --- | --- |
+| The assistant's role, and "the agent" | The opening of `playbook.md` |
+| Delivery | "Delivery", `playbook.md` |
+| No protocol for bootstrap and operational work, no ticket context for operational work | "Tickets and AlignFirst protocols", `playbook.md` |
+| The user of a non-interactive run | "Running without a user", `playbook.md` |
+| Reading a guide in full | The closing line of `entry.md`, and "Runbooks" in `working-session` |
+| The values of work on a ticket, asking for a missing one, the work-files gate, the known-ticket preflight | Step 3, `working-session` |
+| The runbook of a request | Step 4, `working-session` |
+| `sync` | "Work files and documentation", `working-session` |
+| The ticket of a change, and of any work that arrives without one | Step 1, `change` |
+| The request capture | Step 2, `change` |
+| Workspace setup before any other action | The opening of `project-workspace-setup` |
+| The `[WORKSPACE]` banner | Step 4, `project-workspace-setup` |
+| The push of a base merge | "Updating a branch with the base branch", `project-workspace-setup` |
+| The two cases of a code review | The opening of `code-review` |
+| The background launch, the completion, and where `alignfirst code` runs | `code.md` |
+| The content of a delegation message | "What the message carries", `code.md` |
+
+A numbered sequence keeps a bare command at its place when the order matters. Its explanation and its condition live in the owner.
 
 Three recalls repeat a rule at the point of action, inside their context's block:
 
@@ -67,9 +83,10 @@ The user talks to the `codingAgent` assistant in the session's conversation. Eac
 
 ## Non-interactive prose
 
-An assistant started by `alignfirst assistant new` is non-interactive: nobody answers it during the run. "Running without a user" in `playbook.md` owns its rules, including how an instruction that people wrote applies to it. Three rules shape the templates:
+An assistant started by `alignfirst assistant new` is non-interactive: nobody answers it during the run. "Running without a user" in `playbook.md` owns its rules, including how an instruction that people wrote applies to it. Four rules shape the templates:
 
 - **A local instruction.** The reader sees one render and acts on the sentence in front of it. Where the non-interactive reader must act differently, the sentence sits in an `{{#interactive}}` block and its counterpart in a `{{#nonInteractive}}` block, under the same step number. A sentence that holds for both readers has no fork.
+- **A fork holds the sentence that differs.** The sentences shared by both readers sit outside it, each on a line of its own. In a list item, the forked sentence is an indented line right after the item. A fork whose two sides act differently stays whole.
 - **One act, one phrase.** A counterpart that asks says "ask in your report", in those words, which "Running without a user" defines.
 - **Lines that only inform.** An acknowledgement or an announcement stays a line of the conversation and needs no fork.
 
@@ -97,7 +114,9 @@ A harness truncates a long command output. Every rendered guide therefore stays 
 
 When a guide reaches its limit, the limit stays. Challenge every other part of the guide. It can often become sharper and more concise, and its instructions more precise at the same time.
 
-The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. Guidance used only at delegation time, the completion wake included, lives in `code`.
+The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. The core resolves what a request needs, routes it and holds the go-ahead rule.
+
+Step 4 of `working-session` alone names the runbook of a request. Its "Runbooks" section lists the others, each read at a moment of its own. `change` carries a request that changes code, its workflows included. `code`, the manual of running the agent, is read at session start. `change-wrap-up` holds the guidance of the completion turn.
 
 A cross-reference depends on where its target lives:
 
@@ -110,4 +129,6 @@ A cross-reference depends on where its target lives:
 
 ## Project assistant instructions
 
-`{{CMD}} assistant context` prints the project's conventions and workspace guidance, the dispatcher settings, then the project's assistant instructions when they exist (`src/commands/assistant-context.ts`). The guides call it once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session). They call it again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started in a repository that is not the project of its task also reads the context of that repository (Step 1 of the working session). Edits go to the file that `locations.assistantInstructionsFile` of `config --json` names. A render reads no project file, so no block depends on one.
+`{{CMD}} assistant context` prints the project's conventions and workspace guidance, the assistant settings, the dispatcher settings, then the project's assistant instructions when they exist (`src/commands/assistant-context.ts`). The guides call it once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session). They call it again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started in a repository that is not the project of its task also reads the context of that repository (Step 1 of the working session). Edits go to the file that `locations.assistantInstructionsFile` of `config --json` names. A render reads no project file, so no block depends on one.
+
+One session can carry several projects. A per-project setting therefore reaches the texts as a line of `assistant context`, which a guide cites by its label.
