@@ -122,6 +122,8 @@ The deterministic suite reported no deprecated mock SDK calls. In Docker, OpenCl
 
 ## Run the regression scenarios
 
+No scenario is run, by the policy of [`ASSISTANTS.md`](../../ASSISTANTS.md#openclaw-regression-policy); the selection below stays as reference.
+
 Select a few representative scenarios for the release's changed behavior using [Scenario selection](./running-openclaw-tests.md#scenario-selection). Never run the full matrix by default. Use only Terra for conversation-model tests and Haiku through OpenRouter for the judge. Start with one iteration on the relevant surface; include both surfaces when the change affects their shared contract.
 
 Select cases by the behavior at risk:

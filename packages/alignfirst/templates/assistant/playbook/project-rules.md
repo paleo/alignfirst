@@ -12,7 +12,7 @@ Two triggers, both edited through the agent:
 {{/nonInteractive}}
 - The user asks to retain a rule for the project. No confirmation needed for the requested rule: retain it in the assistant-instructions file and, when relevant to coding, the coding-agent instructions. Keep these audiences distinct; do not copy entire documents between them.
 
-When this session has an active ticket and the rule is simple, add it on the current branch, so the ticket's PR carries it. When the rule is complex or this session has no ticket, reserve a side ticket (`{{GUIDE}} side-ticket`), set up a workspace on a new branch for the rule, and create a pull request.
+When this session has an active ticket and the rule is simple, add it on the current branch, so the ticket's PR carries it. When the rule is complex or this session has no ticket, the edit takes a ticket of its own, as Step 1 of `{{GUIDE}} change` settles it: set up a workspace on a new branch for the rule, and create a pull request.
 
 {{#interactive}}
 A rule that is not about a project is not stored: tell the user where it belongs.

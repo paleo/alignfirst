@@ -57,4 +57,4 @@ After building, run `npm run release:smoke -- --cli-only`. It installs checkout 
 
 ## OpenClaw regression policy
 
-Editing the OpenClaw playbook instructions is in scope of any task and requires no scenario run. After upgrades, select a few representative scenarios for the changed behavior. The full matrix is never the default. Investigate and fix unexpected errors before expanding coverage, and record the reason for any additional scenarios, surfaces or iterations. Conversation-model tests use Terra only; the judge uses Haiku through OpenRouter. See [Running the OpenClaw Tests](docs/openclaw-assistant/running-openclaw-tests.md#scenario-selection) for selection and commands.
+No OpenClaw scenario is run. Make each change as well as possible, including where it affects OpenClaw: its texts and its code get the same care as the rest. We accept the risk for our OpenClaw users and focus on the coding agents.

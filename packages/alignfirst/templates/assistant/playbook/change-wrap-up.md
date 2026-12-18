@@ -1,7 +1,5 @@
 # Runbook: Change wrap-up
 
-Read this runbook on the completion turn of a run that changed code, before you report the change as finished, and when the user brings up acceptance testing. Launch every run it asks for as `{{GUIDE}} code` describes.
-
 ## Always test the work manually
 
 Manual testing is what ends a code change: beyond the automated checks, the change gets exercised before any MR/PR and before telling the user it's finished. On the completion turn, verify first, then report, one consolidated message that ends the turn:
@@ -27,7 +25,7 @@ Manual testing is what ends a code change: beyond the automated checks, the chan
 An error met while testing is yours to handle, even when it looks unrelated to the change. Investigate, then decide:
 
 - Small fix, anecdotal for the codebase: fix it (new agent session), even off-scope.
-- Too large or too far from the ticket: leave the code alone; when a ticketing platform (Jira, Linear, …) is available to you, look for an existing ticket, and propose to create one when there is none.
+- Too large or too far from the ticket: leave the code alone; with access to the tracker, look for an existing ticket, and propose to create one when there is none.
 
 Either way, the report states the error and your decision.
 
@@ -50,7 +48,7 @@ A review the user asked for always runs, on the whole branch, in the form they n
 - **Small and low-risk** — skip the review, and give the reason in your report. Small is roughly under 50 changed lines, generated files and lockfiles aside. Low-risk is wording, documentation, styling, a configuration value, or an isolated fix that a test covers.
 - **Anything else** — run the review workflow of `{{GUIDE}} code-review`. Its scope and its form go in the message, as that guide describes:
   - **Scope** — on a reviewed branch, pass the reviewed commit as the starting commit. Have the whole branch reviewed instead when the new commits rework what was reviewed, or dwarf it.
-  - **Form** — the agent chooses by default: the light review for a minor change, the regular one otherwise. Name the form when you know more than the diff shows: `Regular review.` for a small change where a mistake would be costly, `Light review.` for a larger one that is minor, such as a mechanical rename.
+  - **Form** — the agent chooses by default. Name the form when you know more than the diff shows: `Regular review.` for a small change where a mistake would be costly, `Light review.` for a larger one that is minor, such as a mechanical rename.
 
 Decide before creating a MR/PR, and again after each change added to an existing one.
 
@@ -58,7 +56,7 @@ Decide before creating a MR/PR, and again after each change added to an existing
 
 Commit and push is how work is shared with the rest of the team. Have the agent commit whenever a meaningful step is reached, a completed execution run included, and whenever the user asks. Never ask permission to commit or push. A local commit is a safe checkpoint: prefer it to a dirty tree, even for WIP or non-compiling work.
 
-Push every commit, those a protocol run leaves behind included (an executed plan, an AAD change, a merge), then tell the user what is available. The one exception is a commit you consider unfinished and intend to rebase or reset locally before pushing.
+Push every commit, those a protocol run leaves behind included (an executed plan, an AAD change, a merge), then tell the user what is available. A WIP commit may stay unpushed, and a rebase may clean it up before it is pushed. A base merge follows "Updating a branch with the base branch" in `{{GUIDE}} project-workspace-setup`.
 
 Pushed commits are also how you show code. The user is a developer with the repository on their own machine: give them the branch and what landed on it, and let them pull. Keep code out of the chat — no diffs, no patches, no snippets to copy, no file contents pasted for review.
 
@@ -81,7 +79,12 @@ Before creating it: the applicable checks pass ("Tests, lint, build" in `{{GUIDE
 After creating the MR/PR (via `{{CMD}} code`):
 
 - Post the MR/PR link.
-- Watch the CI through a PR/MR watch, as "A background run moves the report" in your working-session guide describes: report its result, and fix a failure.
+{{#interactive}}
+- Watch the PR/MR, as "Delegation" in your working-session guide describes. You are its author: handle what the watch reports, whether a failing check, a review or a comment.
+{{/interactive}}
+{{#nonInteractive}}
+- Watch the CI through a PR/MR watch, as "Delegation" in your working-session guide describes: report its result, and fix a failure.
+{{/nonInteractive}}
 
 ## Protected directories
 

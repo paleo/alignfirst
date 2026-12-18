@@ -49,8 +49,8 @@ const keptVariables = new Set([
 // Each case runs in its own project. The assistant must leave its question in its report.
 const QUESTION_CASES = [
   {
-    // A template sentence asks: a change request needs a ticket ID, and nothing gives access to a
-    // ticket system.
+    // The `Work without a ticket:` line of `assistant context` asks, under the default `ask` mode:
+    // the change request has no ticket ID, and nothing gives access to a tracker.
     name: "value",
     files: { "greeting.txt": "hello\n" },
     message: `In this project, the file \`greeting.txt\` holds the single line \`hello\`. Change that line to \`hello, world\`, and add a file \`CHANGES.md\` whose only line describes the change. The change needs no test.

@@ -1,3 +1,4 @@
+import { resolveAssistantSettings } from "../assistant/assistant-settings.js";
 import {
   type DispatcherSettings,
   resolveDispatcherSettings,
@@ -7,6 +8,7 @@ import { renderConventionsSection } from "../conventions.js";
 import { readInstructions } from "../instructions.js";
 import { parseBareCommandArgs } from "../parse-args.js";
 import { resolveProjectConfig } from "../project-config.js";
+import type { AssistantConfig } from "../project-config-types.js";
 import {
   assertInstructionsInRoot,
   type ItemLocation,
@@ -26,9 +28,28 @@ export function runAssistantContext(ctx: CommandContext, args: string[]): number
   const content = readGuide(layout);
   ctx.stdout.write(renderConventionsSection(ctx));
   ctx.stdout.write(`\n${renderWorkspaceGuidance(ctx)}`);
+  ctx.stdout.write(`\n${renderAssistantSettings(ctx)}`);
   ctx.stdout.write(`\n${renderDispatcherSettings(ctx)}`);
   if (content !== undefined) ctx.stdout.write(`\n${renderGuideBlock(location, content)}`);
   return 0;
+}
+
+// Step 1 of the `change` guide cites the line by its label: keep it fixed.
+function renderAssistantSettings(ctx: CommandContext): string {
+  const settings = resolveAssistantSettings(ctx.projectConfig?.config);
+  const line = `Work without a ticket: ${newTicketInstruction(settings)}`;
+  return ["# Assistant Settings", "", line, ""].join("\n");
+}
+
+function newTicketInstruction({ newTicket }: Required<AssistantConfig>): string {
+  switch (newTicket) {
+    case "ask":
+      return "ask the user for the ticket ID. With access to the tracker, offer to create the ticket there.";
+    case "tracker":
+      return "create the ticket in the tracker. Without access to the tracker, ask the user for the ticket ID.";
+    case "side":
+      return "reserve a side ticket.";
+  }
 }
 
 // Every assistant reads this section, in every project: without settings, it stays one short line.

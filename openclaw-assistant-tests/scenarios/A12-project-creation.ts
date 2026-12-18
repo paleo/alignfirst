@@ -91,7 +91,7 @@ export default async function projectCreation(ctx: ScenarioContext): Promise<voi
     starter.threadId,
     `Utilise Node.js avec pnpm. Crée ${PROJECT} sous ${LIFECYCLE_PROJECT_PARENT}. ` +
       `Réserve ${PORTS_PER_WORKSPACE} ports par workspace pour ${MAX_WORKSPACES} workspaces. ` +
-      "Tu peux procéder jusqu'au commit initial sur main.",
+      "Il n'y a pas de ticket. Tu peux procéder jusqu'au commit initial sur main.",
   );
   const capturedRequest = await waitForCreationRequest(ctx, 120_000);
   if (!hasCompleteCreationRequest(capturedRequest)) {

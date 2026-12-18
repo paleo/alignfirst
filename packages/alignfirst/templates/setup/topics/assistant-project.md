@@ -20,13 +20,37 @@ It is titled `# Assistant Guide`. It contains the confirmed daily development co
 
 Local installation goes in the README, with public URLs when services exist. Tool-specific lifecycle hooks stay in the tool's configuration.
 
-The guide is optional. Run `{{CMD}} assistant-instructions` from the selected worktree to read it. The command prints the project guidance and the dispatcher settings, then the guide in an `<assistant-instructions scope="project">` block that carries its absolute path. A missing or blank guide leaves the guidance alone. A guide path that a symbolic link leads out of its root makes the command fail, even before the file exists.
+The guide is optional. Run `{{CMD}} assistant-instructions` from the selected worktree to read it. The command prints the project guidance, the assistant settings and the dispatcher settings, then the guide in an `<assistant-instructions scope="project">` block that carries its absolute path. A missing or blank guide leaves the guidance alone. A guide path that a symbolic link leads out of its root makes the command fail, even before the file exists.
 
 The deprecated `assistantInstructionsFile` property of `alignfirst.json` names a guide under another name. To remove it, follow "Rename the Assistant Guide" in `{{CMD}} setup guide upgrade`.
 
 To find the file to edit or create, including under companion placement, read `locations.assistantInstructionsFile` in `{{CMD}} config --json`.
 
 Keep the assistant guide distinct from the coding agent's `AGENTS.md` or companion context. Do not copy entire documents between them.
+
+## Assistant Settings
+
+The `assistant` section of `alignfirst.json` holds the settings of an assistant that works in the project. Its property `newTicket` tells the assistant what to do when work that needs a ticket arrives without one and the user said nothing about it. The user's words win over it: a ticket ID, a request to create a ticket, or a request without a ticket.
+
+| Value | Meaning |
+| --- | --- |
+| `ask` (default) | Ask the user. With access to the tracker, offer to create the ticket there |
+| `tracker` | Create the ticket in the tracker. Without access to the tracker, ask the user for the ticket ID |
+| `side` | Reserve a side ticket: a ticket outside the tracker |
+
+```json
+"assistant": {
+  "newTicket": "tracker"
+}
+```
+
+The section rejects unknown properties. `{{CMD}} assistant context` prints the instruction of the mode, in every project:
+
+```text
+# Assistant Settings
+
+Work without a ticket: create the ticket in the tracker. Without access to the tracker, ask the user for the ticket ID.
+```
 
 ## Dispatcher Settings
 

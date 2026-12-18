@@ -20,12 +20,12 @@ The [`@alignfirst/service-openclaw-plugin`](../../packages/service-openclaw-plug
    `alignfirst assistant guide --channel app working-session`, a thread session to
    `alignfirst assistant guide --channel <surface> working-session` and a channel/DM session to
    `alignfirst assistant guide --channel <surface> channel-handling`; each prints the surface's
-   playbook first. The other topics own the runbooks for project workspace setup, project
-   lifecycle, consultations, side tickets, the change wrap-up, code reviews, workspace cleanup and
-   project rules, and the `message` tool per thread surface.
+   playbook first. The other topics own the runbooks for changes and their workflows, project
+   workspace setup, project lifecycle, consultations, the change wrap-up, code reviews, workspace
+   cleanup and project rules, and the `message` tool per thread surface.
    Project discovery comes from `alignfirst project list --json`; the delegation procedure comes
-   from `alignfirst assistant guide --channel <surface> code`, read at workspace setup or at the
-   first delegation.
+   from `alignfirst assistant guide --channel <surface> code`, read at the start of a working
+   session, after the entry topic.
 3. **Regression-test harness** —
    [`openclaw-assistant-tests/`](../../openclaw-assistant-tests/). This standalone Dockerised
    consumer drives the workspace through synthetic Discord and Slack channels and the gateway's app surface, `webchat`, and judges the result.
@@ -41,18 +41,19 @@ user message
   → alignfirst assistant guide --channel app working-session (app conversation),
     or alignfirst assistant guide --channel <slack|discord> working-session | channel-handling
                      (the surface's playbook, then the topic)      layer 2
+  → … code (delegation guide, on the first turn of a working
+            session)                                               layer 2
   → … project-lifecycle (create/onboard/remove)                    layer 2
   → … consultation (question, advice, brainstorming)               layer 2
-  → … side-ticket (explicit no-ticket work)                        layer 2
+  → … change (a request that changes code: its ticket, request
+              capture, workspace and workflow)                     layer 2
   → … project-workspace-setup (when the work needs a workspace)    layer 2
-  → … code (delegation guide, a prerequisite of workspace setup,
-            else read at the first delegation)                     layer 2
   → delegate via alignfirst code
   → … change-wrap-up | code-review | workspace-cleanup | project-rules
                      (each read when its situation arises)         layer 2
 ```
 
-Layer 1 is the only thing OpenClaw injects automatically; everything in layer 2 is pulled in by explicit `alignfirst assistant guide` commands run through `exec`. The entry guide routes on the turn metadata: `channel: "webchat"` for an app conversation, `topic_id` for a thread. It is read **first** and is purely procedural; the `alignfirst assistant guide code` output is read later, once per session, as a prerequisite of workspace setup or at the first delegation of a session without one. The entry point stays free of its protocol vocabulary (see [writing-instructions-for-openclaw.md](./writing-instructions-for-openclaw.md)). The guide also carries the completion procedure for backgrounded runs, so it sits in the delegating session's transcript when the completion turn arrives. How that turn is started is OpenClaw's business, not the plugin's; see [openclaw-plugin.md](./openclaw-plugin.md).
+Layer 1 is the only thing OpenClaw injects automatically; everything in layer 2 is pulled in by explicit `alignfirst assistant guide` commands run through `exec`. The entry guide routes on the turn metadata: `channel: "webchat"` for an app conversation, `topic_id` for a thread. It is read **first** and is purely procedural; the `alignfirst assistant guide code` output is read next, on the first turn of a working session. It is a manual on running the agent. The workflows of a change live in `change`, read once a change is routed, so the entry point stays free of their vocabulary (see [writing-instructions-for-openclaw.md](./writing-instructions-for-openclaw.md)). The delegation guide also carries the completion procedure for backgrounded runs, so it sits in the delegating session's transcript when the completion turn arrives. How that turn is started is OpenClaw's business, not the plugin's; see [openclaw-plugin.md](./openclaw-plugin.md).
 
 ## The channel session only bootstraps a thread
 

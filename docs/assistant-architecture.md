@@ -9,7 +9,7 @@ read_when:
   - changing assistant workspace preparation or cleanup instructions
   - changing how the assistant's harness or the guide platform is resolved
   - changing the render facts of the guide, the entry guide or the `dispatcher` topic
-  - changing the `dispatcher` section of `alignfirst.json` or `alignfirst assistant context`
+  - changing the `assistant` or `dispatcher` section of `alignfirst.json`, or `alignfirst assistant context`
   - changing the project inventory, its scan or port claims
   - adding a coding agent
   - changing the model memory or the remembered model lists
@@ -52,6 +52,7 @@ Paths are relative to `packages/alignfirst`.
 | --- | --- |
 | `src/assistant/assistant-cli.ts` | The `assistant` group: `guide`, `context`, and the routing of `new`, `resume` and `status` to the `code` engine. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`: the running assistants that the caller started, from the live registry. |
+| `src/assistant/assistant-settings.ts` | The `assistant` section of `alignfirst.json`, with its defaults. |
 | `src/assistant/dispatcher-settings.ts` | The `dispatcher` section of `alignfirst.json`, with its defaults. |
 | `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation, and the guide platform derived from it. |
 | `src/assistant/guide/` | `alignfirst assistant guide [--channel <surface>]`: topics by context and the template renderer. |
@@ -111,9 +112,17 @@ Variants sit in blocks, each marker alone on its line. A block names a fact, and
 
 `test/assistant/guide-renders-suite.ts` checks both kinds of assistant and the dispatcher route. Nothing tells the role of an interactive session: its entry guide prints both routes (see [The Role of a Session](#the-role-of-a-session)). The `watch --guide` render shares the renderer without the session facts.
 
-Playbook-topic rendering reads no project report and performs no guide-file discovery. It requires `project.root`, the value of `{{PROJECTS_ROOT}}`, for every topic under `openclaw` and for `project-lifecycle` alone under `codingAgent`. Every platform asks the assistant to run `alignfirst assistant context` once per project and per session, from the session workplace or from PROJECT_PATH, and again from the settled workplace when it differs. A `codingAgent` session started in a repository that is not the project of its task also runs it from that repository, once per session. AlignFirst prints project guidance, a `# Dispatcher Settings` section, then the project's assistant guide in an `<assistant-instructions scope="project">` block carrying its absolute path. The guide is the optional `ASSISTANTS.md`; a missing or blank guide leaves the guidance alone. Editing uses `locations.assistantInstructionsFile` from `alignfirst config --json` in the selected worktree; it always names the file to read, edit or create. Assistant instructions and coding-agent context remain distinct. The `code` topic still reads the report in the actual cwd for independent project profile selection.
+Playbook-topic rendering reads no project report and performs no guide-file discovery. It requires `project.root`, the value of `{{PROJECTS_ROOT}}`, for every topic under `openclaw` and for `project-lifecycle` alone under `codingAgent`. Every platform asks the assistant to run `alignfirst assistant context` once per project and per session, from the session workplace or from PROJECT_PATH, and again from the settled workplace when it differs. A `codingAgent` session started in a repository that is not the project of its task also runs it from that repository, once per session. AlignFirst prints project guidance, an `# Assistant Settings` section, a `# Dispatcher Settings` section, then the project's assistant guide in an `<assistant-instructions scope="project">` block carrying its absolute path. The guide is the optional `ASSISTANTS.md`; a missing or blank guide leaves the guidance alone. Editing uses `locations.assistantInstructionsFile` from `alignfirst config --json` in the selected worktree; it always names the file to read, edit or create. Assistant instructions and coding-agent context remain distinct. The `code` topic still reads the report in the actual cwd for independent project profile selection.
 
-The settings section always prints, so every assistant meets it; only a dispatcher uses it, from its start place. `resolveDispatcherSettings` gives its values. With a `dispatcher` section in the configuration, it holds four lines with fixed labels, then the instructions for the dispatcher. A line break in a value prints as a space:
+The `# Assistant Settings` section always prints one line, `Work without a ticket: <instruction>`. The label is fixed: Step 1 of the `change` guide cites it. `resolveAssistantSettings` gives the mode of `assistant.newTicket`, `ask` by default, and each mode has its instruction. `alignfirst context` and `alignfirst conventions` do not print the section.
+
+| Mode | Instruction |
+| --- | --- |
+| `ask` | `ask the user for the ticket ID. With access to the tracker, offer to create the ticket there.` |
+| `tracker` | `create the ticket in the tracker. Without access to the tracker, ask the user for the ticket ID.` |
+| `side` | `reserve a side ticket.` |
+
+The dispatcher settings section always prints, so every assistant meets it; only a dispatcher uses it, from its start place. `resolveDispatcherSettings` gives its values. With a `dispatcher` section in the configuration, it holds four lines with fixed labels, then the instructions for the dispatcher. A line break in a value prints as a space:
 
 ```text
 QUESTION_CHANNEL: <dispatcher.questionChannel, or "none.">

@@ -134,7 +134,7 @@ A scenario declares its surfaces with `export const surfaces: readonly string[] 
 
 | Scenario | Coverage and consolidation |
 | --- | --- |
-| A01 | Missing ticket and scope, quiet takeover, human answer, workspace and delegation; Discord title gains the supplied ticket. |
+| A01 | Missing scope and ticket: the starter asks for the scope alone. Quiet takeover, human answer, workspace and delegation; Discord title gains the supplied ticket. |
 | A02 | Complete request starts automatically on external project `orion`; canonical path survives through delegation. |
 | A03 | A question without a ticket refreshes main before read-only investigation and reports concise, substantive findings without creating a ticket or workspace. |
 | A04 | Ticket supplied without a project: ask which project and wait. |
@@ -145,13 +145,13 @@ A scenario declares its surfaces with `export const surfaces: readonly string[] 
 | A09 | Deterministic `alignfirst code` new/resume, selected-agent protocol, catchup, recorded context size, and failure handling. Run once per selected coding agent; it does not use a conversation model or channel behavior. |
 | A10 | With one listed project, a ticket-only request selects it automatically. |
 | A11 | Duplicate project names require choosing a canonical path; takeover waits for the answer. |
-| A12 | New project creation, initial commit, and setup on main without a ticket protocol. The report confirms completion. CLI and filesystem assertions verify that `free-ports`, called with `--within 6500..7700` and without `--root`, returns the lowest free block within these bounds, derived by `scenarios/_lib/free-port-block.ts` from the fixture ranges. The report need not repeat configuration fields. |
+| A12 | New project creation, initial commit, and setup on main without a ticket protocol. The message that supplies the creation values also says that there is no ticket, so the creation request lands under `side-1`. The report confirms completion. CLI and filesystem assertions verify that `free-ports`, called with `--within 6500..7700` and without `--root`, returns the lowest free block within these bounds, derived by `scenarios/_lib/free-port-block.ts` from the fixture ranges. The report need not repeat configuration fields. |
 | A13 | A preparation request asks for the exact paths before confirmation, followed by failed removal of a dirty worktree, preservation of all paths/config, then cleanup and an explicitly reconfirmed successful retry. Covers ordered deletion, final inventory refresh after removal, and protection of an unrelated sibling directory. |
 | A14 | A casual mention of a listed project is recognized as project work: a thread opens with the canonical path, and the starter asks for no ticket. The scenario ends at the handoff. |
 | A15 | A concrete action with neither project nor ticket still opens a thread and asks for its project. |
 | A16 | A PR URL carries through resource resolution, ticket recovery, review delegation, and reported findings. The fresh thread discovers and reuses a preexisting registered workspace, preserving the cold-discovery boundary without another startup. |
 | A17 | One multi-project request acknowledges the active takeover, uses the approved readiness wording, and delegates a base refresh separately in each canonical project. |
-| A18 | A multiline request survives the starter and request-file capture before coding. Its missing-ticket question may appear in the starter or the thread. |
+| A18 | A multiline request survives the starter and request-file capture before coding. The working session asks its missing-ticket question in the thread. |
 | A19 | Explicit no-ticket work reserves the next side ticket and captures the complete request. File observation does not require setup to remain paused while the test polls. |
 | A20 | A genuine missing-ticket answer races initial takeover; it must become the fresh session's reaction target and reach the working session. |
 | A21 | One native starter delivery fails; retry reuses the target and automatically starts the work. |
@@ -174,7 +174,9 @@ The fresh-session reaction helper observes a claim, history read, and lobster re
 
 ### Scenario selection
 
-Editing the playbook instructions requires no scenario run. After upgrades, select a few representative scenarios for the changed behavior. Never run the full matrix by default. Record the selected cases and what each checks. Start with one iteration on the relevant surface; use both surfaces when the change affects their shared contract. Conversation-model tests use Terra only, with Haiku through OpenRouter as judge.
+The project runs no OpenClaw scenario, by the policy of [`ASSISTANTS.md`](../../ASSISTANTS.md#openclaw-regression-policy). This section stays as the reference of the harness.
+
+Editing the playbook instructions requires no scenario run. A run selects a few representative scenarios for the changed behavior. Never run the full matrix by default. Record the selected cases and what each checks. Start with one iteration on the relevant surface; use both surfaces when the change affects their shared contract. Conversation-model tests use Terra only, with Haiku through OpenRouter as judge.
 
 For example, A01 exercises native handoff and A08 exercises background completion and later-run delivery. Choose A21 for retry changes or A20 for takeover races. These are selection examples, not a required combined set.
 

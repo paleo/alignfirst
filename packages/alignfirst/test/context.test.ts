@@ -14,6 +14,8 @@ import {
 
 const dirs: string[] = [];
 const SPEC = { specRequest: "Ask.", specReady: "Answered." };
+const ASK =
+  "ask the user for the ticket ID. With access to the tracker, offer to create the ticket there.";
 const devServer = {
   ports: { first: 28100, last: 28199, declare: ["app"] },
   servers: [
@@ -131,6 +133,29 @@ describe("assistant context command", () => {
     expect(result.stdout).not.toContain("<assistant-instructions");
   });
 
+  // Step 1 of the `change` guide reads the instruction on the line that starts with this label.
+  it.each([
+    { name: "without an assistant section", assistant: undefined, instruction: ASK },
+    { name: "under `ask`", assistant: { newTicket: "ask" }, instruction: ASK },
+    {
+      name: "under `tracker`",
+      assistant: { newTicket: "tracker" },
+      instruction:
+        "create the ticket in the tracker. Without access to the tracker, ask the user for the ticket ID.",
+    },
+    {
+      name: "under `side`",
+      assistant: { newTicket: "side" },
+      instruction: "reserve a side ticket.",
+    },
+  ])(
+    "prints the instruction for work without a ticket, $name",
+    async ({ assistant, instruction }) => {
+      const section = await assistantSettings(assistant);
+      expect(section.trim()).toBe(`Work without a ticket: ${instruction}`);
+    },
+  );
+
   // The dispatcher guide finds each value on the line that starts with its label.
   it.each([
     {
@@ -191,13 +216,15 @@ describe("assistant context command", () => {
     expect(section).not.toContain("SPEC_REQUEST");
   });
 
-  it("keeps the dispatcher settings out of `context`", async () => {
+  it("keeps the assistant and dispatcher settings out of `context`", async () => {
     const cwd = temp();
     writeFileSync(
       join(cwd, "alignfirst.json"),
-      JSON.stringify({ schemaVersion: 1, dispatcher: SPEC }),
+      JSON.stringify({ schemaVersion: 1, assistant: { newTicket: "side" }, dispatcher: SPEC }),
     );
-    expect((await runMain(["context"], { cwd })).stdout).not.toContain("# Dispatcher Settings");
+    const { stdout } = await runMain(["context"], { cwd });
+    expect(stdout).not.toContain("# Assistant Settings");
+    expect(stdout).not.toContain("# Dispatcher Settings");
   });
 
   it("fails before output for an unreadable guide", async () => {
@@ -333,6 +360,15 @@ describe("assistant context command", () => {
     expect(result.stdout).toContain("alignfirst dev status");
   });
 });
+
+/** The `# Assistant Settings` section that `assistant context` prints. */
+async function assistantSettings(assistant: object | undefined): Promise<string> {
+  const cwd = temp();
+  writeFileSync(join(cwd, "alignfirst.json"), JSON.stringify({ schemaVersion: 1, assistant }));
+  const result = await runMain(["assistant", "context"], { cwd });
+  expect(result).toMatchObject({ code: 0, stderr: "" });
+  return result.stdout.split("# Assistant Settings\n\n")[1].split("# Dispatcher Settings")[0];
+}
 
 /** The `# Dispatcher Settings` section that `assistant context` prints. */
 async function dispatcherSettings(dispatcher: object | undefined): Promise<string> {
