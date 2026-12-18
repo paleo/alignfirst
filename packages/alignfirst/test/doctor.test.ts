@@ -437,9 +437,12 @@ describe("doctor legacy names", () => {
 });
 
 describe("doctor Pi extension", () => {
-  it("checks @alignfirst/pi-jobs once per Pi directory of the enabled pi profiles", async () => {
+  it("checks @alignfirst/pi-jobs once per environment of the enabled pi profiles", async () => {
     const home = temp();
+    const piDir = join(home, "pi-default");
     const bare = join(home, "bare-pi");
+    writePiListing(piDir, [{ source: "npm:@alignfirst/pi-jobs", name: "@alignfirst/pi-jobs" }]);
+    writePiListing(bare, []);
     writeSettings(home, {
       code: {
         profiles: {
@@ -451,16 +454,68 @@ describe("doctor Pi extension", () => {
         },
       },
     });
-    const result = await runMain(["doctor"], { cwd: home, env: { PATH: fakePi() }, home });
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: fakePi(piDir) }, home });
     expect(result.code).toBe(0);
     expect(lineOf(result.stdout, "] Pi:")).toBe(
       "[ok] Pi: @alignfirst/pi-jobs installed (profiles pi-main, pi-agent)",
     );
     expect(lineOf(result.stdout, "pi-bare")).toBe(
       "[warn] Pi: @alignfirst/pi-jobs missing (profile pi-bare); " +
-        "install it: pi install npm:@alignfirst/pi-jobs",
+        `install it: PI_CODING_AGENT_DIR=${bare} pi install npm:@alignfirst/pi-jobs`,
     );
     expect(result.stdout).not.toContain("pi-off");
+  });
+
+  it.each<[string, PiListingEntry[], Section?]>([
+    ["a configured source with no installed path", [{ source: "npm:@alignfirst/pi-jobs" }]],
+    ["a package of another scope", [{ source: "npm:@example/pi-jobs", name: "@example/pi-jobs" }]],
+    [
+      "a project package",
+      [{ source: "npm:@alignfirst/pi-jobs", name: "@alignfirst/pi-jobs" }],
+      "Project packages:",
+    ],
+  ])("reports @alignfirst/pi-jobs missing with %s", async (_label, entries, section) => {
+    const home = temp();
+    const piDir = join(home, "pi-default");
+    writePiListing(piDir, entries, section);
+    writeSettings(home, { code: { profiles: { "pi-main": { harness: "pi" } } } });
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: fakePi(piDir) }, home });
+    expect(lineOf(result.stdout, "] Pi:")).toBe(
+      "[warn] Pi: @alignfirst/pi-jobs missing (profile pi-main); " +
+        "install it: pi install npm:@alignfirst/pi-jobs",
+    );
+  });
+
+  it("accepts @alignfirst/pi-jobs installed from a local path", async () => {
+    const home = temp();
+    const piDir = join(home, "pi-default");
+    writePiListing(piDir, [{ source: "../pi-jobs", name: "@alignfirst/pi-jobs" }]);
+    writeSettings(home, { code: { profiles: { "pi-main": { harness: "pi" } } } });
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: fakePi(piDir) }, home });
+    expect(lineOf(result.stdout, "] Pi:")).toBe(
+      "[ok] Pi: @alignfirst/pi-jobs installed (profile pi-main)",
+    );
+  });
+
+  it("checks apart the profiles of one Pi directory whose environments differ", async () => {
+    const home = temp();
+    const piDir = join(home, "pi-default");
+    writePiListing(piDir, [{ source: "npm:@alignfirst/pi-jobs", name: "@alignfirst/pi-jobs" }]);
+    writeSettings(home, {
+      code: {
+        profiles: {
+          "pi-main": { harness: "pi" },
+          "pi-nopath": { harness: "pi", env: { PATH: temp() } },
+        },
+      },
+    });
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: fakePi(piDir) }, home });
+    expect(lineOf(result.stdout, "pi-main")).toBe(
+      "[ok] Pi: @alignfirst/pi-jobs installed (profile pi-main)",
+    );
+    expect(lineOf(result.stdout, "pi-nopath")).toMatch(
+      /^\[warn\] Pi: `pi list` not found \(profile pi-nopath\)/u,
+    );
   });
 
   it("warns when a pi profile finds no pi executable", async () => {
@@ -475,28 +530,53 @@ describe("doctor Pi extension", () => {
   it("prints no Pi line without an enabled pi profile", async () => {
     const home = temp();
     writeSettings(home, { code: { profiles: { claude: { harness: "claude" } } } });
-    const result = await runMain(["doctor"], { cwd: home, env: { PATH: fakePi() }, home });
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: fakePi(temp()) }, home });
     expect(result.stdout).not.toContain("] Pi:");
   });
 });
 
+type Section = "User packages:" | "Project packages:";
+
+interface PiListingEntry {
+  source: string;
+  // The package installed at the source's path; absent when it is not installed.
+  name?: string;
+}
+
 /**
- * A directory with a `pi` whose `list --no-approve` shows `@alignfirst/pi-jobs` in the default
- * directory only.
+ * A directory with a `pi` whose `list --no-approve` prints the listing of its Pi directory:
+ * `PI_CODING_AGENT_DIR`, or `defaultDir` when unset.
  */
-function fakePi(): string {
+function fakePi(defaultDir: string): string {
   const bin = temp();
   const script = [
     "#!/bin/sh",
     '[ "$1 $2" = "list --no-approve" ] || exit 2',
-    'echo "User packages:"',
-    '[ -n "$PI_CODING_AGENT_DIR" ] && exit 0',
-    'echo "  npm:@alignfirst/pi-jobs"',
-    'echo "    /home/u/.pi/agent/npm/node_modules/@alignfirst/pi-jobs"',
+    // Shell builtins only: the PATH of a test may hold nothing else.
+    `while IFS= read -r line; do echo "$line"; done < "\${PI_CODING_AGENT_DIR:-${defaultDir}}/listing.txt"`,
     "",
   ].join("\n");
   writeFileSync(join(bin, "pi"), script, { mode: 0o755 });
   return bin;
+}
+
+/** Writes the `pi list` output of a Pi directory, with a `package.json` per installed entry. */
+function writePiListing(
+  piDir: string,
+  entries: PiListingEntry[],
+  section: Section = "User packages:",
+): void {
+  const lines = entries.length === 0 ? ["No packages installed."] : [section];
+  for (const { source, name } of entries) {
+    lines.push(`  ${source}`);
+    if (name === undefined) continue;
+    const path = join(piDir, "npm", "node_modules", name);
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, "package.json"), JSON.stringify({ name }));
+    lines.push(`    ${path}`);
+  }
+  mkdirSync(piDir, { recursive: true });
+  writeFileSync(join(piDir, "listing.txt"), `${lines.join("\n")}\n`);
 }
 
 describe("resolveSkillRoots", () => {

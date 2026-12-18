@@ -1,53 +1,57 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 import type { CommandContext } from "../context.js";
 import type { InspectionLine } from "../inspection.js";
 import { loadAssistantSettings } from "../settings.js";
 import { buildNativeEnv, enabledCodingProfiles } from "./code-config.js";
+import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
+import { quoteShell } from "./login.js";
 import { nativeDirectory } from "./model-lists.js";
 
-const PI_JOBS_INSTALL = "pi install npm:@alignfirst/pi-jobs";
+const PI_JOBS_PACKAGE = "@alignfirst/pi-jobs";
+const PI_JOBS_INSTALL = `pi install npm:${PI_JOBS_PACKAGE}`;
 const LIST_TIMEOUT_MS = 10_000;
-// A source or install path of `pi list` that ends with the package, with an optional version.
-const PI_JOBS_ENTRY = /\/pi-jobs(@\S+)?\/?$/m;
 
-// The profiles that share one Pi installation, with the environment their runs receive.
-interface PiInstallation {
+// The profiles whose runs receive the same environment, hence the same `pi`.
+interface PiInvocation {
   profiles: string[];
   env: NodeJS.ProcessEnv;
 }
 
 /**
- * Checks that each Pi installation of an enabled `pi` profile lists `@alignfirst/pi-jobs`. Machines
- * without such a profile get no line.
+ * Checks that each Pi invocation of an enabled `pi` profile has `@alignfirst/pi-jobs` installed.
+ * Machines without such a profile get no line.
  */
 export function inspectPiJobs(ctx: CommandContext): InspectionLine[] {
-  return groupPiInstallations(ctx).map((installation) => inspectInstallation(ctx, installation));
+  return groupPiInvocations(ctx).map((invocation) => inspectInvocation(ctx, invocation));
 }
 
-/** One installation per Pi directory; an invalid settings file has no profile. */
-function groupPiInstallations(ctx: CommandContext): PiInstallation[] {
+/** One invocation per distinct environment; an invalid settings file has no profile. */
+function groupPiInvocations(ctx: CommandContext): PiInvocation[] {
   const { settings } = loadAssistantSettings(ctx);
   if (settings.invalidFile !== undefined) return [];
-  const installations = new Map<string, PiInstallation>();
+  const invocations = new Map<string, PiInvocation>();
   for (const { name, profile } of enabledCodingProfiles(settings)) {
     if (profile.harness !== "pi") continue;
     const env = buildNativeEnv(ctx.env, profile, "pi");
-    const key =
-      nativeDirectory("pi", { cwd: ctx.cwd, env }) ?? join(env.HOME ?? ctx.home, ".pi", "agent");
-    const installation = installations.get(key);
-    if (installation === undefined) installations.set(key, { profiles: [name], env });
-    else installation.profiles.push(name);
+    const key = environmentKey(env);
+    const invocation = invocations.get(key);
+    if (invocation === undefined) invocations.set(key, { profiles: [name], env });
+    else invocation.profiles.push(name);
   }
-  return [...installations.values()];
+  return [...invocations.values()];
+}
+
+function environmentKey(env: NodeJS.ProcessEnv): string {
+  const entries = Object.entries(env).filter(([, value]) => value !== undefined);
+  return JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 // `--no-approve` ignores the project-local packages: the check is the machine's.
-function inspectInstallation(
-  ctx: CommandContext,
-  { profiles, env }: PiInstallation,
-): InspectionLine {
+function inspectInvocation(ctx: CommandContext, { profiles, env }: PiInvocation): InspectionLine {
   const owners = `${profiles.length === 1 ? "profile" : "profiles"} ${profiles.join(", ")}`;
   const result = spawnSync("pi", ["list", "--no-approve"], {
     cwd: ctx.cwd,
@@ -65,10 +69,43 @@ function inspectInstallation(
       result.stderr.trim().split("\n", 1)[0] || `exit ${result.status ?? result.signal}`;
     return { level: "warn", text: `\`pi list\` failed (${owners}): ${detail}` };
   }
-  if (PI_JOBS_ENTRY.test(result.stdout))
-    return { level: "ok", text: `@alignfirst/pi-jobs installed (${owners})` };
+  if (userInstalledPaths(result.stdout).some((path) => packageName(path) === PI_JOBS_PACKAGE))
+    return { level: "ok", text: `${PI_JOBS_PACKAGE} installed (${owners})` };
   return {
     level: "warn",
-    text: `@alignfirst/pi-jobs missing (${owners}); install it: ${PI_JOBS_INSTALL}`,
+    text: `${PI_JOBS_PACKAGE} missing (${owners}); install it: ${installCommand(ctx, env)}`,
   };
+}
+
+/**
+ * The installed paths of the user packages. `pi list` prints each package as an indented source
+ * line, followed by a more indented line with its path only when the package is installed.
+ */
+function userInstalledPaths(stdout: string): string[] {
+  const lines = stripVTControlCharacters(stdout).split("\n");
+  const start = lines.findIndex((line) => line.trim() === "User packages:");
+  if (start === -1) return [];
+  const paths: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith("  ")) break;
+    if (line.startsWith("    ")) paths.push(line.trim());
+  }
+  return paths;
+}
+
+function packageName(path: string): string | undefined {
+  try {
+    const manifest: unknown = JSON.parse(readFileSync(join(path, "package.json"), "utf-8"));
+    if (typeof manifest !== "object" || manifest === null || !("name" in manifest)) return;
+    return typeof manifest.name === "string" ? manifest.name : undefined;
+  } catch {
+    return;
+  }
+}
+
+// The profile's Pi directory, when it has one: a bare command installs into the shell's.
+function installCommand(ctx: CommandContext, env: NodeJS.ProcessEnv): string {
+  const directory = nativeDirectory("pi", { cwd: ctx.cwd, env });
+  if (directory === null) return PI_JOBS_INSTALL;
+  return `${CONFIG_DIRECTORY_VARIABLES.pi}=${quoteShell(directory)} ${PI_JOBS_INSTALL}`;
 }
