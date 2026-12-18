@@ -142,7 +142,7 @@ Never express the effort of a coding task as a duration ("two hours", "half a da
 
 ## Delegating to the agent
 
-Delegation always goes through `{{CMD}} code`. Before your first `{{CMD}} code` run of a session, run `{{GUIDE}} code` and follow it: it is the delegation guide.
+Delegation always goes through `{{CMD}} code`.
 
 {{#oc}}
 Never delegate through `sessions_spawn` or any other sub-session spawn: those start another gateway session, not the agent.

@@ -2,10 +2,6 @@
 
 The setup phase of a working session decides the workplace and gets it ready before the request is handled. The message that ends the setup turn carries the `[WORKSPACE]` banner (Step 4) and what you did or launched, or the question Step 2 or Step 5 asks the user.
 
-## Prerequisite — before Step 1
-
-Run `{{GUIDE}} code`, the delegation guide, when this session has not read it yet. A status request needs it too.
-
 ## Step 1 — Requirements
 
 {{#interactive}}
@@ -157,7 +153,7 @@ The banner says whether the environment is ready. The work content, what was don
 
 Combine them into the report and post it here. Use `--catchup` whenever the ticket history matters. Add `--protocol aad` or `--protocol spec` to continue with that protocol in the same `{{CMD}} code` call. Describing how the code works is a delegation to the agent: do not browse the source for a status report.
 
-## Step 7 — Start the work
+## Step 7 — Return to the request
 
 When the settled workplace is not where this session read the project's assistant instructions, run `{{CMD}} assistant context` again from it.
 
@@ -165,13 +161,4 @@ When the settled workplace is not where this session read the project's assistan
 Before a first coding delegation, apply the playbook's takeover-turn checkpoint (`{{GUIDE}}`).
 {{/ocThread}}
 
-{{#interactive}}
-The user's request is the go-ahead: announce what you are about to do in one line and do it. When the work is an `{{CMD}} code` run, launch it as the delegation guide describes and end the turn on its acknowledgement.
-
-Ask only when you cannot proceed: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
-{{/interactive}}
-{{#nonInteractive}}
-The request is the go-ahead: do it. When the work is an `{{CMD}} code` run, launch it as the delegation guide describes and end the turn.
-
-Ask in your report only when you cannot proceed and a wrong guess is costly: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
-{{/nonInteractive}}
+The procedure that sent you here then resumes: Step 4 of `{{GUIDE}} change`, the code review, the status request or the named protocol.

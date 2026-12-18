@@ -20,10 +20,10 @@ Claim first, then recover context.
 {{/ocThread}}
 
 - `{{GUIDE}} work-files-setup` — the shared preparation gate before any operation that needs work files; requires only PROJECT_PATH.
-- `{{GUIDE}} project-workspace-setup` — changes, protocol requests, and ticket status requests, before project work.
+- `{{GUIDE}} project-workspace-setup` — the workplace of a change, a code review, a ticket status request or another named protocol, before project work.
 - `{{GUIDE}} project-lifecycle` — creating a project, onboarding a repository, physically removing a project.
 - `{{GUIDE}} consultation` — a standalone question, advice, or brainstorming: read-only work that produces understanding.
-- `{{GUIDE}} side-ticket` — explicit no-ticket work, at Step 5.
+- `{{GUIDE}} change` — a request that changes code: its ticket, its request capture, its workspace and its workflow.
 - `{{GUIDE}} change-wrap-up` — the completion turn of a run that changed code: the manual test, the review of your own work, the commit and push cadence, versioning, the MR/PR. Read it before you report the change as finished, and when the user brings up acceptance testing.
 - `{{GUIDE}} code-review` — a requested review of a PR/MR or a branch, a review received from outside, or fixes pushed to a branch you reviewed. It holds the review workflow and the simplification pass.
 - `{{GUIDE}} workspace-cleanup` — a teardown or cleanup request, and every PR/MR you observe merged.
@@ -90,7 +90,11 @@ A session started outside any Git repository has no project of its own: every pr
 {{#ocApp}}
 
 **Started anywhere else** — the agent workspace, or a repository the inventory does not list. Resolve PROJECT and PROJECT_PATH from the request, with the inventory and the playbook's rules, "Resolving a project from the inventory". There is no session workplace.
+{{/ocApp}}
 
+On the first turn of your session, run `{{GUIDE}} code`, the delegation guide, before Step 2.
+
+{{#ocApp}}
 ### Home
 
 Home is the app's default conversation. An actionable message gets one reply here and no work. A message is actionable when it asks you to do, investigate, change, or advise on something, even when it names no recognized project or ticket; a project or ticket mention, project creation, repository onboarding, and project removal are actionable too. When it names a project, check the name against `{{CMD}} project list --json`. Then reply with this line, in the user's language:
@@ -163,7 +167,7 @@ Resolve what the request leaves open:
   Run `{{CMD}} project list --json` when the affected projects are not all recorded.
 {{/oc}}
 - A request may need no project. Do not ask for one until the work itself requires project files.
-- A change, a code review, a protocol request, and a ticket status request each require PROJECT, PROJECT_PATH, and TICKET_ID. Ask only after the available sources fail to supply them. An explicit no-ticket request follows Step 5 instead of asking for an external ID.
+- A change, a code review, a protocol request, and a ticket status request each require PROJECT, PROJECT_PATH, and TICKET_ID. Ask only after the available sources fail to supply them. An explicit no-ticket request needs no external ID: Step 1 of `{{GUIDE}} change` reserves a side ticket.
 - A consultation requires only PROJECT and PROJECT_PATH to start. Follow `{{GUIDE}} consultation` before ticket preflight, request capture, or workspace setup. A supplied ticket is context; the runbook decides whether to record the discussion.
 
 Once a project's PROJECT_PATH is known, run `{{CMD}} config --json` and `{{CMD}} assistant context` from PROJECT_PATH, once per project and per session.
@@ -178,32 +182,33 @@ The known-ticket preflight follows that gate. As soon as PROJECT_PATH and TICKET
 
 TICKET_DIR lies in the work-files directory, `.plans/`, which may live in the project's companion. Use TICKET_DIR exactly as `{{CMD}} ticket` prints it, resolved from PROJECT_PATH when relative.
 
-Default rule: When the user asks you to handle or implement an existing ticket and a configured account gives you access to its platform, inspect the ticket before workspace setup. If its state is To do or equivalent and its assignee is either empty or your account, ensure it is assigned to your account and move it to In progress or equivalent when that state exists.
-
 ### Step 4 — Route project lifecycle work
 
 When the request creates a project, onboards a repository, or physically removes a project, run `{{GUIDE}} project-lifecycle`, read it fully, and follow it before considering a project workspace. Creation and onboarding may start with a proposed PROJECT and no PROJECT_PATH.
 
 Project-workspace cleanup is not physical project removal; follow `{{GUIDE}} workspace-cleanup`.
 
-### Step 5 — Reserve a side ticket for explicit no-ticket work
-
-Skip this step for consultations, project lifecycle, and operational work. A new project's bootstrap through its initial commit stays in the lifecycle procedure.
-
-For a new change where the user explicitly says there is no ticket or asks for a side ticket, run `{{GUIDE}} side-ticket`, read it fully, and follow it before workspace setup.
-
-### Step 6 — The session's state is its workspace
+### Step 5 — The session's state is its workspace
 
 Every turn settles one fact: does this request need a project workspace?
 
-- **The request is a code review** — run `{{GUIDE}} code-review`, read it fully, then follow the ticket and workspace flow below.
-- **The request names an AlignFirst protocol** — follow the ticket and workspace flow below.
+A request that only points you at a ticket, even to read it or look at it, hands it over: the ticket is the request. Read it through the platform's configured tool, then route what it describes. A ticket that describes a change is a change, and so is a spec or a plan handed over the same way. A change is carried to the end.
+
+- **The request is a change** — it asks for one, or names `spec`, `plan` or `aad`: run `{{GUIDE}} change`, read it fully, and follow it.
+- **The request is a code review** — run `{{GUIDE}} code-review`, read it fully, then set up the workspace as the status-request case below does.
 - **The question arises within ongoing work** — keep that work's workflow, ticket, and workplace.
 - **The request is a consultation** — run `{{GUIDE}} consultation`, read it fully, and follow it. A ticket's progress is a status request, handled by the next case.
-- **The request is a change, a protocol request, or a ticket status request** — file a detailed change request first ("Request capture" below). Then run `{{GUIDE}} project-workspace-setup`, read it fully, and complete it before any other action, `git log` and codebase inspection included. It decides the workplace and posts the `[WORKSPACE]` banner.
-- **A required value is missing** — go to Step 7. Resolve or ask for it there. The moment the required values are known, follow the matching path above.
+- **The request is a ticket status request, or names another protocol** — run `{{GUIDE}} project-workspace-setup`, read it fully, and complete it before any other action.
+- **A required value is missing** — go to Step 6. Resolve or ask for it there. The moment the required values are known, follow the matching path above.
 
-### Step 7 — Handle the actual request
+### Step 6 — Handle the actual request
+
+{{#interactive}}
+The user's request is the go-ahead: announce what you are about to do in one line and do it. Ask only when you cannot proceed: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
+{{/interactive}}
+{{#nonInteractive}}
+The request is the go-ahead: do it. Ask in your report only when you cannot proceed and a wrong guess is costly: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
+{{/nonInteractive}}
 
 Use the guidelines.
 
@@ -230,25 +235,6 @@ Continue without repeating the post or the tool result. If the post completes yo
 
 Read every user message as being about the project: something to do, investigate, or advise on in its codebase. Treat it as conversation only when it is unambiguously about the chat itself.
 
-### Request capture
-
-This procedure preserves a request before delegation. It applies to a detailed change request owned by one project, to a side ticket, and wherever a runbook asks for it. A side ticket reserved in Step 5 went through it: its request is already captured.
-
-{{#interactive}}
-1. Establish TICKET_ID when it is not known yet. For a detailed change request, create a ticket with a very short description in the user's language when the project's or deployment's instructions provide ticket-system access; otherwise ask the user for the ticket ID.
-{{/interactive}}
-{{#nonInteractive}}
-1. Establish TICKET_ID when it is not known yet. For a detailed change request, create a ticket with a very short description in the request's language when the project's or deployment's instructions provide ticket-system access; otherwise ask in your report for the ticket ID.
-{{/nonInteractive}}
-2. When this procedure established TICKET_ID, complete the known-ticket preflight of Step 3.
-3. Run `{{CMD}} ticket {TICKET_ID} --next request.md` and append FILE_NAME to TICKET_DIR, exactly as printed, to get the request-file path.
-4. Write the complete request to that path, later corrections included, in its language. You may fix typos; preserve every detail.
-{{#ocThread}}
-   The starter's Request block holds the text.
-{{/ocThread}}
-5. Run `{{CMD}} sync`.
-6. When ticket editing is available, add the request-file path, relative to the project, to the ticket description.
-
 ### Operational work
 
 Workspace cleanup follows `{{GUIDE}} workspace-cleanup`. A development branch that must catch up with its base follows "Updating a branch with the base branch" in `{{GUIDE}} project-workspace-setup`.
@@ -263,7 +249,7 @@ Delegate to the agent: writing code (`alignfirst` protocols), project-specific i
 
 Delegate reasoning too, whether for the user or your own next step. Ask the agent for ideas, design advice, opinions, or approaches, and build on its answer.
 
-Run `{{CMD}} code` from the workplace, unless a procedure names another directory. Every change delegation carries TICKET_ID in the `{{CMD}} code` invocation or message, as the delegation guide allows.
+Run `{{CMD}} code` from the workplace, unless a procedure names another directory.
 
 Feel free to do the rest yourself (except coding) when it's more practical.
 
@@ -317,7 +303,7 @@ Do not use your question tool. Ask in plain text: your questions open a real dis
 
 ### Plan files are the agent's material
 
-Before acting on any file the user names under `.plans/`, complete `{{GUIDE}} work-files-setup`, then run `{{CMD}} sync`. Then never read a plan file, main plans included. A request to execute a plan means: read the spec next to it when one exists — same directory, same leading letter (`A1-spec.md` for `A2-plan.md`) — then hand the plan's path to the agent, as the delegation guide describes. A spec or a plan handed over without an action asks you to carry its ticket to the end.
+Before acting on any file the user names under `.plans/`, complete `{{GUIDE}} work-files-setup`, then run `{{CMD}} sync`. Then never read a plan file, main plans included.
 
 For the `.plans/` directory's task directories, cycles, filenames, and artifact conventions, run `{{CMD}} guide` from PROJECT_PATH; its output ends with the ticket directory and work file rules. Project instructions only define whether and how the directory is shared.
 

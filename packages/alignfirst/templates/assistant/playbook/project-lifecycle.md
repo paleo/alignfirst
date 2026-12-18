@@ -31,11 +31,11 @@ Creation has a hard user-input gate. Before any filesystem, Git, port-allocation
 1. Settle the stack, allowed parent directory, project name, and port requirements with the user. Your instructions constrain the choices.
 2. Create the main-worktree directory under the selected allowed parent. Initialize its Git repository on `main`.
 3. Once the directory contains its `.git` directory, retain the canonical path as PROJECT_PATH. When the project declares ports, run `{{CMD}} project free-ports --size <port names × concurrent workspaces> --within <first>..<last>` and retain the block; preparation through the setup guide writes it into `devServer.ports` in the selected `alignfirst.json` or `.jsonc`. Report the manifest path and block.
-4. Complete `{{GUIDE}} work-files-setup` with the approved bootstrap scope, then run `{{CMD}} sync`. Without an external ticket, run `{{CMD}} ticket --side`: TICKET_ID is the reported `side-N`. Capture the creation request under TICKET_ID, as "Request capture" in your working-session guide describes. Write it from every human message that supplied the gate's values, and record the project name, selected parent, stack, port requirements, and requested stopping point. You choose the identifier and write the request; the agent does neither. A later plans setup migrates this content when it replaces the directory with a symlink.
+4. Complete `{{GUIDE}} work-files-setup` with the approved bootstrap scope, then run `{{CMD}} sync`. Without an external ticket, run `{{CMD}} ticket --side`: TICKET_ID is the reported `side-N`. Capture the creation request under TICKET_ID, as Step 2 of `{{GUIDE}} change` describes. Write it from every human message that supplied the gate's values, and record the project name, selected parent, stack, port requirements, and requested stopping point. You choose the identifier and write the request; the agent does neither. A later plans setup migrates this content when it replaces the directory with a symlink.
 {{#ocThread}}
    The starter is one of these messages: never copy only its task line.
 {{/ocThread}}
-5. Before delegating the bootstrap, run `{{GUIDE}} code`. Then bootstrap directly from PROJECT_PATH through `{{CMD}} code new --message`, with no protocol. Instruct the agent to run `{{CMD}} setup guide assistant-project` and follow it, prepare the assistant guide and the merged configuration with effective plans and selected runtime storage, then run `{{CMD}} project doctor` before `{{CMD}} workspace setup`. Only project runtime needs an ignored `.data`. Stop on unhealthy inventory. Recipes are optional; defaults are protocol-ready. Document separate install/build/test commands.
+5. Bootstrap directly from PROJECT_PATH through `{{CMD}} code new --message`, with no protocol. Instruct the agent to run `{{CMD}} setup guide assistant-project` and follow it, prepare the assistant guide and the merged configuration with effective plans and selected runtime storage, then run `{{CMD}} project doctor` before `{{CMD}} workspace setup`. Only project runtime needs an ignored `.data`. Stop on unhealthy inventory. Recipes are optional; defaults are protocol-ready. Document separate install/build/test commands.
 {{#ocThread}}
    Apply the playbook's takeover-turn checkpoint (`{{GUIDE}}`) immediately before `{{CMD}} code new`.
 {{/ocThread}}
@@ -83,9 +83,9 @@ Ask in the same question whether `.plans` must be shared through a work-files re
 
 On approval, the main worktree must be clean and on its default branch: stop and report otherwise.
 
-1. Complete `{{GUIDE}} work-files-setup` under the approved preparation, then run `{{CMD}} sync`. Run `{{CMD}} ticket --side` from PROJECT_PATH: TICKET_ID is the reported `side-N`. Capture the recorded request under it, as "Request capture" in your working-session guide describes.
+1. Complete `{{GUIDE}} work-files-setup` under the approved preparation, then run `{{CMD}} sync`. Run `{{CMD}} ticket --side` from PROJECT_PATH: TICKET_ID is the reported `side-N`. Capture the recorded request under it, as Step 2 of `{{GUIDE}} change` describes.
 2. Create `{TICKET_ID}/alignfirst-setup` in the main worktree. This setup branch is the second main-worktree exception, next to new-project bootstrap.
-3. Run `{{GUIDE}} code`. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide assistant-project` and follow it to prepare the repository for an assistant, with the user's work-files repository decision and its URL. It must prepare the assistant guide and merged `alignfirst.json` with effective plans and selected runtime storage (an ignored `.data` only for project runtime), then run `{{CMD}} project doctor` before `{{CMD}} workspace setup`, stopping on unhealthy inventory. Instruct the agent to commit and push the branch.
+3. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide assistant-project` and follow it to prepare the repository for an assistant, with the user's work-files repository decision and its URL. It must prepare the assistant guide and merged `alignfirst.json` with effective plans and selected runtime storage (an ignored `.data` only for project runtime), then run `{{CMD}} project doctor` before `{{CMD}} workspace setup`, stopping on unhealthy inventory. Instruct the agent to commit and push the branch.
 4. Have the agent create a pull request.
 {{#interactive}}
 5. End the turn on the PR link and state that work resumes once the PR is merged.
@@ -119,7 +119,7 @@ The preparation targets the project's companion directory. It writes nothing in 
 4. Unless the request already said, ask in your report whether `.plans` must be shared through a work-files repository, and for its URL if so.
 {{/nonInteractive}}
 5. When the user chose the work-files repository, clone it under `{{PROJECTS_ROOT}}` when no clone exists there.
-6. Run `{{GUIDE}} code`. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide companion` and follow it for an assistant, with the work-files clone path when there is one.
+6. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide companion` and follow it for an assistant, with the work-files clone path when there is one.
 7. Run `{{CMD}} project doctor`. Stop when the inventory is unhealthy.
 8. Continue with the normal working-session flow for the original request through `{{GUIDE}} project-workspace-setup`.
 

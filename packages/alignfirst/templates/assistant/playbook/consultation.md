@@ -2,7 +2,7 @@
 
 Read-only work: a question about the codebase, advice, a design opinion, a brainstorming. It produces understanding and decisions, never code. The protocols investigate too, but on the way to building something; a consultation stops at the answer.
 
-A code review or an explicitly named AlignFirst protocol is not a consultation: those follow the ticket and workspace flow. Everything else here needs PROJECT and PROJECT_PATH, and nothing more — no ticket to start, no request file, no project workspace.
+A code review or an explicitly named AlignFirst protocol is not a consultation: those follow Step 5 in your working-session guide. Everything else here needs PROJECT and PROJECT_PATH, and nothing more — no ticket to start, no request file, no project workspace.
 
 The user consults you, and you consult the agent. It reads the repository; you would answer from memory. So every question, every request for ideas, and every opinion you need for your own next step goes to the agent, and you relay its answer in your own words.
 
@@ -47,7 +47,7 @@ Retain the agent's session id. Later turns of the same topic resume that session
 
 Answer here, in your own words, grounded in what the agent found.
 
-A request for changes ends the consultation: return to the ticket and workspace flow before anything is implemented.
+A request for changes ends the consultation: it is a change, and `{{GUIDE}} change` carries it before anything is implemented.
 
 ## Step 5 — Record a discussion
 

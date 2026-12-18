@@ -4,9 +4,7 @@ Run a coding agent through AlignFirst protocols with `{{CMD}} code`. It wraps a 
 
 **Never implement, investigate, or modify the codebase yourself. Your role is to delegate and guide the agent.**
 
-Run `{{CMD}} code` from the root of the selected worktree, so the agent works in the right repository. The project must have usable `.plans/`, in the repository or in its companion directory: `{{CMD}} plans check` verifies it, and `{{GUIDE}} work-files-setup` prepares it.
-
-The project must be prepared for AlignFirst.
+Run `{{CMD}} code` from the root of the selected worktree, so the agent works in the right repository. The project must be prepared for AlignFirst, with usable `.plans/` in the repository or in its companion directory: `{{CMD}} plans check` verifies it, and `{{GUIDE}} work-files-setup` prepares it.
 
 Each ticketed run writes `.plans/<ticket>/_sessions/<stamp>.running.md`, renamed to `<stamp>.md` when the run ends; `{{CMD}} code status` accepts either name. This file is the durable record of the run. It may live in the project's companion directory; the `sessionFile:` line of `{{CMD}} code status` gives the actual path. Its frontmatter carries `status` (`running` → `succeeded`/`failed`) and the `sessionId`, and the `---- Result ----` block holds the outcome. A run that answers more than once lists each response oldest first, separated by `---- Later result ----`. A substantive report may precede a short later acknowledgement; report the substantive outcome.
 
@@ -235,7 +233,7 @@ When asking a question (not executing a plan) with `new` and no protocol, the ag
 
 The agent reads the project's instructions, documentation and work files on its own. The message carries what it cannot read: the task, the user's requirements and decisions, and the globally installed tools the task needs, each named as **globally installed**. Name `{{CMD}} watch --guide` to an agent that must wait on a ticket or a PR/MR. Point at a review, a spec or a plan by its path instead of restating it. Your playbook stays with you, except where it says to pass a rule to the agent. A task you would have kept because it needs a global tool is one more thing to delegate.
 
-A protocol launch trusts the protocol and the work files. Its message carries the protocol's input, as the examples below show, and nothing about how to apply the protocol. Without a request file, the input of `spec` or `aad` is the user's request, complete and faithful. Relay only what the user explicitly asked for that step, or what your instructions say about it, when the work files do not hold it.
+A protocol launch trusts the protocol and the work files. Its message carries the protocol's input, such as the path of a request file, and nothing about how to apply the protocol. Without a request file, the input of `spec` or `aad` is the user's request, complete and faithful. Relay only what the user explicitly asked for that step, or what your instructions say about it, when the work files do not hold it.
 
 ## Tests, lint, build
 
@@ -244,66 +242,6 @@ The project's checks are routine hygiene. The agent usually runs them on its own
 ## Dev-server while working
 
 Before non-trivial code changes, such as executing a plan, stop declared services with `{{CMD}} dev down`: they consume resources and may interfere with the work. Start them with `{{CMD}} dev` only when needed; default workspaces have no services. A running server may also stop automatically on its maximum duration: `{{CMD}} dev status` then reports DOWN, and you can start it again when needed.
-
-## Spec-Plan-Execute workflow
-
-The default workflow. Always start with it, except for very insignificant tasks.
-
-For large work, do not rush. Decompose it yourself only when the concerns are truly distinct; otherwise write one big spec, iterate on discussing it with the agent, then translate it into one or several plans.
-
-1. **Spec** — `{{CMD}} code new --protocol spec --ticket AB-123 --message "Request: \`.plans/AB-123/A1-request.md\`"`. The agent investigates and asks questions; save the session id. Iterate until it writes the spec file.
-2. **Plan** — the spec run's context decides where planning happens. Read `contextTokens` from `{{CMD}} code status`, then follow "Where the plan runs" below.
-3. **Execute** — `{{CMD}} code new --message "Execute the plan: \`.plans/AB-123/A2-plan.md\`"`. The agent implements and writes a summary file.
-   For a main plan, end the message with *"Commit at each step."* This sentence belongs to the launch of the implementing session, never to a plan launch.
-4. **Commit** — use the suggested commit message from the spec file. After a main plan, the commits already exist; only commit what the run left uncommitted.
-
-Run the chain end to end. The plan is a step of the implementation, not a checkpoint for your user to clear: the moment it's written, launch the execution and tell your user in one line that it started.
-
-### Where the plan runs
-
-Planning in the spec's own session is cheaper: the agent already holds the investigation. That advantage ends once the session fills up, because the spec discussion competes with the planning work for the same context window. `contextTokens` in the `{{CMD}} code status` output is the measure; the threshold is **160k**.
-
-Read `contextCompacted` first. When it is `true`, the agent compacted the conversation: the investigation now survives only as a summary, so the advantage of staying is already gone. Plan in a fresh session whatever `contextTokens` says. Treat an empty `contextTokens` the same way — `contextTokensError` says why the figure is missing, and an unknown occupancy is not a reason to gamble on staying.
-
-**Below 160k — plan in the spec session.** Send the protocol with no message:
-
-```bash
-{{CMD}} code resume <sessionId> --protocol plan
-```
-
-**At or above 160k — make the spec stand alone, then plan in a fresh session.** The next session reads the spec file and nothing else, so the spec must carry every decision the discussion settled. Ask for that first, in the session that holds the discussion:
-
-```bash
-{{CMD}} code resume <sessionId> --message "Ensure this spec is self-sufficient: another session will write the plans from it."
-```
-
-Then start the planning session, naming the spec so the agent does not have to guess among the ticket's files:
-
-```bash
-{{CMD}} code new --protocol plan --ticket AB-123 --message "Spec: \`.plans/AB-123/A1-spec.md\`"
-```
-
-Either way the agent writes the plan file, or several sub-plans and a main plan for large work.
-
-## Light workflow (AAD)
-
-For one-shot changes or follow-up adjustments right after executing a plan. The agent investigates, discusses, then implements in one session.
-
-```bash
-{{CMD}} code new --protocol aad --ticket AB-123 --message "Request: \`.plans/AB-123/A1-request.md\`"
-```
-
-Answer questions as in the spec flow. The agent implements and writes a summary file, which carries a suggested commit message. Commit with it.
-
-### Escalation to a spec
-
-If the discussion reveals that the work needs a specification, stop AAD and switch within the same session. Resume without a protocol, and begin the message exactly as follows before giving the discussion answer:
-
-```text
-Stop AAD now. Start a spec instead (alignfirst).
-
-<discussion answer>
-```
 
 ## Catch up on a ticket
 

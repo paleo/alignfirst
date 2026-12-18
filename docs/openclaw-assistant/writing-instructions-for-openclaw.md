@@ -54,7 +54,7 @@ After block removal, runs of blank lines collapse to one, which repairs the gaps
 
 The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Prefer rewording a sentence so that every context shares it over duplicating its paragraph. A paragraph is one line, so a fact that one context adds to a shared list item goes on an indented line of its own, inside that context's block, right after the item.
 
-A rule is stated in one owner section: the delivery rule in "Delivery" of the playbook, the request capture in "Request capture" of the working session, the background launch and completion in `code.md`, the content of a delegation message in "What the message carries" of `code.md`. Other places cite the owner or stay silent. Three recalls repeat a rule outside its owner, each as one line in its context's block, at the point of action:
+A rule is stated in one owner section: the delivery rule in "Delivery" of the playbook, the request capture in Step 2 of `change`, the background launch and completion in `code.md`, the content of a delegation message in "What the message carries" of `code.md`. Other places cite the owner or stay silent. Three recalls repeat a rule outside its owner, each as one line in its context's block, at the point of action:
 
 - OpenClaw, Step 4 of `project-workspace-setup` — the message that ends the setup turn carries the `[WORKSPACE]` banner again.
 - OpenClaw, `code.md` — the launch acknowledgement is the plain text that ends the launch turn.
@@ -97,7 +97,7 @@ A harness truncates a long command output, so every rendered guide stays under 2
 
 When a guide reaches its limit, the limit stays. Challenge every other part of the guide: there is often a way to make it sharper and more concise, and to make its instructions more precise at the same time.
 
-The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too. Guidance used only at delegation time lives in `code`, and guidance used only on the completion turn in `change-wrap-up`.
+The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. A guide read at a moment of its own, such as the completion turn, is a runbook too. The core recognizes a request, routes it and holds the go-ahead rule. `change` carries a request that changes code, workflows included. `code` is the manual of running the agent, read at session start. Guidance used only on the completion turn lives in `change-wrap-up`.
 
 A cross-reference depends on where its target lives:
 
@@ -243,7 +243,7 @@ The `[WORKSPACE]` banner is how a tagged header came back without reviving the f
 
 The same A1 ack failed **8 of 10** iterations here while the equivalent passed ~9 of 10 in the predecessor setup. The difference was structural, not luck: the workspace `AGENTS.md` was changed from a self-contained entry point (first action = read the surface playbook) to _"load the `alignfirst-coaching` skill, then follow its `dispatcher.md`"_ (that coaching skill has since been retired into the delegation guide, today `alignfirst assistant guide code`). That makes the assistant read the skill's `SKILL.md` **first** — and that file foregrounds _"Light Workflow (AAD) — for straightforward changes like moving a button."_ Faced with "make the export button bold," the assistant matches that framing and surfaces the protocol choice in the thread, ahead of the worktree/branch setup the playbook actually wants.
 
-Lesson: the file the assistant reads _first_ on a turn sets its frame. If that file is coaching/vocabulary-heavy (protocol names, workflow taxonomies), its language leaks into user-facing output. Keep the entry point pointed straight at the procedural playbook; defer delegation/coaching material until the assistant is actually delegating.
+Lesson: the file the assistant reads _first_ on a turn sets its frame. If that file is coaching/vocabulary-heavy (protocol names, workflow taxonomies), its language leaks into user-facing output. Keep the entry point pointed straight at the procedural playbook. The delegation guide is now read at session start, after the procedural core, and holds no workflow taxonomy: the workflow vocabulary lives in `change`, read once a change is routed.
 
 ## Doc-obedience is per-iteration
 
