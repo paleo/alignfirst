@@ -36,6 +36,8 @@ export interface CheckRequest {
   ticketIdPattern: string | undefined;
   /** Leaves the dead links unreported. */
   skipLinkCheck: boolean;
+  /** The command that prints the procedure to rewrite the documents, for the report. */
+  rewriteProcedureCommand: string | undefined;
   /** The base commit of the ratchet; omit for no ratchet. */
   baseCommit?: string;
 }
@@ -134,7 +136,11 @@ export function reportDocs(request: CheckRequest): string[] {
   const detailed = request.targets.some((target) => target !== "");
   return [
     ...inspection.errors.map(formatIssue),
-    ...renderReport(documents, { threshold: request.threshold, detailed }),
+    ...renderReport(documents, {
+      threshold: request.threshold,
+      detailed,
+      rewriteProcedureCommand: request.rewriteProcedureCommand,
+    }),
   ];
 }
 

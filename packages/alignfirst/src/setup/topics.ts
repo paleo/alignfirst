@@ -58,6 +58,11 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
     description: "Bring an existing docs folder to Docmap conventions.",
   },
   {
+    name: "docmap-rewrite-docs",
+    title: "Rewrite Existing Documents",
+    description: "Rewrite the documents that break the rules of the Docmap guide.",
+  },
+  {
     name: "docmap-migrate-skills",
     title: "Migrate Skills to Documentation",
     description: "Move project knowledge from agent skills into `docs/`.",

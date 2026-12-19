@@ -27,5 +27,6 @@ export function runDocmap(
     showRootCommandInShortHelp: presentation?.showRootCommandInShortHelp,
     scoreThreshold: config?.docmap?.scoreThreshold,
     ticketIdPattern: config?.conventions?.ticketIdPattern,
+    rewriteProcedureCommand: `${ctx.form} setup guide docmap-rewrite-docs`,
   });
 }

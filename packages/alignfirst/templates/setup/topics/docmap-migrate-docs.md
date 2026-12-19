@@ -1,6 +1,6 @@
 # Migrate Existing Documents
 
-Bring an existing folder of Markdown documents to Docmap conventions: kebab-case names, and YAML frontmatter where it adds value. The conventions are in `{{CMD}} docmap --guide`. The migration changes names and frontmatter only: it rewrites no content. It happens in place unless the user names another target directory. The examples use `{{CMD}} docmap`; use the project's Docmap command (`{{CMD}} setup guide docmap`).
+Bring an existing folder of Markdown documents to Docmap conventions: kebab-case names, and YAML frontmatter where it adds value. The conventions are in `{{CMD}} docmap --guide`. The migration changes names and frontmatter only. To rewrite content, follow `{{CMD}} setup guide docmap-rewrite-docs`. It happens in place unless the user names another target directory. The examples use `{{CMD}} docmap`; use the project's Docmap command (`{{CMD}} setup guide docmap`).
 
 ## 1. Explore
 

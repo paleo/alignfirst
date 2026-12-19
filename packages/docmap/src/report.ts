@@ -28,9 +28,14 @@ export interface ReportOptions {
   threshold: number;
   /** Lists every penalty instead of the dead references only. */
   detailed: boolean;
+  /** The command that prints the procedure to rewrite the documents. */
+  rewriteProcedureCommand: string | undefined;
 }
 
-/** One line per document by decreasing score, then the penalties, the ceiling and the count. */
+/**
+ * One line per document by decreasing score, then the penalties, the ceiling and the count. The
+ * report of the whole documentation ends with the advice for its documents above the threshold.
+ */
 export function renderReport(documents: ReportedDocument[], options: ReportOptions): string[] {
   const ranked = documents.toSorted(
     (a, b) => b.scored.score - a.scored.score || a.displayPath.localeCompare(b.displayPath),
@@ -51,7 +56,17 @@ export function renderReport(documents: ReportedDocument[], options: ReportOptio
     ...section(ceilingLines),
     "",
     countLine(documents, options.threshold),
+    ...rewriteAdvice(documents, options),
   ];
+}
+
+function rewriteAdvice(documents: ReportedDocument[], options: ReportOptions): string[] {
+  const { threshold, detailed, rewriteProcedureCommand } = options;
+  if (detailed || !documents.some((doc) => isAboveThreshold(doc.scored, threshold))) return [];
+  const advice =
+    "Rewrite the documents above the threshold by the rules of `--guide`, heaviest first.";
+  if (rewriteProcedureCommand === undefined) return [advice];
+  return [`${advice} The procedure: \`${rewriteProcedureCommand}\`.`];
 }
 
 function formatScoreRow(doc: ReportedDocument): string {

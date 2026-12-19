@@ -43,6 +43,8 @@ export interface MainOptions {
   scoreThreshold?: number;
   /** Anchored regular-expression source of the project's ticket IDs, for the `history` penalty. */
   ticketIdPattern?: string;
+  /** The command that prints the procedure to rewrite the documents. `--report` names it. */
+  rewriteProcedureCommand?: string;
 }
 
 export function main(options?: MainOptions): number {
@@ -97,6 +99,7 @@ export function main(options?: MainOptions): number {
       cwd,
       scoreThreshold: options?.scoreThreshold,
       ticketIdPattern: options?.ticketIdPattern,
+      rewriteProcedureCommand: options?.rewriteProcedureCommand,
     });
     if ("usageError" in request) {
       stderr.write(`${request.usageError}\n`);
@@ -239,6 +242,7 @@ interface CheckInput {
   cwd: string;
   scoreThreshold: number | undefined;
   ticketIdPattern: string | undefined;
+  rewriteProcedureCommand: string | undefined;
 }
 
 interface UsageError {
@@ -271,6 +275,7 @@ function resolveCheckRequest(input: CheckInput): CheckRequest | UsageError {
     threshold,
     ticketIdPattern: input.ticketIdPattern,
     skipLinkCheck: args.skipLinkCheck,
+    rewriteProcedureCommand: input.rewriteProcedureCommand,
   };
   // `--report` takes no base.
   if (args.base === undefined || args.report) return request;
