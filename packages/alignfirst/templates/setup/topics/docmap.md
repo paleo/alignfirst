@@ -54,4 +54,5 @@ Continue only when the user also requested one of these tasks:
 
 - `{{CMD}} setup guide docmap-bootstrap`: create or extend the documentation by exploring the codebase.
 - `{{CMD}} setup guide docmap-migrate-docs`: bring an existing docs folder to Docmap conventions.
+- `{{CMD}} setup guide docmap-rewrite-docs`: rewrite the documents that break the rules of the Docmap guide.
 - `{{CMD}} setup guide docmap-migrate-skills`: move internal knowledge from agent skills into `docs/`.

@@ -1,9 +1,10 @@
 import { closesFence, extractMetadata, type Metadata, openingFence, splitBody } from "./parser.js";
 
 export const CODE_SPAN = /(`+)([\s\S]+?)\1(?!`)/g;
-// An inline link: its text, a destination, bare or in angle brackets, and an optional title.
+// An inline link: its text, a destination, bare or in angle brackets, and an optional title. A
+// bare destination may hold balanced parentheses, one level deep.
 const INLINE_LINK =
-  /!?\[([^\]]*)\]\(\s*(<[^>\n]*>|[^\s<)][^\s)]*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/dg;
+  /!?\[([^\]]*)\]\(\s*(<[^>\n]*>|(?!<)(?:[^\s()]|\([^\s()]*\))+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/dg;
 // A link reference definition. A label that starts with `^` is a footnote.
 const DEFINITION =
   /^ {0,3}\[(?!\^)[^\]]+\]:\s*(<[^>\n]*>|\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/;
@@ -177,7 +178,9 @@ export function lineLocator({ text, line }: Block): LineLocator {
  * repeats, and the explicit `<a id>` and `<a name>` anchors.
  */
 export function collectAnchors(doc: ParsedDocument): Set<string> {
-  const anchors = new Set([...doc.content.matchAll(HTML_ANCHOR)].map(([, id]) => id));
+  const anchors = new Set(
+    doc.blocks.flatMap((block) => [...block.text.matchAll(HTML_ANCHOR)].map(([, id]) => id)),
+  );
   const seen = new Map<string, number>();
   for (const block of doc.blocks) {
     if (block.kind !== "heading") continue;

@@ -3,34 +3,40 @@ import {
   isAboveCeiling,
   isAboveThreshold,
   type Penalty,
+  type PenaltyKind,
   type ScoredDocument,
 } from "./score.js";
 
 const PRINTED_PENALTIES = 5;
+const RULES_HINT =
+  "A penalty is a symptom: fix the document by the rules of `--guide`, not by the points. `--report <path>` lists every penalty.";
+const SIZE_HINT =
+  "For size: sharpen the words, remove duplicates, or split by concept. Never cut a fact to fit.";
 
 export interface ReportedDocument {
   displayPath: string;
   scored: ScoredDocument;
 }
 
-/** A document of the working tree beside its measure at the base. */
+/** A document of the working tree beside its score at the base. */
 export interface Comparison {
   document: ReportedDocument;
-  base: BaseMeasure;
-}
-
-export interface BaseMeasure {
-  score: number;
-  characters: number;
+  base: ScoredDocument;
 }
 
 export interface ReportOptions {
   threshold: number;
   /** Lists every penalty instead of the dead references only. */
   detailed: boolean;
+  /** The command that prints the procedure to rewrite the documents. */
+  rewriteProcedureCommand: string | undefined;
 }
 
-/** One line per document by decreasing score, then the penalties, the ceiling and the count. */
+/**
+ * One line per document by decreasing score, then the penalties, the ceiling and the count. The
+ * report of the whole documentation ends with the advice for its documents above the threshold or
+ * the ceiling.
+ */
 export function renderReport(documents: ReportedDocument[], options: ReportOptions): string[] {
   const ranked = documents.toSorted(
     (a, b) => b.scored.score - a.scored.score || a.displayPath.localeCompare(b.displayPath),
@@ -51,7 +57,19 @@ export function renderReport(documents: ReportedDocument[], options: ReportOptio
     ...section(ceilingLines),
     "",
     countLine(documents, options.threshold),
+    ...rewriteAdvice(documents, options),
   ];
+}
+
+function rewriteAdvice(documents: ReportedDocument[], options: ReportOptions): string[] {
+  const { threshold, detailed, rewriteProcedureCommand } = options;
+  const needsRewrite = ({ scored }: ReportedDocument) =>
+    isAboveThreshold(scored, threshold) || isAboveCeiling(scored);
+  if (detailed || !documents.some(needsRewrite)) return [];
+  const advice =
+    "Rewrite the documents above the threshold or the ceiling by the rules of `--guide`, heaviest first.";
+  if (rewriteProcedureCommand === undefined) return [advice];
+  return [`${advice} The procedure: \`${rewriteProcedureCommand}\`.`];
 }
 
 function formatScoreRow(doc: ReportedDocument): string {
@@ -62,21 +80,25 @@ function formatScoreRow(doc: ReportedDocument): string {
 }
 
 function describeKinds(penalties: Penalty[]): string {
-  const pointsByKind = new Map<string, number>();
-  for (const { kind, points } of penalties) {
-    pointsByKind.set(kind, (pointsByKind.get(kind) ?? 0) + points);
-  }
-  return [...pointsByKind]
+  return [...sumPointsByKind(penalties)]
     .sort(([, a], [, b]) => b - a)
     .map(([kind, points]) => `${kind} ${points}`)
     .join(", ");
+}
+
+function sumPointsByKind(penalties: Penalty[]): Map<PenaltyKind, number> {
+  const pointsByKind = new Map<PenaltyKind, number>();
+  for (const { kind, points } of penalties) {
+    pointsByKind.set(kind, (pointsByKind.get(kind) ?? 0) + points);
+  }
+  return pointsByKind;
 }
 
 function section(lines: string[]): string[] {
   return lines.length > 0 ? ["", ...lines] : [];
 }
 
-/** The documents that got worse than at the base, then the count. */
+/** The documents that got worse than at the base, the count, then the advice. */
 export function renderRatchet(
   documents: ReportedDocument[],
   worse: Comparison[],
@@ -84,10 +106,13 @@ export function renderRatchet(
   threshold: number,
 ): string[] {
   const lines: string[] = [];
+  let sizeRose = false;
   for (const { document, base } of worse) {
+    const rises = findRises(document.scored, base);
+    if (rises.has("size")) sizeRose = true;
     lines.push(
-      `${document.displayPath}: score ${document.scored.score}, ${base.score} at the base. Heaviest penalties:`,
-      ...formatPenalties(document, document.scored.penalties).slice(0, PRINTED_PENALTIES),
+      `${document.displayPath}: score ${document.scored.score}, ${base.score} at the base: ${formatRises(rises)}. New penalties:`,
+      ...formatNewPenalties(document, base, rises),
     );
   }
   for (const { document, base } of grown) {
@@ -96,11 +121,66 @@ export function renderRatchet(
     );
   }
   const worseCount = new Set([...worse, ...grown].map(({ document }) => document)).size;
-  const hints = [
-    ...(worse.length > 0 ? ["List every penalty of a document with `--report <path>`."] : []),
-    ...(grown.length > 0 ? ["Split a document that grew above the ceiling by concept."] : []),
+  return [
+    ...lines,
+    countLine(documents, threshold, worseCount),
+    ...(worse.length > 0 ? [RULES_HINT] : []),
+    ...(sizeRose || grown.length > 0 ? [SIZE_HINT] : []),
   ];
-  return [...lines, [countLine(documents, threshold, worseCount), ...hints].join(" ")];
+}
+
+/** The points that each kind gained against the base. */
+function findRises(scored: ScoredDocument, base: ScoredDocument): Map<PenaltyKind, number> {
+  const basePoints = sumPointsByKind(base.penalties);
+  const rises = new Map<PenaltyKind, number>();
+  for (const [kind, points] of sumPointsByKind(scored.penalties)) {
+    const rise = points - (basePoints.get(kind) ?? 0);
+    if (rise > 0) rises.set(kind, rise);
+  }
+  return rises;
+}
+
+function formatRises(rises: Map<PenaltyKind, number>): string {
+  return [...rises]
+    .sort(([, a], [, b]) => b - a)
+    .map(([kind, rise]) => `${kind} +${rise}`)
+    .join(", ");
+}
+
+/** The size first, with the size at the base, then the heaviest. */
+function formatNewPenalties(
+  document: ReportedDocument,
+  base: ScoredDocument,
+  rises: Map<PenaltyKind, number>,
+): string[] {
+  const added = findNewPenalties(document.scored, base).filter(({ kind }) => rises.has(kind));
+  const size = added
+    .filter(({ kind }) => kind === "size")
+    .map((penalty) => ({ ...penalty, detail: `${penalty.detail}, ${base.words} at the base` }));
+  const others = added.filter(({ kind }) => kind !== "size");
+  return [...formatPenalties(document, size), ...formatPenalties(document, others)].slice(
+    0,
+    PRINTED_PENALTIES,
+  );
+}
+
+/** The penalties absent at the base. A line moves: a kind and a detail identify a penalty. */
+function findNewPenalties(scored: ScoredDocument, base: ScoredDocument): Penalty[] {
+  const baseCounts = new Map<string, number>();
+  for (const penalty of base.penalties) {
+    const identity = identityOf(penalty);
+    baseCounts.set(identity, (baseCounts.get(identity) ?? 0) + 1);
+  }
+  return scored.penalties.filter((penalty) => {
+    const identity = identityOf(penalty);
+    const count = baseCounts.get(identity) ?? 0;
+    baseCounts.set(identity, count - 1);
+    return count <= 0;
+  });
+}
+
+function identityOf({ kind, detail }: Penalty): string {
+  return `${kind} ${detail}`;
 }
 
 /** The heaviest first. */

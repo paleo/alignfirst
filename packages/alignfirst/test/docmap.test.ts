@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { SETUP_TOPICS } from "../src/setup/topics.js";
 import {
   configureGit,
   git,
@@ -89,6 +90,21 @@ describe("docmap command", () => {
     );
     expect((await runMain(args, { cwd: project })).code).toBe(1);
   });
+
+  it.each([
+    ["threshold", "# Heavy\n\nFormerly this.\n"],
+    ["ceiling", `# Long\n\n\`\`\`\n${"x".repeat(30_000)}\n\`\`\`\n`],
+  ])(
+    "names a registered setup topic in the report of a document above the %s",
+    async (_label, content) => {
+      const cwd = temp();
+      mkdirSync(join(cwd, "docs"));
+      writeFileSync(join(cwd, "docs", "doc.md"), content);
+      const { stdout } = await runMain(["docmap", "--report", "--threshold", "0"], { cwd });
+      const topic = /setup guide ([a-z-]+)/.exec(stdout)?.[1];
+      expect(SETUP_TOPICS.map(({ name }) => name)).toContain(topic);
+    },
+  );
 
   it("propagates docmap exit codes", async () => {
     const cwd = temp();

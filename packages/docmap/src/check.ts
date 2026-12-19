@@ -3,12 +3,13 @@ import { basename, join, posix, relative, sep } from "node:path";
 import { findLinks, type ParsedDocument } from "./document.js";
 import { displayPath, isDirectory, isListable, isMarkdown, validateName } from "./formatter.js";
 import { extractFallbackTitle } from "./parser.js";
-import { type BaseMeasure, renderRatchet, renderReport, type ReportedDocument } from "./report.js";
+import { renderRatchet, renderReport, type ReportedDocument } from "./report.js";
 import {
   historyPatterns,
   isAboveCeiling,
   isAboveThreshold,
   type ScoreContext,
+  type ScoredDocument,
   scoreDocument,
 } from "./score.js";
 import {
@@ -33,6 +34,10 @@ export interface CheckRequest {
   referenceRoot: ReferenceRoot;
   threshold: number;
   ticketIdPattern: string | undefined;
+  /** Leaves the dead links unreported. */
+  skipLinkCheck: boolean;
+  /** The command that prints the procedure to rewrite the documents, for the report. */
+  rewriteProcedureCommand: string | undefined;
   /** The base commit of the ratchet; omit for no ratchet. */
   baseCommit?: string;
 }
@@ -102,7 +107,7 @@ function runRatchet(
   const renames = candidates.length > 0 ? findRenames(root, baseCommit) : new Map<string, string>();
   const comparisons = candidates.map(({ path, document }) => ({
     document,
-    base: measureBase(renames.get(path) ?? path, baseContext),
+    base: scoreBase(renames.get(path) ?? path, baseContext),
   }));
   const worse = comparisons.filter(
     ({ document, base }) =>
@@ -131,7 +136,11 @@ export function reportDocs(request: CheckRequest): string[] {
   const detailed = request.targets.some((target) => target !== "");
   return [
     ...inspection.errors.map(formatIssue),
-    ...renderReport(documents, { threshold: request.threshold, detailed }),
+    ...renderReport(documents, {
+      threshold: request.threshold,
+      detailed,
+      rewriteProcedureCommand: request.rewriteProcedureCommand,
+    }),
   ];
 }
 
@@ -146,11 +155,11 @@ function scoreAll(documents: InspectedDocument[], context: ScoreContext): Report
   }));
 }
 
-/** A document absent at the base has a base score of 0 and 0 characters. */
-function measureBase(path: string, context: ScoreContext): BaseMeasure {
+/** A document absent at the base counts as empty. */
+function scoreBase(path: string, context: ScoreContext): ScoredDocument {
   const doc = context.tree.documentOf(path);
-  if (!doc) return { score: 0, characters: 0 };
-  return { score: scoreDocument(doc, context).score, characters: doc.characters };
+  if (!doc) return { words: 0, characters: 0, skipSizeCheck: false, score: 0, penalties: [] };
+  return scoreDocument(doc, context);
 }
 
 // One pass reads each document once, for the structural errors, the dead links and the score.
@@ -173,9 +182,11 @@ function inspectDocs(request: CheckRequest): Inspection {
     const path = treePath(request.referenceRoot.path, join(baseDir, rel));
     const document = inspection.tree.documentOf(path);
     if (!document) return;
-    for (const message of documentErrors(path, document, inspection.tree)) {
-      inspection.errors.push({ path: shown, message });
-    }
+    const errors = [
+      ...structureErrors(document),
+      ...(request.skipLinkCheck ? [] : deadLinkErrors(path, document, inspection.tree)),
+    ];
+    for (const message of errors) inspection.errors.push({ path: shown, message });
     inspection.documents.push({ displayPath: shown, path, document });
   };
 
@@ -224,11 +235,15 @@ function treePath(root: string, absolutePath: string): string {
   return relative(root, absolutePath).split(sep).join("/");
 }
 
-function documentErrors(path: string, document: ParsedDocument, tree: Tree): string[] {
-  const { metadata, content } = document;
+function structureErrors({ metadata, content }: ParsedDocument): string[] {
   const errors: string[] = [];
   if (metadata.error) errors.push(metadata.error);
   if (!(metadata.title ?? extractFallbackTitle(content))) errors.push("Missing title");
+  return errors;
+}
+
+function deadLinkErrors(path: string, document: ParsedDocument, tree: Tree): string[] {
+  const errors: string[] = [];
   for (const block of document.blocks) {
     for (const link of findLinks(block)) {
       const problem = findDeadLink(link.target, path, tree);

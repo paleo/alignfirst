@@ -92,6 +92,9 @@ docmap --search "api endpoint"
 # Validate all files (names, frontmatter, links)
 docmap --check
 
+# Validate without the links, for a CI that must pass before its dead links are fixed
+docmap --check --skip-link-check
+
 # Also fail when a document got worse than at the merge base with a ref
 docmap --check --base origin/main
 

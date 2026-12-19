@@ -125,17 +125,34 @@ describe("--check errors", () => {
     ["a missing file with a title", '[x](missing.md "Title")', 1],
     ["a missing file through a reference", "[x][ref]\n\n[ref]: missing.md", 1],
     ["a footnote", "Text.[^1]\n\n[^1]: A note.", 0],
+    ["a file whose path holds parentheses", "[x](/app/(auth)/page.tsx)", 0],
+    ["a file whose path holds parentheses, with a title", '[x](/app/(auth)/page.tsx "T")', 0],
+    ["a missing file whose path holds parentheses", "[x](/app/(other)/page.tsx)", 1],
+    ["an anchor inside a fence", "[x](target.md#fenced)", 1],
   ])("checks a link to %s", (_label, link, code) => {
     const cwd = project({
       "README.md": "# Readme\n",
+      "app/(auth)/page.tsx": "",
       "docs/target.md":
-        '# Target\n\n## Setup\n\n## Setup\n\nUnderlined\n===\n\n## Closed ##\n\n<a id="custom"></a>\n',
+        '# Target\n\n## Setup\n\n## Setup\n\nUnderlined\n===\n\n## Closed ##\n\n<a id="custom"></a>\n\n```html\n<a id="fenced"></a>\n```\n',
       "docs/sub/inner.md": "# Inner\n",
       [DOC]: `# Doc\n\n## Own Heading\n\n${link}\n`,
     });
     const result = runIn(cwd, ["--check"]);
     expect(result.code).toBe(code);
     if (code === 1) expect(result.stdout).toMatch(/^docs\/doc\.md: /);
+  });
+
+  it("passes a dead link with --skip-link-check", () => {
+    const cwd = project({ [DOC]: "# Doc\n\n[x](missing.md)\n" });
+    expect(runIn(cwd, ["--check", "--skip-link-check"]).code).toBe(0);
+  });
+
+  it("keeps the other errors with --skip-link-check", () => {
+    const cwd = project({ [DOC]: "[x](missing.md)\n" });
+    const { code, stdout } = runIn(cwd, ["--check", "--skip-link-check"]);
+    expect(code).toBe(1);
+    expect(stdout).not.toContain("missing.md");
   });
 
   it("rejects a skip_size_check other than true", () => {
@@ -204,6 +221,32 @@ describe("--check --base ratchet", () => {
     const cwd = repository({ "README.md": "# Readme\n", ...committed });
     for (const [path, content] of Object.entries(changed)) write(cwd, path, content);
     expect(runIn(cwd, ["--check", "--base", "base", ...args]).code).toBe(code);
+  });
+
+  it("names the kind that rose and lists the penalties absent at the base", () => {
+    const old = Array.from({ length: 6 }, () => sentence(51)).join("\n\n");
+    const cwd = repository({ [DOC]: `# Doc\n\n${old}\n` });
+    write(cwd, DOC, `# Doc\n\n${sentence(26)}\n\n${old}\n`);
+    const { stdout } = runIn(cwd, ["--check", "--base", "base", "--threshold", "1"]);
+    expect(stdout).toContain("longSentence +1");
+    expect(penaltyLines(stdout)).toEqual([[3, "longSentence"]]);
+  });
+
+  it("lists a size penalty that rose before the heavier new penalties", () => {
+    const added = Array.from({ length: 5 }, () => sentence(52)).join("\n\n");
+    const cwd = repository({ [DOC]: `# Doc\n\n${fence(1499)}\n` });
+    write(cwd, DOC, `# Doc\n\n${fence(1270)}\n\n${added}\n`);
+    const { stdout } = runIn(cwd, ["--check", "--base", "base", "--threshold", "1"]);
+    expect(stdout.split("\n")[1]).toMatch(/ size /);
+  });
+
+  it("gives the size at the base on a size penalty that rose", () => {
+    const sized = (count: number) => `---\ntitle: T\n---\n\n${fence(count)}\n`;
+    const cwd = repository({ [DOC]: sized(1525) });
+    write(cwd, DOC, sized(1600));
+    const { stdout } = runIn(cwd, ["--check", "--base", "base", "--threshold", "0"]);
+    expect(stdout).toContain("size +3");
+    expect(stdout).toMatch(/ size .*\b1600\b.*\b1525\b/);
   });
 
   it("fails the document that names a file removed since the base", () => {
