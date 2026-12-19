@@ -28,18 +28,18 @@ Read `{{CMD}} docmap --guide` once. Then, for each document:
 1. Read the document, then the code it describes.
 2. Audit it against the guide: name the home of each fact, and whether each sentence is justified.
 3. Rewrite it. Evict what has another home, state the rest in the shape the guide gives, and check each statement you keep against the code.
-4. Split it by concept when it is still too long.
-5. Run `{{CMD}} docmap --check <paths>`, then `{{CMD}} docmap --report <paths>`, on the document and the files split from it. Fix what they list.
+4. Split it by concept when it is still too long. Update the links to each section that moved.
+5. Run `{{CMD}} docmap --check`, then `{{CMD}} docmap --report <path>`, and fix what they list.
 
 A fact that has no other home stays in the documentation: the rewrite never drops it to lower a score.
 
 A statement that disagrees with the code is a finding. Report it to the user instead of choosing a side: the code may be the one at fault.
 
-With many documents, delegate to parallel subagents, one per document. Give each subagent the path of its document and the steps above. A subagent edits only its document and the files it splits from it. Run the split of step 4 yourself when two documents may claim the same new file.
+Work through the documents one at a time: making one right may require reworking others. Keep parallel subagents for documents that are unrelated.
 
 ## 4. Verify
 
-Run `{{CMD}} docmap --check` on the whole documentation, and repair the links that a split or a moved heading broke in the other documents. Then run `{{CMD}} docmap --report`.
+Run `{{CMD}} docmap --check` on the whole documentation: a split or a moved heading may have broken a link elsewhere. Then run `{{CMD}} docmap --report`.
 
 Show the user, for each rewritten document:
 
