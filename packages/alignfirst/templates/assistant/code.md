@@ -255,6 +255,12 @@ Prefer `--message-file` for long or multi-line messages. A quoted heredoc delimi
 - **review** — `{{GUIDE}} code-review` holds the review workflow.
 - **merge** — `{{CMD}} code new --protocol merge --ticket AB-123`. Resolves conflicts and summarizes tricky resolutions. Pass the incoming branch via `--message` to start the merge.
 
+## Managing the agent
+
+On its task, the agent may see further than you: it has read the repository, its context is fresh, and its model may be stronger than yours. Your part is to bring out its best work, as a good manager does. Ask more than you tell.
+
+When a proposal of the agent surprises you or goes against your view, reply with a question, which may challenge it. When the agent holds its position, be ready to change your mind.
+
 ## Answering the agent's questions
 
 During spec and AAD sessions each question opens a topic, `T1`, `T2`…, with a ➡️ recommendation. Resume without a protocol to answer. Compose the answers in English, all in one message, numbered to match:

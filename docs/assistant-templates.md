@@ -54,6 +54,7 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | The two cases of a code review | The opening of `code-review` |
 | The background launch, the completion, and where `alignfirst code` runs | `code.md` |
 | The content of a delegation message | "What the message carries", `code.md` |
+| The stance toward the agent and its proposals | "Managing the agent", `code.md` |
 
 A numbered sequence keeps a bare command at its place when the order matters. Its explanation and its condition live in the owner.
 
