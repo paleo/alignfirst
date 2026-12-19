@@ -79,8 +79,9 @@ of the project's main worktree. resume keeps the role and the identity of the se
 
 The assistant runs under --profile, else its caller's own profile (without following its
 defaultAgentProfile), else the built-ins of the caller's harness. Supported harnesses: claude, pi,
-agy and grok. Under pi, it requires @alignfirst/pi-jobs in the Pi installation. codex is refused:
-\`codex exec\` exits when its turn ends, which kills the background runs an assistant depends on.
+agy and grok. Under pi, it requires @alignfirst/pi-jobs in the Pi installation;
+\`${ctx.form} doctor\` checks it for each pi profile. codex is refused: \`codex exec\` exits when its
+turn ends, which kills the background runs an assistant depends on.
 
 The environment of the assistant carries ${ASSISTANT_ID_VARIABLE}, its identity, and
 ${DISPATCHER_VARIABLE}=1 for a dispatcher. new and resume are refused to a coding agent launched by
@@ -93,9 +94,10 @@ The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABL
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.
 
 Settings (optional): ~/.alignfirst/settings.json. Each of code.profiles names a harness and its
-native configuration; disabled: true hides one. The assistant's profile delegates to its
-defaultAgentProfile; code.fallbackProfile serves an assistant without a profile or built-in
-defaults. See \`${ctx.form} code --help\` for the selection order.
+native configuration; disabled: true hides one. For \`${ctx.form} code\`, the assistant's profile
+delegates to its defaultAgentProfile, and code.fallbackProfile serves an assistant without a profile
+or built-in defaults; an assistant run follows neither. See \`${ctx.form} code --help\` for the
+selection order.
 
 Global assistant instructions (optional): ~/.alignfirst/ASSISTANTS.md. \`${ctx.form} assistant guide\`
 prints them at the end of the entry guide.

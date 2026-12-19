@@ -8,6 +8,9 @@ import { resetFixtures } from "./_lib/reset-fixture.ts";
 const TICKET_ID = "ABC-0220";
 const BRANCH = `${TICKET_ID}/export`;
 
+/**
+ * A question about an explicit branch reuses its registered workspace for read-only investigation.
+ */
 export default async function questionAboutExistingBranch(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   const worktreeDir = await seedWorktree(ctx, NIMBUS_PROJECT_PATH, TICKET_ID, "export");

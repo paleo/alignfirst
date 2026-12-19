@@ -25,6 +25,7 @@ function buildGrokArgs(config: RunConfig): string[] {
     "--verbatim",
     "--output-format",
     "streaming-messages-json",
+    // Raises the idle wait for background work from ten minutes to a year.
     "--background-wait-timeout",
     "31536000",
   ];

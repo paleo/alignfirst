@@ -1232,7 +1232,8 @@ function selectModel(
   return model;
 }
 
-// A null recorded effort retains the native default; profile defaults are new-only.
+// A null recorded effort retains the native default; profile defaults are new-only. Claude and Codex
+// apply a level to one invocation, so a resume passes the retained effort again.
 function selectEffort(
   args: SessionArgs,
   code: CodeConfig,

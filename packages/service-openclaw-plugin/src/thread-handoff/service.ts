@@ -30,6 +30,8 @@ export function createHandoffService(params: HandoffServiceParams): HandoffServi
   const now = params.now ?? Date.now;
   const scanIntervalMs = params.scanIntervalMs ?? SCAN_INTERVAL_MS;
   const attemptSpacingMs = params.attemptSpacingMs ?? ATTEMPT_SPACING_MS;
+  // A dispatch runs in this scope, not in the calling tool turn's: the reply run outlives the tool
+  // turn, and a dispatch that inherits its closed asynchronous work scope fails.
   const dispatchResource = new AsyncResource("alignfirst.thread-handoff.dispatch");
   const targetWork = new Map<string, Promise<unknown>>();
   const inFlight = new Map<string, Promise<void>>();

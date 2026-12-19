@@ -5,7 +5,7 @@ The OpenClaw gateway plugin of [AlignFirst Assistant for OpenClaw](https://align
 ## Install and enable
 
 Install the package through OpenClaw's normal external-plugin procedure, enable plugin ID
-`alignfirst-service`, and explicitly allow the optional `thread_handoff` tool:
+`alignfirst-service`, and add the optional `thread_handoff` tool to the agent's tools:
 
 ```json
 {
@@ -13,7 +13,7 @@ Install the package through OpenClaw's normal external-plugin procedure, enable 
     "allow": ["alignfirst-service"],
     "entries": { "alignfirst-service": { "enabled": true } }
   },
-  "tools": { "allow": ["thread_handoff"] }
+  "tools": { "alsoAllow": ["thread_handoff"] }
 }
 ```
 

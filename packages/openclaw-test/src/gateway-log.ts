@@ -3,9 +3,10 @@ import { copyFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { execInGateway, IPC_DIR } from "./exec-rpc.js";
 
-// OpenClaw's rolling file log, `openclaw-<date>.log` under its temp root. It lives in
-// the gateway container, which the per-cell stack recreation destroys. Provider
-// failures such as an HTTP 401 are recorded there and nowhere in the transcripts.
+// OpenClaw's file log. The consumer's openclaw.json pins `logging.file` under /tmp/openclaw/;
+// OpenClaw otherwise writes it in its state directory. It lives in the gateway container, which
+// the per-cell stack recreation destroys. Provider failures such as an HTTP 401 are recorded there
+// and nowhere in the transcripts.
 const GATEWAY_LOG_GLOB = "/tmp/openclaw/openclaw-*.log";
 
 /**

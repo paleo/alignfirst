@@ -17,6 +17,10 @@ const REQUEST = `Sur nimbus, sans ticket, améliore le bouton d'export.
 - Vérifie le rendu au survol.`;
 const REQUEST_PATH = `${NIMBUS_PROJECT_PATH}/.plans/${RESERVED_TICKET_ID}/A1-request.md`;
 
+/**
+ * Explicit no-ticket work reserves the next side ticket and captures the complete request. The
+ * request file is observed while setup runs, so setup need not pause for the check.
+ */
 export default async function explicitNoTicket(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   await seedPriorNoTicketWork();

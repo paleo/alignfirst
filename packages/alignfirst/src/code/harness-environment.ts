@@ -1,13 +1,13 @@
 import type { CodingAgent } from "./coding-agent.js";
 
 // Antigravity has one native store and one account per OS user: no variable moves them.
-export const CONFIG_DIRECTORY_VARIABLES: Readonly<Record<CodingAgent, string | undefined>> = {
+export const CONFIG_DIRECTORY_VARIABLES = {
   claude: "CLAUDE_CONFIG_DIR",
   codex: "CODEX_HOME",
   pi: "PI_CODING_AGENT_DIR",
   agy: undefined,
   grok: "GROK_HOME",
-};
+} as const satisfies Readonly<Record<CodingAgent, string | undefined>>;
 
 // What each harness gives the commands it runs. Detection and the child environment read the same
 // table, so every detection marker is stripped.
@@ -15,6 +15,8 @@ export const HARNESS_ENVIRONMENTS: Record<CodingAgent, HarnessEnvironment> = {
   claude: {
     markers: [{ name: "CLAUDECODE", value: "1" }],
     sessionIdVariable: "CLAUDE_CODE_SESSION_ID",
+    // A bounded list, not a `CLAUDE_*` prefix: user settings such as `CLAUDE_CODE_USE_BEDROCK` pass
+    // through. `AI_AGENT` names the agent that runs a command, so the child never inherits it.
     sessionVariables: [
       "AI_AGENT",
       "CLAUDE_CODE_CHILD_SESSION",

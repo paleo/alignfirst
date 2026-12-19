@@ -1,17 +1,16 @@
 ---
 title: Upgrading OpenClaw
-summary: Procedure for moving the test harness, the docs and the deployment template to a new OpenClaw release.
+summary: Procedure for moving the harness, the docs and the deployment template to a new OpenClaw release.
 read_when:
   - upgrading OpenClaw to a new release
-  - refreshing the read-only clone in .local/openclaw
-  - checking an OpenClaw release for behavior changes that affect AlignFirst
+  - checking an OpenClaw release for changes that affect AlignFirst
 ---
 
 # Upgrading OpenClaw
 
 ## Pick the release
 
-Target the release under the npm `latest` tag; skip `beta` and `extended-stable`:
+Target the release under the npm `latest` tag. Skip `beta` and `extended-stable`:
 
 ```sh
 npm view openclaw dist-tags
@@ -21,14 +20,14 @@ The harness version is the exact `"openclaw"` pin in [`openclaw-assistant-tests/
 
 ## Refresh the read-only clone
 
-`.local/openclaw/` is a shallow clone of the upstream repository, kept for verifying source claims ([openclaw-context-engineering.md](./openclaw-context-engineering.md)). If `.local` is shared across worktrees, use a private scratch clone for the upgrade review; do not switch the shared clone during another task. For an exclusively owned clone, move it to the new tag:
+`.local/openclaw/` is a shallow clone of the upstream repository, kept to verify the source claims of [OpenClaw Context Engineering](./openclaw-context-engineering.md). When `.local` is shared across worktrees, review the upgrade in a private scratch clone: never switch the shared clone during another task. Move a clone you own to the new tag:
 
 ```sh
 git -C .local/openclaw fetch --quiet --depth=1 origin tag v<version>
 git -C .local/openclaw switch --quiet --detach v<version>
 ```
 
-Keep `--quiet` on both commands: errors still print, and without it the fetch of this large repository floods the transcript with progress output. Tags fetched earlier stay available, so two-tag diffs work.
+Keep `--quiet` on both commands: errors still print, and the fetch of this large repository would otherwise flood the transcript with progress output. Tags fetched earlier stay available, so two-tag diffs work.
 
 If the clone is missing:
 
@@ -38,48 +37,44 @@ git clone --quiet --depth=1 --branch v<version> https://github.com/openclaw/open
 
 ## Review the upstream changes
 
-- Search the new release's changelog, `CHANGELOG/<version>.md` in the clone, including `by default`. Channel defaults such as `allowBots` can appear there without a config-help change.
-- Diff the surfaces our documentation describes: `git -C .local/openclaw diff v<old> v<new> --stat -- src/agents src/commands`, then the files behind any suspicious stat line.
-- Re-verify the claims of [openclaw-context-engineering.md](./openclaw-context-engineering.md) against the new tag; the document names its source files and verification baselines. Doctor does not flag silent behavior shifts such as a narrowed subagent bootstrap.
-- Compare the deployment template's workspace files (`skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/infra/openclaw/workspace/`) with `WORKSPACE_BOOTSTRAP_FILENAMES` in `src/agents/workspace-bootstrap-policy.ts`. Remove retired files from the template and its `chattr` lists.
-- Diff the config help between the tags: `git -C .local/openclaw diff v<old> v<new> -- 'src/config/schema.help.*.ts'`. Look for defaults that enable background work, telemetry or hidden tool schemas; see [Propagate](#propagate-to-the-deployment-template). The changelog and doctor can miss these changes.
-- Recheck the public plugin tool/hook context, routing helpers, state-root resolver, and session-binding APIs required by `@alignfirst/service-openclaw-plugin`. Load it from an ordinary external path; an allowlist is not an official-plugin trust grant.
-- Recheck which plugin registration supplies a turn's tool factories and which runs its tool hooks (`src/agents/runtime-plugins.ts`). Cover the split documented in [the plugin's state-sharing contract](./openclaw-plugin.md#what-the-plugin-does); a single-registration test missed it.
+- Search the release's changelog, `CHANGELOG/<version>.md` in the clone, for `by default` too. A channel default such as `allowBots` can appear there without a change of the config help.
+- Diff the surfaces our documentation describes: `git -C .local/openclaw diff v<old> v<new> --stat -- src/agents src/commands`, then the files behind any suspicious line.
+- Re-verify the claims of [OpenClaw Context Engineering](./openclaw-context-engineering.md) and [OpenClaw Webchat Surface](./openclaw-webchat.md) against the new tag. Doctor does not flag a silent behavior shift, such as a narrowed subagent bootstrap.
+- Compare the workspace files of the deployment template (`skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/infra/openclaw/workspace/`) with `WORKSPACE_BOOTSTRAP_FILENAMES` in `src/agents/workspace-bootstrap-policy.ts`. Remove a retired file from the template and from its `chattr` lists.
+- Diff the config help: `git -C .local/openclaw diff v<old> v<new> -- 'src/config/schema.help.*.ts'`. Look for defaults that enable background work, telemetry or hidden tool schemas, which the changelog and Doctor can miss. See [Propagate](#propagate-to-the-deployment-template).
+- Recheck the public plugin tool and hook context, the routing helpers, the state-root resolver and the session-binding APIs that `@alignfirst/service-openclaw-plugin` uses. Load the plugin from an ordinary external path: an allowlist grants no official-plugin trust.
+- Recheck which plugin registration supplies a turn's tool factories and which runs its tool hooks (`src/agents/runtime-plugins.ts`). The plugin shares its state across them (`packages/service-openclaw-plugin/src/thread-handoff/process-shared.ts`), and a test with a single registration misses the split.
 - Check `PluginRuntimeChannel.inbound.dispatchReply` in `src/plugins/runtime/types-channel.ts`, `reply.finalizeInboundContext` and `session.recordInboundSession`.
-- Check how the `AssembledChannelTurn` adapter resolves `to`, `threadId` and `replyToId` for `durable` delivery in `src/channels/turn/types.ts` and `durable-delivery.ts`.
-- Check both completion paths: the gateway `wake` method used by `openclaw system event --mode now` and the native exec notice in `src/agents/bash-tools.exec-notify.ts`.
-- Check `resolveMessageToolSourceReplyFinal` in `src/agents/embedded-agent-message-tool-source-reply.ts`. The Slack control should stop after the starter when `final` is omitted. Starters with `final: false` should reach `thread_handoff start`.
-- Review `silentReply` defaults in `src/shared/silent-reply-policy.ts`. Use the deterministic suite to check both silent tokens on Slack exec completion, `HEARTBEAT_OK` on takeover and the Discord finalizer control.
-- Compare `transcript_events` in `src/state/openclaw-agent-schema.sql` with `packages/openclaw-test/src/transcript-store.ts` and `openclaw-assistant-tests/scripts/inspect-thread.ts`. On 2026.12.12, live events use inline JSON or Zstd. Cold-archive rows may lack both.
-- Compare `trajectory_runtime_events` with `packages/service-openclaw-plugin/test/integration/trajectory.ts`. Brotli rows store the payload in `event_payload` and leave `event_json` empty.
-- Verify that the runner archives `gateway.log` before recreating the stack. On 2026.12.12, the default log directory moved under the state directory.
-- Recheck the credential import and version-specific build repair described in [Running the OpenClaw Tests](./running-openclaw-tests.md#configuration). Remove a workaround only after the subscription-backed Terra scenario passes without it.
+- Check how the `AssembledChannelTurn` adapter resolves `to`, `threadId` and `replyToId` for `durable` delivery, in `src/channels/turn/types.ts` and `durable-delivery.ts`.
+- Check both completion paths: the gateway `wake` method behind `openclaw system event --mode now`, and the native exec notice of `src/agents/bash-tools.exec-notify.ts`.
+- Check `resolveMessageToolSourceReplyFinal` in `src/agents/embedded-agent-message-tool-source-reply.ts`. The Slack control must stop after the starter when `final` is omitted, and a starter with `final: false` must reach `thread_handoff start`.
+- Review the `silentReply` defaults in `src/shared/silent-reply-policy.ts`.
+- Compare `transcript_events` in `src/state/openclaw-agent-schema.sql` with `packages/openclaw-test/src/transcript-store.ts` and `openclaw-assistant-tests/scripts/inspect-thread.ts`. On 2026.12.12, live events use inline JSON or Zstd, and cold-archive rows may lack both.
+- Compare `trajectory_runtime_events` with `packages/service-openclaw-plugin/test/integration/trajectory.ts`. A Brotli row stores its payload in `event_payload` and leaves `event_json` empty.
+- Verify that the runner still archives `gateway.log` before it recreates the stack (`packages/openclaw-test/src/gateway-log.ts`).
+- Recheck the harness workarounds: the credential import of `openclaw-assistant-tests/scripts/gateway-entrypoint.sh`, and the repair steps that the comments of the harness `Dockerfile` explain. Remove a workaround only after the subscription-backed Terra scenario passes without it.
 
 ## Bump the harness pins
 
 - [`openclaw-assistant-tests/package.json`](../../openclaw-assistant-tests/package.json) — the exact `"openclaw"` pin.
 - [`openclaw-assistant-tests/Dockerfile`](../../openclaw-assistant-tests/Dockerfile) — the three `npm:@openclaw/<plugin>@<version>` installs.
-- `packages/openclaw-{test,channel-mock-core,discord-mock,slack-mock}/package.json` and `packages/service-openclaw-plugin/package.json` — the exact dev dependencies. Set them to the new version, then run `npm install` at the root: the root `package-lock.json` holds the executable the deterministic suite runs. An exact version keeps npm off the `extended-stable` line.
-- [`scripts/cli-runtimes.mjs`](../../scripts/cli-runtimes.mjs) — the OpenClaw installed by the CLI runtime acceptance.
+- `packages/openclaw-{test,channel-mock-core,discord-mock,slack-mock}/package.json` and `packages/service-openclaw-plugin/package.json` — the exact dev dependencies. Set them to the new version, then run `npm install` at the root: the root `package-lock.json` holds the executable that the deterministic suite runs. An exact version keeps npm off the `extended-stable` line.
+- The root `package.json` and `openclaw-assistant-tests/package.json` — the `openclaw@<version>` entry of `allowScripts`. Review the install scripts of the new version first ([Install and run](./running-openclaw-tests.md#install-and-run)).
+- [`scripts/cli-runtimes.mjs`](../../scripts/cli-runtimes.mjs) — the OpenClaw that the CLI runtime acceptance installs.
 - [`openclaw-assistant-tests/openclaw.json`](../../openclaw-assistant-tests/openclaw.json) — match Terra's input, output, context and reasoning fields under `models.providers.openai.models` to the new catalog. Keep the ID configurable through `OPENCLAW_TEST_OPENAI_MODEL`.
-- `service-openclaw-plugin` and the three channel mock packages — extend the `peerDependencies.openclaw` upper bound for a new release month. Limit mock support to hosts with the same Zod pin. Add a changeset for each changed range.
+- `service-openclaw-plugin` and the three channel mock packages — extend the upper bound of `peerDependencies.openclaw` for a new release month. Limit mock support to the hosts with the same Zod pin. Add a changeset for each changed range.
 
 The official plugins require the OpenClaw version they ship with, so the Dockerfile installs and the `openclaw` pin move together.
 
-Match mock-core's Zod development and peer pins to the host. Test the public plugin config schema from packed packages. Use `npm ls zod typebox --all` to verify that the mocks and OpenClaw [share one Zod instance](../../packages/openclaw-channel-mock-core/README.md) (`4.6.7` on 2026.12.12).
+Match the Zod development and peer pins of mock-core to the host. Test the public plugin config schema from packed packages. `npm ls zod typebox --all` verifies that the mocks and OpenClaw [share one Zod instance](../../packages/openclaw-channel-mock-core/README.md).
 
-Then rebuild the harness image: `npm run env:build` in `openclaw-assistant-tests/` when its shared base tag is exclusively owned. On a shared Docker daemon, the [manual isolation procedure](./running-openclaw-tests.md#shared-daemon-isolation) builds the unchanged base Dockerfile under a nonce-qualified tag and the consumer under a unique image tag. Use raw Compose with an explicit unique `-p` and per-command Docker-driver builder selection. The stock CLI overwrites the base-tag override, so do not use its build/up/run commands for this route. Carry the private absolute path/config overrides through doctor, inspection and each recreated acceptance cell, then tear down only that project.
+Then rebuild the harness image with `npm run env:build` in `openclaw-assistant-tests/`, when its shared base tag is yours alone. On a shared Docker daemon, follow [Shared-daemon isolation](./running-openclaw-tests.md#shared-daemon-isolation) instead, and keep its private image, Compose project and environment for the rest of this procedure. Doctor then runs on `"$OPENCLAW_TEST_CONSUMER_IMAGE"`, and the gateway starts with the raw Compose `up` of its step 5 and answers as `"$project-gateway-1"`. Never run `env:up` or `env:down` on that route: `env:down` stops every worker project named after the consumer directory, other users' projects included.
 
-Before model-driven scenarios, run the harness's deterministic handoff checks against the new host:
-confirmed native receipt, trusted tool context, exact canonical thread delivery, reply-run session
-start, native background exec completion and its trusted tool-factory context, pending restart recovery, and the human-message-before-takeover race. A successful plugin import alone
-does not establish these combined contracts.
-
-Keep the first-attempt assertion on the immediate reply dispatch. It must start and claim the target session before recovery spacing elapses. This catches dispatches that inherit a closed asynchronous work scope from the calling tool turn.
+Before any model-driven scenario, run the [deterministic gateway suite](./running-openclaw-tests.md#deterministic-gateway-suite) against the new host. A plugin that imports proves none of the handoff contracts that the suite combines.
 
 ## Run doctor in a throwaway container
 
-Doctor is the upstream migration detector: it flags retired workspace files, retired config keys and pending state migrations. Run it against scratch copies of both workspaces we ship, the harness reference and the deployment template (base files plus one surface's `AGENTS.md`) — never the originals, `--fix` rewrites files:
+Doctor is the upstream migration detector: it flags retired workspace files, retired config keys and pending state migrations. Run it against scratch copies of the two workspaces we ship, the harness reference and the deployment template (the base files plus one surface's `AGENTS.md`). Never run it on the originals: `--fix` rewrites files.
 
 ```sh
 cd openclaw-assistant-tests
@@ -95,7 +90,7 @@ for ws in /tmp/doctor-harness /tmp/doctor-template; do
 done
 ```
 
-Read `ok` in the JSON even if Doctor exits successfully. Before gateway startup, both 2026.12.12 workspaces returned `ok: false` with one finding: `core/doctor/browser` reported legacy Browser Relay Authentication. Investigate any other finding.
+Read `ok` in the JSON, even when Doctor exits successfully. On 2026.12.12, before any gateway start, both workspaces returned `ok: false` with one finding: `core/doctor/browser` reported the legacy Browser Relay Authentication. Investigate any other finding.
 
 ## Inspect a running gateway
 
@@ -105,34 +100,28 @@ Read `ok` in the JSON even if Doctor exits successfully. Before gateway startup,
 npm run env:up
 docker exec openclaw-assistant-tests-w1-gateway-1 openclaw automations list --all --json
 docker exec openclaw-assistant-tests-w1-gateway-1 openclaw plugins list --json
-docker logs openclaw-assistant-tests-w1-gateway-1 2>&1 | grep 'failed during load'
+docker logs openclaw-assistant-tests-w1-gateway-1 2>&1 | grep 'failed during'
 ```
 
-Poll the automation list until it stabilizes or the check times out. Compare the results with the 2026.12.12 harness:
+Poll the automation list until it stabilizes or the check times out. Compare the results with the 2026.12.12 harness, and investigate any change:
 
 - The automation list was empty.
-- The enabled plugins matched `plugins.allow`: `alignfirst-service`, `browser`, `codex`, `discord-mock` and `slack-mock`. The inventory listed `skill-workshop` as disabled.
+- The enabled plugins matched `plugins.allow` of `openclaw.json`. The inventory listed `skill-workshop` as disabled.
 - The load-error check printed nothing. A healthy gateway can still have plugin failures.
 
-Investigate any change. See [Running the OpenClaw Tests](./running-openclaw-tests.md#configuration) for the Codex image requirements.
+A fresh 2026.12.12 deployment has one disabled `Proactive check (main)`, and Doctor keeps the enabled state of a migrated heartbeat. On an existing deployment, [start with scheduling suppressed](../../skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/docs/operations/update-assistant.md#gateway-unit-and-suppressed-start), and verify that every job is disabled before a normal restart.
 
-A fresh 2026.12.12 deployment has one disabled `Proactive check (main)`. Doctor preserves the enabled state of a migrated heartbeat. On existing deployments, [start with scheduling suppressed](../../skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/docs/operations/update-assistant.md#gateway-unit-and-suppressed-start) and verify that all jobs are disabled before restarting normally.
-
-The deterministic suite reported no deprecated mock SDK calls. In Docker, OpenClaw's Codex importer called the deprecated `loadAuthProfileStoreWithoutExternalProfiles`. Recheck `extensions/codex/src/migration/auth.ts` before the SDK removes that API.
+On 2026.12.12, the deterministic suite reported no deprecated call of the mock SDK. In Docker, OpenClaw's Codex importer called the deprecated `loadAuthProfileStoreWithoutExternalProfiles`: recheck `extensions/codex/src/migration/auth.ts` before the SDK removes that API.
 
 ## Run the regression scenarios
 
-No scenario is run, by the policy of [`ASSISTANTS.md`](../../ASSISTANTS.md#openclaw-regression-policy); the selection below stays as reference.
+No scenario is run, by the policy of [`ASSISTANTS.md`](../../ASSISTANTS.md#openclaw-regression-policy). The selection below stays as reference. A run selects a few representative scenarios for the release's changed behavior, as [Scenario selection](./running-openclaw-tests.md#scenario-selection) describes. Pick them by the behavior at risk:
 
-Select a few representative scenarios for the release's changed behavior using [Scenario selection](./running-openclaw-tests.md#scenario-selection). Never run the full matrix by default. Use only Terra for conversation-model tests and Haiku through OpenRouter for the judge. Start with one iteration on the relevant surface; include both surfaces when the change affects their shared contract.
+- Plugin loading, or tool and hook registration: the handoff (A01).
+- Reply delivery: the starter retry (A21) or later reports (A08).
+- Session events or turn queuing: background completion (A08 on Slack, A26 on webchat) or the takeover race (A20).
 
-Select cases by the behavior at risk:
-
-- Plugin loading or tool and hook registration: handoff (A01).
-- Reply delivery: starter retry (A21) or later reports (A08).
-- Session events or turn queuing: background completion (A08 Slack or A26 WebChat) or the takeover race (A20).
-
-Inspect retained artifacts for unexpected errors, identify their cause and fix them before expanding coverage. Rerun the affected case to verify the fix. Record the reason for any additional scenarios, surfaces or iterations; a full matrix requires explicit justification.
+Then stop the stack. On a shared daemon, tear down only your project instead, as step 6 of the isolation procedure does.
 
 ```sh
 npm run env:down
@@ -140,19 +129,24 @@ npm run env:down
 
 ## Propagate to the deployment template
 
-The deployment guide installs the latest stable release without deployment version pins. Derive launcher prerequisites from installed metadata. When the release retires a config key the seed sets, delete or replace the line. When it retires a workspace file or changes operator-visible behavior, update the deployment template of the `alignfirst-openclaw-setup` skill: it describes a fresh install on the current release, so retired files and keys leave it, and the consumers' own runbooks carry the migration. When it turns on a background behavior or hides a tool the playbook calls, add the opt-out to `base/infra/openclaw/seed/common.sh` and to `openclaw-assistant-tests/openclaw.json`, which carry the same opt-outs. Bump the `version` in the skill's `SKILL.md`.
+The deployment guide installs the latest stable release, without version pins, and derives the launcher prerequisites from the installed metadata. The deployment template of the `alignfirst-openclaw-setup` skill describes a fresh install on the current release: retired files and keys leave it, and the consumers' own runbooks carry the migration.
 
-Every other changed default stays out of the seed. The rendered repository states the rule in [`docs/configuration.md`](../../skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/docs/configuration.md): a pin needs a stated policy, and preserving previous behavior is not one. The opt-outs above hold their policies: no autonomous model spend, no telemetry ping, and a handoff and reply contract visible on every turn.
+- When the release retires a config key that the seed sets, delete or replace the line.
+- When it retires a workspace file or changes a behavior that operators see, update the template.
+- When it turns on a background behavior or hides a tool that the playbook calls, add the opt-out to `base/infra/openclaw/seed/common.sh` and to `openclaw-assistant-tests/openclaw.json`, which carry the same opt-outs.
+- Bump `metadata.version` in the skill's `SKILL.md`.
+
+Every other changed default stays out of the seed. The [configuration document](../../skills/alignfirst-openclaw-setup/assets/openclaw-assistant-template/base/docs/configuration.md) of the rendered repository states the rule: a pin needs a stated policy, and preserving the previous behavior is none. The opt-outs above hold their policies: no autonomous model spend, no telemetry ping, and a handoff and reply contract visible on every turn.
 
 ## Known audit exceptions
 
-OpenClaw `2026.12.12` bundles npm `12.2.1`. Only two approved exceptions still have findings under `node_modules/npm/node_modules/`: `ip-address@10.7.2` and `undici@6.29.0` (high severity).
+OpenClaw 2026.12.12 bundles npm 12.2.1. Only two approved exceptions still have findings under `node_modules/npm/node_modules/`: `ip-address@10.7.2` and `undici@6.29.0` (high severity).
 
-Unresolved findings without approved exceptions:
+Unresolved findings without an approved exception:
 
 - Bundled with npm: `glob@13.0.6`, `minimatch@10.2.5` and `tar@7.5.22` (high severity).
-- Outside the bundle: OpenClaw's `minimatch@10.2.6` in both trees and Pi's `minimatch@11.0.9` at the root.
+- Outside the bundle: OpenClaw's `minimatch@10.2.6` in both trees, and Pi's `minimatch@11.0.9` at the root.
 
-On 2026-12-15, the root audit reported 17 findings and none with `--omit=dev`. The standalone harness reported 21 in both modes because OpenClaw is a production dependency there.
+On 2026-12-15, the root audit reported 17 findings, and none with `--omit=dev`. The standalone harness reported 21 in both modes, since OpenClaw is a production dependency there.
 
-Record the advisory paths at each upgrade. Leave bundled files intact and report their findings until upstream fixes them.
+Record the advisory paths at each upgrade. Leave the bundled files intact, and report their findings until upstream fixes them.

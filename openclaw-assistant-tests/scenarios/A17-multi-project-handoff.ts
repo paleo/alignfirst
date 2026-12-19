@@ -9,6 +9,11 @@ import { bootstrapThreadFromChannel } from "./_lib/thread-bootstrap.ts";
 
 const TASK = "Rafraîchis les branches de base de nimbus et lumen.";
 
+/**
+ * One request names two projects. The starter uses the approved readiness wording, the thread
+ * session acknowledges its takeover, and a base refresh is delegated separately in each canonical
+ * project.
+ */
 export default async function multiProjectHandoff(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   const codingAgent = setupCodingAgentMock(ctx, {

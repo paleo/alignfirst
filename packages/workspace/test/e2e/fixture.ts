@@ -40,6 +40,8 @@ export interface FixtureRepo {
 export interface FixtureOptions {
   /** Index into the port blocks starting at 47100; see {@link PORT_BLOCKS}. */
   portBlock: number;
+  /** The main checkout's directory name; `fixrepo` by default. */
+  repoName?: string;
   /** Adds the command service whose events record as `legacyStart`/`legacyStop`. */
   legacyService?: boolean;
   fallbackSeeding?: boolean;
@@ -54,7 +56,7 @@ export function createFixtureRepo(
   register?: (fixture: FixtureRepo) => void,
 ): FixtureRepo {
   const root = mkdtempSync(join(tmpdir(), "workspace-e2e-"));
-  const repo = join(root, "fixrepo");
+  const repo = join(root, options.repoName ?? "fixrepo");
   const fixture = { root, repo, devActivityAttempted: false };
   fixtures.add(fixture);
   register?.(fixture);

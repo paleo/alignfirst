@@ -37,10 +37,10 @@ export interface MockCliServer {
   bind(reg: ConversationRegistry): void;
   /**
    * Release the binding. Waits for the gateway side to go quiet (no incoming
-   * call for `RELEASE_QUIET_MS`) before clearing, so any straggler from the
-   * just-ended scenario lands on its own registry and gets the scenario-ended
-   * stub — instead of leaking into the next scenario's bind window as a
-   * spurious `UnexpectedCall`. Bounded by `RELEASE_HARD_TIMEOUT_MS`.
+   * call for `RELEASE_QUIET_MS`) before clearing, so a straggler from the
+   * just-ended scenario still lands on its registry, gets the scenario-ended
+   * stub and is recorded before the report is finalized. Bounded by
+   * `RELEASE_HARD_TIMEOUT_MS`.
    */
   release(): Promise<void>;
   /** Stop the HTTP listener. */

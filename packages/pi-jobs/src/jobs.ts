@@ -595,8 +595,9 @@ interface ChildHooks {
   resumed: () => void;
 }
 
-// Beyond four live children or 32 records, a launch is refused. A foreground child counts as a
-// record, since it becomes one when it pauses.
+// Beyond four live children or 32 records, a launch is refused: a queue would deadlock once paused
+// children hold every slot. A foreground child counts as a record, since it becomes one when it
+// pauses.
 function reserveChild(children: Children): void {
   if (children.live >= MAX_LIVE_CHILDREN)
     throw new Error("Four subagent children are live. Stop or await one before starting another.");

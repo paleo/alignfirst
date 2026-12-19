@@ -13,7 +13,7 @@ From `openclaw-assistant-tests/`:
 
 ```sh
 npm run env:up
-docker compose -p openclaw-assistant-tests-w1 exec gateway bash
+docker compose -p openclaw-assistant-tests-w1 exec gateway sh
 ```
 
 The worker-one project is `<consumer-directory>-w1`; here it is `openclaw-assistant-tests-w1`. The stack publishes no host ports. Run bus requests inside its network at `http://bus:43123`.
@@ -47,8 +47,6 @@ From the host, the helper supplies the test sender `ROBIN01` and runs the same r
 sandbox/inbound.sh <channel> <conversation-id> <text> [thread-id]
 ```
 
-Keep notes and captured payloads under `.local/side-7/`.
-
 ## Drive a conversation
 
 An app conversation needs no bus: run the gateway methods the apps use, inside the gateway container.
@@ -70,7 +68,7 @@ openclaw gateway call sessions.patch \
 openclaw worktrees list --json
 ```
 
-`sessions.create` returns the session `key`, and with a worktree the checkout's `worktree.path` and `worktree.branch`. A `cwd` outside the agent workspaces needs `operator.admin`: the CLI retries with that scope after a `FORBIDDEN` line in the gateway log. `chat.send` returns at run start; its `runId` is the `idempotencyKey`, a fresh one per message. A reply is an assistant message of `chat.history` with `stopReason: "stop"`; the run is over when the response has no `inFlightRun`. [OpenClaw Context Engineering](./openclaw-context-engineering.md#gateway-contract) records the full response shapes.
+Give each message a fresh `idempotencyKey`. The run is over when the `chat.history` response has no `inFlightRun`. [OpenClaw Webchat Surface](./openclaw-webchat.md#gateway-contract) records the parameters and responses of these methods.
 
 ## Probe the gateway
 
@@ -95,10 +93,8 @@ This query reads only inline JSON. On OpenClaw 2026.12.12, larger live events ca
 
 `gateway call agent --expect-final` and `openclaw agent --session-key` start regular turns through the `agent` method; they remain useful generic probes.
 
-On 2026.12.12, `system event --mode now` returns when the gateway's `wake` RPC queues a turn in the target session. The guide chains this command after `alignfirst code`. To test OpenClaw's own completion notice, let a background `exec` finish.
+`system event --mode now` queues a turn in the target session, as the wake that the guide chains after `alignfirst code`. To test OpenClaw's own completion notice, let a background `exec` finish.
 
-The plugin sends `Take over this thread.` as `AlignFirst Service`. Inspect the provider request to see the full prompt. The transcript records only part of it.
+The transcript records only part of the prompt: inspect the provider request to see all of it. For deeper traces, set the gateway variables documented in [OpenClaw Context Engineering](./openclaw-context-engineering.md#debugging-see-what-the-model-actually-receives): `OPENCLAW_ANTHROPIC_PAYLOAD_LOG`, `OPENCLAW_RAW_STREAM`, `OPENCLAW_CACHE_TRACE`, and `OPENCLAW_DEBUG_MODEL_PAYLOAD`.
 
-For deeper traces, set the gateway variables documented in [OpenClaw Context Engineering](./openclaw-context-engineering.md#debugging-see-what-the-model-actually-receives): `OPENCLAW_ANTHROPIC_PAYLOAD_LOG`, `OPENCLAW_RAW_STREAM`, `OPENCLAW_CACHE_TRACE`, and `OPENCLAW_DEBUG_MODEL_PAYLOAD`.
-
-A real-Slack sandbox using `@openclaw/slack`, a test workspace, and a test app is the only way to observe the channel itself. It is a candidate for a later plan.
+Only a real Slack workspace, with `@openclaw/slack` and a test app, shows the channel itself.

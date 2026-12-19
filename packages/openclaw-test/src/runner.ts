@@ -138,7 +138,8 @@ async function runCell(args: RunnerArgs, judgePrices: JudgePrices | undefined): 
       entries: merged.map(prepareEntryForReport),
     };
 
-    // Write the cell record BEFORE the artifact-dir rename, to a stable sibling path.
+    // Derive the cell-record path from the pre-rename leaf: the host reads it whatever the verdict
+    // suffix of the artifact directory.
     const leafBase = basename(outDir);
     const resultsPath = join(args.resultsDir, `${leafBase}.json`);
     mkdirSync(args.resultsDir, { recursive: true });

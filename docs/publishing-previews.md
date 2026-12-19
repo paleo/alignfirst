@@ -1,17 +1,15 @@
 ---
 title: Publishing Preview Versions
-summary: Publish an opt-in variant of a stable package without changing npm's latest tag or consuming the next release number.
+summary: Publish an opt-in variant of a package without moving npm's latest tag or taking the next release number.
 read_when:
-  - publishing a preview from a feature branch
-  - choosing a preview version or npm tag
-  - installing a preview or returning to the stable release
+  - publishing or testing a preview of a package
 ---
 
 # Publishing Preview Versions
 
-Publish previews interactively from a feature worktree with npm 2FA and an explicit non-`latest` tag. Stable releases continue through [the CI release workflow](releasing.md).
+Publish a preview interactively from a feature worktree, with npm 2FA and an explicit tag other than `latest`. Stable releases go through [the CI release workflow](releasing.md).
 
-Local previews carry no provenance attestation; publishing one leaves the stable versions and their attestations unchanged. The package policy permits interactive 2FA publishing even though it disallows token-based publishing. `npm audit signatures` can pass without an attestation; it does not certify CI provenance for this publish.
+The package policy disallows tokens and permits interactive 2FA publishing. A local preview carries no provenance attestation, and `npm audit signatures` passes without one. The stable versions and their attestations stay unchanged.
 
 ## Version and tag
 
@@ -20,20 +18,20 @@ Use `<baseline>-preview.<topic>.<revision>`, where the baseline is the stable ve
 - `0.11.0-preview.topics.0` — first topics preview based on `0.11.0`.
 - `0.11.0-preview.topics.1` — another iteration on that baseline.
 
-Use a short lowercase topic and start the revision at zero. Every published version is immutable; increment the revision for each publish. Leave the package's committed version and pending changesets unchanged.
+Use a short lowercase topic and start the revision at zero. A published version is immutable: increment the revision for each publish. Leave the committed version and the pending changesets of the package unchanged.
 
-SemVer sorts this version below `0.11.0`. It is an opt-in variant, not the next stable release. Use an exact version or a dist-tag to install it; ordinary stable ranges exclude prereleases.
+SemVer sorts this version below `0.11.0`, and ordinary stable ranges exclude prereleases. Install it with an exact version or a dist-tag.
 
 The npm tag is a separate, movable pointer:
 
 - `preview` — the shared preview channel.
-- `preview-topics` — a topic-specific channel when several previews need to coexist.
+- `preview-topics` — a topic channel, when several previews coexist.
 
-Publishing with `--tag preview` moves only `preview`. Always pass the tag explicitly; never use `latest` for this procedure.
+Publishing with `--tag preview` moves only `preview`. Always pass the tag.
 
 ## Prepare
 
-Run from the repository root on the feature branch. Commit the changes to test first: the worktree must be clean because cleanup restores the manifest and lockfile to `HEAD`.
+Run from the repository root on the feature branch. Commit the changes to test first: the cleanup restores the manifest and the lockfile to `HEAD`, so the worktree must be clean.
 
 ```bash
 git status --short
@@ -41,26 +39,21 @@ npm view alignfirst dist-tags --json
 npm pkg get version dependencies --workspace alignfirst
 ```
 
-Check that the branch contains the intended stable baseline and feature changes. If it needs updating, merge or rebase it before testing. Choose the baseline from the code being published, not just the newest registry version.
+Check that the branch holds the intended stable baseline and the feature changes. Choose the baseline from the code being published, which may differ from the newest registry version.
 
-Every runtime dependency must already be available on npm at a version satisfying the package's declared range. Check internal dependencies explicitly, for example:
+Every runtime dependency must already be on npm at a version that satisfies the declared range. Check the internal dependencies explicitly:
 
 ```bash
 npm view '@alignfirst/docmap@~0.11.2' version
 ```
 
-If a dependency also needs unreleased changes, stop: publishing that dependency and wiring its preview version requires a coordinated release. The procedure below publishes one package only.
+When a dependency also needs unreleased changes, stop: this procedure publishes one package, and wiring a dependency preview requires a coordinated release.
 
-Authenticate as an npm owner with publishing rights and 2FA. Run `npm login` if `whoami` fails or shows the wrong account:
-
-```bash
-npm whoami
-npm login
-```
+Authenticate as an npm owner with publishing rights and 2FA. Run `npm login` when `npm whoami` fails or shows the wrong account.
 
 ## Build and publish
 
-Set the four values at the top for the selected package. Run this Bash block from the repository root. It checks and builds before temporarily changing the version, then restores the manifest and lockfile on success or failure.
+Set the four values at the top for the selected package, then run this Bash block from the repository root. It checks and builds before it changes the version, then restores the manifest and the lockfile on success or failure.
 
 ```bash
 (
@@ -105,48 +98,35 @@ Set the four values at the top for the selected package. Run this Bash block fro
 git status --short
 ```
 
-The current `release:smoke` checks the docmap, workspace and alignfirst tarballs together and each Pi extension alone, not their registry dependency availability. For other packages, also run their package-specific installation checks. `npm test` runs only the light OpenClaw unit suites; for an OpenClaw package, also run the relevant parts of `npm run test:openclaw`.
+`release:smoke` installs the tarballs of `docmap`, `workspace` and `alignfirst` together, and `pi-jobs` alone. It does not check that their registry dependencies exist. Another package needs its own installation check. `npm test` runs only the light OpenClaw unit suites: for an OpenClaw package, also run the relevant parts of `npm run test:openclaw`.
 
-Confirm that the selected tag points to the new version and `latest` is unchanged. Registry metadata can lag for several minutes; retry the lookup before treating a missing version as a failed publish. If another stable release ran concurrently, compare with that release rather than reverting its tag.
+Confirm that the tag points to the new version and that `latest` is unchanged. Registry metadata can lag for several minutes: retry the lookup before treating a missing version as a failed publish. When a stable release ran meanwhile, compare with that release rather than reverting its tag.
 
-If interrupted before cleanup, restore only the temporary files from the initially clean checkout. Set `MANIFEST` again to the selected package's path; the publishing subshell does not preserve it:
+When the block is interrupted before its cleanup, restore the temporary files. The subshell does not keep `MANIFEST`, so set it again:
 
 ```bash
-MANIFEST=packages/alignfirst/package.json # Use the path selected for publishing.
+MANIFEST=packages/alignfirst/package.json # The path selected for publishing.
 git restore -- "$MANIFEST" package-lock.json
 ```
 
-Do not run `changeset version`, `changeset pre`, or `changeset publish` for this procedure. The preview version is never committed, so the normal release workflow continues to compare the stable manifests on `main` with npm.
+Run no `changeset` command in this procedure. The preview version is never committed, so the release workflow keeps comparing the stable manifests of `main` with npm.
 
 ## Test the published package
 
-Use an exact version for reproducible testing. Run outside this monorepo so its workspace binary cannot mask the installed preview. An installed CLI with `preferInstalled` leaves a preview launched through `npx` on the preview:
+Test an exact version. Without the installed CLI, run it through `npx`, outside this monorepo:
 
 ```bash
 npx -y alignfirst@0.11.0-preview.topics.0 --version
-npx -y alignfirst@0.11.0-preview.topics.0 guide aad --protocol-only
 ```
 
-Use `alignfirst@preview` instead to follow the moving channel. For a global installation:
+A package runner that launches a prerelease keeps it, even with an installed CLI that redirects runner calls to the store.
 
-```bash
-npm install -g alignfirst@preview
-alignfirst --version
-```
+With the installed CLI, set `cliVersion` to the preview version, in a project or for the machine. The store fetches the preview on first use. `alignfirst setup guide pin` describes the pins.
 
-Install under the Node version used by the coding agent; fnm and nvm have separate global installs per Node version. A project-local dependency can take precedence over a global install when using `npx`. Check `npx -y alignfirst --version` in the actual test project rather than assuming it uses the preview.
-
-**AlignFirst configuration guard:** a configured `cli` range rejects every prerelease version. The current parser accepts only stable versions in ranges, so setting `cli` to the preview version does not work either. Test in a project without `cli`, or temporarily remove that field from the resolved project config and restore it after testing. `alignfirst config --json` reports the resolved configuration even when the guard fails.
+A `cliVersion` pin to another version blocks a preview launched through `npx`. Test in a project without a pin, or set the pin to the preview.
 
 ## End the test
 
-Replace a global preview with the stable release, or uninstall it if testers normally use on-demand `npx`:
+Remove the `cliVersion` pins and restore the dependency pins changed for the test. The default release then runs again.
 
-```bash
-npm install -g alignfirst@latest
-# Or: npm uninstall -g alignfirst
-```
-
-Restore any project dependency pins and temporary `cli` config changes. A global preview does not update itself when a new stable version is published.
-
-Merge the feature and its changeset through the normal release process. Let CI publish a new stable version; do not promote the preview tarball to `latest`.
+Merge the feature and its changeset through the normal release process. CI publishes the next stable version: the preview tarball is never promoted to `latest`.

@@ -68,7 +68,7 @@ function nativeEnvironment(code: CodeConfig): NativeEnvironment {
   return { removals: [...removals], assignments, omitted };
 }
 
-function quoteShell(value: string): string {
+export function quoteShell(value: string): string {
   if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value)) return value;
   if (escapeControlCharacters(value) === value) return `'${value.replaceAll("'", "'\\''")}'`;
   // ANSI-C quoting keeps a control character on the command's line.

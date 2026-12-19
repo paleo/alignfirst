@@ -31,6 +31,12 @@ interface ExecResult {
   stderr: string;
 }
 
+/**
+ * The deterministic `alignfirst code` contract of the selected coding agent. It covers new and
+ * resume runs, the agent's argv and stdin, catchup, and the recorded context size. Failure handling
+ * is covered for Codex and Pi only. The scenario runs once per selected coding agent and uses no
+ * conversation model or channel.
+ */
 export default async function codeAgentContract(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   const mock = setupCodingAgentMock(ctx, { streamDelayMs: 0 });

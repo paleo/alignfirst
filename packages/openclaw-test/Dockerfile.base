@@ -21,7 +21,8 @@ RUN (getent passwd ${ASSISTANT_UID} && userdel -r "$(getent passwd ${ASSISTANT_U
 # Mock-CLI shim under /opt/openclaw-test/mocks. OpenClaw's exec tool runs commands via
 # `/bin/sh -lc`, which sources /etc/profile; Alpine's default resets PATH to a
 # "safe" set that excludes /opt/openclaw-test/mocks/bin, so we override it. Consumers
-# create the per-command symlinks (e.g. claude, gh) in their own Dockerfile.
+# create the per-command symlinks (e.g. claude, gh) in their own Dockerfile. The wrapper passes
+# "$0": node's argv[1] is the script path, so the shim reads the symlink name from argv[2].
 COPY --chown=assistant:assistant dist/mock-cli-shim.js /opt/openclaw-test/mocks/dist/mock-cli-shim.js
 RUN mkdir -p /opt/openclaw-test/mocks/bin && \
     printf '#!/bin/sh\nexec node /opt/openclaw-test/mocks/dist/mock-cli-shim.js "$0" "$@"\n' > /opt/openclaw-test/mocks/bin/mock-cli-shim && \

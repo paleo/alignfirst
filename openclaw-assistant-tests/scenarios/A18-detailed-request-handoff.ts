@@ -16,6 +16,11 @@ const REQUEST = `Sur nimbus, réorganise la page d'export.
 - Le bouton doit expliquer pourquoi il est désactivé.
 - Préserve le comportement clavier et les lecteurs d'écran.`;
 
+/**
+ * A multiline request survives the starter and the request-file capture before coding. The
+ * missing-ticket question may appear in the starter or in the thread. A01 lacks a task description
+ * and A18 carries a complete detailed request, so they stay separate.
+ */
 export default async function detailedRequestHandoff(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   const codingAgent = setupCodingAgentMock(ctx);

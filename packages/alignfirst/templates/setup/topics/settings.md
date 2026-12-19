@@ -32,7 +32,7 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 
 ## Validation
 
-A file that cannot be read, is not valid JSON or holds no object blocks the CLI. Every command fails with an error that names the file, except these read-only commands: `{{CMD}} --help`, `{{CMD}} --version`, the `--help` of each command, `{{CMD}} doctor`, `{{CMD}} config`, `{{CMD}} setup guide`, `{{CMD}} setup status` and `{{CMD}} code status`. `{{CMD}} doctor` reports the file. The same rule applies to the deprecated `aligndev.settings.json` while it is in use; see `{{CMD}} setup guide upgrade`.
+A file that cannot be read, is not valid JSON or holds no object blocks the CLI. Every command fails with an error that names the file, except these read-only commands: `{{CMD}} --help`, `{{CMD}} --version`, the `--help` of each command, `{{CMD}} doctor`, `{{CMD}} config`, `{{CMD}} setup` and its `guide` and `status`, `{{CMD}} code status`, `{{CMD}} assistant status` and `{{CMD}} assistant tree`. `{{CMD}} doctor` reports the file. The same rule applies to the deprecated `aligndev.settings.json` while it is in use; see `{{CMD}} setup guide upgrade`.
 
 Every command that reads a parsable file validates the whole document at each load. What is invalid is ignored with a warning on stderr.
 
@@ -277,7 +277,7 @@ Session metadata records profile, agent, chosen name, native ID and cwd; histori
 
 ## Retired keys
 
-Unknown or obsolete keys at the settings root, `code`, each profile and each quota object are ignored with warnings on stderr. Profile names, environment names and model aliases remain dynamic map keys. Warnings omit values, redact dynamic map names and escape control characters. Invalid values follow "Validation" above, and duplicate defaults fail.
+Unknown or obsolete keys at the settings root, `code`, each profile and each quota object are ignored with warnings on stderr. Profile names, environment names and model aliases remain dynamic map keys. These warnings omit values, redact dynamic map names and escape control characters. Invalid values follow "Validation" above, and duplicate defaults fail.
 
 `{{CMD}} setup guide upgrade` holds the conversion of each retired key:
 

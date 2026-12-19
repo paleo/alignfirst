@@ -431,7 +431,11 @@ function enterWorktree(worktree: string, kernel: Kernel): void {
 }
 
 function printCdHint(worktree: string, output: WorkspaceOutput): void {
-  output.text(`Now run: cd '${worktree}'`);
+  output.text(`Now run: cd ${shellQuote(worktree)}`);
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 type SetupCommand = Extract<WorkspaceCommand, { kind: "setup" }>;
@@ -1624,6 +1628,7 @@ async function handleRemove(
         output: kernel.output,
       },
     );
+    printCdHint(ctx.mainWorktree, kernel.output);
     return;
   }
   const branch = getWorktreeBranch(worktree) ?? "(detached)";
@@ -1669,7 +1674,6 @@ async function handleRemove(
   await disposeTargetRuntime(kernel, worktree, runtime, false);
 
   kernel.output.text(`Removed workspace ${name} (branch "${branch}"). Branch "${branch}" kept.`);
-  if (removeHere) kernel.output.text(`Now run: cd ${ctx.mainWorktree}`);
 }
 
 function ensureWorktree(

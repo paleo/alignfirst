@@ -8,7 +8,9 @@ import {
 
 // Codex has no switch that removes every tool. These remove its shell, and the run keeps no
 // session file; its other tools, MCP servers and hooks remain. Without a shell or writes, the
-// repository check protects nothing, so the run works from any directory.
+// repository check protects nothing, so the run works from any directory. The other feature flags
+// stay out: their list changes with each release. `--ignore-user-config` stays out too: it drops
+// the provider and model settings that a run may need.
 const RESTRICTED_TOOLS = [
   "--disable",
   "shell_tool",

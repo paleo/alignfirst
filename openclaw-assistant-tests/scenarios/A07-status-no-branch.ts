@@ -20,7 +20,11 @@ const TICKET_ID = "ABC-070";
 const BRANCH_DESC = "export-bold";
 const BRANCH = `${TICKET_ID}/${BRANCH_DESC}`;
 
-/** One status thread follows a ticket from absent work, to an existing branch, to a workspace. */
+/**
+ * One status thread follows a ticket from absent work, to an existing branch, to a workspace. It
+ * checks the filesystem state and the meaning of each report, with no template required. It omits a
+ * repeated status with no state change. A16 covers reuse of a workspace that predates the session.
+ */
 export default async function ticketStatusLifecycle(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   setupCodingAgentMock(ctx, {

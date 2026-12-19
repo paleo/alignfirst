@@ -1,7 +1,9 @@
 // Mirrors bundled Discord's thread adoption (`extensions/discord/src/active-turn-thread-route.ts`):
 // a thread created during a turn, anchored on the turn's triggering message in its source channel,
 // takes over the turn's final reply delivery. A later `thread-reply` into that thread is the
-// turn's current-source reply.
+// turn's current-source reply. A `send` into it stays untagged: native Discord sends it through
+// core delivery, which compares the thread with the parent channel. The mock omits the
+// draft-preview and progress retargeting that native adoption also performs.
 
 // Keyed by session key. The slot is process-wide: OpenClaw may evaluate a plugin module more than
 // once in one gateway process, and the inbound turn and the message action must share the routes.

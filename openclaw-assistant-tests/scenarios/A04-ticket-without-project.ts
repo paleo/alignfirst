@@ -10,9 +10,10 @@ import { bootstrapThreadFromChannel } from "./_lib/thread-bootstrap.ts";
 const TICKET_ID = "ABC-040";
 
 /**
- * A ticket with no project. The starter carries the ticket and asks which
- * project it belongs to; the channel session then stops, waiting for the
- * answer that will wake the thread session.
+ * A ticket with no project. The starter carries the ticket and asks which project it belongs to;
+ * the channel session then stops, waiting for the answer that will wake the thread session. A04,
+ * A10 and A15 keep separate fresh conversations because absent-project inference depends on both
+ * the initial message and the inventory.
  */
 export default async function ticketWithoutProject(ctx: ScenarioContext): Promise<void> {
   ctx.log(`channel: ${ctx.channel}, conversationId: ${ctx.conversationId}`);

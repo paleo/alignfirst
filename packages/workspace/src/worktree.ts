@@ -298,6 +298,8 @@ export function getWorktreeBranch(worktreePath: string): string | undefined {
 export function removeWorktree(worktreePath: string, run: RunCtx, force: boolean): void {
   runGitWorktree(
     [
+      // Git's dirty-worktree guard follows the user's `status.showUntrackedFiles`: a `no` there
+      // would let it delete untracked files.
       "-c",
       "status.showUntrackedFiles=all",
       "worktree",

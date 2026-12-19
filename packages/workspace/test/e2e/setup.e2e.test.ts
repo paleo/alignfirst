@@ -139,7 +139,7 @@ describe("workspace setup (e2e)", () => {
   it(
     "prepares and runs a project without Node through shell recipes, isolated per workspace",
     () => {
-      const fx = fixture();
+      const fx = fixture("o'repo");
       const { repo } = fx;
       writeFileSync(
         join(repo, "alignfirst.json"),
@@ -172,7 +172,10 @@ describe("workspace setup (e2e)", () => {
       expect(runDev(fx, ["down"]).status).toBe(0);
       expect(running(pids[0])).toBe(false);
       expect(running(pids[1])).toBe(true);
-      expect(runCli(fx, ["remove", linked, "--force", "--json"]).status).toBe(0);
+      // Removing the current worktree hands over to the main worktree, then prints where to go.
+      const removed = runCli(fx, ["remove", "--force", "--json"], {}, linked);
+      expect(removed.status, removed.stderr).toBe(0);
+      expect(removed.stderr).toContain(`Now run: cd '${fx.root}/o'\\''repo'`);
       expect(running(pids[1])).toBe(false);
       expect(existsSync(linked)).toBe(false);
     },
@@ -180,8 +183,8 @@ describe("workspace setup (e2e)", () => {
   );
 });
 
-function fixture(): FixtureRepo {
-  return createFixtureRepo({ portBlock: PORT_BLOCKS.setup }, (fx) => fixtures.push(fx));
+function fixture(repoName?: string): FixtureRepo {
+  return createFixtureRepo({ portBlock: PORT_BLOCKS.setup, repoName }, (fx) => fixtures.push(fx));
 }
 
 function entryFor(repo: string, name: string): WorkspaceEntry {

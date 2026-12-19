@@ -400,6 +400,8 @@ async function runForeground(kernel: DevKernel, options: StartOptions): Promise<
     throw error;
   }
   started = true;
+  // No `stopLocal` here: the external stopper owns the teardown, and a second `stop()` (such as
+  // `docker compose down`) would race its own mid-teardown.
   watchForExternalStop(Object.values(state.spawnPids), () => {
     if (shuttingDown) return;
     shuttingDown = true;

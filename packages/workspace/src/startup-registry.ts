@@ -3,6 +3,9 @@ import { resolve } from "node:path";
 import { WorkspaceError } from "./errors.js";
 import { readRegistry, writeRegistry } from "./registry-storage.js";
 
+// Kept apart from `startup-ownership.ts`, which imports `workspaces.ts`: `workspaces.ts` reads this
+// file, so a merge would create an import cycle.
+
 const FILENAME = "dev-startups.json";
 const SCHEMA = {
   type: "object",

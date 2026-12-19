@@ -7,9 +7,10 @@ import { expectSilentSeedTurn } from "./_lib/silent-seed-turn.ts";
 import { bootstrapThreadFromChannel } from "./_lib/thread-bootstrap.ts";
 
 /**
- * A concrete task with neither a project nor a ticket is still actionable. The
- * channel session opens a thread, asks for the missing project there, and does
- * none of the work itself.
+ * A concrete task with neither a project nor a ticket is still actionable. The channel session
+ * opens a thread, asks for the missing project there, and does none of the work itself. A04, A10
+ * and A15 keep separate fresh conversations because absent-project inference depends on both the
+ * initial message and the inventory.
  */
 export default async function actionWithoutProjectOrTicket(ctx: ScenarioContext): Promise<void> {
   ctx.log(`channel: ${ctx.channel}, conversationId: ${ctx.conversationId}`);

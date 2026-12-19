@@ -1,7 +1,8 @@
 /**
  * Mock-CLI shim. Consumers symlink it under `/opt/openclaw-test/mocks/bin/` for
  * whichever commands they want to intercept (typically `claude`, `gh`, `glab`,
- * etc.). Determines its invoked name from argv[1] basename, POSTs the call to
+ * etc.). Determines its invoked name from the basename of argv[2], the symlink
+ * it was called through, POSTs the call to
  * the runner's /mock-cli/invoke endpoint, and replays the response locally.
  */
 

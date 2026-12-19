@@ -12,6 +12,10 @@ const PROJECT = "nimbus";
 const TICKET_ID = "ABC-0110";
 const DUPLICATE_PATH = `${EXTERNAL_PROJECT_PARENT}/${PROJECT}`;
 
+/**
+ * Two projects share a name, so the starter asks to choose between their canonical paths. The
+ * takeover waits for the answer.
+ */
 export default async function duplicateProjectName(ctx: ScenarioContext): Promise<void> {
   await resetFixtures(ctx);
   await seedDuplicateProject(ctx);

@@ -17,6 +17,8 @@ message_text=$3
 thread_id=${4-}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 project_dir=$(dirname "$script_dir")
+# The worker-one project of `openclaw-test env`: the directory name, sanitized as Compose requires.
+project=$(basename "$project_dir" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9_-]/-/g' -e 's/^[^a-z0-9]*//')
 
 jq -n \
   --arg accountId "$channel" \
@@ -33,6 +35,6 @@ jq -n \
     senderName: $senderName,
     text: $text
   } + if $threadId == "" then {} else { threadId: $threadId } end' |
-  docker compose -p openclaw-assistant-tests-w1 --project-directory "$project_dir" exec -T gateway \
+  docker compose -p "${project:-openclaw-test}-w1" --project-directory "$project_dir" exec -T gateway \
     curl -sS -X POST -H 'content-type: application/json' --data-binary @- \
       http://bus:43123/v1/inbound/message
