@@ -138,6 +138,16 @@ describe("--check errors", () => {
     if (code === 1) expect(result.stdout).toMatch(/^docs\/doc\.md: /);
   });
 
+  it("passes a dead link with --skip-link-check", () => {
+    const cwd = project({ [DOC]: "# Doc\n\n[x](missing.md)\n" });
+    expect(runIn(cwd, ["--check", "--skip-link-check"]).code).toBe(0);
+  });
+
+  it("keeps the other errors with --skip-link-check", () => {
+    const cwd = project({ [DOC]: "[x](missing.md)\n" });
+    expect(runIn(cwd, ["--check", "--skip-link-check"]).code).toBe(1);
+  });
+
   it("rejects a skip_size_check other than true", () => {
     const cwd = project({ [DOC]: "---\ntitle: Doc\nskip_size_check: yes\n---\n" });
     const { code, stdout } = runIn(cwd, ["--check"]);

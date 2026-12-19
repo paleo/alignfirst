@@ -34,6 +34,8 @@ export interface CheckRequest {
   referenceRoot: ReferenceRoot;
   threshold: number;
   ticketIdPattern: string | undefined;
+  /** Leaves the dead links unreported. */
+  skipLinkCheck: boolean;
   /** The base commit of the ratchet; omit for no ratchet. */
   baseCommit?: string;
 }
@@ -174,9 +176,11 @@ function inspectDocs(request: CheckRequest): Inspection {
     const path = treePath(request.referenceRoot.path, join(baseDir, rel));
     const document = inspection.tree.documentOf(path);
     if (!document) return;
-    for (const message of documentErrors(path, document, inspection.tree)) {
-      inspection.errors.push({ path: shown, message });
-    }
+    const errors = [
+      ...structureErrors(document),
+      ...(request.skipLinkCheck ? [] : deadLinkErrors(path, document, inspection.tree)),
+    ];
+    for (const message of errors) inspection.errors.push({ path: shown, message });
     inspection.documents.push({ displayPath: shown, path, document });
   };
 
@@ -225,11 +229,15 @@ function treePath(root: string, absolutePath: string): string {
   return relative(root, absolutePath).split(sep).join("/");
 }
 
-function documentErrors(path: string, document: ParsedDocument, tree: Tree): string[] {
-  const { metadata, content } = document;
+function structureErrors({ metadata, content }: ParsedDocument): string[] {
   const errors: string[] = [];
   if (metadata.error) errors.push(metadata.error);
   if (!(metadata.title ?? extractFallbackTitle(content))) errors.push("Missing title");
+  return errors;
+}
+
+function deadLinkErrors(path: string, document: ParsedDocument, tree: Tree): string[] {
+  const errors: string[] = [];
   for (const block of document.blocks) {
     for (const link of findLinks(block)) {
       const problem = findDeadLink(link.target, path, tree);

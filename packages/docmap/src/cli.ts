@@ -157,6 +157,7 @@ export interface ParsedArgs {
   report: boolean;
   base: string | undefined;
   threshold: string | undefined;
+  skipLinkCheck: boolean;
   help: boolean;
   guide: boolean;
   search: string | undefined;
@@ -174,6 +175,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let report = false;
   let base: string | undefined;
   let threshold: string | undefined;
+  let skipLinkCheck = false;
   let help = false;
   let guide = false;
   let search: string | undefined;
@@ -197,6 +199,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
       check = true;
     } else if (arg === "--report") {
       report = true;
+    } else if (arg === "--skip-link-check") {
+      skipLinkCheck = true;
     } else if (arg === "--help") {
       help = true;
     } else if (arg === "--guide") {
@@ -220,6 +224,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     report,
     base,
     threshold,
+    skipLinkCheck,
     help,
     guide,
     search,
@@ -265,6 +270,7 @@ function resolveCheckRequest(input: CheckInput): CheckRequest | UsageError {
     referenceRoot: findReferenceRoot(cwd),
     threshold,
     ticketIdPattern: input.ticketIdPattern,
+    skipLinkCheck: args.skipLinkCheck,
   };
   // `--report` takes no base.
   if (args.base === undefined || args.report) return request;
@@ -339,6 +345,10 @@ function browseCommands(pm: PackageManagerCommands, showRootCommand = true): Com
 function moreCommands(pm: PackageManagerCommands, showRootOption: boolean): CommandRow[] {
   const rows: CommandRow[] = [
     ...checkCommands(pm),
+    {
+      command: `${pm.withArgs} --check --skip-link-check`,
+      comment: "validate names and frontmatter, not the links",
+    },
     {
       command: `${pm.withArgs} --threshold <n>`,
       comment: `set the score threshold of --report and --check --base (default: ${DEFAULT_SCORE_THRESHOLD})`,
