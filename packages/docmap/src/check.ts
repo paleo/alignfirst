@@ -3,12 +3,13 @@ import { basename, join, posix, relative, sep } from "node:path";
 import { findLinks, type ParsedDocument } from "./document.js";
 import { displayPath, isDirectory, isListable, isMarkdown, validateName } from "./formatter.js";
 import { extractFallbackTitle } from "./parser.js";
-import { type BaseMeasure, renderRatchet, renderReport, type ReportedDocument } from "./report.js";
+import { renderRatchet, renderReport, type ReportedDocument } from "./report.js";
 import {
   historyPatterns,
   isAboveCeiling,
   isAboveThreshold,
   type ScoreContext,
+  type ScoredDocument,
   scoreDocument,
 } from "./score.js";
 import {
@@ -102,7 +103,7 @@ function runRatchet(
   const renames = candidates.length > 0 ? findRenames(root, baseCommit) : new Map<string, string>();
   const comparisons = candidates.map(({ path, document }) => ({
     document,
-    base: measureBase(renames.get(path) ?? path, baseContext),
+    base: scoreBase(renames.get(path) ?? path, baseContext),
   }));
   const worse = comparisons.filter(
     ({ document, base }) =>
@@ -146,11 +147,11 @@ function scoreAll(documents: InspectedDocument[], context: ScoreContext): Report
   }));
 }
 
-/** A document absent at the base has a base score of 0 and 0 characters. */
-function measureBase(path: string, context: ScoreContext): BaseMeasure {
+/** A document absent at the base counts as empty. */
+function scoreBase(path: string, context: ScoreContext): ScoredDocument {
   const doc = context.tree.documentOf(path);
-  if (!doc) return { score: 0, characters: 0 };
-  return { score: scoreDocument(doc, context).score, characters: doc.characters };
+  if (!doc) return { words: 0, characters: 0, skipSizeCheck: false, score: 0, penalties: [] };
+  return scoreDocument(doc, context);
 }
 
 // One pass reads each document once, for the structural errors, the dead links and the score.

@@ -206,6 +206,23 @@ describe("--check --base ratchet", () => {
     expect(runIn(cwd, ["--check", "--base", "base", ...args]).code).toBe(code);
   });
 
+  it("names the kind that rose and lists its penalties", () => {
+    const cwd = repository({ [DOC]: heavyDoc(3) });
+    write(cwd, DOC, `${heavyDoc(3)}\n${sentence(26)}\n`);
+    const { stdout } = runIn(cwd, ["--check", "--base", "base", "--threshold", "1"]);
+    expect(stdout).toContain("longSentence +1");
+    expect(penaltyLines(stdout).map(([, kind]) => kind)).toEqual(["longSentence"]);
+  });
+
+  it("gives the size at the base on a size penalty that rose", () => {
+    const sized = (count: number) => `---\ntitle: T\n---\n\n${fence(count)}\n`;
+    const cwd = repository({ [DOC]: sized(1525) });
+    write(cwd, DOC, sized(1600));
+    const { stdout } = runIn(cwd, ["--check", "--base", "base", "--threshold", "0"]);
+    expect(stdout).toContain("size +3");
+    expect(stdout).toMatch(/ size .*\b1600\b.*\b1525\b/);
+  });
+
   it("fails the document that names a file removed since the base", () => {
     const cwd = repository({
       [DOC]: "# Doc\n\nRead `src/removed.ts`.\n",

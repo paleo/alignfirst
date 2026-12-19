@@ -16,7 +16,7 @@ Targets are positional paths; the CLI classifies each by inspecting the filesyst
 2. **Decide whether a document changes** — the default for a change is no document change.
 3. **Determine placement** — scan the existing documents (`{{PM_ARGS}} --recursive`). An existing section comes before a new one, and an existing document before a new file. Discuss if unclear.
 4. **Write** — follow the rules below.
-5. **Check** — run `{{PM_ARGS}} --check` and fix every error. Then run `{{PM_ARGS}} --report <path>` on the document and reduce its penalties.
+5. **Check** — run `{{PM_ARGS}} --check` and fix every error. Then run `{{PM_ARGS}} --report <path>` on the document and fix what it lists. For a size penalty, see [Editing](#editing).
 
 ## What a Document Holds
 
@@ -77,7 +77,7 @@ Edit a document as you edit code. Reuse, adapt or generalize an existing section
 
 A change of behavior inside an existing concept changes no document. Appending a clause, a table row or a `read_when` item for each ticket is the failure this guide exists to prevent.
 
-When a document outgrows its reader, split it by concept, or evict what has another home.
+When a document is too long, evict what has another home, sharpen the words, state each fact once, or split it by concept. Never cut a fact that belongs to it.
 
 When you rewrite a document, check each statement you keep against the code.
 
@@ -125,10 +125,10 @@ Start your content here…
 
 `{{PM_ARGS}} --report` scores each document. A score adds penalties: a long body, long sentences, long paragraphs, paragraphs dense in code spans, history words, a long `summary`, many or long `read_when` items, paths that match no file. `{{PM_ARGS}} --report <path>` lists every penalty of a document.
 
-An agent reads a document through a command, and its harness truncates a long output. A document above 30,000 characters is beyond that limit: split it by concept.
-
 `{{PM_ARGS}} --check --base <ref>` also fails when a document got worse than at the merge base with `<ref>`: a document above the score threshold scores higher, or a document above 30,000 characters grew.
 
 The score threshold defaults to 20. `--threshold <n>` sets it. Under the `alignfirst` CLI, `docmap.scoreThreshold` in `alignfirst.json` sets it too.
+
+The size penalty counts one point per 25 words above 1,500. With the default threshold, size alone fails a document at about 2,000 words. An agent reads a document through a command, and its harness truncates a long output: a document above 30,000 characters is beyond that limit. [Editing](#editing) holds the reaction to a document that is too long.
 
 `skip_size_check: true` exempts a document from the size penalty and from the 30,000-character limit. It is for a document whose size is no debt, such as generated or reference material. Add it only when the user asks.
