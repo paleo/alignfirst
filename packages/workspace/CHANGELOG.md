@@ -1,5 +1,13 @@
 # @alignfirst/workspace
 
+## 0.44.1
+
+### Patch Changes
+
+- 924a508: `workspace remove` of the current worktree now prints `Now run: cd '<main worktree>'`, as its guide states. This hint and the one printed when the shell cannot start now quote the path for the shell, so a path with an apostrophe works.
+- Updated dependencies [e5d2a19]
+  - @alignfirst/docmap@0.15.0
+
 ## 0.44.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @alignfirst/service-openclaw-plugin
 
+## 0.5.8
+
+### Patch Changes
+
+- 924a508: The README adds the `thread_handoff` tool with `tools.alsoAllow`; `tools.allow` restricted the agent to that tool alone.
+
 ## 0.5.7
 
 ### Patch Changes

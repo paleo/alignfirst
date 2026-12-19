@@ -1,5 +1,24 @@
 # alignfirst
 
+## 0.35.0
+
+### Minor Changes
+
+- 51f2eb3: Added the `assistant.newTicket` setting of `alignfirst.json`: `ask`, `tracker` or `side` tells an assistant what to do with work that arrives without a ticket. An assistant no longer creates a ticket or reserves a side ticket on its own initiative.
+- e5d2a19: The docmap guide states what a document holds, its shape and how to edit it. `docmap --report` scores each document, and `docmap --check --base <ref>` fails when a document above the score threshold or above 30,000 characters got worse than at the merge base. `--threshold <n>`, or `docmap.scoreThreshold` in `alignfirst.json`, sets the threshold (default: 20). The frontmatter key `skip_size_check: true` exempts a document from the size checks. `docmap --check` now also fails on a dead Markdown link: fix the links it reports, or pass `--skip-link-check` in a CI that runs it. Earlier versions ignore that flag with a warning. To improve an existing documentation, rank its documents with `docmap --report`, then follow `alignfirst setup guide docmap-rewrite-docs`.
+
+### Patch Changes
+
+- 51f2eb3: Routed every code change of the assistant through a `change` runbook, carried out a ticket the assistant is only pointed at, and moved the read of the delegation guide to session start. `alignfirst assistant guide change` replaces the `side-ticket` topic. Reorganised the assistant guides so that each rule is stated once: the working-session guide now routes a request in a single step.
+- 924a508: `assistant new --help` and `assistant resume --help` now print their help to an assistant started without `--dispatcher` and under OpenClaw, which refused them. `code quota` labels a Codex window without a duration by its own slot ("Secondary window"), not by its position after an invalid window. The watch judge now warns when it reads the deprecated `aligndev.settings.json`. The `assistant --help` note on `code.fallbackProfile`, the invalid-settings error and the channel starter instructions were corrected.
+- e93cf62: Added "Managing the agent" to the delegation guide: an assistant asks its agent more than it tells, meets a proposal it disagrees with by asking a question, and stays ready to change its mind.
+- 51f2eb3: An interactive assistant now watches the PR/MR it created and handles what the watch reports as its author: a failing check, a review or a comment. It watched the CI alone before.
+- 924a508: `alignfirst doctor` now checks that `@alignfirst/pi-jobs` is installed for each enabled `pi` profile, and warns with the install command when it is missing.
+- Updated dependencies [e5d2a19]
+- Updated dependencies [924a508]
+  - @alignfirst/docmap@0.15.0
+  - @alignfirst/workspace@0.44.1
+
 ## 0.34.0
 
 ### Minor Changes
