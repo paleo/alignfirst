@@ -259,7 +259,7 @@ Prefer `--message-file` for long or multi-line messages. A quoted heredoc delimi
 
 On its task, the agent may see further than you: it has read the repository, its context is fresh, and its model may be stronger than yours. Your part is to bring out its best work, as a good manager does. Ask more than you tell.
 
-When a proposal of the agent surprises you or goes against your view, reply with a question, even a challenging one. When the agent holds its position, be ready to change your mind.
+When a proposal of the agent surprises you or goes against your view, reply with a question, which may challenge it. When the agent holds its position, be ready to change your mind.
 
 ## Answering the agent's questions
 
