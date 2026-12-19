@@ -1,5 +1,13 @@
 # @alignfirst/openclaw-test
 
+## 0.25.4
+
+### Patch Changes
+
+- 924a508: The exec watcher answers an unparsable request under the ID of its file, so the runner gets the error at once instead of timing out, and its startup sweep also removes stale `.req.json.tmp` files.
+- Updated dependencies [e5d2a19]
+  - @alignfirst/docmap@0.15.0
+
 ## 0.25.3
 
 ### Patch Changes
