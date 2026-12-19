@@ -91,14 +91,20 @@ describe("docmap command", () => {
     expect((await runMain(args, { cwd: project })).code).toBe(1);
   });
 
-  it("names a registered setup topic in the report of a document above the threshold", async () => {
-    const cwd = temp();
-    mkdirSync(join(cwd, "docs"));
-    writeFileSync(join(cwd, "docs", "heavy.md"), "# Heavy\n\nFormerly this.\n");
-    const { stdout } = await runMain(["docmap", "--report", "--threshold", "0"], { cwd });
-    const topic = /setup guide ([a-z-]+)/.exec(stdout)?.[1];
-    expect(SETUP_TOPICS.map(({ name }) => name)).toContain(topic);
-  });
+  it.each([
+    ["threshold", "# Heavy\n\nFormerly this.\n"],
+    ["ceiling", `# Long\n\n\`\`\`\n${"x".repeat(30_000)}\n\`\`\`\n`],
+  ])(
+    "names a registered setup topic in the report of a document above the %s",
+    async (_label, content) => {
+      const cwd = temp();
+      mkdirSync(join(cwd, "docs"));
+      writeFileSync(join(cwd, "docs", "doc.md"), content);
+      const { stdout } = await runMain(["docmap", "--report", "--threshold", "0"], { cwd });
+      const topic = /setup guide ([a-z-]+)/.exec(stdout)?.[1];
+      expect(SETUP_TOPICS.map(({ name }) => name)).toContain(topic);
+    },
+  );
 
   it("propagates docmap exit codes", async () => {
     const cwd = temp();
