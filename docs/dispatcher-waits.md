@@ -14,7 +14,7 @@ The supervisor of a dispatcher ([Dispatcher Supervisor](dispatcher-supervisor.md
 
 A turn that fails opens a **wait**: the supervisor holds the turn back until an attempt passes, or gives up. A wait and its attempts are rows of the assistant store (`dispatcher_wait`, `dispatcher_attempt`), and the failure that opens a wait is its first attempt. The supervisor keeps no wait in memory, and `dispatcher status` prints the open ones. `src/dispatcher/turn-wait.ts` holds the schedules.
 
-The supervisor retries a failed turn after 1, 5 and 15 minutes, while the assistants keep running, then gives up. The first turn of a `dispatcher run` is retried like any other, since a service may start the dispatcher during an outage. The failed turn may have acted, so the message of the retry asks for a check of the state before any action is repeated. `dispatcher send` brings the planned attempt of each open wait to the present, since a message may tell that the cause is repaired. The retries end with the supervisor.
+The supervisor retries a failed turn after 1, 5 and 15 minutes, while the assistants keep running, then gives up. The first turn of a `dispatcher run` is retried like any other, since a service may start the dispatcher during an outage. The failed turn may have acted, so the message of the next attempt asks for a check of the state before any action is repeated, even after a restart. `dispatcher send` brings the planned attempt of each open wait to the present, since a message may tell that the cause is repaired. The retries end with the supervisor.
 
 These failures get no retry, and end the supervisor:
 
@@ -23,19 +23,19 @@ These failures get no retry, and end the supervisor:
 
 ## Usage Limit
 
-A usage limit refuses a profile and a model together. A weekly limit of one model leaves the other models of the account, and another profile is another account. The **pair** of a turn or of an assistant run is the profile and the model that it runs on. One that ends with [`exitReason: usage_limit`](assistant-coding-sessions.md#usage-limit) opens the wait of its pair, or joins the open one. Several waits may be open: one per refused pair, beside the retries of a failed turn.
+A usage limit refuses a profile and a model together. A weekly limit of one model leaves the other models of the account, and another profile is another account. The **pair** of a turn or of an assistant run is the profile and the model that it runs on. A turn or a run that ends with [`exitReason: usage_limit`](assistant-coding-sessions.md#usage-limit) is refused: it opens the wait of its pair, or joins the one that blocks it. Several waits may be open, beside the retries of a failed turn. A limit of the whole account opens one per model in use, each after a refusal of its own.
 
 The pair of a run is stored when it is queued (`resolved_profile`, `resolved_model`). The pair of the turns comes from the options of `dispatcher run`, resolved once at its start.
 
 **Hold.** While a wait blocks its pair, the queued runs on that pair stay in the queue. So does the turn, when the dispatcher runs on that pair. The other runs start, and a dispatcher on another pair keeps its turns.
 
-**Refused run.** The supervisor queues again a run that a limit refused, and the wait holds the new one. No event tells the dispatcher, which would spend a turn on it. `takeUpRun` (`src/dispatcher/turn-message.ts`) builds the new run from the record of the refused one:
+**Refused run.** A run that a limit refused returns to the queue under its number, where the wait holds it. No event tells the dispatcher, which would spend a turn on it. The crash repair does the same for a run that was refused after its supervisor was killed. `takeUpRun` (`src/dispatcher/turn-message.ts`) reads in the record of the run how it starts again:
 
-| Refused run | New run |
+| Refused run | Next start |
 | --- | --- |
 | It received a response of the model. | It resumes the session. Its message tells the assistant to read each pending agent run, to resume those that stopped and to launch its waits again. |
-| Its harness measures the context of each response, and measured none. | The same run again, with its first message. The run did nothing, and its native conversation may not exist. |
-| Its record tells why the context size is missing, as on Grok Build, which never measures it. | It resumes the session, since the run may have worked. |
+| Its record has no context size, and no reason for it: no response came. | Unchanged, with the same message. The run did nothing, and its native conversation may not exist. |
+| Its record tells why the context size is missing. Grok Build never measures it, and Pi gives that reason until the first response. | It resumes the session, since the run may have worked. |
 
 **Probe.** A refused turn leaves its message in the native conversation that it resumes. While a wait blocks its pair, the supervisor therefore tests the limit with a probe, `dispatcher __probe`. It sends one short prompt through the [one-shot run](watch-architecture.md#the-judge), on the harness, the profile and the model of the wait. It runs from a private directory under `<home>/.alignfirst/`, where no other user can write the project settings of the harness. It has no role in its prompt and no session file, and Claude Code keeps no native session of it. The supervisor reads no quota: a reading cannot tell that a turn will pass.
 
@@ -43,7 +43,7 @@ The pair of a run is stored when it is queued (`resolved_profile`, `resolved_mod
 | --- | --- |
 | Up to 5 hours | Every 15 minutes |
 | Up to 7 days | Every 6 hours |
-| Up to 35 days | Every week, then the supervisor gives up |
+| Up to 35 days | Every week, then the supervisor [gives up](#giving-up) |
 | Whenever the harness announces the reset as data | One more, 2 minutes after it |
 
 The regular probes never wait for the announced reset: the user may reset a quota by hand before it, away from the machine.
@@ -55,12 +55,21 @@ The regular probes never wait for the announced reset: the user may reset a quot
 | A probe fails for another reason | A probe after 1, 5 and 15 minutes, then the schedule again. A probe touches nothing, so a network error or an expired login never ends the supervisor. |
 | A probe cannot start, as on a profile that the settings no longer hold | The same. Its diagnostic comes from the CLI, and goes to the log and to its attempt row. |
 | A turn or a run on the pair ends without a refusal, after a probe that passed | The wait ends. |
-| A turn or a run on the pair is refused again | The wait blocks again, on the same schedule. |
+| A turn or a run on the pair is refused after a probe that passed | That is a new limit: the wait ends, and another one opens with a fresh schedule. |
 | The turn fails for another reason | The [retries of a failed turn](#failed-turns). |
 
 **Restart.** The wait outlasts the supervisor, which leaves it open without a planned attempt. The next `dispatcher run` therefore probes at once, and keeps the schedule of the wait. It probes the pair of the wait, whatever profile it was started on.
 
 **Reasons.** Each attempt stores its exit reason. A usage limit is quoted, and no other provider error is, since it may hold a credential.
+
+### Giving Up
+
+After the last probe, what follows depends on the pair:
+
+- **The pair of the turns.** The supervisor ends, since the dispatcher cannot work.
+- **Another pair.** The queued runs on it fail, each with an event that quotes the last attempt. The supervisor goes on.
+
+A refusal may also be no limit at all, such as a failure wrongly classified. Its probes pass, and the run would start again for ever. `isDoubtful` (`src/dispatcher/turn-wait.ts`) therefore looks at the last three waits of the pair. When they opened within a day and no probe was refused, the next refusal counts as a plain failure. The dispatcher receives the end of the run as an event, and a turn gets the [retries of a failed turn](#failed-turns). Three resets by hand within a day, each before the first probe, look the same.
 
 ### What Restarts After the Limit
 
@@ -69,11 +78,10 @@ The limit usually stops every session of the account at once:
 | Session | Resumed by | What it finds |
 | --- | --- | --- |
 | Dispatcher | The supervisor | Its conversation, the events of the refused turn, and a message that says that a usage limit refused the previous attempt. |
-| Assistant on a ticket | The supervisor, which queued its run again | Its conversation, its assistant ID and its watches. Its harness is a new process, so no completion of an earlier background task wakes it: the message of the resume tells it to read each pending agent run. |
+| Assistant on a ticket | The supervisor, which holds its run in the queue | Its conversation, its assistant ID and its watches. Its harness is a new process, so no completion of an earlier background task wakes it: the message of the resume tells it to read each pending agent run. |
 | Agent run | Its assistant, with `code resume` | Its conversation. The delegation guide names `usage_limit`. |
 
 These cases do not restart by themselves:
 
 - An agent refused while its assistant is not. The assistant waits for the reset by its own means.
 - An agent run that outlived its assistant. Its completion wakes nobody, and it cannot be resumed while it runs.
-- A run that a limit refused after its supervisor was killed. The crash repair ends it with an event, and the dispatcher reports its failure.

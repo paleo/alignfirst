@@ -109,7 +109,7 @@ A failed run that a usage limit of the account refused seals with `exitReason: u
 
 | Evidence | Harness | Verified by |
 | --- | --- | --- |
-| A `rate_limit_event` of the stream with the status `rejected`. Its `resetsAt` becomes `limitResetsAt` in the record. | Claude Code | A live stream gave the event with the status `allowed`. The `rejected` form comes from the transcript of a refused request of Claude Code 2.1.358: no refused stream was captured. |
+| A `rate_limit_event` of the stream with the status `rejected`. Its `resetsAt` becomes `limitResetsAt` in the record. | Claude Code | One refused run of Claude Code 2.1.358, at its 5-hour limit: the event had the status `rejected`, and the record got the exit reason and the reset. |
 | The wording of the error, "You've hit your … limit" (`code/usage-limit.ts`) | Any | Refused runs of Claude Code. The wordings of Codex 0.180.0, Grok Build 2.0.25 and Antigravity 1.6.4 were read in their binaries, and none was seen in a refused run. Pi relays the error of its provider, which no wording covers. |
 
 A limit that neither evidence gives ends as a plain `error`. The same wording matches a spend cap, which has no reset: the supervisor then waits until someone raises the cap. Only the event gives the reset time as data.
