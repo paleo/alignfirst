@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 
-import type { ReconciledSession, SessionFrontmatter } from "../../src/code/session-file.js";
+import {
+  formatResults,
+  type ReconciledSession,
+  type SessionFrontmatter,
+} from "../../src/code/session-file.js";
 import type { RunRow } from "../../src/dispatcher/dispatcher-store.js";
 import {
   describeRunEnd,
@@ -48,6 +52,12 @@ it.each<[string, Partial<RunEndInput>, string, string]>([
   ["refused at its launch", { stderr: "Error: no profile x." }, "failed", "Error: no profile x."],
   ["that ended", { session: session("succeeded", "completed", REPORT) }, "done", "s-7.md"],
   ["that failed", { session: session("failed", "auth_required") }, "failed", "auth_required"],
+  [
+    "that failed, with its error",
+    { session: session("failed", "error", formatResults(["Working."], "Limit hit.\nDetails.")) },
+    "failed",
+    "error: Limit hit.\n",
+  ],
   [
     "that a stop cut short",
     { session: session("failed", "terminated"), stopped: true },

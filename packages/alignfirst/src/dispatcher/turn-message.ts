@@ -1,6 +1,11 @@
 import { quoteShell } from "../code/login.js";
-import type { ReconciledSession } from "../code/session-file.js";
+import {
+  readLastResult,
+  type ReconciledSession,
+  type SessionCompletion,
+} from "../code/session-file.js";
 import { displayPath } from "../format.js";
+import { escapeControlCharacters } from "../project/format.js";
 import {
   type EventRow,
   REPORTED_OUTCOMES,
@@ -105,7 +110,7 @@ function refusedRun({ run, stderr }: RunEndInput): RunEnd {
 }
 
 function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSession): RunEnd {
-  const { status, exitReason, sessionId } = session.frontmatter;
+  const { status, sessionId } = session.frontmatter;
   const succeeded = status === "succeeded";
   const outcome = (succeeded ? readOutcome(session.result) : undefined) ?? "failed";
   const file = quoteArgument(displayPath(startPath, session.path));
@@ -113,12 +118,20 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
     outcome,
     assistantSessionId: sessionId ?? undefined,
     event: [
-      `${nameRun(run)} ended with the outcome ${outcome}.`,
-      ...(succeeded ? [] : [`Exit reason: ${exitReason ?? "unknown"}`]),
+      // The supervisor prints the first line alone.
+      `${nameRun(run)} ended with the outcome ${outcome}${succeeded ? "." : `, ${describeFailure(session)}`}`,
       `Session: ${sessionId ?? "none"}`,
       `Read its report: \`${form} assistant status ${file} --result\``,
     ].join("\n"),
   };
+}
+
+/** The exit reason of a failed run, then the first line of the error that its record gives. */
+export function describeFailure({ frontmatter, result }: SessionCompletion): string {
+  const exitReason = frontmatter.exitReason ?? "unknown exit reason";
+  if (result === undefined) return exitReason;
+  const [error] = readLastResult(result).split("\n", 1);
+  return `${exitReason}: ${escapeControlCharacters(error.trimEnd())}`;
 }
 
 function nameRun({ id, ticket }: RunRow): string {

@@ -71,12 +71,13 @@ failure, run continues the loop, and the message joins it. It needs a dispatcher
 alignfirst.json of the start place. --profile, --model and --effort select what the dispatcher runs
 on, as for \`${form} assistant new\`. In a terminal, outside any coding agent, --profile is required.
 A failed turn is retried up to three times, after 1, 5 and 15 minutes, while the assistants keep
-running. An expired login, a refused launch, or a failure before any turn has succeeded ends run at
-once.
+running. An expired login, a refused launch, a turn stopped from outside, or a failure before the
+first successful turn of this run ends run at once.
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session, its tickets, its queued and running
 assistants, its pending events, and the messages it received since its request.
-send queues a message for the next turn of the dispatcher, and starts an awaited retry at once.
+send queues a message for the next turn of the dispatcher, and starts a waiting retry at once, which
+counts among the three.
 stats prints the tickets, the turns and the resumes of each dispatcher session.
 
 A terminal, a cron and an interactive coding-agent session may run every command, and an OpenClaw

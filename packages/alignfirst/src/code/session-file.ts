@@ -158,6 +158,12 @@ export function formatResults(earlier: readonly string[], last: string): string 
   return [...earlier, last].join(LATER_RESULT_SEPARATOR);
 }
 
+/** The last entry of a Result block: the error, when the run failed. */
+export function readLastResult(result: string): string {
+  const index = result.lastIndexOf(LATER_RESULT_SEPARATOR);
+  return (index === -1 ? result : result.slice(index + LATER_RESULT_SEPARATOR.length)).trim();
+}
+
 // Appends the result block, then rewrites the frontmatter in place, then renames the file to its
 // completed name. Returns that name. Append-first keeps the tailed transcript intact until the
 // single terminal rewrite.

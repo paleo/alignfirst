@@ -19,6 +19,7 @@ const REQUEST = "Dispatch ticket 7.";
 const DONE_REPORT = "Outcome: done\n\nThe pull request is open.";
 const FINAL_REPORT = "Outcome: done\n\nTicket 7 is merged.";
 const NEWS = "The network is back.";
+const LIMIT = "You've hit your 5-hour limit";
 const MINUTE_MS = 60_000;
 
 let base: string;
@@ -164,20 +165,25 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
     "retries a failed turn after a minute, with its events, while the assistants keep running",
     async () => {
       const { supervisor, assistantPid } = await startLongAssistant(
-        `if [ "$turn" = 2 ]; then exit 1; fi
+        `if [ "$turn" = 2 ]; then ${printError("dispatcher-1", LIMIT)}; exit 1; fi
+if [ "$turn" = 3 ]; then ${printReport("dispatcher-1", "Noted.")}; exit 0; fi
 ${queueThenFinish("")}`,
       );
       run(["dispatcher", "send", "--message", NEWS]);
       await waitForRetry(1);
+      expect(log).toContain(LIMIT);
       await sleep(TWO_TICKS_MS);
       expect(hasStarted(3)).toBe(false);
       expect(isAlive(assistantPid)).toBe(true);
       advanceClock(MINUTE_MS);
+      await waitUntil(() => readStatus().session?.turns === 2, "the retry has succeeded");
+      run(["dispatcher", "send", "--message", "Finish."]);
       expect(await exitOf(supervisor), log).toBe(0);
       expect(prompt(3)).toContain(NEWS);
-      // The failed turn may have acted: the retry is sent to the state of the loop.
+      // The failed turn may have acted: the retry must check the state of the loop.
       expect(prompt(2)).not.toContain("dispatcher status");
       expect(prompt(3)).toContain("dispatcher status");
+      expect(prompt(4)).not.toContain("dispatcher status");
     },
     TEST_TIMEOUT_MS,
   );
@@ -205,19 +211,32 @@ ${queueThenFinish("")}`,
     TEST_TIMEOUT_MS,
   );
 
-  it(
-    "ends at once on an expired login, after a turn that succeeded",
-    async () => {
+  it.each([
+    {
+      cause: "an expired login",
+      failure: `${printJsonLines({ type: "assistant", error: "authentication_failed", message: { content: [] } })}
+  exit 1`,
+      exitReason: "auth_required",
+    },
+    {
+      cause: "a turn stopped from outside",
+      // The parent of the agent is the process of the turn.
+      failure: `kill -TERM $PPID
+  exec sleep 300`,
+      exitReason: "terminated",
+    },
+  ])(
+    "ends at once on $cause, after a turn that succeeded",
+    async ({ failure, exitReason }) => {
       const { supervisor } = await startLongAssistant(
         `if [ "$turn" = 2 ]; then
-  ${printJsonLines({ type: "assistant", error: "authentication_failed", message: { content: [] } })}
-  exit 1
+  ${failure}
 fi
 ${queueThenFinish("")}`,
       );
       run(["dispatcher", "send", "--message", NEWS]);
       expect(await exitOf(supervisor), log).toBe(1);
-      expect(log).toContain("auth_required");
+      expect(log).toContain(exitReason);
       expect(hasStarted(3)).toBe(false);
     },
     TEST_TIMEOUT_MS,
@@ -311,6 +330,10 @@ function isAlive(pid: number): boolean {
 
 function printReport(sessionId: string, result: string): string {
   return printJsonLines({ type: "result", result, session_id: sessionId });
+}
+
+function printError(sessionId: string, result: string): string {
+  return printJsonLines({ type: "result", is_error: true, result, session_id: sessionId });
 }
 
 // The first turn queues an assistant; the second one ends the loop.

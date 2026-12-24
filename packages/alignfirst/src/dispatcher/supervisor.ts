@@ -52,6 +52,7 @@ import { dispatcherLockPath, requireStartPath, startPlaceSettings } from "./star
 import { describeEvent } from "./status.js";
 import {
   composeTurnMessage,
+  describeFailure,
   describeRunEnd,
   NO_REQUEST,
   readOutcome,
@@ -473,7 +474,7 @@ function finishTurn(
   const { sessionId, contextTokens, contextCompacted } = record.frontmatter;
   supervisor.turnSucceeded = true;
   supervisor.retry = undefined;
-  supervisor.contextCompacted ||= contextCompacted;
+  supervisor.contextCompacted = contextCompacted;
   const measured = { contextTokens: contextTokens ?? undefined };
   recordTurn(supervisor.database, session.id, {
     ...measured,
@@ -496,18 +497,22 @@ function failTurn(
   file: string,
   { exitCode, stderr, session: record }: ChildEnd,
 ): void {
-  const reason = record?.frontmatter.exitReason ?? "launch refused";
+  const reason = record === undefined ? "launch refused" : describeFailure(record);
   print(supervisor, `${name} failed, exit code ${exitCode}: ${reason}${file}`);
   supervisor.ctx.stderr.write(stderr);
   // Before a first success, the cause is likely an option of `dispatcher run`, such as the model.
-  const retryable = supervisor.turnSucceeded && record !== undefined && reason !== "auth_required";
+  // Someone may have stopped a `terminated` turn on purpose. After a `SIGKILL`, its agent may
+  // survive, and a retry would run beside it.
+  const exitReason = record?.frontmatter.exitReason;
+  const retryable =
+    supervisor.turnSucceeded && exitReason !== "auth_required" && exitReason !== "terminated";
   const retry = retryable ? nextRetry(supervisor) : undefined;
-  if (retry === undefined) {
+  if (record === undefined || retry === undefined) {
     requestEnd(supervisor, { reason: "failed", exitCode: 1 });
     return;
   }
   supervisor.retry = retry;
-  supervisor.contextCompacted ||= record?.frontmatter.contextCompacted === true;
+  supervisor.contextCompacted = record.frontmatter.contextCompacted;
   print(
     supervisor,
     `retry ${retry.number} of ${RETRY_DELAYS_MIN.length} at ` +
