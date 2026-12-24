@@ -642,6 +642,27 @@ describe("pi through the shared runner", () => {
     expect(readCompletion(sessionFilePath).frontmatter.status).toBe("failed");
   });
 
+  // The supervisor judges its watches in its own process. A run that handled the signals there
+  // would exit the process before the supervisor has stopped its children and closed its session.
+  it.each([
+    [true, 0],
+    [false, 1],
+  ])("leaves the signals to a caller that handles them: %s", async (callerHandlesSignals, own) => {
+    const { config } = makeRun();
+    const controller = new AbortController();
+    const before = process.listenerCount("SIGTERM");
+    const run = runAgent(
+      { ...config, signal: controller.signal, callerHandlesSignals },
+      createClaudeAdapter(),
+      makeSink(),
+      shellFixture("exec sleep 30"),
+    );
+    expect(process.listenerCount("SIGTERM") - before).toBe(own);
+    controller.abort();
+    expect((await run).status).toBe("failed");
+    expect(process.listenerCount("SIGTERM")).toBe(before);
+  });
+
   it("records a prompt refused for a missing credential as auth_required", async () => {
     const { config, sessionFilePath } = makeRun();
     const refusal = {

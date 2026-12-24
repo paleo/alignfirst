@@ -24,6 +24,9 @@ export interface OneShotRequest {
   profile: OneShotProfile;
   // Aborting stops the run, which then fails.
   signal?: AbortSignal;
+  // The caller handles the termination signals of its process, and aborts `signal` on them.
+  // Absent: the run handles them, and exits the process.
+  callerHandlesSignals?: boolean;
 }
 
 export interface OneShotProfile {
@@ -65,6 +68,7 @@ export async function runOneShotAgent(
       skipPermissions: false,
       restrictTools: true,
       signal: request.signal,
+      callerHandlesSignals: request.callerHandlesSignals,
       additionalDirectories: [],
       env: code.childEnv,
     };

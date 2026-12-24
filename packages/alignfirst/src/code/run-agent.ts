@@ -59,6 +59,9 @@ export interface RunConfig {
   restrictTools?: boolean;
   // Aborting kills the agent's process group; the run then fails.
   signal?: AbortSignal;
+  // The caller handles the termination signals of its process, and stops the run through `signal`.
+  // Absent: the run handles them, and exits the process once it has sealed its session.
+  callerHandlesSignals?: boolean;
   // Writable directories besides the working directory, e.g. the project's companion.
   additionalDirectories: readonly string[];
   // Finalized by profile resolution; discovery, state and spawn share this exact object.
@@ -285,7 +288,7 @@ function spawnAgent(
     detached: DETACH_AGENT,
   });
   const agent = controlAgent(child);
-  const guard = guardChildLifecycle(child, agent, config.sessionFilePath, state);
+  const guard = guardChildLifecycle(child, agent, config, state);
   const drive = adapter.drive?.(config, state);
   let buffer = "";
   let stderr = "";
@@ -439,9 +442,10 @@ interface TerminationGuard {
 function guardChildLifecycle(
   child: ChildProcess,
   agent: AgentControl,
-  sessionFilePath: string | undefined,
+  { sessionFilePath, callerHandlesSignals }: RunConfig,
   state: AgentProtocolState,
 ): TerminationGuard {
+  const signals = callerHandlesSignals === true ? [] : TERMINATION_SIGNALS;
   // Set by the first signal.
   let sealAndExit: (() => void) | undefined;
   const onSignal = (signal: NodeJS.Signals) => {
@@ -463,10 +467,10 @@ function guardChildLifecycle(
     setTimeout(sealAndExit, TERMINATION_GRACE_MS);
   };
   const release = () => {
-    for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
+    for (const signal of signals) process.off(signal, onSignal);
     process.off("exit", agent.killGroup);
   };
-  for (const signal of TERMINATION_SIGNALS) process.on(signal, onSignal);
+  for (const signal of signals) process.on(signal, onSignal);
   // Covers an exit that bypasses the signal handler.
   process.on("exit", agent.killGroup);
   return { isTerminating: () => sealAndExit !== undefined, release };
