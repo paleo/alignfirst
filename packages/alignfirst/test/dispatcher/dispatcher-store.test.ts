@@ -54,13 +54,14 @@ function addEndedSession(dispatcherId: string, reason: EndReason, days: number):
 
 it("prunes a finished loop after 90 days, and keeps the messages of an unfinished one", () => {
   const { id } = ensureDispatcher(database, "/project");
-  addEndedSession(id, "context", 92);
-  addEndedSession(id, "done", 91);
+  const finished = [addEndedSession(id, "context", 92), addEndedSession(id, "done", 91)];
   const requested = addEndedSession(id, "context", 91);
   const recent = addEndedSession(id, "stopped", 89);
 
-  pruneDispatchers(database);
+  const deleted = pruneDispatchers(database);
 
+  // Their logs go with them.
+  expect(deleted.map((session) => session.id).sort()).toEqual(finished);
   expect(listSessions(database, id).map((session) => session.id)).toEqual([requested, recent]);
   expect(listRuns(database, id).map((run) => run.dispatcherSessionId)).toEqual([recent]);
   expect(listDeliveredMessages(database, id).map(({ body }) => body)).toEqual([

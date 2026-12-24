@@ -147,6 +147,8 @@ The feedback you record yourself names the PROJECT_PATH of the ticket concerned,
 
 `{{CMD}} dispatcher status`, the tracker and `{{CMD}} watch list` hold the state of the loop. The first gives the tickets with their assistants, the queue, the request and the later messages of the user. A session that continues a loop reads its scope there. The board keeps what the earlier sessions asked.
 
+When something is unexpected, `{{CMD}} dispatcher logs` helps you understand what happened: the starts and the stops, the turns, the runs, the events, the failures and the waits of your session. `{{CMD}} dispatcher stats` gives the number and the log file of each earlier session, and `--session <id>` shows one.
+
 A list or an epic ends when every ticket is merged, closed, left out or failed. When only blocked tickets remain, leave them out. Then remove your watches and end the turn with a report that opens with `Outcome: done` and goes ticket by ticket. The tracker scope stands until the user stops it.
 
 End with `Outcome: failed` only when the loop cannot go on and the board cannot carry the question that would unblock it.

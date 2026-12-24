@@ -13,12 +13,16 @@ function trimDecimal(value: number): string {
   return value.toFixed(1).replace(/\.0$/, "");
 }
 
-export function formatLocalTimestamp(date: Date): string {
+export function formatLocalTimestamp(
+  date: Date,
+  precision: "minute" | "second" = "minute",
+): string {
   const offsetMinutes = -date.getTimezoneOffset();
   const sign = offsetMinutes < 0 ? "-" : "+";
   const offset = Math.abs(offsetMinutes);
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const seconds = precision === "second" ? `:${pad(date.getSeconds())}` : "";
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}${seconds}`;
   return `${day}T${time}${sign}${pad(Math.floor(offset / 60))}:${pad(offset % 60)}`;
 }
 

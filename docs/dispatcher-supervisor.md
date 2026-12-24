@@ -1,6 +1,6 @@
 ---
 title: Dispatcher Supervisor
-summary: How `alignfirst dispatcher run` supervises a dispatcher — its turns, its events, its sessions, its failed turns and its usage limits.
+summary: How `alignfirst dispatcher run` supervises a dispatcher — its turns, its events, its sessions, its log, its failed turns and its usage limits.
 read_when:
   - changing the dispatcher supervisor, its retries or its wait for a usage limit
   - changing `dispatcher status`, the queue of a dispatcher or the crash repair
@@ -27,13 +27,27 @@ flowchart TD
 
 **Identity.** The start place identifies the dispatcher, and a pid lock admits one supervisor there. The dispatcher keeps one ID across its sessions, so its watches and its assistants stay its own. The supervisor holds the activity record of the dispatcher, and `assistant tree` shows it between the turns too.
 
-**Loop and sessions.** A loop runs from a request to an `Outcome: done`, over one or several dispatcher sessions. A turn resumes the open session. The next turn opens a fresh one when the context has outgrown `maxContextTokens` or was compacted by the harness. No summary is carried over: the first message of the fresh session names `dispatcher status`, which gives the state and the messages of the loop.
+**Loop and sessions.** A loop runs from a request to an `Outcome: done`, over one or several dispatcher sessions. The supervisor opens a session as it starts, and each turn resumes it. The next turn opens a fresh one when the context has outgrown `maxContextTokens` or was compacted by the harness. No summary is carried over: the first message of the fresh session names `dispatcher status`, which gives the state and the messages of the loop.
 
 **Events.** The end of an assistant, a watch event and a message are rows of the assistant store, pending until a turn that carried them succeeds. A turn cut short leaves them to the next one, so an event is delivered at least once.
 
 **Queue.** A dispatcher session never starts an assistant itself. `assistant new` and `resume` check the request in its session, so the dispatcher gets a refusal at once, and queue it with its run options. The supervisor starts it within `maxParallelAssistants`, and never runs two of one assistant session together. The engine checks the options again in the child: a refusal there comes back as an event.
 
-**End, stop and crash.** The supervisor ends on the outcome `done` or `failed` of a turn, on a [failed turn](#failed-turns) that it does not retry, or on a signal. It stops its children through the engine's own [termination](assistant-coding-sessions.md#termination). Each assistant that it interrupts leaves an event, so the next `dispatcher run` can resume it. The children are detached, so they outlive a supervisor that is killed. The next `dispatcher run` finds them through the session records and stops them before it opens a session (`crash-repair.ts`). Otherwise, two dispatchers under one ID would act on the same tickets. A pid read from disk may belong to an unrelated process by then: `dispatcher stop` and the crash repair signal it only when the start time recorded with it proves its identity. When a start time is unknown, they refuse, and name the file or directory to delete if the process is unrelated.
+**End, stop and crash.** The supervisor ends on the outcome `done` or `failed` of a turn, on a [failed turn](#failed-turns) that it does not retry, or on a signal. It stops its children through the engine's own [termination](assistant-coding-sessions.md#termination). Each assistant that it interrupts leaves an event, so the next `dispatcher run` can resume it. The children are detached, so they outlive a supervisor that is killed. The next `dispatcher run` finds them through the session records and stops them before it opens a session (`crash-repair.ts`). Otherwise, two dispatchers under one ID would act on the same tickets.
+
+A pid read from disk may belong to an unrelated process by then. `dispatcher stop` and the crash repair signal it only when the start time recorded with it proves its identity. When a start time is unknown, they refuse, and name the file or directory to delete if the process is unrelated.
+
+## Log
+
+`dispatcher status` gives the state of a dispatcher. Its log tells what happened. Each dispatcher session has one file, `<home>/.alignfirst/dispatcher-logs/<dispatcher>/<session>.log` (`session-log.ts`).
+
+- **One text.** `write` (`supervisor.ts`) serves the output and the file. The stderr of a child that has a session file, or of a probe, goes to the terminal alone.
+- **A chain.** The last line of a file gives the reason of the end, and the path of the next file once there is one. The first line of the next file gives the path back. A supervisor that is killed closes nothing: the next `dispatcher run` notes it in the file and closes it.
+- **No failure.** A log that cannot be written stops nothing. The output says so once.
+- **Reasons.** The log follows the [rule of the store](#usage-limit): it quotes a usage limit, and gives the session file for any other error of a provider.
+- **Retention.** The file is deleted with the row of its session, 90 days after its end.
+
+`dispatcher logs` reads it. A dispatcher session may too, for an unexpected event of its own session or of an earlier one.
 
 ## Failed Turns
 

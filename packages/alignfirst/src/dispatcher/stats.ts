@@ -7,9 +7,9 @@ import {
   type RunRow,
   type SessionRow,
 } from "./dispatcher-store.js";
+import { findSessionLog } from "./session-log.js";
 import { requireDispatcher } from "./start-place.js";
 
-/** One dispatcher session in `dispatcher stats --json`. Each date is an ISO text there. */
 export interface SessionStats {
   id: number;
   sessionId: string | null;
@@ -29,10 +29,19 @@ export interface SessionStats {
   averageResumes: number | null;
 }
 
+/** One dispatcher session in `dispatcher stats --json`. Each date is an ISO text there. */
+interface LoggedSessionStats extends SessionStats {
+  /** The path of its log; null without one. */
+  log: string | null;
+}
+
 export async function showStats(ctx: CommandContext, json: boolean): Promise<void> {
   const stats = await withStoreDatabase(ctx.home, (database) => {
     const { id } = requireDispatcher(ctx, database);
-    return computeStats(listSessions(database, id), listRuns(database, id));
+    return computeStats(listSessions(database, id), listRuns(database, id)).map((session) => ({
+      ...session,
+      log: findSessionLog(ctx.home, { id: session.id, dispatcherId: id }) ?? null,
+    }));
   });
   ctx.stdout.write(json ? `${JSON.stringify(stats, undefined, 2)}\n` : renderStats(stats));
 }
@@ -76,17 +85,18 @@ function isEntire(ticket: string, sessionId: number, runs: RunRow[]): boolean {
   );
 }
 
-function renderStats(stats: SessionStats[]): string {
+function renderStats(stats: LoggedSessionStats[]): string {
   if (stats.length === 0) return "No dispatcher session.\n";
   return stats.map(renderSession).join("\n");
 }
 
-function renderSession(stats: SessionStats): string {
+function renderSession(stats: LoggedSessionStats): string {
   const { startedAt, endedAt, averageResumes } = stats;
   return [
     `Session ${stats.id} (${stats.sessionId ?? "no session ID"})`,
     `  Started: ${startedAt.toISOString()}`,
     `  Ended: ${endedAt === null ? "open" : `${endedAt.toISOString()}, ${stats.endReason}`}`,
+    `  Log: ${stats.log ?? "none"}`,
     `  Turns: ${stats.turns}`,
     `  Tickets handled entirely: ${renderList(stats.entireTickets)}`,
     `  Tickets handled partially: ${renderList(stats.partialTickets)}`,

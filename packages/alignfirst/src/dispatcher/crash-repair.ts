@@ -14,6 +14,7 @@ import {
   findOpenSession,
   listRunsInPhase,
   type RunRow,
+  type SessionRow,
 } from "./dispatcher-store.js";
 import { describeRunEnd } from "./turn-message.js";
 
@@ -31,9 +32,10 @@ export interface CrashedDispatcher {
 
 /**
  * Closes what a supervisor that crashed left open: its session and its runs. Its children may have
- * outlived it, so they are stopped first. Each run ends with its event, as after a stop.
+ * outlived it, so they are stopped first. Each run ends with its event, as after a stop. Returns
+ * the session that it closed.
  */
-export async function repairCrash(crashed: CrashedDispatcher): Promise<void> {
+export async function repairCrash(crashed: CrashedDispatcher): Promise<SessionRow | undefined> {
   const { ctx, startPath, database, dispatcherId } = crashed;
   const session = findOpenSession(database, dispatcherId);
   const runs = listRunsInPhase(database, dispatcherId, "running");
@@ -45,6 +47,7 @@ export async function repairCrash(crashed: CrashedDispatcher): Promise<void> {
     endRun(database, dispatcherId, run.id, describeRunEnd(end));
   }
   if (session !== undefined) endSession(database, session.id, "stopped");
+  return session;
 }
 
 function readRunSession({ home }: CommandContext, { sessionFile }: RunRow) {

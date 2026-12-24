@@ -37,6 +37,7 @@ import {
   type WaitEndReason,
   type WaitRow,
 } from "./dispatcher-store.js";
+import { findSessionLog } from "./session-log.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
 import { describeFailure } from "./turn-message.js";
 import { describeWait } from "./turn-wait.js";
@@ -75,6 +76,8 @@ export interface SessionStatus {
   endReason: EndReason | null;
   startedAt: Date;
   endedAt: Date | null;
+  /** The path of its log; null without one. */
+  log: string | null;
 }
 
 export interface TurnStatus {
@@ -149,7 +152,7 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
     id,
     startPath,
     supervisorPid: supervisorPid(ctx, id) ?? null,
-    session: session === undefined ? null : toSessionStatus(session),
+    session: session === undefined ? null : toSessionStatus(ctx, session),
     lastTurn: lastTurn === undefined ? null : toTurnStatus(lastTurn),
     wait: wait === undefined ? null : toWaitStatus(wait, listAttempts(database, wait.id)),
     tickets: listLatestLoopRuns(database, id).map(toRunStatus),
@@ -206,7 +209,7 @@ function toWaitStatus(wait: WaitRow, attempts: AttemptRow[]): WaitStatus {
   };
 }
 
-function toSessionStatus(session: SessionRow): SessionStatus {
+function toSessionStatus({ home }: CommandContext, session: SessionRow): SessionStatus {
   return {
     id: session.id,
     sessionId: session.sessionId ?? null,
@@ -216,6 +219,7 @@ function toSessionStatus(session: SessionRow): SessionStatus {
     endReason: session.endReason ?? null,
     startedAt: session.startedAt,
     endedAt: session.endedAt ?? null,
+    log: findSessionLog(home, session) ?? null,
   };
 }
 
@@ -245,6 +249,7 @@ function renderStatus(status: DispatcherStatus): string {
     `Dispatcher ${id} of ${startPath}`,
     pid === null ? "Supervisor: not running" : `Supervisor: running, pid ${pid}`,
     `Session: ${session === null ? "none" : describeSession(session)}`,
+    `Log: ${session?.log ?? "none"}`,
     `Last turn: ${lastTurn === null ? "no record" : describeTurn(lastTurn)}`,
     ...(wait === null ? [] : renderWait(wait)),
     ...section("Tickets", status.tickets.map(describeTicket)),

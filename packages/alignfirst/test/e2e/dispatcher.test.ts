@@ -80,7 +80,7 @@ describe("dispatcher run", () => {
       expect(await exitOf(supervisor), log).toBe(0);
 
       expect(log).toContain(FINAL_REPORT);
-      const turnFile = /session file: (\S+)\n/.exec(log)?.[1];
+      const turnFile = /turn 1 .*session file: (\S+)\n/.exec(log)?.[1];
       expect(run(["assistant", "status", turnFile ?? ""])).toContain("sessionId: dispatcher-1\n");
       const { id } = readStatus();
       const byKey = run(["assistant", "status", "--meta", "run-7"]);
@@ -127,6 +127,11 @@ describe("dispatcher run", () => {
       expect(isAlive(assistantPid)).toBe(true);
       await continueLoop();
       expect(isAlive(assistantPid)).toBe(false);
+      // The supervisor could not close its log: the next one did.
+      const [crashed, next] = readLogs();
+      expect(crashed.lines.at(-2)).toContain("without closing session 1");
+      expect(crashed.lines.at(-1)).toContain(next.path);
+      expect(next.lines[0]).toContain(crashed.path);
     },
     TEST_TIMEOUT_MS,
   );
@@ -149,6 +154,29 @@ ${queueThenFinish("")}`,
         { turns: 1, endReason: "context" },
         { turns: 1, endReason: "done" },
       ]);
+      const [first, second] = readLogs();
+      expect(first.lines.at(-1)).toContain("ended: context");
+      expect(first.lines.at(-1)).toContain(second.path);
+      expect(second.lines[0]).toContain(first.path);
+      expect(second.lines.at(-1)).toContain("session 2: done");
+      // The user reads there what the terminal showed.
+      expect(`${[...first.lines, ...second.lines].join("\n")}\n`).toBe(log);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "finishes its loop when its log cannot be written",
+    async () => {
+      installFakeClaude({
+        dispatcher: printReport("dispatcher-1", FINAL_REPORT),
+        assistant: "exit 1",
+      });
+      // A file, where the directory of the logs goes.
+      writeFileSync(join(base, "home", ".alignfirst", "dispatcher-logs"), "");
+      expect(await exitOf(startSupervisor(["--message", REQUEST])), log).toBe(0);
+      expect(log).toContain(FINAL_REPORT);
+      expect(readStatus().session).toMatchObject({ endReason: "done", log: null });
     },
     TEST_TIMEOUT_MS,
   );
@@ -567,6 +595,15 @@ interface Status {
 
 function readStatus(): Status {
   return JSON.parse(run(["dispatcher", "status", "--json"]));
+}
+
+/** The log of each dispatcher session, as `dispatcher stats` locates it. */
+function readLogs(): { path: string; lines: string[] }[] {
+  const stats: { log: string }[] = JSON.parse(run(["dispatcher", "stats", "--json"]));
+  return stats.map(({ log: path }) => ({
+    path,
+    lines: readFileSync(path, "utf8").trimEnd().split("\n"),
+  }));
 }
 
 async function waitUntil(isTrue: () => boolean, state: string): Promise<void> {

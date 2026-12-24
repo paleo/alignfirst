@@ -8,7 +8,7 @@ import { CliError } from "../cli-error.js";
 import { checkTurnLaunch } from "../code/code-cli.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
-import { displayPath, formatLocalTimestamp } from "../format.js";
+import { formatLocalTimestamp } from "../format.js";
 import { acquirePidLock, type PidLock } from "../pid-lock.js";
 import { inTransaction, withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
@@ -60,6 +60,7 @@ import {
   suspendWait,
   type WaitRow,
 } from "./dispatcher-store.js";
+import { appendToLog, findSessionLog, removeSessionLogs, sessionLogPath } from "./session-log.js";
 import { dispatcherLockPath, requireStartPath, startPlaceSettings } from "./start-place.js";
 import { describeEvent } from "./status.js";
 import {
@@ -109,6 +110,10 @@ interface Supervisor {
   watchProblem?: string;
   /** The number of the last event printed. */
   lastEvent: number;
+  /** The log of the last session. */
+  logPath?: string;
+  /** The last failure of a write to a log, printed once. */
+  logProblem?: string;
   /** Set once, by the first cause of the end. */
   end?: SupervisorEnd;
   /** Aborted with `end`. */
@@ -166,8 +171,12 @@ function lockDispatcher(home: string, dispatcherId: string, startPath: string): 
 
 async function supervise(supervisor: Supervisor): Promise<number> {
   const { ctx, database, dispatcherId, owner } = supervisor;
-  pruneDispatchers(database);
-  await repairCrash(supervisor);
+  removeSessionLogs(ctx.home, pruneDispatchers(database));
+  const last = findLastSession(database, dispatcherId);
+  if (last !== undefined) supervisor.logPath = findSessionLog(ctx.home, last);
+  const crashed = await repairCrash(supervisor);
+  if (crashed !== undefined)
+    print(supervisor, `the last supervisor ended without closing session ${crashed.id}`);
   // A supervisor that crashed left its attempt planned.
   suspendWait(database, dispatcherId, new Date(Date.now()));
   const newLoop = queueOpening(supervisor);
@@ -175,6 +184,8 @@ async function supervise(supervisor: Supervisor): Promise<number> {
   const closeActivities = openActivities(supervisor);
   const stopGuard = guardSignals(supervisor);
   try {
+    // Before the first turn, which may be long to come: each line goes to the log of a session.
+    openNextSession(supervisor);
     printStart(supervisor, newLoop);
     await runCycle(supervisor);
     return await endSupervisor(supervisor);
@@ -259,8 +270,23 @@ function printStart(supervisor: Supervisor, newLoop: boolean): void {
   );
 }
 
-function print({ ctx, hungUp }: Supervisor, line: string): void {
-  if (!hungUp) ctx.stdout.write(`${formatLocalTimestamp(new Date())} ${line}\n`);
+function print(supervisor: Supervisor, line: string): void {
+  write(supervisor, `${formatLocalTimestamp(new Date(Date.now()), "second")} ${line}\n`);
+}
+
+/** Writes to the output and to the log of the session. A log that cannot be written stops nothing. */
+function write(supervisor: Supervisor, text: string): void {
+  const { ctx, hungUp, logPath, logProblem } = supervisor;
+  if (!hungUp) ctx.stdout.write(text);
+  if (logPath === undefined) return;
+  try {
+    appendToLog(logPath, text);
+  } catch (error) {
+    const problem = errorMessage(error);
+    if (problem !== logProblem && !hungUp)
+      ctx.stdout.write(`The log cannot be written: ${problem}\n`);
+    supervisor.logProblem = problem;
+  }
 }
 
 async function runCycle(supervisor: Supervisor): Promise<void> {
@@ -336,13 +362,25 @@ function follow(
   supervisor.children.set(child, handled);
 }
 
-function finishRun(supervisor: Supervisor, run: RunRow, { session, stderr }: ChildEnd): void {
+function finishRun(supervisor: Supervisor, run: RunRow, childEnd: ChildEnd): void {
+  const { session, stderr, exitCode } = childEnd;
   const { ctx, startPath, database, dispatcherId } = supervisor;
   const stopped = supervisor.end !== undefined;
   const end = describeRunEnd({ form: ctx.form, startPath, run, session, stderr, stopped });
   endRun(database, dispatcherId, run.id, end);
+  print(supervisor, `run ${run.id} ended, exit code ${exitCode}, ${describeRecord(childEnd)}`);
   // The cycle no longer prints the events.
   if (stopped) printNewEvents(supervisor, listPendingEvents(database, dispatcherId));
+}
+
+/**
+ * The session file of a child, which holds the error of a failed run: it may hold a credential, and
+ * is quoted nowhere. A refused launch leaves no file, and its diagnostic comes from the CLI.
+ */
+function describeRecord({ session, stderr }: ChildEnd): string {
+  if (session !== undefined) return `session file: ${session.path}`;
+  const diagnostic = stderr.trim();
+  return diagnostic === "" ? "no session file" : `no session file: ${diagnostic}`;
 }
 
 function printNewEvents(supervisor: Supervisor, pending: EventRow[]): void {
@@ -462,6 +500,7 @@ function planNextAttempt(
   const attempts = listAttempts(database, wait.id).length;
   const nextAttemptAt = nextAttempt({ ...wait, resetsAt }, attempts, now);
   if (nextAttemptAt === undefined) {
+    print(supervisor, "no attempt left: the dispatcher gives up");
     endWait(database, wait.id, "gave_up", new Date(now));
     requestEnd(supervisor, { reason: "failed", exitCode: 1 });
     return;
@@ -497,22 +536,13 @@ function loopHasBegun({ database, dispatcherId }: Supervisor): boolean {
 }
 
 function sessionOfNextTurn(supervisor: Supervisor): SessionRow {
-  const { options, database, dispatcherId } = supervisor;
+  const { database, dispatcherId } = supervisor;
   const open = findOpenSession(database, dispatcherId);
   if (open !== undefined) {
     if (!isSpent(supervisor, open)) return open;
     endSession(database, open.id, "context");
-    print(
-      supervisor,
-      `fresh session: session ${open.id} ends, turns: ${open.turns}, ${describeContext(open)}`,
-    );
   }
-  supervisor.contextCompacted = false;
-  const id = openSession(database, dispatcherId, options.profile);
-  const session = readSession(database, id);
-  if (session === undefined)
-    throw new Error(`the assistant store lost the dispatcher session ${id}`);
-  return session;
+  return openNextSession(supervisor);
 }
 
 function isSpent({ settings, contextCompacted }: Supervisor, open: SessionRow): boolean {
@@ -525,6 +555,29 @@ export function needsFreshSession(session: SessionRow, maxContextTokens: number)
   return contextTokens === undefined
     ? turns >= MAX_UNMEASURED_TURNS
     : contextTokens > maxContextTokens;
+}
+
+/** Opens a session, once the previous one has ended. The logs of the two name each other. */
+function openNextSession(supervisor: Supervisor): SessionRow {
+  const { ctx, options, database, dispatcherId, logPath: previousLog } = supervisor;
+  const previous = findLastSession(database, dispatcherId);
+  const id = openSession(database, dispatcherId, options.profile);
+  const session = readSession(database, id);
+  if (session === undefined)
+    throw new Error(`the assistant store lost the dispatcher session ${id}`);
+  const log = sessionLogPath(ctx.home, session);
+  if (previous !== undefined)
+    print(supervisor, `${describeSessionEnd(previous)}, next log: ${log}`);
+  supervisor.logPath = log;
+  const origin = previousLog === undefined ? "" : `, previous log: ${previousLog}`;
+  print(supervisor, `session ${id} opened, log: ${log}${origin}`);
+  supervisor.contextCompacted = false;
+  return session;
+}
+
+function describeSessionEnd(session: SessionRow): string {
+  const { id, endReason, turns } = session;
+  return `session ${id} ended: ${endReason}, turns: ${turns}, ${describeContext(session)}`;
 }
 
 function describeContext({ contextTokens }: Pick<SessionRow, "contextTokens">): string {
@@ -544,11 +597,10 @@ function finishTurn(
   const { exitCode, session: record } = end;
   supervisor.attempting = false;
   const name = nameTurn(session);
-  const file =
-    record === undefined ? "" : `, session file: ${displayPath(supervisor.ctx.cwd, record.path)}`;
+  const file = describeRecord(end);
   if (exitCode !== 0 || record?.frontmatter.status !== "succeeded") {
     if (supervisor.end === undefined) failTurn(supervisor, name, file, end);
-    else print(supervisor, `${name} interrupted; its events stay pending${file}`);
+    else print(supervisor, `${name} interrupted; its events stay pending, ${file}`);
     return;
   }
   const { sessionId, contextTokens, contextCompacted } = record.frontmatter;
@@ -564,7 +616,7 @@ function finishTurn(
   const outcome = readOutcome(record.result);
   print(
     supervisor,
-    `${name} ended, ${describeContext(measured)}, outcome: ${outcome ?? "none, the loop goes on"}${file}`,
+    `${name} ended, ${describeContext(measured)}, outcome: ${outcome ?? "none, the loop goes on"}, ${file}`,
   );
   const report = record.result === undefined ? undefined : readReport(record.result);
   if (outcome === "done") requestEnd(supervisor, { reason: "done", exitCode: 0, report });
@@ -587,8 +639,9 @@ function failTurn(
 ): void {
   const { database, dispatcherId } = supervisor;
   const reason = record === undefined ? "launch refused" : describeFailure(record);
-  print(supervisor, `${name} failed, exit code ${exitCode}, ${reason}${file}`);
-  supervisor.ctx.stderr.write(stderr);
+  print(supervisor, `${name} failed, exit code ${exitCode}, ${reason}, ${file}`);
+  // Without a session file, the line above holds it.
+  if (record !== undefined) supervisor.ctx.stderr.write(stderr);
   const now = Date.now();
   const exitReason = record?.frontmatter.exitReason ?? null;
   const limited = exitReason === "usage_limit";
@@ -642,7 +695,7 @@ async function endSupervisor(supervisor: Supervisor): Promise<number> {
   const session = findOpenSession(database, dispatcherId);
   if (session !== undefined) endSession(database, session.id, reason);
   suspendWait(database, dispatcherId, new Date(Date.now()));
-  if (report !== undefined && !supervisor.hungUp) ctx.stdout.write(`\n${report.trimEnd()}\n\n`);
-  print(supervisor, `dispatcher ended: ${reason}`);
+  if (report !== undefined) write(supervisor, `\n${report.trimEnd()}\n\n`);
+  print(supervisor, `dispatcher ended with session ${session?.id ?? "none"}: ${reason}`);
   return exitCode;
 }

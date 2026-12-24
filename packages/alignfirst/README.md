@@ -193,6 +193,7 @@ alignfirst doctor
 - `dispatcher status` — Show the dispatcher's session, tickets, assistants and pending events.
 - `dispatcher send` — Send a message to the dispatcher.
 - `dispatcher stats` — Print the tickets, the turns and the resumes of each dispatcher session.
+- `dispatcher logs` — Show what happened in a dispatcher session.
 - `code` — Start, resume and track the coding-agent sessions the assistant delegates to; report quotas and models.
 - `feedback` — Record what surprised the assistants in AlignFirst, a project's setup or the machine, and list, escalate or dismiss it.
 - `project` — List the host's projects and report their status, issues and ports.

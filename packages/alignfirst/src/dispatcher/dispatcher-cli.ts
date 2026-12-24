@@ -10,6 +10,7 @@ import { liveLockHolder } from "../pid-lock.js";
 import { isSameProcess } from "../process-probe.js";
 import { withStoreDatabase } from "../store/database.js";
 import { runAssistantChild, runProbeChild, runTurnChild } from "./children.js";
+import { DEFAULT_LOG_LINES, showLog } from "./session-log.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
 import { showStats } from "./stats.js";
 import { sendMessage, showStatus } from "./status.js";
@@ -34,6 +35,8 @@ export async function runDispatcher(ctx: CommandContext, args: string[]): Promis
         return await sendCommand(ctx, rest, usage);
       case "stats":
         return await readCommand(ctx, rest, usage, showStats);
+      case "logs":
+        return await logsCommand(ctx, rest, usage);
       case "__turn":
         return await runTurnChild(ctx, rest);
       case "__probe":
@@ -60,6 +63,7 @@ function dispatcherUsage(form: string): string {
   ${form} dispatcher status [--json]
   ${form} dispatcher send (--message "..." | --message-file <path|->)
   ${form} dispatcher stats [--json]
+  ${form} dispatcher logs [--session <id>] [--lines <n>]
 
 A dispatcher hands tickets to assistants and tracks them. Each command applies to the dispatcher of
 the main worktree of the working directory: its start place. A start place has one dispatcher, and a
@@ -67,8 +71,9 @@ second run there is refused while the first one runs.
 
 run supervises the dispatcher in the foreground, until it reports that its scope is done, or until a
 stop. It gives the dispatcher a turn when an assistant ends, a watch reports an event or a message
-arrives, and runs the assistants that it queues. It prints the session file of each turn, and the
-final report. The message is the request; without one, the scope is the tracker. After a stop or a
+arrives, and runs the assistants that it queues. It prints what happens, with the session file of
+each run, then the final report. The same text goes to the log of the dispatcher session: one file
+per session, deleted 90 days after its end. The message is the request; without one, the scope is the tracker. After a stop or a
 failure, run continues the loop, and the message joins it. It needs a dispatcher section in the
 alignfirst.json of the start place. --profile, --model and --effort select what the dispatcher runs
 on, as for \`${form} assistant new\`. In a terminal, outside any coding agent, --profile is required.
@@ -83,16 +88,18 @@ as data, which Claude Code does. When a probe passes, the dispatcher resumes its
 that fails for another reason is followed by the next one. The wait outlasts run: the next run
 starts with a probe.
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
-status prints whether the dispatcher runs, its session, its last turn, the wait that followed a
-failed turn with its attempts, its tickets, its queued and running assistants, its pending events,
-and the messages it received since its request.
+status prints whether the dispatcher runs, its session with the path of its log, its last turn, the
+wait that followed a failed turn with its attempts, its tickets, its queued and running assistants,
+its pending events, and the messages it received since its request.
 send queues a message for the next turn of the dispatcher, and starts at once the retry or the probe
 that a wait plans. A retry that it starts counts among the three.
-stats prints the tickets, the turns and the resumes of each dispatcher session.
+stats prints the tickets, the turns, the resumes and the path of the log of each dispatcher session.
+logs prints the last ${DEFAULT_LOG_LINES} lines of the log of the current session, or of the last one. --session gives
+another session, by the number that status and stats print, and --lines another number of lines.
 
 A terminal, a cron and an interactive coding-agent session may run every command, and an OpenClaw
-session every one but run. A dispatcher session gets status and stats. An assistant on a ticket and a
-coding agent launched by \`${form} code\` get none.
+session every one but run. A dispatcher session gets status, stats and logs. An assistant on a ticket
+and a coding agent launched by \`${form} code\` get none.
 `;
 }
 
@@ -189,6 +196,33 @@ async function readCommand(
   if (values.help) ctx.stdout.write(usage);
   else await show(ctx, values.json);
   return 0;
+}
+
+async function logsCommand(ctx: CommandContext, args: string[], usage: string): Promise<number> {
+  const { values } = parseCommandArgs(usage, () =>
+    parseArgs({
+      args,
+      options: {
+        session: { type: "string" },
+        lines: { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      strict: true,
+    }),
+  );
+  if (values.help) ctx.stdout.write(usage);
+  else
+    await showLog(ctx, {
+      session: parseCount("--session", values.session),
+      lines: parseCount("--lines", values.lines) ?? DEFAULT_LOG_LINES,
+    });
+  return 0;
+}
+
+function parseCount(option: string, value: string | undefined): number | undefined {
+  if (value === undefined) return;
+  if (/^[1-9]\d{0,14}$/.test(value)) return Number(value);
+  throw new CliError(`Error: ${option} must be a positive integer.`);
 }
 
 async function sendCommand(ctx: CommandContext, args: string[], usage: string): Promise<number> {

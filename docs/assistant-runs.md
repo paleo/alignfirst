@@ -37,7 +37,7 @@ Each group reads the records of its own role, and a session of the other role fa
 
 The CLI knows the role of a non-interactive run from its environment. It keeps no record of the role of a caller, and `assistant guide` has no option for it.
 
-| Caller | `assistant new`, `resume` | `dispatcher run`, `stop`, `send` | `dispatcher status`, `stats` | Known from |
+| Caller | `assistant new`, `resume` | `dispatcher run`, `stop`, `send` | `dispatcher status`, `stats`, `logs` | Known from |
 | --- | --- | --- | --- | --- |
 | Dispatcher session | Queued | Refused | Served | `ALIGNFIRST_DISPATCHER=1` |
 | Another non-interactive assistant | Refused | Refused | Refused | `ALIGNFIRST_ASSISTANT_ID` alone |

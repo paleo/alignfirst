@@ -511,17 +511,20 @@ export function suspendWait(database: SqliteDatabase, dispatcherId: string, at: 
 
 /**
  * Deletes the sessions ended more than 90 days ago, with their runs and their events, for every
- * dispatcher, and the waits ended since as long. The messages of an unfinished loop stay, with the sessions that received them: they
- * hold its request, which every fresh session reads.
+ * dispatcher, and the waits ended since as long. The messages of an unfinished loop stay, with the
+ * sessions that received them: they hold its request, which every fresh session reads. Returns the
+ * deleted sessions.
  */
-export function pruneDispatchers(database: SqliteDatabase): void {
+export function pruneDispatchers(
+  database: SqliteDatabase,
+): Pick<SessionRow, "id" | "dispatcherId">[] {
   const expired = "SELECT id FROM dispatcher_session WHERE ended_at < datetime('now', ?)";
   const expiredWaits = "SELECT id FROM dispatcher_wait WHERE ended_at < datetime('now', ?)";
   const finished =
     "SELECT session.id FROM dispatcher_session AS session JOIN dispatcher_session AS last " +
     "ON last.dispatcher_id = session.dispatcher_id AND last.id >= session.id " +
     "WHERE last.end_reason = 'done'";
-  inTransaction(database, () => {
+  return inTransaction(database, () => {
     database.run(
       `DELETE FROM dispatcher_event WHERE dispatcher_session_id IN (${expired}) ` +
         `AND (kind <> 'message' OR dispatcher_session_id IN (${finished}))`,
@@ -531,13 +534,18 @@ export function pruneDispatchers(database: SqliteDatabase): void {
       `DELETE FROM dispatcher_run WHERE dispatcher_session_id IN (${expired})`,
       RETENTION,
     );
-    database.run(
+    const deleted = database.all(
       `DELETE FROM dispatcher_session WHERE id IN (${expired}) AND NOT EXISTS (` +
-        "SELECT 1 FROM dispatcher_event WHERE dispatcher_session_id = dispatcher_session.id)",
+        "SELECT 1 FROM dispatcher_event WHERE dispatcher_session_id = dispatcher_session.id) " +
+        "RETURNING id, dispatcher_id",
       RETENTION,
     );
     database.run(`DELETE FROM dispatcher_attempt WHERE wait_id IN (${expiredWaits})`, RETENTION);
     database.run(`DELETE FROM dispatcher_wait WHERE id IN (${expiredWaits})`, RETENTION);
+    return deleted.map((row) => ({
+      id: integer(row, "id"),
+      dispatcherId: text(row, "dispatcher_id"),
+    }));
   });
 }
 
