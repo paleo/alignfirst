@@ -37,6 +37,7 @@ const NEWS = "The network is back.";
 const OUTAGE = "The service is overloaded.";
 const MINUTE_MS = 60_000;
 const QUARTER_MS = 15 * MINUTE_MS;
+const DAY_MS = 96 * QUARTER_MS;
 const LIMIT_REASON = `exit reason usage_limit: ${CLAUDE_LIMIT}`;
 const EXPIRED_LOGIN = `${printJsonLines({ type: "assistant", error: "authentication_failed", message: { content: [] } })}
   exit 1`;
@@ -330,8 +331,7 @@ ${printReport("probe", "Hey.")}`,
   it(
     "holds the queued runs of the blocked profile until a probe passes, and starts the others",
     async () => {
-      const test = { harness: "claude" };
-      writeSettings(join(base, "home"), { code: { profiles: { test, other: test } } });
+      installOtherProfile();
       installFakeClaude({
         dispatcher: `if [ "$turn" = 1 ]; then ${printRefusal()}; exit 1; fi
 if [ "$turn" = 2 ]; then ${printReport("dispatcher-1", "Noted.")}; exit 0; fi
@@ -385,6 +385,7 @@ ${printReport("probe", "Hey.")}`,
       const [opened] = readStatus().waits;
       killed.kill("SIGKILL");
       await exitOf(killed);
+      expect(readStatus().waits[0].nextAttemptAt).toBe(null);
 
       const supervisor = startSupervisor([]);
       await waitForPlannedProbes(2);
@@ -394,6 +395,148 @@ ${printReport("probe", "Hey.")}`,
       expect(await exitOf(supervisor), log).toBe(0);
       expect(readStatus().messages.map(({ body }) => body)).toEqual([REQUEST]);
       expect(prompt(2)).toContain("dispatcher status");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // The refused turn may have acted, and the user may restart on an account without a limit.
+  it(
+    "tells the turn of a restart on another profile that the previous attempt was refused",
+    async () => {
+      installOtherProfile();
+      installFakeClaude({
+        dispatcher: `if [ "$turn" = 1 ]; then ${printRefusal()}; exit 1; fi
+${printReport("dispatcher-1", FINAL_REPORT)}`,
+        probe: `${printRefusal()}; exit 1`,
+        assistant: "exit 1",
+      });
+      const stopped = startSupervisor(["--message", REQUEST]);
+      await waitForPlannedProbes(1);
+      stopped.kill("SIGTERM");
+      await exitOf(stopped);
+
+      expect(await exitOf(startSupervisor(["--profile", "other"])), log).toBe(0);
+      expect(prompt(2)).toContain("dispatcher status");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // The schedule of the first limit would leave 6 hours before the next probe, and nothing after
+  // its 35 days.
+  it(
+    "starts the schedule again on a refusal behind a probe that passed",
+    async () => {
+      installFakeClaude({
+        dispatcher: `if [ "$turn" -le 2 ]; then ${printRefusal()}; exit 1; fi
+${printReport("dispatcher-1", FINAL_REPORT)}`,
+        assistant: "exit 1",
+      });
+      const supervisor = startSupervisor(["--message", REQUEST]);
+      await waitForPlannedProbes(1);
+      advanceClock(36 * DAY_MS);
+      await waitForPlannedProbes(2);
+      const { waits } = readStatus();
+      expect(waits).toMatchObject([{ attempts: [{ kind: "turn", result: "refused" }] }]);
+      expect(untilNextAttempt(waits[0])).toBe(QUARTER_MS);
+      advanceClock(QUARTER_MS);
+      expect(await exitOf(supervisor), log).toBe(0);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // The limit of the assistants must not cost the dispatcher its other tickets.
+  it(
+    "waits out two limits at once, and gives up one of them without ending",
+    async () => {
+      installOtherProfile();
+      installFakeClaude({
+        dispatcher: `if [ "$turn" = 2 ]; then ${printRefusal()}; exit 1; fi
+if [ "$turn" = 3 ]; then ${printReport("dispatcher-1", "Noted.")}; exit 0; fi
+${queueThenFinish("--profile other")}`,
+        probe: `if [ "$FAKE_ACCOUNT" = other ]; then ${printRefusal()}; exit 1; fi
+${printReport("probe", "Hey.")}`,
+        assistant: `${printJsonLines(...refusedClaudeStream("assistant-1"))}
+exit 1`,
+      });
+      const supervisor = startSupervisor(["--message", REQUEST]);
+      await waitForPlannedProbes(1);
+      run(["dispatcher", "send", "--message", NEWS]);
+      await waitUntil(() => readStatus().waits.length === 2, "both limits are waited out");
+
+      advanceClock(QUARTER_MS);
+      await waitUntil(() => readStatus().session?.turns === 2, "the dispatcher has restarted");
+      expect(prompt(3)).toContain(NEWS);
+      expect(readStatus()).toMatchObject({
+        waits: [{ profile: "other" }],
+        queuedRuns: [{ ticket: "7", held: true }],
+        pendingEvents: [],
+      });
+
+      advanceClock(35 * DAY_MS);
+      expect(await exitOf(supervisor), log).toBe(0);
+      expect(prompt(4)).toContain("ticket 7");
+      expect(prompt(4)).toContain(LIMIT_REASON);
+      expect(readStatus()).toMatchObject({
+        waits: [],
+        tickets: [{ ticket: "7", outcome: "failed" }],
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // Such as a failure wrongly classified as a limit: the probes pass, and the run would start again
+  // for ever.
+  it(
+    "tells its dispatcher of a run that is refused again and again although the probes pass",
+    async () => {
+      installOtherProfile();
+      installFakeClaude({
+        dispatcher: queueThenFinish("--profile other"),
+        assistant: `${printJsonLines(...refusedClaudeStream("assistant-1"))}
+exit 1`,
+      });
+      const supervisor = startSupervisor(["--message", REQUEST]);
+      for (const probe of [1, 2, 3]) {
+        await waitForPlannedProbes(probe);
+        advanceClock(QUARTER_MS);
+      }
+      expect(await exitOf(supervisor), log).toBe(0);
+      expect(prompt(2)).toContain(LIMIT_REASON);
+      expect(readStatus().tickets).toMatchObject([{ ticket: "7", outcome: "failed" }]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // The dispatcher expects no event for a limit: it would leave the run.
+  it(
+    "takes up a run that a usage limit refused after a crash",
+    async () => {
+      const refuse = join(base, "refuse");
+      installFakeClaude({
+        dispatcher: queueThenFinish(""),
+        assistant: `if [ "$run" = 1 ]; then
+  ${WORK}
+  while [ ! -e ${quote(refuse)} ]; do sleep 0.1; done
+  ${printJsonLines(...refusedClaudeStream("assistant-1"))}
+  exit 1
+fi
+${printReport("assistant-1", DONE_REPORT)}`,
+      });
+      const killed = startSupervisor(["--message", REQUEST]);
+      const runFile = () => readStatus().runningRuns[0]?.sessionFile ?? "";
+      await waitUntil(() => existsSync(join(base, "run-1.txt")), "the assistant runs");
+      await waitUntil(() => readStatus().session?.turns === 1, "the first turn has ended");
+      killed.kill("SIGKILL");
+      await exitOf(killed);
+      writeFileSync(refuse, "");
+      await waitUntil(() => !runFile().endsWith(".running.md"), "the run is refused");
+
+      expect(await exitOf(startSupervisor([])), log).toBe(0);
+      expect(hasProbed(1)).toBe(true);
+      expect(received(2).args).toContain("--resume");
+      // The event of its end alone.
+      expect(prompt(2).split("## Event").length).toBe(2);
+      expect(prompt(2)).toContain("outcome done");
     },
     TEST_TIMEOUT_MS,
   );
@@ -435,9 +578,7 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
   ])(
     "waits out a usage limit that refuses an assistant alone, and takes up its run $run",
     async ({ work, resumed, message }) => {
-      const test = { harness: "claude" };
-      const other = { ...test, env: { FAKE_ACCOUNT: "other" } };
-      writeSettings(join(base, "home"), { code: { profiles: { test, other } } });
+      installOtherProfile();
       installFakeClaude({
         dispatcher: queueThenFinish("--profile other"),
         assistant: `if [ "$run" = 1 ]; then
@@ -452,7 +593,7 @@ ${printReport("assistant-2", DONE_REPORT)}`,
       await sleep(TWO_TICKS_MS);
       expect(readStatus()).toMatchObject({
         waits: [{ cause: "usage_limit", profile: "other" }],
-        queuedRuns: [{ ticket: "7", held: true, resumed }],
+        queuedRuns: [{ ticket: "7", held: true, sessionId: resumed ? "assistant-1" : null }],
         pendingEvents: [],
       });
       expect(hasStarted(2)).toBe(false);
@@ -494,6 +635,22 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
       writeFileSync(settings, repaired);
       advanceClock(MINUTE_MS);
       expect(await exitOf(supervisor), log).toBe(0);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // A closed terminal, or `nohup`: a wait may last days.
+  it(
+    "goes on after a hangup",
+    async () => {
+      const { supervisor, assistantPid } = await startLongAssistant();
+      supervisor.kill("SIGHUP");
+      await waitUntil(() => readLogs()[0].lines.at(-1)?.includes("SIGHUP") === true, "it is noted");
+      expect(isAlive(assistantPid)).toBe(true);
+      run(["dispatcher", "send", "--message", NEWS]);
+      expect(await exitOf(supervisor), log).toBe(0);
+      // The output is no terminal here: it goes on, as in the file of `nohup`.
+      expect(log).toContain(FINAL_REPORT);
     },
     TEST_TIMEOUT_MS,
   );
@@ -563,6 +720,13 @@ exec sleep 300`,
     return session?.turns === 1 && runningRuns.length === 1;
   }, "the first turn has ended and the assistant runs");
   return { supervisor, assistantPid: readAssistantPid() };
+}
+
+/** Adds the profile `other`, on another account than the `test` one of the dispatcher. */
+function installOtherProfile(): void {
+  const test = { harness: "claude" };
+  const other = { ...test, env: { FAKE_ACCOUNT: "other" } };
+  writeSettings(join(base, "home"), { code: { profiles: { test, other } } });
 }
 
 /** The failed turn is handled, and the retry of that number is awaited. */
@@ -761,7 +925,7 @@ interface Status {
   session: { turns: number } | null;
   waits: Wait[];
   tickets: { outcome: string | null }[];
-  runningRuns: object[];
+  runningRuns: { sessionFile: string | null }[];
   messages: { body: string }[];
 }
 

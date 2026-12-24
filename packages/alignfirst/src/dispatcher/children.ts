@@ -267,13 +267,13 @@ export async function runAssistantChild(ctx: CommandContext, args: string[]): Pr
       throw new CliError(`Error: the assistant store holds no run ${values.run}.`);
     return { run: found, session: requireSession(database, found.dispatcherSessionId) };
   });
-  const { model, effort, meta, resumed } = run;
+  const { assistantSessionId, model, effort, meta } = run;
   return runSupervisedAssistant(
     ctx,
     {
-      ...(resumed
-        ? { resume: run.assistantSessionId, profile: run.profile }
-        : { ticket: run.ticket, profile: run.profile ?? session.profile }),
+      ...(assistantSessionId === undefined
+        ? { ticket: run.ticket, profile: run.profile ?? session.profile }
+        : { resume: assistantSessionId, profile: run.profile }),
       model,
       effort,
       meta,

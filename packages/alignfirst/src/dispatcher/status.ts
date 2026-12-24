@@ -19,12 +19,12 @@ import {
   listOpenWaits,
   listPendingEvents,
   listRunsInPhase,
-  type OpenWait,
   type RunOutcome,
   type RunPhase,
   type RunRow,
   type SessionRow,
   type WaitCause,
+  type WaitWithAttempts,
 } from "./dispatcher-store.js";
 import { findSessionLog } from "./session-log.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
@@ -95,8 +95,9 @@ export interface AttemptStatus {
 export interface RunStatus {
   id: number;
   ticket: string;
-  /** The session of the assistant; null for a new assistant until its run ends. */
+  /** The session of the assistant; null for a new assistant until its run ends or is held. */
   sessionId: string | null;
+  /** The dispatcher queued a resume. */
   resumed: boolean;
   /** The run options as given, null when absent. */
   profile: string | null;
@@ -130,13 +131,16 @@ export async function showStatus(ctx: CommandContext, json: boolean): Promise<vo
 function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherStatus {
   const { id, startPath } = requireDispatcher(ctx, database);
   const session = findLastSession(database, id);
-  const waits = listOpenWaits(database, id);
+  const pid = supervisorPid(ctx, id);
+  const waits = listOpenWaits(database, id).flatMap((wait) =>
+    pid === undefined ? withoutSupervisor(wait) : wait,
+  );
   const toStatus = (run: RunRow) =>
     toRunStatus(run, run.phase === "queued" && isHeldBack(waits, runTarget(run)));
   return {
     id,
     startPath,
-    supervisorPid: supervisorPid(ctx, id) ?? null,
+    supervisorPid: pid ?? null,
     session: session === undefined ? null : toSessionStatus(ctx, session),
     waits: waits.map(toWaitStatus),
     tickets: listLatestLoopRuns(database, id).map(toStatus),
@@ -151,7 +155,12 @@ function supervisorPid(ctx: CommandContext, dispatcherId: string): number | unde
   return liveLockHolder(dispatcherLockPath(ctx.home, dispatcherId))?.pid;
 }
 
-function toWaitStatus(wait: OpenWait): WaitStatus {
+// A supervisor that was killed left its waits as they were. The retries of a turn ended with it.
+function withoutSupervisor(wait: WaitWithAttempts): WaitWithAttempts[] {
+  return wait.cause === "failed_turn" ? [] : [{ ...wait, nextAttemptAt: undefined }];
+}
+
+function toWaitStatus(wait: WaitWithAttempts): WaitStatus {
   return {
     cause: wait.cause,
     reason: wait.reason,
@@ -208,15 +217,13 @@ function toEventStatus({ id, kind, body, createdAt }: EventRow): EventStatus {
 
 function renderStatus(status: DispatcherStatus, form: string): string {
   const { id, startPath, supervisorPid: pid, session, messages } = status;
-  // A supervisor that was killed left its attempts planned.
   const unplanned = pid === null ? `at the next \`${form} dispatcher run\`` : "due";
-  const waits = status.waits.map((wait) => toWaitState(wait, pid !== null));
   const lines = [
     `Dispatcher ${id} of ${startPath}`,
     pid === null ? "Supervisor: not running" : `Supervisor: running, pid ${pid}`,
     `Session: ${session === null ? "none" : describeSession(session)}`,
     `Log: ${session?.log ?? "none"}`,
-    ...waits.flatMap((wait, index) => renderWait(wait, status.waits[index], unplanned)),
+    ...status.waits.flatMap((wait) => renderWait(wait, unplanned)),
     ...section("Tickets", status.tickets.map(describeTicket)),
     ...section("Queued runs", status.queuedRuns.map(describeQueuedRun)),
     ...section("Running runs", status.runningRuns.map(describeRun)),
@@ -241,30 +248,27 @@ function describeSession(session: SessionStatus): string {
   ].join(", ");
 }
 
-function toWaitState(wait: WaitStatus, running: boolean): WaitState {
-  return {
-    ...wait,
-    profile: wait.profile ?? undefined,
-    model: wait.model ?? undefined,
-    resetsAt: wait.resetsAt ?? undefined,
-    nextAttemptAt: running ? (wait.nextAttemptAt ?? undefined) : undefined,
-  };
-}
-
-function renderWait(
-  wait: WaitState,
-  { reason, attempts }: WaitStatus,
-  unplanned: string,
-): string[] {
+function renderWait(wait: WaitStatus, unplanned: string): string[] {
+  const { reason, attempts } = wait;
   const shown = attempts.slice(-SHOWN_ATTEMPTS);
   const title =
     shown.length < attempts.length
       ? `Attempts of the wait, the last ${shown.length} of ${attempts.length}`
       : "Attempts of the wait";
   return [
-    `Wait: ${describeWait(wait, unplanned)}, after ${reason}`,
+    `Wait: ${describeWait(toWaitState(wait), unplanned)}, after ${reason}`,
     ...section(title, shown.map(describeAttempt)),
   ];
+}
+
+function toWaitState(wait: WaitStatus): WaitState {
+  return {
+    ...wait,
+    profile: wait.profile ?? undefined,
+    model: wait.model ?? undefined,
+    resetsAt: wait.resetsAt ?? undefined,
+    nextAttemptAt: wait.nextAttemptAt ?? undefined,
+  };
 }
 
 function describeAttempt({ kind, result, reason, attemptedAt }: AttemptStatus): string {

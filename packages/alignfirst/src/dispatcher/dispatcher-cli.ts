@@ -77,21 +77,24 @@ per session, deleted 90 days after its end. The message is the request; without 
 the tracker. After a stop or a failure, run continues the loop, and the message joins it. It needs a
 dispatcher section in the alignfirst.json of the start place. --profile, --model and --effort select
 what the dispatcher runs on, as for \`${form} assistant new\`. In a terminal, outside any coding
-agent, --profile is required.
+agent, --profile is required. A closed terminal does not stop run, and its log goes on. A long run
+belongs in a service, such as a systemd unit, with --profile.
 
 A failed turn is retried up to three times, after 1, 5 and 15 minutes, while the assistants keep
 running. An expired login, a refused launch or a turn that a signal stopped ends run at once.
 
 A usage limit is waited out instead. It refuses a profile and a model together: run holds the turn
-and the queued assistants on that pair, and starts the others. It queues again an assistant that a
-limit refused, and starts it once the limit is lifted. During the wait, run probes the pair with one
-short prompt, outside any session:
+and the queued assistants on that pair, and starts the others. An assistant that a limit refused
+returns to the queue, and starts again once the limit is lifted. During the wait, run probes the
+pair with one short prompt, outside any session:
   - every 15 minutes for 5 hours, from the first refusal;
   - every 6 hours up to 7 days;
-  - every week up to 35 days, where run ends;
+  - every week up to 35 days;
   - 2 minutes after the reset that the coding agent announces as data, which Claude Code does.
-A probe that fails for another reason is retried after 1, 5 and 15 minutes. The wait outlasts run:
-the next run starts with a probe.
+A probe that fails for another reason is retried after 1, 5 and 15 minutes. After the last probe,
+run ends when the limit holds the turn. Otherwise, the held assistants fail, and the dispatcher is
+told. It is also told of an assistant refused again and again although the probes pass. The wait
+outlasts run: the next run starts with a probe.
 
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session with the path of its log, its open waits with

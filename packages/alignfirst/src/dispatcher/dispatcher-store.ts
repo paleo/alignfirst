@@ -7,7 +7,7 @@ import type { SqliteDatabase } from "../store/sqlite.js";
 export const REPORTED_OUTCOMES = ["done", "waiting", "failed"] as const;
 const END_REASONS = ["context", "stopped", "failed", "done"] as const;
 const RUN_PHASES = ["queued", "running", "ended"] as const;
-const RUN_OUTCOMES = [...REPORTED_OUTCOMES, "interrupted", "refused"] as const;
+const RUN_OUTCOMES = [...REPORTED_OUTCOMES, "interrupted"] as const;
 const EVENT_KINDS = ["assistant", "watch", "message"] as const;
 const WAIT_CAUSES = ["failed_turn", "usage_limit"] as const;
 const WAIT_END_REASONS = ["passed", "gave_up", "stopped"] as const;
@@ -55,7 +55,9 @@ export interface RunRow {
   id: number;
   dispatcherSessionId: number;
   ticket: string;
+  /** The session that the run resumes, then the one it had. */
   assistantSessionId: string | undefined;
+  /** The dispatcher queued a resume. */
   resumed: boolean;
   prompt: string;
   profile: string | undefined;
@@ -67,7 +69,6 @@ export interface RunRow {
   effort: string | undefined;
   meta: string | undefined;
   phase: RunPhase;
-  /** `refused` by a usage limit: another run was queued in its place. */
   outcome: RunOutcome | undefined;
   // Absolute, as the child printed it: `completedSessionPath` gives the path of an ended run.
   sessionFile: string | undefined;
@@ -104,15 +105,15 @@ export interface WaitRow {
   /** Undefined when none is planned: an attempt runs, no supervisor runs, or the wait has ended. */
   nextAttemptAt: Date | undefined;
   /**
-   * `passed` after a turn or a run that was not refused, `gave_up` after the last attempt,
-   * `stopped` when the supervisor ended during the retries.
+   * `passed` once an attempt has passed, `gave_up` after the last attempt, `stopped` when the
+   * supervisor ended during the retries.
    */
   endReason: WaitEndReason | undefined;
   startedAt: Date;
   endedAt: Date | undefined;
 }
 
-export interface OpenWait extends WaitRow {
+export interface WaitWithAttempts extends WaitRow {
   /** Oldest first. */
   attempts: AttemptRow[];
 }
@@ -375,19 +376,22 @@ export function endRun(
   });
 }
 
-/**
- * Ends a run that a usage limit refused, and queues `next` in its place: no event tells its end to
- * the dispatcher. Returns the row ID of `next`.
- */
-export function requeueRun(database: SqliteDatabase, id: number, next: NewRun): number {
-  return inTransaction(database, () => {
-    database.run(
-      "UPDATE dispatcher_run SET phase = 'ended', outcome = 'refused', " +
-        "ended_at = CURRENT_TIMESTAMP WHERE id = ?",
-      id,
-    );
-    return queueRun(database, next);
-  });
+/** What a run that returns to the queue starts with. */
+export type RequeuedRun = Pick<RunRow, "assistantSessionId" | "prompt">;
+
+/** Returns to the queue a run that a usage limit refused: no event tells it to the dispatcher. */
+export function requeueRun(
+  database: SqliteDatabase,
+  id: number,
+  { assistantSessionId, prompt }: RequeuedRun,
+): void {
+  database.run(
+    "UPDATE dispatcher_run SET phase = 'queued', assistant_session_id = ?, prompt = ?, " +
+      "session_file = NULL, started_at = NULL WHERE id = ?",
+    assistantSessionId ?? null,
+    prompt,
+    id,
+  );
 }
 
 /** Adds a pending event; returns its number. */
@@ -449,11 +453,28 @@ export function openWait(database: SqliteDatabase, dispatcherId: string, wait: N
 }
 
 /** The open waits, oldest first. */
-export function listOpenWaits(database: SqliteDatabase, dispatcherId: string): OpenWait[] {
+export function listOpenWaits(database: SqliteDatabase, dispatcherId: string): WaitWithAttempts[] {
+  return listWaits(database, "ended_at IS NULL", dispatcherId);
+}
+
+/** The waits opened since that date, open or ended, oldest first. */
+export function listWaitsSince(
+  database: SqliteDatabase,
+  dispatcherId: string,
+  since: Date,
+): WaitWithAttempts[] {
+  return listWaits(database, "started_at >= ?", dispatcherId, formatStoreTimestamp(since));
+}
+
+function listWaits(
+  database: SqliteDatabase,
+  condition: string,
+  ...parameters: string[]
+): WaitWithAttempts[] {
   return database
     .all(
-      "SELECT * FROM dispatcher_wait WHERE dispatcher_id = ? AND ended_at IS NULL ORDER BY id",
-      dispatcherId,
+      `SELECT * FROM dispatcher_wait WHERE dispatcher_id = ? AND ${condition} ORDER BY id`,
+      ...parameters,
     )
     .map(toWaitRow)
     .map((wait) => ({ ...wait, attempts: listAttempts(database, wait.id) }));
@@ -482,6 +503,21 @@ function listAttempts(database: SqliteDatabase, waitId: number): AttemptRow[] {
   return database
     .all("SELECT * FROM dispatcher_attempt WHERE wait_id = ? ORDER BY id", waitId)
     .map(toAttemptRow);
+}
+
+/** The last attempt at a turn that a wait recorded, whether the wait is open or ended. */
+export function findLastTurnAttempt(
+  database: SqliteDatabase,
+  dispatcherId: string,
+): AttemptRow | undefined {
+  return mapRow(
+    database.get(
+      "SELECT * FROM dispatcher_attempt WHERE kind = 'turn' AND wait_id IN " +
+        "(SELECT id FROM dispatcher_wait WHERE dispatcher_id = ?) ORDER BY id DESC LIMIT 1",
+      dispatcherId,
+    ),
+    toAttemptRow,
+  );
 }
 
 /** Plans the next attempt of a wait, with the reset that the harness last announced. */

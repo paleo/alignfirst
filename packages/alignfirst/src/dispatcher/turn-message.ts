@@ -10,9 +10,9 @@ import { displayPath } from "../format.js";
 import {
   type AttemptResult,
   type EventRow,
-  type NewRun,
   REPORTED_OUTCOMES,
   type ReportedOutcome,
+  type RequeuedRun,
   type RunEnd,
   type RunRow,
 } from "./dispatcher-store.js";
@@ -134,24 +134,22 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
 }
 
 /**
- * The run that takes up one that a usage limit refused. A run refused before any response of the
- * model did nothing, and its native conversation may not exist: it starts again unchanged. Any
- * other run resumes its session.
+ * How a run that a usage limit refused starts again. A run refused before any response of the model
+ * did nothing, and its native conversation may not exist: it starts again unchanged. Any other run
+ * resumes its session.
  */
-export function takeUpRun(form: string, run: RunRow, { frontmatter }: ReconciledSession): NewRun {
-  const { dispatcherSessionId, ticket, profile, resolvedProfile, model, resolvedModel } = run;
-  const next = { dispatcherSessionId, ticket, profile, resolvedProfile, model, resolvedModel };
-  const options = { ...next, effort: run.effort, meta: run.meta };
-  const sessionId = frontmatter.sessionId ?? undefined;
-  if (sessionId === undefined || hasMeasuredNoResponse(frontmatter)) {
-    const resume = run.resumed ? run.assistantSessionId : undefined;
-    return { ...options, prompt: run.prompt, resume };
-  }
-  return { ...options, prompt: composeResumeMessage(form), resume: sessionId };
+export function takeUpRun(
+  form: string,
+  run: RunRow,
+  { frontmatter }: ReconciledSession,
+): RequeuedRun {
+  const { sessionId } = frontmatter;
+  if (sessionId === null || hasMeasuredNoResponse(frontmatter)) return run;
+  return { assistantSessionId: sessionId, prompt: composeResumeMessage(form) };
 }
 
-// A harness that measures the context of each response has measured none. One that never measures
-// it gives the reason, and its run may have worked.
+// A harness that measures the context of each response has measured none. One that gives a reason
+// tells nothing, and its run may have worked.
 function hasMeasuredNoResponse({ contextTokens, contextTokensError }: SessionFrontmatter): boolean {
   return contextTokens === null && contextTokensError === null;
 }
@@ -179,6 +177,19 @@ export function describeFailure({ frontmatter, result }: SessionCompletion): str
 export function describeExit(exitReason: string | null, limit: string | undefined): string {
   const reason = `exit reason ${exitReason ?? "unknown"}`;
   return limit === undefined ? reason : `${reason}: ${limit}`;
+}
+
+/** The end of a held run whose usage limit outlasted the probes. `reason` is the last refusal. */
+export function describeAbandonedRun(run: RunRow, reason: string): RunEnd {
+  return {
+    outcome: "failed",
+    assistantSessionId: undefined,
+    event: [
+      `${nameRun(run)} ended with the outcome failed: the wait for its usage limit was given up.`,
+      `Last attempt: ${reason}`,
+      `Session: ${run.assistantSessionId ?? "none"}`,
+    ].join("\n"),
+  };
 }
 
 function nameRun({ id, ticket }: RunRow): string {

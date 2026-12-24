@@ -108,9 +108,8 @@ it.each<[string, Partial<RunRow>, Partial<SessionFrontmatter>, string | undefine
     { ...RUN, ...run },
     { ...refused, frontmatter: { ...refused.frontmatter, ...frontmatter } },
   );
-  expect(next.resume).toBe(resume);
+  expect(next.assistantSessionId).toBe(resume);
   expect(next.prompt === RUN.prompt).toBe(keepsItsMessage);
-  expect(next).toMatchObject({ ticket: "7", dispatcherSessionId: 1 });
 });
 
 // Provider output may hold a credential, and the dispatcher writes on a board.

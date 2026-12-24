@@ -15,6 +15,9 @@ const PROBES: readonly ProbePhase[] = [
 ];
 /** A reset by hand may come before the announced one, which gets a probe of its own. */
 const AFTER_RESET_MS = 2 * MINUTE_MS;
+/** The waits of a pair, opened over the period, that no probe confirmed before the doubt. */
+const MAX_UNCONFIRMED_WAITS = 3;
+export const DOUBT_PERIOD_MS = DAY_MS;
 
 interface ProbePhase {
   every: number;
@@ -22,7 +25,7 @@ interface ProbePhase {
   until: number;
 }
 
-type Attempt = Pick<AttemptRow, "result">;
+type Attempt = Pick<AttemptRow, "kind" | "result">;
 
 /** What tells the state of an open wait. */
 export interface WaitState extends RunTarget {
@@ -95,8 +98,13 @@ function nextScheduled(elapsed: number): number | undefined {
  * Whether a wait holds back the turn and the queued runs on its profile and model: a usage limit
  * refuses them, and no probe has found it lifted.
  */
-export function isBlocking({ cause, attempts }: Pick<WaitState, "cause" | "attempts">): boolean {
-  return cause === "usage_limit" && attempts.at(-1)?.result !== "passed";
+export function isBlocking(wait: Pick<WaitState, "cause" | "attempts">): boolean {
+  return wait.cause === "usage_limit" && !isLifted(wait);
+}
+
+/** Whether a probe has found a usage limit lifted. */
+export function isLifted({ cause, attempts }: Pick<WaitState, "cause" | "attempts">): boolean {
+  return cause === "usage_limit" && attempts.at(-1)?.result === "passed";
 }
 
 /** Whether a usage limit holds back what runs on `target`. `waits` are the open ones. */
@@ -105,16 +113,39 @@ export function isHeldBack(waits: WaitState[], target: RunTarget): boolean {
   return limit !== undefined && isBlocking(limit);
 }
 
+/**
+ * Whether a new refusal of `target` may be something else than a usage limit, such as a failure
+ * wrongly classified: the last refusals came back, and no probe met a limit. `recent` are the waits
+ * opened over `DOUBT_PERIOD_MS`, oldest first, ended or not.
+ */
+export function isDoubtful(recent: WaitState[], target: RunTarget): boolean {
+  const last = recent
+    .filter((wait) => isWaitOf(wait, "usage_limit", target))
+    .slice(-MAX_UNCONFIRMED_WAITS);
+  return last.length === MAX_UNCONFIRMED_WAITS && last.every(isUnconfirmed);
+}
+
+function isUnconfirmed({ attempts }: WaitState): boolean {
+  const results = attempts.filter(({ kind }) => kind === "probe").map(({ result }) => result);
+  return results.includes("passed") && !results.includes("refused");
+}
+
 /** The wait of that cause among the open ones: for a usage limit, the one that refuses `target`. */
 export function findWait<T extends WaitState>(
   waits: T[],
   cause: WaitCause,
-  target?: RunTarget,
+  target: Partial<RunTarget> = {},
 ): T | undefined {
-  return waits.find(
-    (wait) =>
-      wait.cause === cause && wait.profile === target?.profile && wait.model === target?.model,
-  );
+  return waits.find((wait) => isWaitOf(wait, cause, target));
+}
+
+function isWaitOf(wait: WaitState, cause: WaitCause, target: Partial<RunTarget>): boolean {
+  return wait.cause === cause && isSameTarget(wait, target);
+}
+
+/** Whether both are the same profile and model: a usage limit refuses them together. */
+export function isSameTarget(a: Partial<RunTarget>, b: Partial<RunTarget>): boolean {
+  return a.profile === b.profile && a.model === b.model;
 }
 
 /** What a run of an assistant runs on. */

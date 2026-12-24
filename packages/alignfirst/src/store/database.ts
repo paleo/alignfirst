@@ -83,6 +83,8 @@ const MIGRATIONS: readonly string[] = [
     dispatcher_id   TEXT NOT NULL REFERENCES dispatcher (id),
     cause           TEXT NOT NULL,
     reason          TEXT NOT NULL,
+    profile         TEXT,
+    model           TEXT,
     resets_at       TIMESTAMP,
     next_attempt_at TIMESTAMP,
     end_reason      TEXT,
@@ -97,11 +99,10 @@ const MIGRATIONS: readonly string[] = [
     result       TEXT NOT NULL,
     reason       TEXT,
     attempted_at TIMESTAMP NOT NULL
-  );`,
-  `ALTER TABLE dispatcher_run ADD COLUMN resolved_profile TEXT;
-  ALTER TABLE dispatcher_wait ADD COLUMN profile TEXT;`,
-  `ALTER TABLE dispatcher_run ADD COLUMN resolved_model TEXT;
-  ALTER TABLE dispatcher_wait ADD COLUMN model TEXT;`,
+  );
+
+  ALTER TABLE dispatcher_run ADD COLUMN resolved_profile TEXT;
+  ALTER TABLE dispatcher_run ADD COLUMN resolved_model TEXT;`,
 ];
 const BUSY_TIMEOUT_MS = 5000;
 // The UTC text of SQLite's `CURRENT_TIMESTAMP`.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { AttemptResult, WaitRow } from "../../src/dispatcher/dispatcher-store.js";
+import type { AttemptKind, AttemptResult, WaitRow } from "../../src/dispatcher/dispatcher-store.js";
 import {
+  isDoubtful,
   isHeldBack,
   isRetried,
   nextAttempt,
@@ -105,6 +106,33 @@ describe("a queued run", () => {
   });
 });
 
+// A failure wrongly classified as a limit would otherwise run again and again, in silence.
+describe("a refusal", () => {
+  const limit = { profile: "a", model: "large" };
+  const lifted: AttemptResult[] = ["refused", "passed"];
+  it.each<[string, AttemptResult[][], Partial<WaitState>, boolean]>([
+    ["is doubted once three limits in a row met no probe", [lifted, lifted, lifted], {}, true],
+    ["is believed after two of them", [lifted, lifted], {}, false],
+    // The limit was real.
+    [
+      "is believed when a probe met one of them",
+      [lifted, ["refused", "refused", "passed"], lifted],
+      {},
+      false,
+    ],
+    // Several runs are refused together: they share the open wait.
+    ["is believed while a wait blocks", [lifted, lifted, ["refused"]], {}, false],
+    ["is believed after limits of another model", [lifted, lifted, lifted], { model: "s" }, false],
+  ])("%s", (_name, waits, other, expected) => {
+    const open = { ...waitOf("usage_limit"), nextAttemptAt: undefined, ...limit, ...other };
+    const recent = waits.map(([refusal, ...probes]) => ({
+      ...open,
+      attempts: [...results(refusal), ...attemptsOf("probe", ...probes)],
+    }));
+    expect(isDoubtful(recent, limit)).toBe(expected);
+  });
+});
+
 /** The probe that follows a refusal `refusedAfter` milliseconds after the start. */
 function nextProbe(refusedAfter: number, resetsAt?: Date): Date | undefined {
   return nextAttempt(waitOf("usage_limit", resetsAt), results("refused"), T0 + refusedAfter);
@@ -117,8 +145,12 @@ function waitOf(
   return { cause, startedAt: new Date(T0), resetsAt };
 }
 
-function results(...attempts: AttemptResult[]): { result: AttemptResult }[] {
-  return attempts.map((result) => ({ result }));
+function results(...attempts: AttemptResult[]): WaitState["attempts"] {
+  return attemptsOf("turn", ...attempts);
+}
+
+function attemptsOf(kind: AttemptKind, ...attempts: AttemptResult[]): WaitState["attempts"] {
+  return attempts.map((result) => ({ kind, result }));
 }
 
 function since(date: Date | undefined, origin = T0): number | undefined {
