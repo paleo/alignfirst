@@ -92,10 +92,10 @@ pair with one short prompt, outside any session:
   - every week up to 35 days;
   - 2 minutes after the reset that the coding agent announces as data, which Claude Code does.
 A probe that fails for another reason is retried after 1, 5 and 15 minutes. After the last probe,
-run ends when the limit holds the turn. Otherwise, the held assistants fail, and the dispatcher is
-told. A refusal that comes back again and again, although the probes pass, counts as a plain
-failure: a turn is retried as above, and the dispatcher is told of an assistant. The wait outlasts
-run: the next run starts with a probe.
+run ends when the limit holds the turn. Otherwise, the held assistants end as failed, and the
+dispatcher gets their events. A refusal that keeps coming back while the probes pass counts as a
+plain failure: a turn is retried as above, and an assistant ends as failed. The wait outlasts run:
+the next run starts with a probe.
 
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session with the path of its log, its open waits with
@@ -108,8 +108,8 @@ logs prints the last ${DEFAULT_LOG_LINES} lines of the log of the current sessio
 another session, by the number that status and stats print, and --lines another number of lines.
 
 A terminal, a cron and an interactive coding-agent session may run every command, and an OpenClaw
-session every one but run. A dispatcher session gets status, stats and logs. An assistant on a ticket
-and a coding agent launched by \`${form} code\` get none.
+session every one but run. A dispatcher session gets status, stats and logs. An assistant on a
+ticket and a coding agent launched by \`${form} code\` get none.
 `;
 }
 

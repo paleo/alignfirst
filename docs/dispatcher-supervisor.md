@@ -35,9 +35,9 @@ flowchart TD
 
 **End, stop and crash.** The supervisor ends on the outcome `done` or `failed` of a turn, on a [failed turn](dispatcher-waits.md) that it does not retry, or on a signal. It stops its children through the engine's own [termination](assistant-coding-sessions.md#termination). Each assistant that it interrupts leaves an event, so the next `dispatcher run` can resume it. The children are detached, so they outlive a supervisor that is killed. The next `dispatcher run` finds them through the session records and stops them before it opens a session (`crash-repair.ts`). Otherwise, two dispatchers under one ID would act on the same tickets.
 
-**Closed terminal.** `SIGHUP` stops the supervisor as Ctrl+C does. `nohup` alone does not prevent it, since Node.js drops the ignored signal at its start. A long run belongs in a service, such as a systemd unit with `--profile`, or in `tmux`.
-
 A pid read from disk may belong to an unrelated process by then. `dispatcher stop` and the crash repair signal it only when the start time recorded with it proves its identity. When a start time is unknown, they refuse, and name the file or directory to delete if the process is unrelated.
+
+**Closed terminal.** `SIGHUP` stops the supervisor as Ctrl+C does. `nohup` does not prevent it, since the supervisor handles the signal. A long run belongs in a service, such as a systemd unit with `--profile`, or in `tmux`.
 
 ## Log
 
@@ -73,7 +73,7 @@ A usage limit was simulated by hand on the same day, on the commit `fc86217e`, w
 - **Probe:** its private directory, a probe that cannot start until the settings are repaired, and a turn that fails right after a probe that passed.
 - **Supervisor:** `dispatcher stop`, then `SIGKILL`, during one wait. The schedule stayed, and each held run started once.
 
-That commit predates the [bound on false limits](dispatcher-waits.md#giving-up) and the return of a refused run under its own number.
+Four scenarios ran on the commit `7dcb4517`, with the same wrapper: the full outage again, a second limit right after an unlock, a `SIGKILL` of the supervisor right before a refusal, and a false limit. Each refused run returned to the queue under its own number, and the second limit got a wait and a schedule of its own. The crash repair queued the refused run again without an event. The fourth refusal of the false limit reached the dispatcher as a failure. That commit predates the stop on a closed terminal, and the confirmation of a limit by its announced reset ([Doubted Limit](dispatcher-waits.md#doubted-limit)).
 
 On a fake harness, `test/e2e/dispatcher.test.ts` also covers a crash of the supervisor, a compaction and the [waits](dispatcher-waits.md). One turn met a real limit, the 5-hour one of Claude Code 2.1.358, on the commit `fc86217e`. Refused before any response, it was recorded with `exitReason: usage_limit`, the announced reset and no context size, and it opened the wait of its pair. The test stopped there. No live run shows a restart after a real limit, nor what a harness does with its background tasks when a limit refuses it.
 

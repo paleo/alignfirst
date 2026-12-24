@@ -23,7 +23,7 @@ These failures get no retry, and end the supervisor:
 
 ## Usage Limit
 
-A usage limit refuses a profile and a model together. A weekly limit of one model leaves the other models of the account, and another profile is another account. The **pair** of a turn or of an assistant run is the profile and the model that it runs on. A turn or a run that ends with [`exitReason: usage_limit`](assistant-coding-sessions.md#usage-limit) is refused: it opens the wait of its pair, or joins the one that blocks it. Several waits may be open, beside the retries of a failed turn. A limit of the whole account opens one per model in use, each after a refusal of its own.
+A usage limit refuses a profile and a model together. A weekly limit of one model leaves the other models of the account, and another profile may be another account. The **pair** of a turn or of an assistant run is the profile and the model that it runs on. A turn or a run that ends with [`exitReason: usage_limit`](assistant-coding-sessions.md#usage-limit) is refused: it opens the wait of its pair, or joins the one that blocks it. Several waits may be open, beside the retries of a failed turn. A limit of the whole account opens one per model in use, each after a refusal of its own.
 
 The pair of a run is stored when it is queued (`resolved_profile`, `resolved_model`). The pair of the turns comes from the options of `dispatcher run`, resolved once at its start.
 
@@ -43,7 +43,7 @@ The pair of a run is stored when it is queued (`resolved_profile`, `resolved_mod
 | --- | --- |
 | Up to 5 hours | Every 15 minutes |
 | Up to 7 days | Every 6 hours |
-| Up to 35 days | Every week, then the supervisor [gives up](#giving-up) |
+| Up to 35 days | Every week, then the wait is [given up](#giving-up) |
 | Whenever the harness announces the reset as data | One more, 2 minutes after it |
 
 The regular probes never wait for the announced reset: the user may reset a quota by hand before it, away from the machine.
@@ -69,7 +69,11 @@ After the last probe, what follows depends on the pair:
 - **The pair of the turns.** The supervisor ends, since the dispatcher cannot work.
 - **Another pair.** The queued runs on it fail, each with an event that quotes the last attempt. The supervisor goes on.
 
-A refusal may also be no limit at all, such as a failure wrongly classified. Its probes pass, and the run would start again for ever. `isDoubtful` (`src/dispatcher/turn-wait.ts`) therefore looks at the last three waits of the pair. When they opened within a day and nothing confirmed a limit, the next refusal counts as a plain failure. A refused probe confirms it, and so does an announced reset that came before the probe that passed. The dispatcher receives the end of the run as an event, and a turn gets the [retries of a failed turn](#failed-turns). Three resets by hand within a day, each before the first probe, look the same.
+### Doubted Limit
+
+A refusal may be no limit at all, such as a failure wrongly classified. Its probes pass, and the run would start again for ever. `isDoubtful` (`src/dispatcher/turn-wait.ts`) therefore reads the last three waits of the pair. When they opened within a day and nothing confirmed a limit, the next refusal counts as a plain failure: a run ends with an event, and a turn gets the [retries of a failed turn](#failed-turns).
+
+Two facts confirm a limit: a refused probe, and an announced reset that came before the probe that passed. Three resets by hand within a day, each before the first probe and before the announced reset, therefore look like a false limit.
 
 ### What Restarts After the Limit
 

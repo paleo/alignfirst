@@ -127,7 +127,9 @@ The assistant waits on a ticket, a pull request or its CI through a watch, which
 
 A dispatcher works on several tickets at once: a list, the children of an epic or the ready tickets of the tracker. It hands each ticket to an assistant of its own, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation. The dispatcher asks you on the ticket board, and can dispatch tickets of several projects from the repository where it starts.
 
-Start it in the project with `alignfirst dispatcher run --message "<your request>"`, which supervises it in the foreground. Without a message, its scope is the tracker. In a terminal, outside any coding agent, add `--profile <name>`: the profile of `~/.alignfirst/settings.json` that the dispatcher runs on. A closed terminal stops it, even under `nohup`: a long run belongs in a service, such as a systemd unit with `--profile`, or in `tmux`. The project needs a `dispatcher` section in its `alignfirst.json`: see `alignfirst setup guide assistant-project`.
+Start it in the project with `alignfirst dispatcher run --message "<your request>"`, which supervises it in the foreground. Without a message, its scope is the tracker. In a terminal, outside any coding agent, add `--profile <name>`: the profile of `~/.alignfirst/settings.json` that the dispatcher runs on. The project needs a `dispatcher` section in its `alignfirst.json`: see `alignfirst setup guide assistant-project`.
+
+It retries a failed turn, and waits out a usage limit: the dispatcher and its assistants restart by themselves once the limit is lifted. A closed terminal stops it, even under `nohup`, so a long run belongs in a service, such as a systemd unit with `--profile`, or in `tmux`.
 
 ## Set up a project (with your agent)
 

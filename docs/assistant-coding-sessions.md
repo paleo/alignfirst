@@ -116,7 +116,7 @@ A limit that neither evidence gives ends as a plain `error`. The same wording ma
 
 Two cases of Claude Code were read in its binary and are not verified:
 
-- **Extra usage.** The event carries `isUsingOverage`, which the adapter ignores. If its status stays `rejected` while requests pass on extra usage, any failure of such a run seals as `usage_limit`.
+- **Extra usage.** The event carries `isUsingOverage`, which the adapter ignores. If its status stays `rejected` while requests pass on extra usage, any failure of such a run seals as `usage_limit`. The dispatcher supervisor [doubts](dispatcher-waits.md#doubted-limit) a limit that keeps coming back.
 - **Two wordings.** "You're out of extra usage" and "Usage limit reached" escape the pattern.
 
 ## Coding Agents
