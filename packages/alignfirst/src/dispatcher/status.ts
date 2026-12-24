@@ -1,15 +1,7 @@
-import { readMachineId } from "../code/machine-id.js";
-import {
-  currentSessionPath,
-  listSessionRecords,
-  readCompletion,
-  type SessionFrontmatter,
-  type SessionRecord,
-} from "../code/session-file.js";
+import { currentSessionPath } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { formatLocalTimestamp } from "../format.js";
 import { liveLockHolder } from "../pid-lock.js";
-import { resolveProjectLayout } from "../project-layout.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
@@ -36,7 +28,6 @@ import {
 } from "./dispatcher-store.js";
 import { findSessionLog } from "./session-log.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
-import { describeFailure } from "./turn-message.js";
 import { describeHold, describeWait, isHeldBack, runTarget, type WaitState } from "./turn-wait.js";
 
 /** The attempts of a wait that the text of the status lists. */
@@ -50,8 +41,6 @@ export interface DispatcherStatus {
   supervisorPid: number | null;
   /** The open session, else the last one; null before the first turn. */
   session: SessionStatus | null;
-  /** The running turn, else the last one; null when no session record can be read. */
-  lastTurn: TurnStatus | null;
   /** The open waits: the retry of a failed turn, and one for each usage limit. */
   waits: WaitStatus[];
   /** The latest run of each ticket of the loop. */
@@ -75,16 +64,6 @@ export interface SessionStatus {
   endedAt: Date | null;
   /** The path of its log; null without one. */
   log: string | null;
-}
-
-export interface TurnStatus {
-  status: SessionFrontmatter["status"];
-  startedAt: Date;
-  /** Null for a running turn. */
-  endedAt: Date | null;
-  /** Null unless the turn failed. */
-  failure: string | null;
-  sessionFile: string;
 }
 
 /** A wait as the supervisor recorded it. */
@@ -151,7 +130,6 @@ export async function showStatus(ctx: CommandContext, json: boolean): Promise<vo
 function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherStatus {
   const { id, startPath } = requireDispatcher(ctx, database);
   const session = findLastSession(database, id);
-  const lastTurn = listTurns(ctx, id, startPath).at(0);
   const waits = listOpenWaits(database, id);
   const toStatus = (run: RunRow) =>
     toRunStatus(run, run.phase === "queued" && isHeldBack(waits, runTarget(run)));
@@ -160,7 +138,6 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
     startPath,
     supervisorPid: supervisorPid(ctx, id) ?? null,
     session: session === undefined ? null : toSessionStatus(ctx, session),
-    lastTurn: lastTurn === undefined ? null : toTurnStatus(lastTurn),
     waits: waits.map(toWaitStatus),
     tickets: listLatestLoopRuns(database, id).map(toStatus),
     queuedRuns: listRunsInPhase(database, id, "queued").map(toStatus),
@@ -172,30 +149,6 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
 
 function supervisorPid(ctx: CommandContext, dispatcherId: string): number | undefined {
   return liveLockHolder(dispatcherLockPath(ctx.home, dispatcherId))?.pid;
-}
-
-/** The session records of the turns, newest first. */
-function listTurns(ctx: CommandContext, dispatcherId: string, startPath: string): SessionRecord[] {
-  try {
-    const { path } = resolveProjectLayout(startPath, ctx.home).locations._sessions;
-    return listSessionRecords(path, readMachineId(ctx.home))
-      .filter(({ frontmatter }) => frontmatter.assistantId === dispatcherId)
-      .sort((a, b) => b.frontmatter.startedAt.localeCompare(a.frontmatter.startedAt));
-  } catch {
-    // Such as an invalid settings file: the rest of the status does not depend on it.
-    return [];
-  }
-}
-
-function toTurnStatus({ path, frontmatter }: SessionRecord): TurnStatus {
-  const { status, startedAt, endedAt } = frontmatter;
-  return {
-    status,
-    startedAt: new Date(startedAt),
-    endedAt: endedAt === null ? null : new Date(endedAt),
-    failure: status === "failed" ? describeFailure(readCompletion(path)) : null,
-    sessionFile: path,
-  };
 }
 
 function toWaitStatus(wait: OpenWait): WaitStatus {
@@ -254,16 +207,15 @@ function toEventStatus({ id, kind, body, createdAt }: EventRow): EventStatus {
 }
 
 function renderStatus(status: DispatcherStatus, form: string): string {
-  const { id, startPath, supervisorPid: pid, session, lastTurn, messages } = status;
+  const { id, startPath, supervisorPid: pid, session, messages } = status;
   // A supervisor that was killed left its attempts planned.
-  const unplanned = pid === null ? `at the next \`${form} dispatcher run\`` : "now";
+  const unplanned = pid === null ? `at the next \`${form} dispatcher run\`` : "due";
   const waits = status.waits.map((wait) => toWaitState(wait, pid !== null));
   const lines = [
     `Dispatcher ${id} of ${startPath}`,
     pid === null ? "Supervisor: not running" : `Supervisor: running, pid ${pid}`,
     `Session: ${session === null ? "none" : describeSession(session)}`,
     `Log: ${session?.log ?? "none"}`,
-    `Last turn: ${lastTurn === null ? "no record" : describeTurn(lastTurn)}`,
     ...waits.flatMap((wait, index) => renderWait(wait, status.waits[index], unplanned)),
     ...section("Tickets", status.tickets.map(describeTicket)),
     ...section("Queued runs", status.queuedRuns.map(describeQueuedRun)),
@@ -286,16 +238,6 @@ function describeSession(session: SessionStatus): string {
     session.endReason === null ? "open" : `ended: ${session.endReason}`,
     `turns: ${session.turns}`,
     `contextTokens: ${session.contextTokens ?? "unknown"}`,
-  ].join(", ");
-}
-
-function describeTurn({ status, startedAt, endedAt, failure, sessionFile }: TurnStatus): string {
-  return [
-    endedAt === null
-      ? `${status} since ${formatLocalTimestamp(startedAt)}`
-      : `${status} at ${formatLocalTimestamp(endedAt)}`,
-    ...(failure === null ? [] : [failure]),
-    sessionFile,
   ].join(", ");
 }
 

@@ -135,8 +135,8 @@ export function describeTarget({ profile, model }: RunTarget): string {
 /** An open wait, as `dispatcher run` and `dispatcher status` print it. */
 export function describeWait(
   wait: WaitState,
-  /** When the next attempt comes, for a wait that plans none. */
-  unplanned = "now",
+  /** When the next attempt comes, for a wait that plans none: it runs, or a usage limit holds it. */
+  unplanned = "due",
 ): string {
   const { cause, attempts, resetsAt, nextAttemptAt } = wait;
   const next =

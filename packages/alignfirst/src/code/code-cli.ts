@@ -1219,10 +1219,15 @@ async function runRecordedSession(run: RecordedRun): Promise<number> {
     return EXIT_AUTH_REQUIRED;
   }
   if (result.status === "succeeded") return 0;
+  // A usage limit tells nothing of the conversation.
+  const hint =
+    args.resume === undefined || result.exitReason === "usage_limit"
+      ? ""
+      : " Check that the native conversation exists in this configuration; select the correct --profile or start a new session. No account fallback was attempted.";
   writeFailureDiagnostic(
     ctx,
     completedPath,
-    `${nativeContext(code)}: ${failureDiagnostic(agent, result.result)}${args.resume === undefined ? "" : " Check that the native conversation exists in this configuration; select the correct --profile or start a new session. No account fallback was attempted."}`,
+    `${nativeContext(code)}: ${failureDiagnostic(agent, result.result)}${hint}`,
   );
   return 1;
 }

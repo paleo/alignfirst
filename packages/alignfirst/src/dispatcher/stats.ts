@@ -101,7 +101,7 @@ function renderSession(stats: LoggedSessionStats): string {
     `  Tickets handled entirely: ${renderList(stats.entireTickets)}`,
     `  Tickets handled partially: ${renderList(stats.partialTickets)}`,
     `  Assistant sessions started: ${renderList(stats.startedAssistants)}`,
-    `  Assistant sessions resumed: ${renderList(stats.resumedAssistants)}`,
+    `  Assistant sessions started earlier and resumed: ${renderList(stats.resumedAssistants)}`,
     `  Average resumes per assistant session: ${averageResumes === null ? "none" : averageResumes.toFixed(1)}`,
     "",
   ].join("\n");
