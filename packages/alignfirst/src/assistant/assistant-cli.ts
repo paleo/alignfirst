@@ -90,7 +90,7 @@ turn ends, which kills the background runs an assistant depends on.
 The environment of the assistant carries ${ASSISTANT_ID_VARIABLE}, its identity, and
 ${DISPATCHER_VARIABLE}=1 for a dispatcher: the CLI knows the role of a session from them. Only
 \`${ctx.form} dispatcher run\` starts a dispatcher. new and resume are refused to a coding agent
-launched by \`${ctx.form} code\`, to an assistant that is no dispatcher, and under OpenClaw.
+launched by \`${ctx.form} code\`, to an assistant started by new, and under OpenClaw.
 
 The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.
@@ -103,7 +103,7 @@ selection order.
 
 Global assistant instructions (optional): ~/.alignfirst/ASSISTANTS.md. \`${ctx.form} assistant guide\`
 prints them at the end of the entry guide. When ~/.alignfirst/ASSISTANTS.<profile>.md holds text,
-it replaces that file for the sessions of the assistant's own profile. Without such a profile, or
-when several describe the session, ASSISTANTS.md applies.
+it replaces that file for the sessions whose assistant's profile is <profile>. A session that no
+profile describes, or that several do, gets ASSISTANTS.md.
 `;
 }

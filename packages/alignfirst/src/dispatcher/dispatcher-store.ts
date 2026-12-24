@@ -452,6 +452,6 @@ function oneOf<T extends string>(values: readonly T[]): ColumnReader<T> {
 
 function unreadable(row: StoreRow, column: string): never {
   throw new Error(
-    `Error: the store holds an unreadable ${column} in the dispatcher row ${row.id}.`,
+    `Error: the assistant store holds an unreadable ${column} in the dispatcher row ${row.id}.`,
   );
 }

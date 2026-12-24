@@ -68,7 +68,7 @@ flowchart TD
 
 **Loop and sessions.** A loop runs from a request to an `Outcome: done`, over one or several dispatcher sessions. A turn resumes the open session. When its context has outgrown `maxContextTokens`, the next turn opens a fresh one. No summary is carried over: the first message of the fresh session names `dispatcher status`, which gives the state and the messages of the loop.
 
-**Events.** The end of an assistant, a watch event and a message are rows of the store, pending until a turn that carried them succeeds. A turn cut short leaves them to the next one, so an event is delivered at least once.
+**Events.** The end of an assistant, a watch event and a message are rows of the assistant store, pending until a turn that carried them succeeds. A turn cut short leaves them to the next one, so an event is delivered at least once.
 
 **Queue.** A dispatcher session never starts an assistant itself. `assistant new` and `resume` check the request in its session, so the dispatcher gets a refusal at once, and queue it with its run options. The supervisor starts it within `maxParallelAssistants`, and never runs two of one assistant session together. The engine checks the options again in the child: a refusal there comes back as an event.
 

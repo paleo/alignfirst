@@ -384,7 +384,8 @@ function sessionOfNextTurn(supervisor: Supervisor): SessionRow {
   }
   const id = openSession(database, dispatcherId, options.profile);
   const session = readSession(database, id);
-  if (session === undefined) throw new Error(`the store lost the dispatcher session ${id}`);
+  if (session === undefined)
+    throw new Error(`the assistant store lost the dispatcher session ${id}`);
   return session;
 }
 

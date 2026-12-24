@@ -20,7 +20,7 @@ It is titled `# Assistant Guide`. It contains the confirmed daily development co
 
 Local installation goes in the README, with public URLs when services exist. Tool-specific lifecycle hooks stay in the tool's configuration.
 
-The guide is optional. Run `{{CMD}} assistant context` from the selected worktree to read it. The command prints the project guidance, the assistant settings, the tracker if configured and, for a dispatcher only, the dispatcher settings, then the guide in an `<assistant-instructions scope="project">` block that carries its absolute path. A missing or blank guide leaves the guidance alone. A guide path that a symbolic link leads out of its root makes the command fail, even before the file exists.
+The guide is optional. Run `{{CMD}} assistant context` from the selected worktree to read it. The command prints the project guidance, the assistant settings, the tracker if configured, the dispatcher settings for a dispatcher, then the guide in an `<assistant-instructions scope="project">` block that carries its absolute path. A missing or blank guide leaves the guidance alone. A guide path that a symbolic link leads out of its root makes the command fail, even before the file exists.
 
 The deprecated `assistantInstructionsFile` property of `alignfirst.json` names a guide under another name. To remove it, follow "Rename the Assistant Guide" in `{{CMD}} setup guide upgrade`.
 
@@ -76,7 +76,7 @@ Every string is non-blank, and unknown properties are rejected. `{{CMD}} assista
 
 ## Dispatcher Settings
 
-A dispatcher hands tickets to assistants, each on a ticket of its own, and tracks them. It is configured in its start place: the project where it starts, whatever the project of a ticket. The `dispatcher` section of the start place's `alignfirst.json` holds all its settings and policies. A dispatcher reads it in the main worktree. The project of a ticket keeps only its Git and ticket conventions: branches, commits, ticket ID pattern, merge method, CI.
+A dispatcher hands tickets to assistants, each on a ticket of its own, and tracks them. It is configured in its start place: the project where `{{CMD}} dispatcher run` starts it, whatever the project of a ticket. The `dispatcher` section of the start place's `alignfirst.json` holds all its settings and policies. A dispatcher reads it in the main worktree. The project of a ticket keeps only its Git and ticket conventions: branches, commits, ticket ID pattern, merge method, CI.
 
 ```json
 "dispatcher": {
@@ -89,8 +89,6 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 }
 ```
 
-`{{CMD}} dispatcher run`, run in the start place, starts the dispatcher and supervises it in the foreground. `{{CMD}} dispatcher stop` stops it, `status` shows its state, and `send` gives it a message.
-
 No property is required: an empty section lets a dispatcher start. Without the section, none starts. Every string and item is non-blank, and unknown properties are rejected.
 
 | Property | Type | Default | Meaning |
@@ -100,7 +98,7 @@ No property is required: an empty section lets a dispatcher start. Without the s
 | `readyTicket` | string | To do, unassigned, in the current cycle or sprint, not blocked | When a ticket is ready |
 | `deciders` | string | write access to the tracker, or to the repository of a PR/MR | The people whose comments and reviews count as the user's |
 | `signature` | string | none | The text that ends every comment of the dispatcher. A comment that carries it is never a decision |
-| `questionTicket` | string | none | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |
+| `questionTicket` | string | the tracker of the start place | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |
 | `feedbackIssue` | string | no escalation | Where the dispatcher creates the issue of the pending feedback |
 | `orangeFlags` | list of strings | none | Criteria that send a PR/MR to human review, for every ticket, whatever its project. They add to the defaults: a complexity increase, a non-trivial change of the database schema or of a public API or interface |
 | `instructions` | list of strings | none | Any other instruction for the dispatcher |

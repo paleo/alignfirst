@@ -90,7 +90,9 @@ export async function openStoreDatabase(home: string): Promise<SqliteDatabase> {
     mkdirSync(dirname(path), { recursive: true });
     return prepareDatabase(await openSqlite(path));
   } catch (error) {
-    throw new Error(`The store ${path} cannot be used: ${errorMessage(error)}`, { cause: error });
+    throw new Error(`The assistant store ${path} cannot be used: ${errorMessage(error)}`, {
+      cause: error,
+    });
   }
 }
 

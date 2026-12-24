@@ -197,7 +197,8 @@ export async function runAssistantChild(ctx: CommandContext, args: string[]): Pr
   const { values } = parseArgs({ args, options: { run: { type: "string" } }, strict: true });
   const { run, session } = await readRows(ctx, (database) => {
     const found = readRun(database, Number(values.run));
-    if (found === undefined) throw new CliError(`Error: the store holds no run ${values.run}.`);
+    if (found === undefined)
+      throw new CliError(`Error: the assistant store holds no run ${values.run}.`);
     return { run: found, session: requireSession(database, found.dispatcherSessionId) };
   });
   const { model, effort, meta, resumed } = run;
@@ -230,5 +231,5 @@ async function readRows<T>(ctx: CommandContext, read: (database: SqliteDatabase)
 function requireSession(database: SqliteDatabase, id: number | string | undefined): SessionRow {
   const session = readSession(database, Number(id));
   if (session !== undefined) return session;
-  throw new CliError(`Error: the store holds no dispatcher session ${id}.`);
+  throw new CliError(`Error: the assistant store holds no dispatcher session ${id}.`);
 }

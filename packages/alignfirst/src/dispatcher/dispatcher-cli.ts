@@ -69,7 +69,8 @@ stop. It gives the dispatcher a turn when an assistant ends, a watch reports an 
 arrives, and runs the assistants that it queues. The message is the request; without one, the scope
 is the tracker. After a stop or a failure, run continues the loop, and the message joins it. It needs
 a dispatcher section in the alignfirst.json of the start place. --profile, --model and --effort
-select what the dispatcher runs on, as for \`${form} assistant new\`.
+select what the dispatcher runs on, as for \`${form} assistant new\`. In a terminal, outside any
+coding agent, --profile is required.
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session, its tickets, its queued and running
 assistants, its pending events, and the messages it received since its request.

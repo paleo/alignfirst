@@ -100,7 +100,7 @@ To install, configure or upgrade AlignFirst tooling in a project, have the agent
 
 ## Feedback
 
-What surprises you in AlignFirst, in the project's setup or on the machine is a feedback. Read `{{CMD}} feedback list` first. Report a known entry with `{{CMD}} feedback add --same-as <id>`, and a new one with `{{CMD}} feedback add`. `{{CMD}} feedback --help` gives the options.
+Record as feedback what surprises you in AlignFirst, in the project's setup or on the machine. Read `{{CMD}} feedback list` first: `{{CMD}} feedback add --same-as <id>` reports a known entry, `{{CMD}} feedback add` a new one. `{{CMD}} feedback --help` gives the options.
 
 ## Who "the user" is depends on where the instruction lives
 

@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { errorMessage, isNodeError } from "../errors.js";
 
-const SQLITE_RUNTIME_HINT = "The store needs Node.js 22.13 or later, or Bun.";
+const SQLITE_RUNTIME_HINT = "The assistant store needs Node.js 22.13 or later, or Bun.";
 
 // One import per process, so that concurrent opens share one warning filter.
 let nodeSqlite: Promise<typeof DatabaseSync> | undefined;

@@ -53,7 +53,7 @@ function requireOpenSession(ctx: CommandContext, database: SqliteDatabase): Queu
   const dispatcher =
     dispatcherId === undefined ? undefined : readDispatcher(database, dispatcherId);
   if (dispatcher === undefined) {
-    throw new CliError(`Error: the store holds no dispatcher ${dispatcherId}.`);
+    throw new CliError(`Error: the assistant store holds no dispatcher ${dispatcherId}.`);
   }
   const { id, startPath } = dispatcher;
   const session = findOpenSession(database, id);

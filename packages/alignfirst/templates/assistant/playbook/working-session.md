@@ -163,7 +163,7 @@ The configuration report gives `locations.assistantInstructionsFile`, the defaul
 
 The **work-files gate**: complete `{{GUIDE}} work-files-setup` before a project's first work-files operation in the session. A work-files operation is `{{CMD}} sync`, a `{{CMD}} ticket` command, a request capture, a `{{CMD}} code` run or a recording.
 
-The **known-ticket preflight** applies to work on a ticket. As soon as PROJECT_PATH and TICKET_ID are known, and before project work, run `{{CMD}} sync`, then `{{CMD}} ticket {TICKET_ID}` from PROJECT_PATH. The second validates the ID and creates or restores TICKET_DIR before any `{{CMD}} code` session artifact. Stop if either command fails.
+The **known-ticket preflight** applies to work on a ticket. As soon as PROJECT_PATH and TICKET_ID are known, and before project work, run `{{CMD}} sync`, then `{{CMD}} ticket {TICKET_ID}` from PROJECT_PATH. The second command validates the ID, and creates or restores TICKET_DIR before `{{CMD}} code` creates session artifacts. Stop if either command fails.
 
 TICKET_DIR lies in the work-files directory, `.plans/`, which may live in the project's companion. Use TICKET_DIR exactly as `{{CMD}} ticket` prints it, resolved from PROJECT_PATH when relative.
 

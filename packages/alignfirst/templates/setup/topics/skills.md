@@ -6,7 +6,7 @@ When preparing a project for an assistant, skip the skills and the global bootst
 
 ## The skills
 
-The command skills are the nine protocol skills and `alassistant`. They carry `disable-model-invocation: true`: only a human invokes them. `alassistant` alone is a complete setup too.
+The command skills are the nine protocol skills and `alassistant`. They carry `disable-model-invocation: true`: only a human invokes them. `alassistant` may be installed alone: `{{CMD}} doctor` then asks for no other skill.
 
 - `alspec`, `alplan`, `al`, `almerge`, `alreview` and `aldescription` select one protocol each.
 - `alcatchup` loads the ticket history. `alcatchupaad` and `alcatchupspec` load it before starting AAD or a specification.

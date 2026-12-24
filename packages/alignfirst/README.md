@@ -90,7 +90,7 @@ AlignFirst stores the work files of a ticket, such as specifications, plans and 
 
 Autonomous software development. You say what you want; the assistant drives the coding agents and brings you the decisions. See the [product page](https://alignfirst.paroi.tech/assistant) for an overview.
 
-The `assistant`, `code`, `feedback`, `project` and `watch` commands of the CLI serve the assistant: it runs them for you. The store of the CLI, `~/.alignfirst/assistant.store.sqlite`, needs Node.js 22.13 or later, or Bun. It keeps the model lists, the quota readings, the feedback and the state of the dispatchers.
+The `assistant`, `code`, `feedback`, `project` and `watch` commands of the CLI serve the assistant: it runs them for you. The assistant store, `~/.alignfirst/assistant.store.sqlite`, keeps the model lists, the quota readings, the feedback and the state of the dispatchers. It needs Node.js 22.13 or later, or Bun.
 
 ### In a Coding Agent
 
@@ -127,7 +127,7 @@ The assistant waits on a ticket, a pull request or its CI through a watch, which
 
 A dispatcher works on several tickets at once: a list, the children of an epic or the ready tickets of the tracker. It hands each ticket to an assistant of its own, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation. The dispatcher asks you on the ticket board, and can dispatch tickets of several projects from the repository where it starts.
 
-Start it in the project with `alignfirst dispatcher run --message "<your request>"`, which supervises it in the foreground. Without a message, its scope is the tracker. The project needs a `dispatcher` section in its `alignfirst.json`: see `alignfirst setup guide assistant-project`.
+Start it in the project with `alignfirst dispatcher run --message "<your request>"`, which supervises it in the foreground. Without a message, its scope is the tracker. In a terminal, outside any coding agent, add `--profile <name>`: the profile of `~/.alignfirst/settings.json` that the dispatcher runs on. The project needs a `dispatcher` section in its `alignfirst.json`: see `alignfirst setup guide assistant-project`.
 
 ## Set up a project (with your agent)
 

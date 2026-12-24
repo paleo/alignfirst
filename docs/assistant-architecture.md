@@ -28,7 +28,7 @@ The code, the help, the guides and the docs give each notion one name.
 | dispatcher | A kind of non-interactive assistant. It hands the tickets of one or several projects to assistants, each on a ticket of its own, and tracks them. It carries no ticket and holds no authority on the work. |
 | supervisor | The process of `alignfirst dispatcher run`. It has no model: it waits for the dispatcher, runs its assistants and polls its watches. |
 | turn | One run of a dispatcher on the events that are pending. |
-| start place | The main worktree where `alignfirst dispatcher run` starts. It identifies the dispatcher, and every dispatcher setting comes from it. The guides name its path START_PATH. |
+| start place | The project where `alignfirst dispatcher run` starts. Its main worktree identifies the dispatcher and gives every dispatcher setting. The guides name the path of that worktree START_PATH. |
 | user | The person who decides on the work of an assistant. |
 | decider | A person whose comment or review a dispatcher takes as the user's. |
 | interactive | Said of an assistant the user talks to in its conversation. |

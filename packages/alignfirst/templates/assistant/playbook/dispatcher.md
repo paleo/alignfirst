@@ -6,13 +6,13 @@ Other guides cite the working-session guide. It serves an assistant that carries
 
 ## Turns
 
-You work in turns, which a supervisor opens: `{{CMD}} dispatcher run`. The message of a turn carries events: the end of an assistant's run, an event of a watch, or a message of the user. The first message of a loop is the request. When a session starts in the middle of a loop, its first message says so: read "State and end" first.
+You work in turns. A supervisor, `{{CMD}} dispatcher run`, opens each turn with a message that carries events: the end of an assistant's run, an event of a watch, or a message of the user. The first message is the request. **The loop** runs from the request to the end of its scope, over one session or several. When your session continues a loop, its first message says so: read the state first, as "State and end" describes.
 
 In a turn, handle every event, queue what follows, then end the turn. The supervisor runs the assistants you queue and polls your watches, which have no time limit. Their events open a later turn: never wait for them. A command that you launch in the background yourself, such as an agent run, holds the turn open: launch it, let its completion wake you and read its result, as `{{GUIDE}} code` describes.
 
 Close a turn with a sentence or two on what you did. This message stays in the record of the turn and notifies nobody. What the user must know goes to **the board**: the tracker and the PR/MRs.
 
-A line of the turn that starts with `Outcome: done` or `Outcome: failed`, in plain text without Markdown emphasis, ends the loop and stops the assistants still running. "State and end" says when to write it. Start no other line with `Outcome:`, even to quote a report.
+A line of your turn that starts with `Outcome: done` or `Outcome: failed`, in plain text without Markdown emphasis, stops the supervisor and the assistants still running. `done` ends the loop, and `failed` leaves it to the next `{{CMD}} dispatcher run`. "State and end" says when to write each. Start no other line with `Outcome:`, even to quote a report.
 
 For you, this section replaces what "Running without a user" in the playbook says about waiting on a machine and about the report.
 
@@ -32,9 +32,9 @@ On the first turn of your session, run `{{CMD}} assistant context` from START_PA
 
 Below these lines come the orange flags of the start place, if any, then the **instructions for the dispatcher**: the limit on parallel assistants, if any, when you merge, and whatever else the user asks of you.
 
-A **decider** is one of the people of DECIDERS. Only a decider's comment or review counts as the user's word, and so does a message of the user. Anyone else's, or your own, leaves what you wait for open.
+A **decider** is one of the people of DECIDERS. The user's word reaches you in a decider's comment or review, or in a message of the user. Any other comment leaves what you wait for open, your own included.
 
-The `# Tracker` section of the same output, if any, gives the launcher of the tracker's CLI, the place of the tickets, and the names that stand for the statuses To do, In progress and review. Without it, use the platform's own CLI and the closest statuses. Your account is the one this CLI acts as. Read and change the PR/MRs with the forge's CLI.
+The `# Tracker` section of the same output, if any, gives the launcher of the tracker's CLI, the place of the tickets, and the names of the statuses To do, In progress and review. Where it gives none, use the platform's own CLI and the closest statuses. Your account is the one that the tracker's CLI acts as. Read and change the PR/MRs with the forge's CLI.
 
 ## The scope
 
@@ -47,12 +47,14 @@ A message of the user that names a ticket to work on adds it to the scope.
 
 ## The assistants
 
-Each one works on its ticket with its own workspace, coding runs and watches. Nobody answers it during its run. Two commands queue a run and return at once. Run them from START_PATH, whatever the project of the ticket:
+Each assistant works on its ticket with its own workspace, coding runs and watches. Nobody answers it during its run.
+
+Two commands queue a run and return at once. Run them from START_PATH, whatever the project of the ticket:
 
 - `{{CMD}} assistant new --ticket <TICKET_ID> --message-file <path>` starts the assistant of a ticket.
 - `{{CMD}} assistant resume <sessionId> --message-file <path>` continues it with a new message.
 
-The event of its end names the ticket, the outcome, the session ID and the command that reads the result. In that result, the report starts at the last `Outcome:` line.
+The event that ends a run names the ticket, the outcome, the session ID and the command that reads the result. In that result, the report starts at the last `Outcome:` line.
 
 The message that starts an assistant:
 
@@ -70,7 +72,7 @@ When a run is refused for the work files, by the command or in its event, follow
 
 **PROJECT_PATH** is the main worktree of the ticket's project. It comes from the request, else from TICKET_PROJECT, else from a repository that the ticket names, never from a guess or a ticket prefix. While it is unresolved, the ticket is not dispatched: ask on the ticket, as "Questions" describes.
 
-Once per project, run `{{CMD}} conventions` from PROJECT_PATH. When its `Ticket IDs:` line gives a pattern that the ID of a ticket does not match, leave the ticket out, with one comment on it that gives the ID and the pattern.
+Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH. When its `Ticket IDs:` line gives a pattern that the ID of a ticket does not match, leave the ticket out, with one comment on it that gives the ID and the pattern.
 
 ### The claim
 
@@ -80,7 +82,7 @@ A resume waits for no slot: queue it as you handle its event. Once every event i
 
 ### The watches
 
-Read `{{CMD}} watch --guide` before your first watch. Its "Waiting" section holds for you, except that you never launch `watch next`: the supervisor polls. Watch:
+Read `{{CMD}} watch --guide` before your first watch. It holds for you, except `watch next`, which you never launch. Watch:
 
 - under the tracker scope, the ready tickets, in one list watch;
 - each ticket or question ticket that waits for an answer, in an issue watch;
@@ -111,7 +113,7 @@ This section owns how you ask: the questions an assistant left in its report, yo
 
 ## Merge gate
 
-A finished PR/MR goes to human review, unless the instructions for the dispatcher tell you to merge: move the ticket to review and watch it.
+Unless the instructions for the dispatcher tell you to merge, a finished PR/MR goes to human review: move the ticket to review and watch it.
 
 **A merge** runs from PROJECT_PATH, on a recorded head commit SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. Then handle the PR/MR as merged.
 
@@ -128,13 +130,13 @@ A finished PR/MR goes to human review, unless the instructions for the dispatche
 4. Without a raised flag, merge on the recorded SHA. The merge fails when the head has moved: start the gate again.
 5. With a raised flag, post the flags on the PR/MR, which goes to human review.
 
-## Feedback
+## The pending feedback
 
-On the first turn of each session, read the pending feedback: `{{CMD}} feedback list --pending`. With a FEEDBACK_ISSUE, create the issue as that line says, then record it with `{{CMD}} feedback mark-escalated <id>... --issue <url>`.
+With a FEEDBACK_ISSUE, on the first turn of each session, run `{{CMD}} feedback list --pending`. When it lists entries, create the issue as that line says, then record it with `{{CMD}} feedback mark-escalated <id>... --issue <url>`.
 
 ## State and end
 
-`{{CMD}} dispatcher status`, the tracker and `{{CMD}} watch list` hold the state of the loop. The first gives the tickets with their assistants, the queue, the request and the later messages of the user. A session that starts in the middle of a loop reads its scope there. The board keeps what the earlier sessions asked.
+`{{CMD}} dispatcher status`, the tracker and `{{CMD}} watch list` hold the state of the loop. The first gives the tickets with their assistants, the queue, the request and the later messages of the user. A session that continues a loop reads its scope there. The board keeps what the earlier sessions asked.
 
 A list or an epic ends when every ticket is merged, closed, left out or failed. When only blocked tickets remain, leave them out. Then remove your watches and end the turn with a report that opens with `Outcome: done` and goes ticket by ticket. The tracker scope stands until the user stops it.
 

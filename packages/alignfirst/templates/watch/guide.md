@@ -18,7 +18,7 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 - `--name <name>` names the watch. The default derives from the source, such as `github-pr-17`. Command watches are named `command`, `command-2` and so on.
 - `--interval <duration>` sets the time between polls, such as `30s`, `5m` or `1h`. The minimum is `10s`; the default is `1m`, or `5m` with `--judge`.
 - A list watch passes everything after `--` to the list command, so the options of `watch add` come before `--`. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
-- `--cli <executable>` replaces the platform's CLI (`gh`, `glab` or `linearis`) at every poll. It selects the account or the workspace: pass the launcher that `{{CMD}} assistant context` (`# Tracker`), your user's or your project's instructions name.
+- `--cli <executable>` replaces the platform's CLI (`gh`, `glab` or `linearis`) at every poll, to select the account or the workspace. Pass the launcher that the `# Tracker` section of `{{CMD}} assistant context` names, or the one that your user's or your project's instructions name.
 - A command watch reports a change of its standard output. A nonzero exit is a failed poll.
 - `--judge "<condition>"` makes a command watch report a change only when it meets the condition, with a one-line summary.
 - The judge costs one coding-agent run per change. It decides from the previous and the new output.
@@ -44,7 +44,7 @@ One line per event: `[<watch>] <type>: <summary>`.
 | A command | `changed`, with an excerpt of the added and removed lines, or the judge's summary |
 | Any watch | `failing`, after 5 consecutive failed polls |
 
-An event names what changed, without the content: read the details with the platform CLI. On Linear, its usual comment listing shows root threads only: read a thread by its ID. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.
+An event names what changed, without the content: read the details with the platform CLI. On Linear, the usual listing of the CLI shows the root threads only: read the replies of a thread by its ID. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.
 
 ## Waiting
 

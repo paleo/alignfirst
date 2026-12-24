@@ -146,11 +146,11 @@ For an OpenClaw Pi deployment, installation and native authentication target the
 Use the `claude` profile by default, `pi` for code reviews and `agy` for consultations.
 ```
 
-The instructions name profiles of `~/.alignfirst/settings.json`; a missing one fails the launch. The assistant applies them through `--profile`, which outranks the selection of the companion registry.
+Such an instruction names profiles of `~/.alignfirst/settings.json`, and a missing one fails the launch. The assistant applies it through `--profile`, which outranks the selection of the companion registry.
 
-They may also say what to do when a profile runs out of quota, such as "When `claude` has used 90% of its week, run the protocols on `codex`." With `code.quotaCheck` in `~/.alignfirst/settings.json`, the assistant reads the quotas before each protocol run.
+The instructions may also say what to do when a profile runs out of quota, such as "When `claude` has used 90% of its week, run the protocols on `codex`." With `code.quotaCheck: true` in `~/.alignfirst/settings.json`, the assistant reads the quotas before each protocol run.
 
-`~/.alignfirst/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions of that assistant's profile. Without a profile, or with several, `ASSISTANTS.md` applies.
+`~/.alignfirst/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions whose assistant's profile is `<profile>`. A session without an assistant's profile, or with several candidates, gets `ASSISTANTS.md`.
 
 `{{CMD}} assistant guide` prints the file that applies at the start of every session, and on every activation under OpenClaw. Keep it short: past about 20,000 characters, a harness may truncate it.
 
@@ -164,7 +164,7 @@ The assistants record what surprised them in AlignFirst, in a project's setup or
 
 ### Accounts of watched platforms
 
-A watch polls GitHub, GitLab or Linear later, from the session that runs `watch next`, with the account that is active then. When the developer uses several accounts or workspaces, write one launcher per account. The launcher of a project's tracker goes in `tracker.cli` (`{{CMD}} setup guide assistant-project`), and the assistant instructions name the others, such as "For the repositories of `acme`, pass `--cli gh-acme` to `watch add`." A launcher is an executable on the `PATH` of every session that runs `watch next`, or an absolute path, and takes no arguments of its own.
+A watch polls GitHub, GitLab or Linear later, from the process that runs `watch next` or `dispatcher run`, with the account that is active then. When the developer uses several accounts or workspaces, write one launcher per account. The launcher of a project's tracker goes in `tracker.cli` (`{{CMD}} setup guide assistant-project`), and the assistant instructions name the others, such as "For the repositories of `acme`, pass `--cli gh-acme` to `watch add`." A launcher is an executable on the `PATH` of every such process, or an absolute path, and takes no arguments of its own.
 
 A `gh` launcher for a stored account, independent of the account that `gh auth switch` makes active:
 
@@ -178,7 +178,7 @@ GH_TOKEN="$(gh auth token --user <login>)" exec gh "$@"
 
 ## 3. Install the skill globally
 
-The `alassistant` skill goes in the developer's global agent configuration. `{{RUNNER_CMD}} install --with-command-skills` installs it, among the command skills; see `{{CMD}} setup guide skills`. Alone, it is a complete setup: install the CLI without `--with-command-skills`, then run `{{CMD}} skills install --skill alassistant`. Restart the agent after installation.
+The `alassistant` skill goes in the developer's global agent configuration. `{{RUNNER_CMD}} install --with-command-skills` installs it, among the command skills; see `{{CMD}} setup guide skills`. To install it alone, install the CLI without the flag, then run `{{CMD}} skills install --skill alassistant`. Restart the agent after installation.
 
 Without a skill, add this section to the developer's global agent instructions instead: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`, `~/.gemini/AGENTS.md` or the equivalent. The user then asks the session to work with the AlignFirst Assistant.
 
@@ -229,7 +229,7 @@ Start the assistant's harness in the project's repository and invoke `/alassista
 
 A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or the global ones give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
 
-A dispatcher hands several tickets to assistants. Start it from a terminal in the project with `{{CMD}} dispatcher run`; `{{CMD}} dispatcher stop`, `status` and `send` control it. `{{CMD}} setup guide assistant-project` gives the `dispatcher` section it needs.
+A dispatcher hands several tickets to assistants. Start it in the project with `{{CMD}} dispatcher run`, which supervises it in the foreground. In a terminal, outside any coding agent, the command needs `--profile <name>`. `{{CMD}} dispatcher stop`, `status` and `send` control it. `{{CMD}} setup guide assistant-project` gives the `dispatcher` section it needs.
 
 ## Permissions
 
