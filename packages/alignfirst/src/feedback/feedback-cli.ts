@@ -1,12 +1,15 @@
 import { parseArgs } from "node:util";
 
+import { dispatcherSessionId } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { requireDispatcher } from "../dispatcher/start-place.js";
 import { findMainWorktree } from "../git.js";
 import { readMessageInput } from "../message-input.js";
 import { parseBareCommandArgs, parseCommandArgs } from "../parse-args.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { withStoreDatabase } from "../store/database.js";
+import type { SqliteDatabase } from "../store/sqlite.js";
 import {
   addFeedback,
   addFeedbackReport,
@@ -70,6 +73,10 @@ list prints the entries of the three states, or the pending ones.
 show prints an entry, its reports and its message.
 mark-escalated records the issue that now carries the entries. It creates no issue.
 dismiss closes entries that will not be fixed, on the user's decision.
+
+An entry belongs to the project of its first report, which wrote its title and message. In a
+dispatcher session, list and show serve the entries of its start place alone, and show gives only
+the date of a report from elsewhere.
 `;
 }
 
@@ -169,10 +176,19 @@ async function listCommand(ctx: CommandContext, args: string[], usage: string): 
     return 0;
   }
   const entries = await withStoreDatabase(ctx.home, (database) =>
-    listFeedback(database, values.pending),
+    listFeedback(database, { pendingOnly: values.pending, project: readerProject(ctx, database) }),
   );
   ctx.stdout.write(values.json ? renderJson(entries) : renderEntries(entries));
   return 0;
+}
+
+/**
+ * The start place of a dispatcher session, which reads its entries alone: the issue it creates
+ * carries no text recorded in another project. Any other caller reads every entry.
+ */
+function readerProject(ctx: CommandContext, database: SqliteDatabase): string | undefined {
+  if (dispatcherSessionId(ctx.env) === undefined) return;
+  return requireDispatcher(ctx, database).startPath;
 }
 
 function renderJson(entries: FeedbackEntry[]): string {
@@ -225,10 +241,19 @@ async function showCommand(ctx: CommandContext, args: string[], usage: string): 
   }
   if (positionals.length !== 1) throw new CliError("Error: show takes exactly one feedback ID.");
   const id = parseId(positionals[0]);
-  const detail = await withStoreDatabase(ctx.home, (database) => readFeedback(database, id));
-  if (detail === undefined) throw new CliError(`Error: no feedback entry ${id}.`);
+  const detail = await withStoreDatabase(ctx.home, (database) => readEntry(ctx, database, id));
   ctx.stdout.write(renderDetail(detail));
   return 0;
+}
+
+function readEntry(ctx: CommandContext, database: SqliteDatabase, id: number): FeedbackDetail {
+  const project = readerProject(ctx, database);
+  const detail = readFeedback(database, id, project);
+  if (detail !== undefined) return detail;
+  if (project === undefined) throw new CliError(`Error: no feedback entry ${id}.`);
+  throw new CliError(
+    `Error: no feedback entry ${id} of ${project}. A dispatcher reads the entries of its start place alone.`,
+  );
 }
 
 function renderDetail(detail: FeedbackDetail): string {

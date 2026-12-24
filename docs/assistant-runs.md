@@ -78,6 +78,8 @@ flowchart TD
 
 The assistants of a dispatcher all start in its start place, and the message of each names the project of its ticket. The engine adds the companion directory of the start place to the sandbox of the harness, and nothing for another project (`sandboxDirectories`, `src/code/code-cli.ts`). Under Pi or with `skipPermissions`, nothing is restricted. A harness in its normal permission mode may refuse a write in another project.
 
+The feedback stops at the start place. A machine may serve several organizations, and a dispatcher publishes the pending feedback in the tracker of one. An entry belongs to the project of its first report, which wrote its title and body. A dispatcher session reads the entries of its start place alone, and only the date of a report from elsewhere (`readerProject`, `src/feedback/feedback-cli.ts`). The other entries stay pending.
+
 ## Caller Identity
 
 `resolveCallerIdentity` (`src/caller-identity.ts`) names the session that calls the CLI: `assistant:<id>` for a non-interactive assistant, else the session ID of the single detected harness. A plain terminal, OpenClaw, or several detected harnesses give no identity. Runs and watches record this key as their `owner`.

@@ -2,10 +2,14 @@ import { rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { storePath } from "../../src/store/database.js";
+import { ensureDispatcher } from "../../src/dispatcher/dispatcher-store.js";
+import { openStoreDatabase, storePath } from "../../src/store/database.js";
 import { makeTempDir, runMain } from "../helpers.js";
+import { makeRepository, useProjectFixtures } from "../project/fixtures.js";
 
 let home: string;
+
+useProjectFixtures();
 
 beforeEach(() => {
   home = makeTempDir("alignfirst-feedback-");
@@ -93,5 +97,66 @@ describe("feedback", () => {
     await add("Known");
     expect((await run("add", ...args)).code).toBe(1);
     expect(await list()).toMatchObject([{ title: "Known", reports: 1 }]);
+  });
+});
+
+describe("feedback in a dispatcher session", () => {
+  let start: string;
+  let other: string;
+  let dispatcher: NodeJS.ProcessEnv;
+
+  beforeEach(async () => {
+    start = makeRepository(home, "start");
+    other = makeRepository(home, "other");
+    const database = await openStoreDatabase(home);
+    try {
+      const { id } = ensureDispatcher(database, start);
+      dispatcher = { ALIGNFIRST_ASSISTANT_ID: id, ALIGNFIRST_DISPATCHER: "1" };
+    } finally {
+      database.close();
+    }
+    await record(start, "Own");
+    await record(other, "Foreign");
+    await record(other, "Joined");
+    await record(start, "Shared");
+    await record(home, "Outside a repository");
+    await runFrom(start, ["add", "--same-as", "3"]);
+    await runFrom(other, ["add", "--same-as", "4", "--ticket", "OT-9"]);
+  });
+
+  function runFrom(cwd: string, args: string[], env?: NodeJS.ProcessEnv) {
+    return runMain(["feedback", ...args], { cwd, home, env });
+  }
+
+  async function record(cwd: string, title: string): Promise<void> {
+    const args = ["add", "--about", "project", "--title", title, "-m", `Body of ${title}.`];
+    expect((await runFrom(cwd, args)).code).toBe(0);
+  }
+
+  async function titles(cwd: string, env?: NodeJS.ProcessEnv): Promise<string[]> {
+    const { stdout } = await runFrom(cwd, ["list", "--pending", "--json"], env);
+    return JSON.parse(stdout).map(({ title }: { title: string }) => title);
+  }
+
+  it("lists only the entries first reported from its start place, wherever it calls from", async () => {
+    expect(await titles(other, dispatcher)).toEqual(["Own", "Shared"]);
+    expect(await titles(start)).toHaveLength(5);
+  });
+
+  it("shows no entry first reported from another project", async () => {
+    for (const id of ["2", "3"]) {
+      const result = await runFrom(start, ["show", id], dispatcher);
+      expect(result.code).toBe(1);
+      expect(result.stdout + result.stderr).not.toContain("Body of");
+    }
+  });
+
+  it("shows its entry without the project and ticket of a report from elsewhere", async () => {
+    const { stdout } = await runFrom(start, ["show", "4"], dispatcher);
+    expect(stdout).toContain("Body of Shared.");
+    expect(stdout).toContain(start);
+    expect(stdout).not.toContain(other);
+    expect(stdout).not.toContain("OT-9");
+    expect((await runFrom(start, ["show", "4"])).stdout).toContain("OT-9");
   });
 });

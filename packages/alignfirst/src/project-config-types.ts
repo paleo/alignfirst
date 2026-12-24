@@ -94,7 +94,7 @@ export interface DispatcherConfig {
   signature?: string;
   /** Where the dispatcher opens its question ticket, and who gets it. */
   questionTicket?: string;
-  /** Where the dispatcher creates the issue of the pending feedback; omit to escalate nothing. */
+  /** Where the dispatcher creates the issue of the pending feedback of its start place; omit to escalate nothing. */
   feedbackIssue?: string;
   /** The criteria of the start place, added to the default orange flags. */
   orangeFlags?: string[];

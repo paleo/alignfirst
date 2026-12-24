@@ -99,7 +99,7 @@ No property is required: an empty section lets a dispatcher start. Without the s
 | `deciders` | string | write access to the tracker, or to the repository of a PR/MR | The people whose comments and reviews count as the user's |
 | `signature` | string | none | The text that ends every comment of the dispatcher. A comment that carries it is never a decision |
 | `questionTicket` | string | the tracker of the start place | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |
-| `feedbackIssue` | string | no escalation | Where the dispatcher creates the issue of the pending feedback |
+| `feedbackIssue` | string | no escalation | Where the dispatcher creates the issue of the pending feedback of its start place |
 | `orangeFlags` | list of strings | none | Criteria that send a PR/MR to human review, for every ticket, whatever its project. They add to the defaults: a complexity increase, a non-trivial change of the database schema or of a public API or interface |
 | `instructions` | list of strings | none | Any other instruction for the dispatcher |
 | `maxParallelAssistants` | integer ≥ 1 | no limit | The most assistants running at the same time |
