@@ -11,6 +11,7 @@ import {
   describeRunEnd,
   readOutcome,
   type RunEndInput,
+  takeUpRun,
 } from "../../src/dispatcher/turn-message.js";
 
 const REPORT = "Outcome: done\n\nThe PR is open.";
@@ -24,6 +25,7 @@ const RUN: RunRow = {
   profile: undefined,
   resolvedProfile: undefined,
   model: undefined,
+  resolvedModel: undefined,
   effort: undefined,
   meta: undefined,
   phase: "running",
@@ -79,6 +81,36 @@ it.each<[string, Partial<RunEndInput>, string, string]>([
   expect(end.outcome).toBe(outcome);
   expect(end.event).toContain("ticket 7");
   expect(end.event).toContain(fact);
+});
+
+// The resume of a conversation that does not exist fails, and a run that starts again loses its work.
+it.each<[string, Partial<RunRow>, Partial<SessionFrontmatter>, string | undefined, boolean]>([
+  ["resumes the session of a run that worked", {}, { contextTokens: 9 }, "s-7", false],
+  ["starts again a run refused before any response", {}, {}, undefined, true],
+  [
+    "resumes again, with its message, a resumed run refused before any response",
+    { resumed: true, assistantSessionId: "s-6" },
+    {},
+    "s-6",
+    true,
+  ],
+  [
+    "resumes the session of a run whose harness measures no context",
+    {},
+    { contextTokensError: "No figure." },
+    "s-7",
+    false,
+  ],
+])("after a usage limit, %s", (_name, run, frontmatter, resume, keepsItsMessage) => {
+  const refused = session("failed", "usage_limit");
+  const next = takeUpRun(
+    "alignfirst",
+    { ...RUN, ...run },
+    { ...refused, frontmatter: { ...refused.frontmatter, ...frontmatter } },
+  );
+  expect(next.resume).toBe(resume);
+  expect(next.prompt === RUN.prompt).toBe(keepsItsMessage);
+  expect(next).toMatchObject({ ticket: "7", dispatcherSessionId: 1 });
 });
 
 // Provider output may hold a credential, and the dispatcher writes on a board.

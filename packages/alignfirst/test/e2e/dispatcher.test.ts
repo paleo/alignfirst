@@ -38,6 +38,13 @@ const OUTAGE = "The service is overloaded.";
 const MINUTE_MS = 60_000;
 const QUARTER_MS = 15 * MINUTE_MS;
 const LIMIT_REASON = `exit reason usage_limit: ${CLAUDE_LIMIT}`;
+const EXPIRED_LOGIN = `${printJsonLines({ type: "assistant", error: "authentication_failed", message: { content: [] } })}
+  exit 1`;
+// A response of the model, with the size of its context: the run has worked.
+const WORK = printJsonLines({
+  type: "assistant",
+  message: { content: [], usage: { input_tokens: 10 } },
+});
 
 let base: string;
 let project: string;
@@ -194,7 +201,7 @@ ${queueThenFinish("")}`,
     "delivers once a request repeated after a first turn that failed",
     async () => {
       installFakeClaude({
-        dispatcher: `[ "$turn" = 1 ] && exit 1
+        dispatcher: `if [ "$turn" = 1 ]; then ${EXPIRED_LOGIN}; fi
 ${printReport("dispatcher-1", FINAL_REPORT)}`,
         assistant: "exit 1",
       });
@@ -216,19 +223,18 @@ ${queueThenFinish("")}`,
       );
       run(["dispatcher", "send", "--message", NEWS]);
       await waitForRetry(1);
-      const { lastTurn, wait } = readStatus();
-      expect(lastTurn).toMatchObject({ status: "failed", failure: "exit reason error" });
-      expect(wait).toMatchObject({ cause: "failed_turn", reason: "exit reason error" });
+      const [wait] = readStatus().waits;
+      expect(wait).toMatchObject({
+        cause: "failed_turn",
+        attempts: [{ kind: "turn", result: "failed", reason: "exit reason error" }],
+      });
       expect(untilNextAttempt(wait)).toBe(MINUTE_MS);
       await sleep(TWO_TICKS_MS);
       expect(hasStarted(3)).toBe(false);
       expect(isAlive(assistantPid)).toBe(true);
       advanceClock(MINUTE_MS);
       await waitUntil(() => readStatus().session?.turns === 2, "the retry has succeeded");
-      expect(readStatus()).toMatchObject({
-        lastTurn: { status: "succeeded" },
-        wait: { endReason: "passed", nextAttemptAt: null },
-      });
+      expect(readStatus().waits).toEqual([]);
       run(["dispatcher", "send", "--message", "Finish."]);
       expect(await exitOf(supervisor), log).toBe(0);
       expect(prompt(3)).toContain(NEWS);
@@ -256,10 +262,7 @@ ${queueThenFinish("")}`,
       expect(prompt(4)).toContain(NEWS);
       advanceClock(15 * MINUTE_MS);
       expect(await exitOf(supervisor), log).toBe(1);
-      expect(readStatus().wait).toMatchObject({
-        endReason: "gave_up",
-        attempts: [{ result: "failed" }, { result: "failed" }, { result: "failed" }],
-      });
+      expect(readStatus().waits).toEqual([]);
       expect(hasStarted(5)).toBe(true);
       expect(hasStarted(6)).toBe(false);
       expect(isAlive(assistantPid)).toBe(false);
@@ -279,13 +282,12 @@ ${printReport("probe", "Hey.")}`,
       );
       run(["dispatcher", "send", "--message", NEWS]);
       await waitForPlannedProbes(1);
-      const { lastTurn, wait } = readStatus();
-      expect(lastTurn).toMatchObject({ failure: LIMIT_REASON });
+      const [wait] = readStatus().waits;
       expect(wait).toMatchObject({
         cause: "usage_limit",
-        reason: LIMIT_REASON,
+        profile: "test",
         resetsAt: CLAUDE_LIMIT_RESETS_AT,
-        attempts: [],
+        attempts: [{ kind: "turn", result: "refused", reason: LIMIT_REASON }],
       });
       expect(untilNextAttempt(wait)).toBe(QUARTER_MS);
       await sleep(TWO_TICKS_MS);
@@ -297,30 +299,28 @@ ${printReport("probe", "Hey.")}`,
       const probeDirectory = readFileSync(join(base, "probe-1.txt"), "utf8").trim();
       expect(probeDirectory.startsWith(join(base, "home"))).toBe(true);
       expect(statSync(probeDirectory).mode & 0o777).toBe(0o700);
-      // A message starts a probe at once. Its failure is no refusal, and the wait goes on.
+      // A message starts a probe at once. Its failure is no refusal: the next one comes after a
+      // minute, and the wait goes on.
       run(["dispatcher", "send", "--message", "Any news?"]);
       await waitForPlannedProbes(3);
       expect(hasStarted(3)).toBe(false);
       expect(isAlive(assistantPid)).toBe(true);
+      expect(readStatus().waits[0].attempts.slice(1)).toMatchObject([
+        { kind: "probe", result: "refused", reason: LIMIT_REASON },
+        // Any other provider error stays out of the store: it may hold a credential.
+        { kind: "probe", result: "failed", reason: "exit reason error" },
+      ]);
 
-      advanceClock(QUARTER_MS);
+      advanceClock(MINUTE_MS);
       expect(await exitOf(supervisor), log).toBe(0);
-      expect(readStatus().wait).toMatchObject({
-        endReason: "passed",
-        attempts: [
-          { kind: "probe", result: "refused", reason: LIMIT_REASON },
-          // Any other provider error stays out of the store: it may hold a credential.
-          { kind: "probe", result: "failed", reason: "exit reason error" },
-          { kind: "probe", result: "passed", reason: null },
-          { kind: "turn", result: "passed", reason: null },
-        ],
-      });
+      expect(readStatus().waits).toEqual([]);
       // The turn that follows the probes resumes the session, which no probe has touched.
       expect(JSON.parse(run(["dispatcher", "stats", "--json"]))).toMatchObject([
         { turns: 2, endReason: "done" },
       ]);
-      expect(prompt(2)).not.toContain("limit is now lifted");
-      expect(prompt(3)).toContain("limit is now lifted");
+      // The refused turn may have acted: the next one must check the state of the loop.
+      expect(prompt(2)).not.toContain("dispatcher status");
+      expect(prompt(3)).toContain("dispatcher status");
       expect(prompt(3)).toContain(NEWS);
     },
     TEST_TIMEOUT_MS,
@@ -353,7 +353,7 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
           { ticket: "9", outcome: "done" },
         ],
         queuedRuns: [{ ticket: "8", held: true }],
-        wait: { profile: "test" },
+        waits: [{ profile: "test" }],
       });
       expect(log.split("held until").length).toBe(2);
 
@@ -371,7 +371,7 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
 
   // The user expects everything to restart without help, whatever restarted the supervisor.
   it(
-    "goes on with the wait for a usage limit after a restart, with a probe at once",
+    "goes on with the wait for a usage limit after a crash, with a probe at once",
     async () => {
       installFakeClaude({
         dispatcher: `if [ "$turn" = 1 ]; then ${printRefusal()}; exit 1; fi
@@ -380,20 +380,120 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
 ${printReport("probe", "Hey.")}`,
         assistant: "exit 1",
       });
-      const stopped = startSupervisor(["--message", REQUEST]);
+      const killed = startSupervisor(["--message", REQUEST]);
       await waitForPlannedProbes(1);
-      const opened = readStatus().wait;
-      run(["dispatcher", "stop"]);
-      expect(await exitOf(stopped)).toBe(143);
-      expect(readStatus().wait).toMatchObject({ endReason: null, nextAttemptAt: null });
+      const [opened] = readStatus().waits;
+      killed.kill("SIGKILL");
+      await exitOf(killed);
 
       const supervisor = startSupervisor([]);
       await waitForPlannedProbes(2);
-      expect(readStatus().wait?.startedAt).toBe(opened?.startedAt);
+      expect(hasProbed(1)).toBe(true);
+      expect(readStatus().waits[0].startedAt).toBe(opened.startedAt);
       advanceClock(QUARTER_MS);
       expect(await exitOf(supervisor), log).toBe(0);
       expect(readStatus().messages.map(({ body }) => body)).toEqual([REQUEST]);
-      expect(prompt(2)).toContain("limit is now lifted");
+      expect(prompt(2)).toContain("dispatcher status");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // Without a successful turn yet, as after a restart during the outage. The next probe of the
+  // schedule would come hours later.
+  it(
+    "retries after a minute a turn that fails behind a lifted limit, and probes again on a refusal",
+    async () => {
+      installFakeClaude({
+        dispatcher: `if [ "$turn" = 2 ]; then ${printError("dispatcher-1", OUTAGE)}; exit 1; fi
+if [ "$turn" != 4 ]; then ${printRefusal()}; exit 1; fi
+${printReport("dispatcher-1", FINAL_REPORT)}`,
+        assistant: "exit 1",
+      });
+      const supervisor = startSupervisor(["--message", REQUEST]);
+      await waitForPlannedProbes(1);
+      advanceClock(QUARTER_MS);
+      await waitForRetry(1);
+      const [retry] = readStatus().waits;
+      expect(retry).toMatchObject({ cause: "failed_turn" });
+      expect(untilNextAttempt(retry)).toBe(MINUTE_MS);
+
+      advanceClock(MINUTE_MS);
+      await waitForPlannedProbes(2);
+      expect(hasStarted(4)).toBe(false);
+      advanceClock(QUARTER_MS);
+      expect(await exitOf(supervisor), log).toBe(0);
+      expect(hasStarted(5)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // A limit of the assistants' model or profile leaves the dispatcher its turns: no turn would
+  // tell that the limit is lifted. The resume of a conversation that does not exist fails.
+  it.each([
+    { run: "that worked", work: WORK, resumed: true, message: "code status" },
+    { run: "refused at its launch", work: "", resumed: false, message: "go" },
+  ])(
+    "waits out a usage limit that refuses an assistant alone, and takes up its run $run",
+    async ({ work, resumed, message }) => {
+      const test = { harness: "claude" };
+      const other = { ...test, env: { FAKE_ACCOUNT: "other" } };
+      writeSettings(join(base, "home"), { code: { profiles: { test, other } } });
+      installFakeClaude({
+        dispatcher: queueThenFinish("--profile other"),
+        assistant: `if [ "$run" = 1 ]; then
+  ${work}
+  ${printJsonLines(...refusedClaudeStream("assistant-1"))}
+  exit 1
+fi
+${printReport("assistant-2", DONE_REPORT)}`,
+      });
+      const supervisor = startSupervisor(["--message", REQUEST]);
+      await waitForPlannedProbes(1);
+      await sleep(TWO_TICKS_MS);
+      expect(readStatus()).toMatchObject({
+        waits: [{ cause: "usage_limit", profile: "other" }],
+        queuedRuns: [{ ticket: "7", held: true, resumed }],
+        pendingEvents: [],
+      });
+      expect(hasStarted(2)).toBe(false);
+
+      advanceClock(QUARTER_MS);
+      expect(await exitOf(supervisor), log).toBe(0);
+      expect(readFileSync(join(base, "probe-1-account.txt"), "utf8")).toBe("other");
+      expect(received(2).args.includes("--resume")).toBe(resumed);
+      expect(received(2).prompt).toContain(message);
+      // The dispatcher lost no turn on the refusal.
+      expect(hasStarted(3)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // Such as a profile renamed during a wait of several weeks: the cause must be readable, and the
+  // dispatcher must restart once it is repaired.
+  it(
+    "keeps probing when a probe cannot start, and records why",
+    async () => {
+      installFakeClaude({
+        dispatcher: `if [ "$turn" = 1 ]; then ${printRefusal()}; exit 1; fi
+${printReport("dispatcher-1", FINAL_REPORT)}`,
+        assistant: "exit 1",
+      });
+      const supervisor = startSupervisor(["--message", REQUEST]);
+      await waitForPlannedProbes(1);
+      const settings = writeConfig(join(base, "home"), { code: { harness: "claude" } });
+      const repaired = readFileSync(settings, "utf8");
+      writeFileSync(settings, repaired.replaceAll("test", "renamed"));
+      advanceClock(QUARTER_MS);
+      await waitForPlannedProbes(2);
+      expect(readStatus().waits[0].attempts.at(-1)).toMatchObject({
+        kind: "probe",
+        result: "failed",
+        reason: expect.stringContaining('"test"'),
+      });
+
+      writeFileSync(settings, repaired);
+      advanceClock(MINUTE_MS);
+      expect(await exitOf(supervisor), log).toBe(0);
     },
     TEST_TIMEOUT_MS,
   );
@@ -401,8 +501,7 @@ ${printReport("probe", "Hey.")}`,
   it.each([
     {
       cause: "an expired login",
-      failure: `${printJsonLines({ type: "assistant", error: "authentication_failed", message: { content: [] } })}
-  exit 1`,
+      failure: EXPIRED_LOGIN,
       exitReason: "auth_required",
     },
     {
@@ -424,10 +523,7 @@ ${queueThenFinish("")}`,
       run(["dispatcher", "send", "--message", NEWS]);
       expect(await exitOf(supervisor), log).toBe(1);
       expect(log).toContain(exitReason);
-      expect(readStatus()).toMatchObject({
-        lastTurn: { failure: `exit reason ${exitReason}` },
-        wait: null,
-      });
+      expect(readStatus().waits).toEqual([]);
       expect(hasStarted(3)).toBe(false);
     },
     TEST_TIMEOUT_MS,
@@ -476,14 +572,11 @@ function waitForRetry(number: number): Promise<void> {
 
 /** The supervisor has planned that number of probes of a usage limit. */
 function waitForPlannedProbes(count: number): Promise<void> {
-  return waitUntil(
-    () => log.split("usage limit since").length > count,
-    `probe ${count} is planned`,
-  );
+  return waitUntil(() => log.split("next probe at").length > count, `probe ${count} is planned`);
 }
 
-function untilNextAttempt(wait: Status["wait"]): number {
-  return Date.parse(wait?.nextAttemptAt ?? "") - Date.parse(wait?.startedAt ?? "");
+function untilNextAttempt({ startedAt, nextAttemptAt }: Wait): number {
+  return Date.parse(nextAttemptAt ?? "") - Date.parse(startedAt);
 }
 
 /** Makes `Date.now()` of the CLI follow `advanceClock`. Returns the Node options that load it. */
@@ -563,11 +656,13 @@ interface FakeRoles {
 }
 
 /**
- * A `claude` that answers by its role. It keeps the prompt of each turn of the dispatcher. A run
- * that keeps no session is a probe.
+ * A `claude` that answers by its role. It keeps the prompt of each turn of the dispatcher, and the
+ * prompt and the arguments of each run of an assistant, whose number is `$run`. A run that keeps
+ * no session is a probe.
  */
 function installFakeClaude(roles: FakeRoles): void {
   const promptFile = join(base, "bin", "claude-prompt.txt");
+  const argsFile = join(base, "bin", "claude-args.txt");
   const fake = installFakeAgent(
     base,
     "claude",
@@ -575,6 +670,7 @@ function installFakeClaude(roles: FakeRoles): void {
 probe=1
 while [ -e ${quote(base)}/probe-$probe.txt ]; do probe=$((probe + 1)); done
 pwd > ${quote(base)}/probe-$probe.txt
+printf %s "$FAKE_ACCOUNT" > ${quote(base)}/probe-$probe-account.txt
 ${roles.probe ?? printReport("probe", "Hey.")}
 exit 0
 ;;
@@ -585,10 +681,22 @@ while [ -e ${quote(base)}/turn-$turn.txt ]; do turn=$((turn + 1)); done
 cp ${quote(promptFile)} ${quote(base)}/turn-$turn.txt
 ${roles.dispatcher}
 else
+run=1
+while [ -e ${quote(base)}/run-$run.txt ]; do run=$((run + 1)); done
+cp ${quote(promptFile)} ${quote(base)}/run-$run.txt
+cp ${quote(argsFile)} ${quote(base)}/run-$run-args.txt
 ${roles.assistant}
 fi`,
   );
   env = { ...env, PATH: fake.path };
+}
+
+/** What the run of an assistant received, by its number. */
+function received(run: number): { prompt: string; args: string[] } {
+  return {
+    prompt: readFileSync(join(base, `run-${run}.txt`), "utf8"),
+    args: readFileSync(join(base, `run-${run}-args.txt`), "utf8").split("\n"),
+  };
 }
 
 function hasProbed(probe: number): boolean {
@@ -651,11 +759,16 @@ function run(args: string[], role: NodeJS.ProcessEnv = {}): string {
 interface Status {
   id: string;
   session: { turns: number } | null;
-  lastTurn: object | null;
-  wait: { startedAt: string; nextAttemptAt: string | null } | null;
+  waits: Wait[];
   tickets: { outcome: string | null }[];
   runningRuns: object[];
   messages: { body: string }[];
+}
+
+interface Wait {
+  startedAt: string;
+  nextAttemptAt: string | null;
+  attempts: object[];
 }
 
 function readStatus(): Status {

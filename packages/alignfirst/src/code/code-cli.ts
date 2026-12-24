@@ -191,6 +191,8 @@ export interface QueuedRunRequest {
   /** The profile that the run gets, given or not. Absent for the built-in one of the harness. */
   resolvedProfile?: string;
   model?: string;
+  /** The model that the run gets, given or not. Absent for the default one of the harness. */
+  resolvedModel?: string;
   effort?: string;
   meta?: string;
 }
@@ -435,12 +437,33 @@ export interface FirstTurn {
   message: string;
 }
 
-/** The checks of the first turn of a dispatcher session that can run before anything is stored. */
-export function checkTurnLaunch(ctx: CommandContext, turn: FirstTurn): void {
+/** The profile and the model that a run gets. A usage limit refuses the two together. */
+export interface RunTarget {
+  /** Undefined for the built-in profile of the harness. */
+  profile: string | undefined;
+  /** Undefined for the default model of the harness. */
+  model: string | undefined;
+}
+
+/**
+ * The checks of the first turn of a dispatcher session that can run before anything is stored.
+ * Returns what the turns of the session run on.
+ */
+export function checkTurnLaunch(ctx: CommandContext, turn: FirstTurn): RunTarget {
   const { startPath, ...options } = turn;
+  const args = { ...options, noTicket: false };
   // A dispatcher has no ID before its first run, and the checks of a new session judge none.
   const supervised: SupervisedLaunch = { dispatcherId: "unassigned", turn: true };
-  prepareLaunch(assistantContextAt(ctx, startPath), { ...options, noTicket: false }, supervised);
+  const { code } = prepareLaunch(assistantContextAt(ctx, startPath), args, supervised);
+  return targetOf(args, code, undefined);
+}
+
+function targetOf(
+  args: SessionArgs,
+  code: CodeConfig,
+  previous: SessionRecord | undefined,
+): RunTarget {
+  return { profile: code.profile ?? undefined, model: selectModel(args, code, previous) };
 }
 
 // The checks resolve the project of `cwd`, whatever the project that `ctx` has read.
@@ -456,7 +479,7 @@ function assistantContextAt(ctx: CommandContext, cwd: string): RoleContext {
 }
 
 /** What a probe found: the exit reason of its run, and the usage limit that refused it, if any. */
-export interface TurnProbe {
+export interface LimitProbe {
   exitReason: string;
   /** The sentence of the usage limit, and nothing else of the error. */
   limit?: string;
@@ -465,21 +488,17 @@ export interface TurnProbe {
 }
 
 /**
- * Probes the account that a turn of the dispatcher would run on. One prompt goes to the same
- * harness, profile and model, from a private directory without a project: the run has no tool, no
- * role in its prompt and no session file. `args` are those of the turn.
+ * Probes what a usage limit refused. One prompt goes to the same harness, profile and model, from
+ * a private directory without a project: the run has no tool, no role in its prompt and no
+ * session file.
  */
-export async function probeTurnLaunch(
-  ctx: CommandContext,
-  args: SessionArgs,
-  supervised: SupervisedLaunch,
-): Promise<TurnProbe> {
-  const launch = { ...args, message: PROBE_PROMPT };
-  const { code, resumed } = prepareLaunch({ ...ctx, role: "assistant" }, launch, supervised);
+export async function probeLimit(ctx: CommandContext, target: RunTarget): Promise<LimitProbe> {
+  const args = { ...target, noTicket: false, message: PROBE_PROMPT };
+  const { code } = prepareLaunch({ ...ctx, role: "assistant" }, args);
   const result = await runOneShotAgent(ctx, {
     cwd: probeDirectory(ctx.home),
     prompt: PROBE_PROMPT,
-    profile: { code, model: selectModel(args, code, resumed?.previous) },
+    profile: { code, model: target.model },
     signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
   });
   const { exitReason, limitResetsAt } = result;
@@ -528,8 +547,18 @@ export function checkQueuedRun(
     profile: profile ?? (resume === undefined ? place.profile : undefined),
   });
   const ticket = queuedTicket(args, resumed?.previous);
-  const resolvedProfile = code.profile ?? undefined;
-  return { ticket, resume, message, profile, resolvedProfile, model, effort, meta };
+  const target = targetOf(args, code, resumed?.previous);
+  return {
+    ticket,
+    resume,
+    message,
+    profile,
+    resolvedProfile: target.profile,
+    model,
+    resolvedModel: target.model,
+    effort,
+    meta,
+  };
 }
 
 function queuedTicket(args: SessionArgs, previous: SessionRecord | undefined): string {

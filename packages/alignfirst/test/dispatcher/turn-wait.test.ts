@@ -1,38 +1,41 @@
 import { describe, expect, it } from "vitest";
 
 import type { AttemptResult, WaitRow } from "../../src/dispatcher/dispatcher-store.js";
-import { isAttemptedAgain, isHeld, nextAttempt } from "../../src/dispatcher/turn-wait.js";
+import {
+  isHeldBack,
+  isRetried,
+  nextAttempt,
+  type WaitState,
+} from "../../src/dispatcher/turn-wait.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** The start of the wait. */
 const T0 = Date.parse("2026-12-01T10:00:00Z");
+const FAILED = "failed";
 
 describe("a failed turn", () => {
-  it.each<[string, string | null, boolean, boolean]>([
-    ["is attempted again after an error", "error", true, true],
-    // An option of the command, such as the model, is the likely cause.
-    ["ends the supervisor before the first successful turn", "error", false, false],
-    ["ends the supervisor after an expired login", "auth_required", true, false],
-    ["ends the supervisor when a signal stopped it", "terminated", true, false],
-    ["is attempted again after a usage limit", "usage_limit", true, true],
-    // A cron may start the dispatcher during the outage.
-    ["is attempted again after a usage limit on the first turn", "usage_limit", false, true],
-  ])("%s", (_name, exitReason, succeeded, expected) => {
-    expect(isAttemptedAgain(exitReason, succeeded)).toBe(expected);
+  it.each<[string, string, boolean]>([
+    // On the first turn too: a service may start the dispatcher during an outage.
+    ["is retried after an error", "error", true],
+    ["ends the supervisor after an expired login", "auth_required", false],
+    ["ends the supervisor when a signal stopped it", "terminated", false],
+  ])("%s", (_name, exitReason, expected) => {
+    expect(isRetried(exitReason)).toBe(expected);
   });
 });
 
 describe("the retries of a failed turn", () => {
   it.each<[string, number, number | undefined]>([
-    ["a minute after the failure", 0, MINUTE],
-    ["five minutes after a first retry that failed", 1, 5 * MINUTE],
-    ["a quarter of an hour after a second one", 2, 15 * MINUTE],
-    ["never after a third one", 3, undefined],
-  ])("come %s", (_name, failedRetries, delay) => {
+    ["a minute after the failure", 1, MINUTE],
+    ["five minutes after a first retry that failed", 2, 5 * MINUTE],
+    ["a quarter of an hour after a second one", 3, 15 * MINUTE],
+    ["never after a third one", 4, undefined],
+  ])("come %s", (_name, failures, delay) => {
     const now = T0 + HOUR;
-    expect(since(nextAttempt(waitOf("failed_turn"), failedRetries, now), now)).toBe(delay);
+    const attempts = results(...Array<AttemptResult>(failures).fill("failed"));
+    expect(since(nextAttempt(waitOf("failed_turn"), attempts, now), now)).toBe(delay);
   });
 });
 
@@ -60,28 +63,51 @@ describe("the wait for a usage limit", () => {
   ])("probes %s", (_name, refusedAfter, expected) => {
     expect(since(nextProbe(refusedAfter, new Date(T0 + 20 * MINUTE)))).toBe(expected);
   });
-});
 
-describe("a queued run on the profile of the wait", () => {
-  it.each<[string, Partial<WaitRow>, AttemptResult[], boolean]>([
-    ["is held by a usage limit", {}, [], true],
-    ["is held after a probe that failed", {}, ["failed"], true],
-    ["starts once a probe has passed", {}, ["refused", "passed"], false],
-    // The limit came back between the probe and the turn.
-    ["is held after a turn refused behind a probe that passed", {}, ["passed", "refused"], true],
-    ["starts during the retries of a failed turn", { cause: "failed_turn" }, [], false],
-    ["starts after the end of the wait", { endedAt: new Date(T0) }, ["refused"], false],
-  ])("%s", (_name, wait, results, expected) => {
-    const limit = { cause: "usage_limit" as const, profile: "a", endedAt: undefined, ...wait };
-    const attempts = results.map((result) => ({ result }));
-    expect(isHeld({ resolvedProfile: "a" }, limit, attempts)).toBe(expected);
+  // A network error on the probe that follows a reset must not cost 6 hours.
+  it.each<[string, AttemptResult[], number, number | undefined]>([
+    ["a minute after a probe that failed", ["refused", "failed"], 6 * HOUR, 6 * HOUR + MINUTE],
+    [
+      "15 minutes after a third failure",
+      [FAILED, FAILED, FAILED],
+      6 * HOUR,
+      6 * HOUR + 15 * MINUTE,
+    ],
+    [
+      "at the regular time after a fourth one",
+      [FAILED, FAILED, FAILED, FAILED],
+      6 * HOUR,
+      12 * HOUR,
+    ],
+    ["at the regular time when it comes first", [FAILED, FAILED, FAILED], 10 * MINUTE, 15 * MINUTE],
+    ["never after 35 days", [FAILED], 35 * DAY, undefined],
+  ])("probes again %s", (_name, attempts, failedAfter, expected) => {
+    const next = nextAttempt(waitOf("usage_limit"), results(...attempts), T0 + failedAfter);
+    expect(since(next)).toBe(expected);
   });
 });
 
-/** The probe that follows an attempt refused `refusedAfter` milliseconds after the start. */
+describe("a queued run", () => {
+  const limit = { profile: "a", model: "large" };
+  it.each<[string, Partial<WaitState>, AttemptResult[], boolean]>([
+    ["is held by a usage limit of its profile and model", {}, ["refused"], true],
+    ["is held after a probe that failed", {}, ["refused", "failed"], true],
+    ["starts once a probe has passed", {}, ["refused", "passed"], false],
+    // The limit came back between the probe and the run.
+    ["is held after a refusal behind a probe that passed", {}, ["passed", "refused"], true],
+    // A weekly limit of one model leaves the others of the account.
+    ["starts under a limit of another model", { model: "small" }, ["refused"], false],
+    ["starts under a limit of another profile", { profile: "b" }, ["refused"], false],
+    ["starts during the retries of a failed turn", { cause: "failed_turn" }, ["failed"], false],
+  ])("%s", (_name, wait, attempts, expected) => {
+    const open = { ...waitOf("usage_limit"), nextAttemptAt: undefined, ...limit, ...wait };
+    expect(isHeldBack([{ ...open, attempts: results(...attempts) }], limit)).toBe(expected);
+  });
+});
+
+/** The probe that follows a refusal `refusedAfter` milliseconds after the start. */
 function nextProbe(refusedAfter: number, resetsAt?: Date): Date | undefined {
-  // The attempts are not counted: the schedule alone decides.
-  return nextAttempt(waitOf("usage_limit", resetsAt), 99, T0 + refusedAfter);
+  return nextAttempt(waitOf("usage_limit", resetsAt), results("refused"), T0 + refusedAfter);
 }
 
 function waitOf(
@@ -89,6 +115,10 @@ function waitOf(
   resetsAt?: Date,
 ): Pick<WaitRow, "cause" | "startedAt" | "resetsAt"> {
   return { cause, startedAt: new Date(T0), resetsAt };
+}
+
+function results(...attempts: AttemptResult[]): { result: AttemptResult }[] {
+  return attempts.map((result) => ({ result }));
 }
 
 function since(date: Date | undefined, origin = T0): number | undefined {

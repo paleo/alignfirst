@@ -5,7 +5,12 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { CliError } from "../cli-error.js";
-import { probeTurnLaunch, runSupervisedAssistant, type TurnProbe } from "../code/code-cli.js";
+import {
+  type LimitProbe,
+  probeLimit,
+  type RunTarget,
+  runSupervisedAssistant,
+} from "../code/code-cli.js";
 import { readMachineId } from "../code/machine-id.js";
 import { asString, isRecord } from "../code/message-stream.js";
 import {
@@ -69,21 +74,24 @@ export function spawnTurn(
   return spawnChild(ctx, startPath, { args: ["__turn", ...targetArgs(target)], input: message });
 }
 
-/** A probe of the account that a turn would run on. `readProbe` gives what it found. */
+function targetArgs({ sessionRowId, options }: TurnTarget): string[] {
+  const { profile, model, effort } = options;
+  return ["--session", String(sessionRowId), ...optionArgs({ profile, model, effort })];
+}
+
+function optionArgs(options: Record<string, string | undefined>): string[] {
+  return Object.entries(options).flatMap(([name, value]) =>
+    value === undefined ? [] : [`--${name}=${value}`],
+  );
+}
+
+/** A probe of what a usage limit refused. `readProbe` gives what it found. */
 export function spawnProbe(
   ctx: CommandContext,
   startPath: string,
-  target: TurnTarget,
+  { profile, model }: RunTarget,
 ): SupervisedChild {
-  return spawnChild(ctx, startPath, { args: ["__probe", ...targetArgs(target)] });
-}
-
-function targetArgs({ sessionRowId, options }: TurnTarget): string[] {
-  const { profile, model, effort } = options;
-  const flags = Object.entries({ profile, model, effort }).flatMap(([name, value]) =>
-    value === undefined ? [] : [`--${name}=${value}`],
-  );
-  return ["--session", String(sessionRowId), ...flags];
+  return spawnChild(ctx, startPath, { args: ["__probe", ...optionArgs({ profile, model })] });
 }
 
 /** A run of an assistant on a ticket. `onSessionFile` receives the absolute path that it prints. */
@@ -176,7 +184,7 @@ export function readChildSession(home: string, sessionFile: string): ReconciledS
 }
 
 /** What a probe printed. Undefined when it ended before it could tell. */
-export function readProbe({ stdout }: ChildEnd): TurnProbe | undefined {
+export function readProbe({ stdout }: ChildEnd): LimitProbe | undefined {
   let printed: unknown;
   try {
     printed = JSON.parse(stdout);
@@ -211,12 +219,12 @@ export async function runTurnChild(ctx: CommandContext, args: string[]): Promise
 
 /** `dispatcher __probe`: prints what it found as one JSON line. */
 export async function runProbeChild(ctx: CommandContext, args: string[]): Promise<number> {
-  const { session, options } = await readTurnTarget(ctx, args);
-  const probe = await probeTurnLaunch(
-    ctx,
-    { ...options, resume: session.sessionId, noTicket: false },
-    { dispatcherId: session.dispatcherId, turn: true },
-  );
+  const { values } = parseArgs({
+    args,
+    options: { profile: { type: "string" }, model: { type: "string" } },
+    strict: true,
+  });
+  const probe = await probeLimit(ctx, { profile: values.profile, model: values.model });
   ctx.stdout.write(`${JSON.stringify(probe)}\n`);
   return probe.exitReason === "completed" ? 0 : 1;
 }

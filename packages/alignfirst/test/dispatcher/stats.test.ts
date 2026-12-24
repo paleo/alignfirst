@@ -86,6 +86,7 @@ function runRow(
     profile: undefined,
     resolvedProfile: undefined,
     model: undefined,
+    resolvedModel: undefined,
     effort: undefined,
     meta: undefined,
     phase: "ended",

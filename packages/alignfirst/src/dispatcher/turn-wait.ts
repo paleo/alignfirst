@@ -1,10 +1,11 @@
+import type { RunTarget } from "../code/code-cli.js";
 import { formatLocalTimestamp } from "../format.js";
-import type { AttemptRow, RunRow, WaitRow } from "./dispatcher-store.js";
+import type { AttemptRow, RunRow, WaitCause, WaitRow } from "./dispatcher-store.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
-/** The wait before each retry of a failed turn. */
+/** The wait before each attempt that follows a failure which is no refusal. */
 const RETRY_DELAYS_MIN = [1, 5, 15];
 /** The probes of a usage limit, counted from the refusal that opened the wait. */
 const PROBES: readonly ProbePhase[] = [
@@ -21,15 +22,20 @@ interface ProbePhase {
   until: number;
 }
 
-/** Whether the supervisor attempts again a turn that failed with this exit reason. */
-export function isAttemptedAgain(
-  exitReason: string | null,
-  /** A turn has succeeded since the start of the supervisor. */
-  succeeded: boolean,
-): boolean {
-  if (exitReason === "usage_limit") return true;
-  // Before a first success, the cause is likely an option of `dispatcher run`, such as the model.
-  if (!succeeded) return false;
+type Attempt = Pick<AttemptRow, "result">;
+
+/** What tells the state of an open wait. */
+export interface WaitState extends RunTarget {
+  cause: WaitCause;
+  /** Oldest first. */
+  attempts: Attempt[];
+  startedAt: Date;
+  resetsAt: Date | undefined;
+  nextAttemptAt: Date | undefined;
+}
+
+/** Whether the supervisor retries a turn that failed with this exit reason, a refusal apart. */
+export function isRetried(exitReason: string | null): boolean {
   // Someone may have stopped a `terminated` turn on purpose. After a `SIGKILL`, its agent may
   // survive, and a retry would run beside it.
   return exitReason !== "auth_required" && exitReason !== "terminated";
@@ -41,13 +47,27 @@ export function isAttemptedAgain(
  */
 export function nextAttempt(
   wait: Pick<WaitRow, "cause" | "startedAt" | "resetsAt">,
-  /** The retries that failed. */
-  attempts: number,
+  /** Those of the wait, oldest first. */
+  attempts: Attempt[],
   now: number,
 ): Date | undefined {
-  if (wait.cause === "usage_limit") return nextProbe(wait, now);
-  const delay = RETRY_DELAYS_MIN[attempts];
+  // Each attempt of this wait is a turn that failed.
+  if (wait.cause === "failed_turn") return retryAfter(attempts.length, now);
+  const probe = nextProbe(wait, now);
+  if (probe === undefined) return;
+  // A probe that failed tells nothing of the limit: it is retried, and the schedule still stands.
+  const retry = retryAfter(countLastFailures(attempts), now);
+  return retry !== undefined && retry < probe ? retry : probe;
+}
+
+/** The retry that follows that number of failures in a row. Undefined after the last one. */
+function retryAfter(failures: number, now: number): Date | undefined {
+  const delay = RETRY_DELAYS_MIN[failures - 1];
   return delay === undefined ? undefined : new Date(now + delay * MINUTE_MS);
+}
+
+function countLastFailures(attempts: Attempt[]): number {
+  return attempts.length - 1 - attempts.findLastIndex(({ result }) => result !== "failed");
 }
 
 function nextProbe(
@@ -72,44 +92,66 @@ function nextScheduled(elapsed: number): number | undefined {
 }
 
 /**
- * Whether a wait holds a queued run back: a usage limit blocks the profile that the run gets, and no
- * probe has found it lifted.
+ * Whether a wait holds back the turn and the queued runs on its profile and model: a usage limit
+ * refuses them, and no probe has found it lifted.
  */
-export function isHeld(
-  run: Pick<RunRow, "resolvedProfile">,
-  wait: Pick<WaitRow, "cause" | "profile" | "endedAt">,
-  /** Those of the wait, oldest first. */
-  attempts: Pick<AttemptRow, "result">[],
-): boolean {
-  if (wait.cause !== "usage_limit" || wait.endedAt !== undefined) return false;
-  return attempts.at(-1)?.result !== "passed" && run.resolvedProfile === wait.profile;
+export function isBlocking({ cause, attempts }: Pick<WaitState, "cause" | "attempts">): boolean {
+  return cause === "usage_limit" && attempts.at(-1)?.result !== "passed";
 }
 
-/** Why a held run does not start. `profile` is the one that the limit blocks. */
-export function describeHold(profile: string | undefined): string {
-  const blocked = profile === undefined ? "its profile" : `the profile ${profile}`;
-  return `held until the usage limit of ${blocked} is lifted`;
+/** Whether a usage limit holds back what runs on `target`. `waits` are the open ones. */
+export function isHeldBack(waits: WaitState[], target: RunTarget): boolean {
+  const limit = findWait(waits, "usage_limit", target);
+  return limit !== undefined && isBlocking(limit);
+}
+
+/** The wait of that cause among the open ones: for a usage limit, the one that refuses `target`. */
+export function findWait<T extends WaitState>(
+  waits: T[],
+  cause: WaitCause,
+  target?: RunTarget,
+): T | undefined {
+  return waits.find(
+    (wait) =>
+      wait.cause === cause && wait.profile === target?.profile && wait.model === target?.model,
+  );
+}
+
+/** What a run of an assistant runs on. */
+export function runTarget({ resolvedProfile, resolvedModel }: RunRow): RunTarget {
+  return { profile: resolvedProfile, model: resolvedModel };
+}
+
+/** Why a held run does not start. `target` is what the limit refuses. */
+export function describeHold(target: RunTarget): string {
+  return `held until the usage limit of ${describeTarget(target)} is lifted`;
+}
+
+export function describeTarget({ profile, model }: RunTarget): string {
+  const named = profile === undefined ? "the built-in profile" : `the profile ${profile}`;
+  return model === undefined ? named : `${named}, model ${model}`;
 }
 
 /** An open wait, as `dispatcher run` and `dispatcher status` print it. */
 export function describeWait(
-  {
-    cause,
-    startedAt,
-    resetsAt,
-    nextAttemptAt,
-  }: Pick<WaitRow, "cause" | "startedAt" | "resetsAt" | "nextAttemptAt">,
-  /** The retries that failed. */
-  attempts: number,
+  wait: WaitState,
+  /** When the next attempt comes, for a wait that plans none. */
+  unplanned = "now",
 ): string {
+  const { cause, attempts, resetsAt, nextAttemptAt } = wait;
   const next =
     nextAttemptAt === undefined
-      ? "no attempt planned"
-      : `at ${formatLocalTimestamp(nextAttemptAt)}, or on the next message`;
-  if (cause === "failed_turn") return `retry ${attempts + 1} of ${RETRY_DELAYS_MIN.length} ${next}`;
+      ? unplanned
+      : `at ${formatLocalTimestamp(nextAttemptAt, "second")}, or on the next message`;
+  if (cause === "failed_turn")
+    return `retry ${attempts.length} of ${RETRY_DELAYS_MIN.length} ${next}`;
+  const limit = `usage limit of ${describeTarget(wait)} since ${formatLocalTimestamp(wait.startedAt, "second")}`;
+  if (!isBlocking(wait)) return `${limit}, lifted`;
   return [
-    `usage limit since ${formatLocalTimestamp(startedAt)}`,
-    ...(resetsAt === undefined ? [] : [`announced reset at ${formatLocalTimestamp(resetsAt)}`]),
-    `next attempt ${next}`,
+    limit,
+    ...(resetsAt === undefined
+      ? []
+      : [`announced reset at ${formatLocalTimestamp(resetsAt, "second")}`]),
+    `next probe ${next}`,
   ].join(", ");
 }

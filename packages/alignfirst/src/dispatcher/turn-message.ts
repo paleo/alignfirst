@@ -3,11 +3,14 @@ import {
   readLastResult,
   type ReconciledSession,
   type SessionCompletion,
+  type SessionFrontmatter,
 } from "../code/session-file.js";
 import { quoteUsageLimit } from "../code/usage-limit.js";
 import { displayPath } from "../format.js";
 import {
+  type AttemptResult,
   type EventRow,
+  type NewRun,
   REPORTED_OUTCOMES,
   type ReportedOutcome,
   type RunEnd,
@@ -21,34 +24,30 @@ export interface TurnMessageInput {
   form: string;
   /** The first turn of a session that continues a loop. */
   continued: boolean;
-  /** The previous attempt at the turn failed. */
-  retried: boolean;
-  /** A usage limit refused an earlier attempt at the turn. */
-  limitLifted: boolean;
+  /** How the previous attempt at the turn ended, when it did not succeed. */
+  previous: AttemptResult | undefined;
   pending: EventRow[];
 }
 
 export function composeTurnMessage({
   form,
   continued,
-  retried,
-  limitLifted,
+  previous,
   pending,
 }: TurnMessageInput): string {
   const opening =
     `This session continues a loop that an earlier session began. \`${form} dispatcher status\` ` +
     "gives its state and the messages it received.";
+  const failure =
+    previous === "refused"
+      ? "A usage limit refused the previous attempt at this turn, and it is now lifted."
+      : "The previous attempt at this turn failed.";
   const notice =
-    "The previous attempt at this turn failed. It may have handled some of the events below: " +
-    `check \`${form} dispatcher status\` and the board before you repeat an action.`;
-  // The dispatcher guide keys the resume of the stopped runs on this sentence.
-  const lifted =
-    "A usage limit refused the earlier attempts at this turn. The limit is now lifted for your " +
-    "session.";
+    `${failure} That attempt may have handled some of the events below: check ` +
+    `\`${form} dispatcher status\` and the board before you repeat an action.`;
   return [
     ...(continued ? [opening] : []),
-    ...(limitLifted ? [lifted] : []),
-    ...(retried ? [notice] : []),
+    ...(previous === undefined ? [] : [notice]),
     ...pending.map(({ id, kind, body }) => `## Event ${id} (${kind})\n\n${body}`),
   ].join("\n\n");
 }
@@ -132,6 +131,39 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
       `Read its report: \`${form} assistant status ${file} --result\``,
     ].join("\n"),
   };
+}
+
+/**
+ * The run that takes up one that a usage limit refused. A run refused before any response of the
+ * model did nothing, and its native conversation may not exist: it starts again unchanged. Any
+ * other run resumes its session.
+ */
+export function takeUpRun(form: string, run: RunRow, { frontmatter }: ReconciledSession): NewRun {
+  const { dispatcherSessionId, ticket, profile, resolvedProfile, model, resolvedModel } = run;
+  const next = { dispatcherSessionId, ticket, profile, resolvedProfile, model, resolvedModel };
+  const options = { ...next, effort: run.effort, meta: run.meta };
+  const sessionId = frontmatter.sessionId ?? undefined;
+  if (sessionId === undefined || hasMeasuredNoResponse(frontmatter)) {
+    const resume = run.resumed ? run.assistantSessionId : undefined;
+    return { ...options, prompt: run.prompt, resume };
+  }
+  return { ...options, prompt: composeResumeMessage(form), resume: sessionId };
+}
+
+// A harness that measures the context of each response has measured none. One that never measures
+// it gives the reason, and its run may have worked.
+function hasMeasuredNoResponse({ contextTokens, contextTokensError }: SessionFrontmatter): boolean {
+  return contextTokens === null && contextTokensError === null;
+}
+
+// The agent runs and the background tasks of the assistant ended with its harness.
+function composeResumeMessage(form: string): string {
+  return (
+    "A usage limit cut your run short, and it is now lifted. The agent runs and the background " +
+    "tasks you had launched may have stopped with it, and no completion will wake you. Read " +
+    `each pending agent run with \`${form} code status\`, resume those that stopped, launch ` +
+    "again the waits you still need, then go on."
+  );
 }
 
 /**

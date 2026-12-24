@@ -55,6 +55,7 @@ function runRow(assistantSessionId: string | undefined, index: number): RunRow {
     profile: undefined,
     resolvedProfile: undefined,
     model: undefined,
+    resolvedModel: undefined,
     effort: undefined,
     meta: undefined,
     phase: "queued",

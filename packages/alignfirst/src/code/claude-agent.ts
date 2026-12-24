@@ -6,6 +6,8 @@ import type { AgentAdapter, AgentProtocolState, RunConfig } from "./run-agent.js
 // of idle waiting by default. `0` waits until the work ends.
 const CLAUDE_ENV = { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "0" };
 const WITHOUT_HOOKS = JSON.stringify({ disableAllHooks: true });
+// A later time has no ISO text of four-digit year, which the records and the store hold.
+const LATEST_RESET_MS = Date.UTC(9999, 11, 31);
 
 export function createClaudeAdapter(): AgentAdapter {
   return {
@@ -113,10 +115,8 @@ function captureRateLimit(info: unknown, state: AgentProtocolState): void {
     return;
   }
   const { resetsAt } = info;
-  state.usageLimit =
-    typeof resetsAt === "number" && Number.isFinite(resetsAt)
-      ? { resetsAt: new Date(resetsAt * 1000) }
-      : {};
+  const at = typeof resetsAt === "number" ? resetsAt * 1000 : Number.NaN;
+  state.usageLimit = at > 0 && at <= LATEST_RESET_MS ? { resetsAt: new Date(at) } : {};
 }
 
 // Background turns each close with a result. Keep superseded responses; empty turns erase none.
