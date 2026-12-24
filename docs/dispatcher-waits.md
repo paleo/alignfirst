@@ -14,7 +14,7 @@ The supervisor of a dispatcher ([Dispatcher Supervisor](dispatcher-supervisor.md
 
 A turn that fails opens a **wait**: the supervisor holds the turn back until an attempt passes, or gives up. A wait and its attempts are rows of the assistant store (`dispatcher_wait`, `dispatcher_attempt`), and the failure that opens a wait is its first attempt. The supervisor keeps no wait in memory, and `dispatcher status` prints the open ones. `src/dispatcher/turn-wait.ts` holds the schedules.
 
-The supervisor retries a failed turn after 1, 5 and 15 minutes, while the assistants keep running, then gives up. The first turn of a `dispatcher run` is retried like any other, since a service may start the dispatcher during an outage. The failed turn may have acted, so the message of the next attempt asks for a check of the state before any action is repeated, even after a restart. `dispatcher send` brings the planned attempt of each open wait to the present, since a message may tell that the cause is repaired. The retries end with the supervisor.
+The supervisor retries a failed turn after 1, 5 and 15 minutes, while the assistants keep running, then gives up. The first turn of a `dispatcher run` is retried like any other, since a service may start the dispatcher during an outage. The failed turn may have acted, so the message of its retry asks for a check of the state before any action is repeated. The first turn after a restart asks for it too, when the retries or a usage limit held the turn. `dispatcher send` brings the planned attempt of each open wait to the present, since a message may tell that the cause is repaired. The retries end with the supervisor.
 
 These failures get no retry, and end the supervisor:
 
@@ -69,7 +69,7 @@ After the last probe, what follows depends on the pair:
 - **The pair of the turns.** The supervisor ends, since the dispatcher cannot work.
 - **Another pair.** The queued runs on it fail, each with an event that quotes the last attempt. The supervisor goes on.
 
-A refusal may also be no limit at all, such as a failure wrongly classified. Its probes pass, and the run would start again for ever. `isDoubtful` (`src/dispatcher/turn-wait.ts`) therefore looks at the last three waits of the pair. When they opened within a day and no probe was refused, the next refusal counts as a plain failure. The dispatcher receives the end of the run as an event, and a turn gets the [retries of a failed turn](#failed-turns). Three resets by hand within a day, each before the first probe, look the same.
+A refusal may also be no limit at all, such as a failure wrongly classified. Its probes pass, and the run would start again for ever. `isDoubtful` (`src/dispatcher/turn-wait.ts`) therefore looks at the last three waits of the pair. When they opened within a day and nothing confirmed a limit, the next refusal counts as a plain failure. A refused probe confirms it, and so does an announced reset that came before the probe that passed. The dispatcher receives the end of the run as an event, and a turn gets the [retries of a failed turn](#failed-turns). Three resets by hand within a day, each before the first probe, look the same.
 
 ### What Restarts After the Limit
 

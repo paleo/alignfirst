@@ -639,22 +639,6 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
     TEST_TIMEOUT_MS,
   );
 
-  // A closed terminal, or `nohup`: a wait may last days.
-  it(
-    "goes on after a hangup",
-    async () => {
-      const { supervisor, assistantPid } = await startLongAssistant();
-      supervisor.kill("SIGHUP");
-      await waitUntil(() => readLogs()[0].lines.at(-1)?.includes("SIGHUP") === true, "it is noted");
-      expect(isAlive(assistantPid)).toBe(true);
-      run(["dispatcher", "send", "--message", NEWS]);
-      expect(await exitOf(supervisor), log).toBe(0);
-      // The output is no terminal here: it goes on, as in the file of `nohup`.
-      expect(log).toContain(FINAL_REPORT);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
   it.each([
     {
       cause: "an expired login",

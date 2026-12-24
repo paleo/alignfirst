@@ -107,8 +107,7 @@ export function assessClaudeState(state: AgentProtocolState) {
 
 // Claude Code reports the state of the account's limits after each request, with `resetsAt` in
 // epoch seconds. The newest event stands: a later request may pass, such as that of another model.
-// A live stream gave the event with the status `allowed`. The `rejected` form comes from the
-// transcript that Claude Code kept of a refused request: no refused stream was captured.
+// The `rejected` form comes from a refused run.
 function captureRateLimit(info: unknown, state: AgentProtocolState): void {
   if (!isRecord(info) || info.status !== "rejected") {
     state.usageLimit = undefined;

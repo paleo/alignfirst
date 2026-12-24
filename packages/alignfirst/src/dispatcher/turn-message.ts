@@ -40,7 +40,7 @@ export function composeTurnMessage({
     "gives its state and the messages it received.";
   const failure =
     previous === "refused"
-      ? "A usage limit refused the previous attempt at this turn, and it is now lifted."
+      ? "A usage limit refused the previous attempt at this turn."
       : "The previous attempt at this turn failed.";
   const notice =
     `${failure} That attempt may have handled some of the events below: check ` +
@@ -157,10 +157,10 @@ function hasMeasuredNoResponse({ contextTokens, contextTokensError }: SessionFro
 // The agent runs and the background tasks of the assistant ended with its harness.
 function composeResumeMessage(form: string): string {
   return (
-    "A usage limit cut your run short, and it is now lifted. The agent runs and the background " +
-    "tasks you had launched may have stopped with it, and no completion will wake you. Read " +
-    `each pending agent run with \`${form} code status\`, resume those that stopped, launch ` +
-    "again the waits you still need, then go on."
+    "A usage limit cut your run short. The agent runs and the background tasks you had launched " +
+    "may have stopped with it, and no completion will wake you. Read each pending agent run with " +
+    `\`${form} code status\`, resume those that stopped, launch again the waits you still need, ` +
+    "then go on."
   );
 }
 
@@ -179,7 +179,7 @@ export function describeExit(exitReason: string | null, limit: string | undefine
   return limit === undefined ? reason : `${reason}: ${limit}`;
 }
 
-/** The end of a held run whose usage limit outlasted the probes. `reason` is the last refusal. */
+/** The end of a held run whose usage limit outlasted the probes. `reason`: of the last attempt. */
 export function describeAbandonedRun(run: RunRow, reason: string): RunEnd {
   return {
     outcome: "failed",

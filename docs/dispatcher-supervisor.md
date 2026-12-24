@@ -33,9 +33,9 @@ flowchart TD
 
 **Queue.** A dispatcher session never starts an assistant itself. `assistant new` and `resume` check the request in its session, so the dispatcher gets a refusal at once, and queue it with its run options. The supervisor starts it within `maxParallelAssistants`, and never runs two of one assistant session together. The engine checks the options again in the child: a refusal there comes back as an event.
 
-**End, stop and crash.** The supervisor ends on the outcome `done` or `failed` of a turn, on a [failed turn](dispatcher-waits.md) that it does not retry, or on `SIGINT` or `SIGTERM`. It stops its children through the engine's own [termination](assistant-coding-sessions.md#termination). Each assistant that it interrupts leaves an event, so the next `dispatcher run` can resume it. The children are detached, so they outlive a supervisor that is killed. The next `dispatcher run` finds them through the session records and stops them before it opens a session (`crash-repair.ts`). Otherwise, two dispatchers under one ID would act on the same tickets.
+**End, stop and crash.** The supervisor ends on the outcome `done` or `failed` of a turn, on a [failed turn](dispatcher-waits.md) that it does not retry, or on a signal. It stops its children through the engine's own [termination](assistant-coding-sessions.md#termination). Each assistant that it interrupts leaves an event, so the next `dispatcher run` can resume it. The children are detached, so they outlive a supervisor that is killed. The next `dispatcher run` finds them through the session records and stops them before it opens a session (`crash-repair.ts`). Otherwise, two dispatchers under one ID would act on the same tickets.
 
-**Closed terminal.** A wait may last days, so `SIGHUP` ends nothing. The supervisor notes it in the log and writes no more to the terminal. An output that goes to a file, as under `nohup`, continues.
+**Closed terminal.** `SIGHUP` stops the supervisor as Ctrl+C does. `nohup` alone does not prevent it, since Node.js drops the ignored signal at its start. A long run belongs in a service, such as a systemd unit with `--profile`, or in `tmux`.
 
 A pid read from disk may belong to an unrelated process by then. `dispatcher stop` and the crash repair signal it only when the start time recorded with it proves its identity. When a start time is unknown, they refuse, and name the file or directory to delete if the process is unrelated.
 
@@ -67,7 +67,13 @@ The dispatcher was run by hand on scratch projects, with its own sessions on Cla
 | `claude` 2.1.358 | 2026-12-24 | `dispatcher stop` during an assistant run, then `dispatcher run`, twice | No process was left. The next session resumed the interrupted assistant session. |
 | `claude` 2.1.358 | 2026-12-24 | `maxContextTokens: 1`, an assistant queued with `--model haiku` | Three sessions. The second found the state of the loop through `dispatcher status`. The assistant was launched with that model. |
 
-An outage was simulated by hand on the same day, with a wrapper of `claude` 2.1.358 that refuses every request while a flag is up. The commit under test, `7e376ed5`, predates the wait per profile and model, and its dispatcher still resumed the refused assistants itself. Four cases ran: an announced reset, a reset by hand, a `SIGKILL` of the supervisor during the wait, and a refused first turn. In each, the dispatcher, two assistants and an agent run restarted without a command and without repeated work. No probe left a native session. A run refused at its launch could not be resumed, which is why the supervisor now starts such a run again.
+A usage limit was simulated by hand on the same day, on the commit `fc86217e`, with a wrapper of `claude` 2.1.358 that refuses the requests of a model while a flag is up. Nine scenarios ran, and each ended with `Outcome: done`:
+
+- **Restart:** a limit on two assistants and their agent runs, a limit on the model of one assistant alone, two limits at once, a run refused at its launch, and a reset by hand during the wait. Each refused session resumed, or started again, without a command and without repeated work.
+- **Probe:** its private directory, a probe that cannot start until the settings are repaired, and a turn that fails right after a probe that passed.
+- **Supervisor:** `dispatcher stop`, then `SIGKILL`, during one wait. The schedule stayed, and each held run started once.
+
+That commit predates the [bound on false limits](dispatcher-waits.md#giving-up) and the return of a refused run under its own number.
 
 On a fake harness, `test/e2e/dispatcher.test.ts` also covers a crash of the supervisor, a compaction and the [waits](dispatcher-waits.md). One turn met a real limit, the 5-hour one of Claude Code 2.1.358, on the commit `fc86217e`. Refused before any response, it was recorded with `exitReason: usage_limit`, the announced reset and no context size, and it opened the wait of its pair. The test stopped there. No live run shows a restart after a real limit, nor what a harness does with its background tasks when a limit refuses it.
 

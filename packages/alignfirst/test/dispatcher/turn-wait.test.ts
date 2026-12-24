@@ -131,6 +131,25 @@ describe("a refusal", () => {
     }));
     expect(isDoubtful(recent, limit)).toBe(expected);
   });
+
+  // The 5-hour windows of a steady work may all end so: their first probe comes after the reset.
+  it.each<[string, number, number, boolean]>([
+    ["is believed after limits met 5 minutes before their reset", 5, 7, false],
+    ["is believed after limits met 12 minutes before their reset", 12, 14, false],
+    ["is believed after limits met 14 minutes before their reset", 14, 15, false],
+    ["is doubted when the probes passed before the announced reset", 60, 15, true],
+  ])("%s", (_name, resetsAfter, passedAfter, expected) => {
+    const resetsAt = new Date(T0 + resetsAfter * MINUTE);
+    const probedAt = nextProbe(0, resetsAt) ?? new Date(Number.NaN);
+    expect(since(probedAt)).toBe(passedAfter * MINUTE);
+    const wait: WaitState = {
+      ...waitOf("usage_limit", resetsAt),
+      ...limit,
+      nextAttemptAt: undefined,
+      attempts: [...results("refused"), { kind: "probe", result: "passed", attemptedAt: probedAt }],
+    };
+    expect(isDoubtful([wait, wait, wait], limit)).toBe(expected);
+  });
 });
 
 /** The probe that follows a refusal `refusedAfter` milliseconds after the start. */
@@ -150,7 +169,7 @@ function results(...attempts: AttemptResult[]): WaitState["attempts"] {
 }
 
 function attemptsOf(kind: AttemptKind, ...attempts: AttemptResult[]): WaitState["attempts"] {
-  return attempts.map((result) => ({ kind, result }));
+  return attempts.map((result) => ({ kind, result, attemptedAt: new Date(T0) }));
 }
 
 function since(date: Date | undefined, origin = T0): number | undefined {

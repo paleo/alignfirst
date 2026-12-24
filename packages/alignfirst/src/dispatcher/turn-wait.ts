@@ -15,8 +15,9 @@ const PROBES: readonly ProbePhase[] = [
 ];
 /** A reset by hand may come before the announced one, which gets a probe of its own. */
 const AFTER_RESET_MS = 2 * MINUTE_MS;
-/** The waits of a pair, opened over the period, that no probe confirmed before the doubt. */
+/** After that many waits in a row without a proof of the limit, the next refusal is doubted. */
 const MAX_UNCONFIRMED_WAITS = 3;
+/** How far back these waits count. */
 export const DOUBT_PERIOD_MS = DAY_MS;
 
 interface ProbePhase {
@@ -25,7 +26,7 @@ interface ProbePhase {
   until: number;
 }
 
-type Attempt = Pick<AttemptRow, "kind" | "result">;
+type Attempt = Pick<AttemptRow, "kind" | "result" | "attemptedAt">;
 
 /** What tells the state of an open wait. */
 export interface WaitState extends RunTarget {
@@ -115,8 +116,8 @@ export function isHeldBack(waits: WaitState[], target: RunTarget): boolean {
 
 /**
  * Whether a new refusal of `target` may be something else than a usage limit, such as a failure
- * wrongly classified: the last refusals came back, and no probe met a limit. `recent` are the waits
- * opened over `DOUBT_PERIOD_MS`, oldest first, ended or not.
+ * wrongly classified: the last refusals came back, and nothing confirmed a limit. `recent` are the
+ * waits opened over `DOUBT_PERIOD_MS`, oldest first, ended or not.
  */
 export function isDoubtful(recent: WaitState[], target: RunTarget): boolean {
   const last = recent
@@ -125,9 +126,12 @@ export function isDoubtful(recent: WaitState[], target: RunTarget): boolean {
   return last.length === MAX_UNCONFIRMED_WAITS && last.every(isUnconfirmed);
 }
 
-function isUnconfirmed({ attempts }: WaitState): boolean {
-  const results = attempts.filter(({ kind }) => kind === "probe").map(({ result }) => result);
-  return results.includes("passed") && !results.includes("refused");
+// A refused probe confirms the limit. So does its announced reset, when the probe passed after it.
+function isUnconfirmed({ attempts, startedAt, resetsAt }: WaitState): boolean {
+  const probes = attempts.filter(({ kind }) => kind === "probe");
+  const passed = probes.find(({ result }) => result === "passed");
+  if (passed === undefined || probes.some(({ result }) => result === "refused")) return false;
+  return resetsAt === undefined || resetsAt < startedAt || resetsAt > passed.attemptedAt;
 }
 
 /** The wait of that cause among the open ones: for a usage limit, the one that refuses `target`. */

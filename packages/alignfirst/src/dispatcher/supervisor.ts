@@ -7,7 +7,7 @@ import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.
 import { CliError } from "../cli-error.js";
 import { checkTurnLaunch, type RunTarget } from "../code/code-cli.js";
 import type { ReconciledSession } from "../code/session-file.js";
-import type { CommandContext, Output } from "../context.js";
+import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { formatLocalTimestamp } from "../format.js";
 import { acquirePidLock, type PidLock } from "../pid-lock.js";
@@ -100,7 +100,7 @@ import {
 const TICK_MS = 1000;
 // The limit of a session whose harness gives no context size.
 const MAX_UNMEASURED_TURNS = 30;
-const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM"];
+const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 export interface RunOptions {
   profile?: string;
@@ -144,8 +144,6 @@ interface Supervisor {
   end?: SupervisorEnd;
   /** Aborted with `end`. */
   ending: AbortController;
-  /** The terminal is closed. */
-  hungUp: boolean;
 }
 
 interface SupervisorEnd {
@@ -185,7 +183,6 @@ export async function runSupervisor(ctx: CommandContext, options: RunOptions): P
         lastEvent: 0,
         heldRuns: new Set(),
         ending: new AbortController(),
-        hungUp: false,
       });
     } finally {
       lock.release();
@@ -269,7 +266,7 @@ function openActivities({ ctx, startPath, dispatcherId, owner }: Supervisor): ()
 }
 
 // The first signal starts the end. A second Ctrl+C makes each child force-quit its agent; any other
-// repeated signal is ignored. A closed terminal ends nothing: only its output is lost.
+// repeated signal is ignored.
 function guardSignals(supervisor: Supervisor): () => void {
   const onSignal = (signal: NodeJS.Signals) => {
     if (supervisor.end === undefined) {
@@ -277,16 +274,9 @@ function guardSignals(supervisor: Supervisor): () => void {
       requestEnd(supervisor, { reason: "stopped", exitCode: 128 + constants.signals[signal] });
     } else if (signal === "SIGINT") signalChildren(supervisor, "SIGINT");
   };
-  const onHangup = () => {
-    if (supervisor.hungUp) return;
-    supervisor.hungUp = true;
-    print(supervisor, "SIGHUP received: the dispatcher goes on, without output to the terminal");
-  };
   for (const signal of TERMINATION_SIGNALS) process.on(signal, onSignal);
-  process.on("SIGHUP", onHangup);
   return () => {
     for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
-    process.off("SIGHUP", onHangup);
   };
 }
 
@@ -318,21 +308,15 @@ function print(supervisor: Supervisor, line: string): void {
 /** Writes to the output and to the log of the session. A log that cannot be written stops nothing. */
 function write(supervisor: Supervisor, text: string): void {
   const { ctx, logPath, logProblem } = supervisor;
-  show(supervisor, ctx.stdout, text);
+  ctx.stdout.write(text);
   if (logPath === undefined) return;
   try {
     appendToLog(logPath, text);
   } catch (error) {
     const problem = errorMessage(error);
-    if (problem !== logProblem)
-      show(supervisor, ctx.stdout, `The log cannot be written: ${problem}\n`);
+    if (problem !== logProblem) ctx.stdout.write(`The log cannot be written: ${problem}\n`);
     supervisor.logProblem = problem;
   }
-}
-
-// A file, as under `nohup`, still receives the output once the terminal is closed.
-function show({ hungUp }: Supervisor, output: Output, text: string): void {
-  if (!hungUp || output.isTTY !== true) output.write(text);
 }
 
 async function runCycle(supervisor: Supervisor): Promise<void> {
@@ -649,7 +633,7 @@ function isDue({ nextAttemptAt }: WaitWithAttempts): boolean {
 }
 
 function finishProbe(supervisor: Supervisor, wait: WaitWithAttempts, end: ChildEnd): void {
-  const { database } = supervisor;
+  const { ctx, database } = supervisor;
   supervisor.probing.delete(wait.id);
   if (supervisor.end !== undefined) return;
   const probe = readProbe(end);
@@ -668,7 +652,7 @@ function finishProbe(supervisor: Supervisor, wait: WaitWithAttempts, end: ChildE
   const reason =
     probe === undefined ? describeLostProbe(end) : describeExit(probe.exitReason, probe.limit);
   print(supervisor, `probe of ${target} ${result}, ${reason}`);
-  if (probe !== undefined) show(supervisor, supervisor.ctx.stderr, end.stderr);
+  if (probe !== undefined) ctx.stderr.write(end.stderr);
   recordAttempt(database, wait.id, { kind: "probe", result, reason, attemptedAt: new Date(now) });
   planNextAttempt(supervisor, wait.id, parseReset(probe?.limitResetsAt), now);
 }
@@ -843,7 +827,7 @@ function failTurn(
   const reason = record === undefined ? "launch refused" : describeFailure(record);
   print(supervisor, `${name} failed, exit code ${exitCode}, ${reason}, ${file}`);
   // Without a session file, the line above holds it.
-  if (record !== undefined) show(supervisor, supervisor.ctx.stderr, stderr);
+  if (record !== undefined) supervisor.ctx.stderr.write(stderr);
   const exitReason = record?.frontmatter.exitReason ?? null;
   if (record === undefined || !isRetried(exitReason)) {
     requestEnd(supervisor, { reason: "failed", exitCode: 1 });

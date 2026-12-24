@@ -77,8 +77,8 @@ per session, deleted 90 days after its end. The message is the request; without 
 the tracker. After a stop or a failure, run continues the loop, and the message joins it. It needs a
 dispatcher section in the alignfirst.json of the start place. --profile, --model and --effort select
 what the dispatcher runs on, as for \`${form} assistant new\`. In a terminal, outside any coding
-agent, --profile is required. A closed terminal does not stop run, and its log goes on. A long run
-belongs in a service, such as a systemd unit, with --profile.
+agent, --profile is required. A closed terminal stops run, even under nohup. A long run belongs in a
+service, such as a systemd unit with --profile, or in tmux.
 
 A failed turn is retried up to three times, after 1, 5 and 15 minutes, while the assistants keep
 running. An expired login, a refused launch or a turn that a signal stopped ends run at once.
@@ -93,8 +93,9 @@ pair with one short prompt, outside any session:
   - 2 minutes after the reset that the coding agent announces as data, which Claude Code does.
 A probe that fails for another reason is retried after 1, 5 and 15 minutes. After the last probe,
 run ends when the limit holds the turn. Otherwise, the held assistants fail, and the dispatcher is
-told. It is also told of an assistant refused again and again although the probes pass. The wait
-outlasts run: the next run starts with a probe.
+told. A refusal that comes back again and again, although the probes pass, counts as a plain
+failure: a turn is retried as above, and the dispatcher is told of an assistant. The wait outlasts
+run: the next run starts with a probe.
 
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session with the path of its log, its open waits with
