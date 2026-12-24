@@ -102,6 +102,21 @@ describe("--report score", () => {
   });
 });
 
+describe("--report records", () => {
+  it("names a record and lists none of its penalties", () => {
+    const record = "docs/decisions/choice.md";
+    const cwd = project({
+      [record]: "# Choice\n\nFormerly in `src/missing.ts`.\n",
+      "src/present.ts": "",
+    });
+    for (const target of [[], [record]]) {
+      const { stdout } = runIn(cwd, ["--report", ...target]);
+      expect(stdout).toContain(record);
+      expect(stdout).not.toMatch(/history|deadReference/);
+    }
+  });
+});
+
 describe("--check errors", () => {
   it.each([
     ["a relative file", "[x](target.md)", 0],
@@ -153,6 +168,13 @@ describe("--check errors", () => {
     const { code, stdout } = runIn(cwd, ["--check", "--skip-link-check"]);
     expect(code).toBe(1);
     expect(stdout).not.toContain("missing.md");
+  });
+
+  it("fails a dead link in a record", () => {
+    const cwd = project({ "docs/decisions/choice.md": "# Choice\n\n[x](missing.md)\n" });
+    const { code, stdout } = runIn(cwd, ["--check"]);
+    expect(code).toBe(1);
+    expect(stdout).toContain("missing.md");
   });
 
   it("rejects a skip_size_check other than true", () => {
@@ -217,10 +239,38 @@ describe("--check --base ratchet", () => {
       ["--threshold", "100000"],
       0,
     ],
+    [
+      "a new record above the threshold in a nested directory",
+      {},
+      { "docs/reports/2026/audit.md": heavyDoc(2) },
+      ["--threshold", "1"],
+      0,
+    ],
+    [
+      "a new document beside a record directory whose name starts the same",
+      {},
+      { "docs/decisions-archive/choice.md": heavyDoc(2) },
+      ["--threshold", "1"],
+      1,
+    ],
+    [
+      "a new document under a default record directory that --record-dir replaces",
+      {},
+      { "docs/decisions/choice.md": heavyDoc(2) },
+      ["--threshold", "1", "--record-dir", "adr"],
+      1,
+    ],
   ] as const)("checks %s", (_label, committed, changed, args, code) => {
     const cwd = repository({ "README.md": "# Readme\n", ...committed });
     for (const [path, content] of Object.entries(changed)) write(cwd, path, content);
     expect(runIn(cwd, ["--check", "--base", "base", ...args]).code).toBe(code);
+  });
+
+  it("holds no record with an empty list of record directories", () => {
+    const cwd = repository({ "README.md": "# Readme\n" });
+    write(cwd, "docs/decisions/choice.md", heavyDoc(2));
+    const args = ["--check", "--base", "base", "--threshold", "1"];
+    expect(runIn(cwd, args, { recordDirs: [] }).code).toBe(1);
   });
 
   it("names the kind that rose and lists the penalties absent at the base", () => {
@@ -307,6 +357,8 @@ describe("usage errors", () => {
     ["an unknown base", ["--check", "--base", "unknown"]],
     ["a missing path", ["--check", "docs/missing.md"]],
     ["a missing base", ["--check", "--base"]],
+    ["a missing record directory", ["--report", "--record-dir"]],
+    ["a record directory outside the docs root", ["--report", "--record-dir", "../adr"]],
   ])("returns 2 on %s", (_label, args) => {
     const cwd = repository({ [DOC]: "# Doc\n" });
     const { code, stderr } = runIn(cwd, args);

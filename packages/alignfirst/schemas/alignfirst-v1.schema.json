@@ -97,6 +97,13 @@
           "description": "The score above which a document fails `alignfirst docmap --check --base <ref>` when it scores higher than at the merge base. Without this property, the threshold is 20.",
           "type": "integer",
           "minimum": 0
+        },
+        "recordDirs": {
+          "description": "The directories of records, relative to the docs root. A record is not scored. Without this property, the directories are `decisions` and `reports`. An empty list means no record.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
         }
       }
     },

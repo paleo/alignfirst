@@ -81,6 +81,12 @@ When a document is too long, evict what has another home, sharpen the words, sta
 
 When you rewrite a document, check each statement you keep against the code.
 
+## Records
+
+A record is a dated document that nobody rewrites: an architecture decision, an audit report, a postmortem. The rules of [What a Document Holds](#what-a-document-holds) do not bind it.
+
+A record lives under a record directory of the docs root, at any depth. The record directories are `decisions` and `reports` by default. `{{PM_ARGS}} --record-dir <dir>` replaces them, and the flag repeats. Under the `alignfirst` CLI, `docmap.recordDirs` in `alignfirst.json` replaces them too.
+
 ## File and Directory Naming
 
 - Use **lowercase-with-dashes** (kebab-case) for new files and directories.
@@ -121,11 +127,11 @@ Start your content here…
 
 ## Checking
 
-`{{PM_ARGS}} --check` reports the errors: an unsafe name, a broken frontmatter, an invalid `skip_size_check`, a missing title, a link to a missing file or heading.
+`{{PM_ARGS}} --check` reports the errors: an unsafe name, a broken frontmatter, an invalid `skip_size_check`, a missing title, a link to a missing file or heading. They apply to every document, records included.
 
-`{{PM_ARGS}} --report` scores each document. A score adds penalties: a long body, long sentences, long paragraphs, paragraphs dense in code spans, history words, a long `summary`, many or long `read_when` items, paths that match no file. `{{PM_ARGS}} --report <path>` lists every penalty of a document.
+`{{PM_ARGS}} --report` scores each document. A score adds penalties: a long body, long sentences, long paragraphs, paragraphs dense in code spans, history words, a long `summary`, many or long `read_when` items, paths that match no file. `{{PM_ARGS}} --report <path>` lists every penalty of a document. A [record](#records) is listed without a score.
 
-`{{PM_ARGS}} --check --base <ref>` also fails when a document got worse than at the merge base with `<ref>`: a document above the score threshold scores higher, or a document above 30,000 characters grew.
+`{{PM_ARGS}} --check --base <ref>` also fails when a document got worse than at the merge base with `<ref>`: a document above the score threshold scores higher, or a document above 30,000 characters grew. It skips the records.
 
 The score threshold defaults to 20. `--threshold <n>` sets it. Under the `alignfirst` CLI, `docmap.scoreThreshold` in `alignfirst.json` sets it too.
 

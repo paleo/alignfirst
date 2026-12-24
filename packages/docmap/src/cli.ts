@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { relative, resolve, sep } from "node:path";
+import { isAbsolute, normalize, relative, resolve, sep } from "node:path";
 import { type CheckRequest, checkDocs, reportDocs } from "./check.js";
 import {
   type LaunchEvidence,
@@ -29,6 +29,7 @@ const SMALL_SET_THRESHOLD = 20;
 const EMPTY_LISTING_NOTE = "_No documents here._";
 
 const DEFAULT_SCORE_THRESHOLD = 20;
+const DEFAULT_RECORD_DIRS = ["decisions", "reports"];
 const USAGE_ERROR_CODE = 2;
 
 export interface MainOptions {
@@ -41,6 +42,11 @@ export interface MainOptions {
   showRootCommandInShortHelp?: boolean;
   /** The score threshold of the project. `--threshold` wins. Defaults to 20. */
   scoreThreshold?: number;
+  /**
+   * The record directories of the project, relative to the docs root. `--record-dir` wins. Defaults
+   * to `decisions` and `reports`.
+   */
+  recordDirs?: string[];
   /** Anchored regular-expression source of the project's ticket IDs, for the `history` penalty. */
   ticketIdPattern?: string;
   /** The command that prints the procedure to rewrite the documents. `--report` names it. */
@@ -98,6 +104,7 @@ export function main(options?: MainOptions): number {
       prefix,
       cwd,
       scoreThreshold: options?.scoreThreshold,
+      recordDirs: options?.recordDirs,
       ticketIdPattern: options?.ticketIdPattern,
       rewriteProcedureCommand: options?.rewriteProcedureCommand,
     });
@@ -160,6 +167,7 @@ export interface ParsedArgs {
   report: boolean;
   base: string | undefined;
   threshold: string | undefined;
+  recordDirs: string[];
   skipLinkCheck: boolean;
   help: boolean;
   guide: boolean;
@@ -178,6 +186,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let report = false;
   let base: string | undefined;
   let threshold: string | undefined;
+  const recordDirs: string[] = [];
   let skipLinkCheck = false;
   let help = false;
   let guide = false;
@@ -190,12 +199,13 @@ export function parseArgs(argv: string[]): ParsedArgs {
       root = args[++i];
     } else if (arg === "--search" && i + 1 < args.length) {
       search = args[++i];
-    } else if (arg === "--base" || arg === "--threshold") {
+    } else if (arg === "--base" || arg === "--threshold" || arg === "--record-dir") {
       // An option-shaped value is a missing value: an empty variable, or the next flag.
       const value = args[i + 1];
       if (value === undefined || value.startsWith("-")) missingValues.push(arg);
       else if (arg === "--base") base = args[++i];
-      else threshold = args[++i];
+      else if (arg === "--threshold") threshold = args[++i];
+      else recordDirs.push(args[++i]);
     } else if (arg === "--recursive") {
       recursive = true;
     } else if (arg === "--check") {
@@ -227,6 +237,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     report,
     base,
     threshold,
+    recordDirs,
     skipLinkCheck,
     help,
     guide,
@@ -241,6 +252,7 @@ interface CheckInput {
   prefix: string;
   cwd: string;
   scoreThreshold: number | undefined;
+  recordDirs: string[] | undefined;
   ticketIdPattern: string | undefined;
   rewriteProcedureCommand: string | undefined;
 }
@@ -258,6 +270,8 @@ function resolveCheckRequest(input: CheckInput): CheckRequest | UsageError {
   if (threshold === undefined) {
     return { usageError: `--threshold takes a non-negative integer, not '${args.threshold}'.` };
   }
+  const recordDirs = resolveRecordDirs(args.recordDirs, input.recordDirs);
+  if (!Array.isArray(recordDirs)) return recordDirs;
   const targets: string[] = [];
   for (const path of args.paths) {
     const resolved = resolve(input.baseDir, normalizeTarget(path, prefix));
@@ -273,6 +287,7 @@ function resolveCheckRequest(input: CheckInput): CheckRequest | UsageError {
     targets: targets.length > 0 ? targets : [""],
     referenceRoot: findReferenceRoot(cwd),
     threshold,
+    recordDirs,
     ticketIdPattern: input.ticketIdPattern,
     skipLinkCheck: args.skipLinkCheck,
     rewriteProcedureCommand: input.rewriteProcedureCommand,
@@ -298,6 +313,18 @@ function resolveThreshold(
 ): number | undefined {
   if (flag === undefined) return option ?? DEFAULT_SCORE_THRESHOLD;
   return /^\d+$/.test(flag) ? Number(flag) : undefined;
+}
+
+function resolveRecordDirs(flags: string[], option: string[] | undefined): string[] | UsageError {
+  const recordDirs: string[] = [];
+  for (const dir of flags.length > 0 ? flags : (option ?? DEFAULT_RECORD_DIRS)) {
+    const normalized = normalize(dir).split(sep).join("/").replace(/\/$/, "");
+    if (isAbsolute(dir) || normalized === "." || /^\.\.(\/|$)/.test(normalized)) {
+      return { usageError: `A record directory is a path below the docs root, not '${dir}'.` };
+    }
+    recordDirs.push(normalized);
+  }
+  return recordDirs;
 }
 
 interface HelpOptions {
@@ -357,6 +384,10 @@ function moreCommands(pm: PackageManagerCommands, showRootOption: boolean): Comm
     {
       command: `${pm.withArgs} --threshold <n>`,
       comment: `set the score threshold of --report and --check --base (default: ${DEFAULT_SCORE_THRESHOLD})`,
+    },
+    {
+      command: `${pm.withArgs} --record-dir <dir>`,
+      comment: `name a directory of records, which have no score; repeatable (default: ${DEFAULT_RECORD_DIRS.join(", ")})`,
     },
   ];
   if (showRootOption)

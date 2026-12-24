@@ -104,7 +104,7 @@ describe("project config", () => {
         autoMerge: true,
       },
       assistant: { newTicket: "side" },
-      docmap: { scoreThreshold: 0 },
+      docmap: { scoreThreshold: 0, recordDirs: ["decisions", "reports/audits"] },
     };
     expect(validateProjectConfig(full, "config")).toEqual(full);
     expect(
@@ -141,6 +141,7 @@ describe("project config", () => {
     [{ schemaVersion: 1, assistant: { newTicket: "createTicket" } }, "/assistant/newTicket"],
     [{ schemaVersion: 1, docmap: { scoreThreshold: -1 } }, "/docmap/scoreThreshold"],
     [{ schemaVersion: 1, docmap: { scoreThreshold: 1.5 } }, "/docmap/scoreThreshold"],
+    [{ schemaVersion: 1, docmap: { recordDirs: [""] } }, "/docmap/recordDirs"],
     [
       { schemaVersion: 1, conventions: { ticketIdPattern: "^ABC-\\d+$|^XYZ-\\d+$" } },
       "ticketIdPattern",

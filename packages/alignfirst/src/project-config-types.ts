@@ -92,6 +92,8 @@ export interface AssistantConfig {
 export interface DocmapConfig {
   /** Above this score, a document fails the ratchet when it got worse; omit for 20. */
   scoreThreshold?: number;
+  /** Directories of records, relative to the docs root; omit for `decisions` and `reports`. */
+  recordDirs?: string[];
 }
 
 /** A successfully read configuration, before project/companion source attribution is attached. */

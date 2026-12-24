@@ -78,6 +78,8 @@ Only the query words are folded to a stem, never the document. The rules of each
 
 An **error** is a defect with one fix: an unsafe name, a broken frontmatter, a missing title, a link to a missing file or heading. Any error fails `--check`. A **score** adds the penalties of a document against the authoring guide. Only the ratchet fails a document on its score.
 
+A **record** is a dated document that nobody rewrites, under a record directory of the docs root. The errors apply to it. It has no score, and the ratchet skips it.
+
 Two roots resolve the paths:
 
 - The **docs root** holds the documents, and gives their display paths.
@@ -104,9 +106,9 @@ Other packages of this repository import two subpaths of `@alignfirst/docmap`. B
 - A project script is kept only when its lifecycle variables, its manifest, the entry point and the parent process all agree. Otherwise, the command falls back to a package runner.
 - A command for another package never reuses the script of the caller.
 
-`@alignfirst/docmap/node-version` gives `runCli()`. The `alignfirst` and `docmap` bins run their CLI through it. When the CLI fails on a Node.js below the `engines` minimum of the package, it ends the output with a hint.
+`@alignfirst/docmap/node-version` gives `runCli()`. The bins of AlignFirst and docmap run their CLI through it. When the CLI fails on a Node.js below the `engines` minimum of the package, it ends the output with a hint.
 
-AlignFirst embeds docmap as `alignfirst docmap` (`packages/alignfirst/src/commands/docmap.ts`). It calls `main()` with its own command prefix, its docs root, and the score threshold and ticket pattern of `alignfirst.json`.
+AlignFirst embeds docmap as `alignfirst docmap` (`packages/alignfirst/src/commands/docmap.ts`). It calls `main()` with its own command prefix, its docs root, and the score threshold, record directories and ticket pattern of `alignfirst.json`.
 
 ## Development
 
