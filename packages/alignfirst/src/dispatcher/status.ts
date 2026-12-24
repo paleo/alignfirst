@@ -142,8 +142,9 @@ function listTurns(ctx: CommandContext, dispatcherId: string, startPath: string)
   }
 }
 
-// The supervisor retries only after a success of its own run, so every failure since the last
-// success belongs to that run: their count gives the number of the retry.
+// The failed turns since the last success give the number of the retry. That success may belong to
+// an earlier run: a supervisor that ends on the failure of its first turn then shows a retry here
+// until its process exits.
 function awaitedRetry(turns: SessionRecord[]): TurnRetry | undefined {
   const firstOther = turns.findIndex(({ frontmatter }) => frontmatter.status !== "failed");
   const failures = firstOther === -1 ? turns.length : firstOther;

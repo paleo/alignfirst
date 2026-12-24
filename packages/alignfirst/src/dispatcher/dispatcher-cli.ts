@@ -71,7 +71,7 @@ failure, run continues the loop, and the message joins it. It needs a dispatcher
 alignfirst.json of the start place. --profile, --model and --effort select what the dispatcher runs
 on, as for \`${form} assistant new\`. In a terminal, outside any coding agent, --profile is required.
 A failed turn is retried up to three times, after 1, 5 and 15 minutes, while the assistants keep
-running. An expired login, a refused launch, a turn stopped from outside, or a failure before the
+running. An expired login, a refused launch, a turn that a signal stopped, or a failure before the
 first successful turn of this run ends run at once.
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session, its last turn and the retry it awaits, its

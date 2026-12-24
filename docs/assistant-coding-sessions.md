@@ -81,7 +81,7 @@ An ended record has the status `succeeded` or `failed`, and an `exitReason`. A s
 
 The Result block lists every completed response of the run, oldest first. What counts as a response depends on the adapter: see [Coding Agents](#coding-agents).
 
-The error of a failed run stays in this block, since raw provider output may hold a credential. The diagnostic of the command points to the file, and the dispatcher commands quote a usage limit at most.
+The error of a failed run goes to this block alone, since raw provider output may hold a credential. The diagnostic of the command points to the file, and the dispatcher commands quote only a usage limit. A reader of the block, such as `assistant status --result`, gets the raw error.
 
 ## Termination
 

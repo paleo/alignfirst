@@ -122,7 +122,7 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
     assistantSessionId: sessionId ?? undefined,
     event: [
       // The supervisor prints the first line alone.
-      `${nameRun(run)} ended with the outcome ${outcome}${succeeded ? "." : `, ${describeFailure(session)}`}`,
+      `${nameRun(run)} ended with the outcome ${outcome}${succeeded ? "" : `, ${describeFailure(session)}`}.`,
       `Session: ${sessionId ?? "none"}`,
       `Read its report: \`${form} assistant status ${file} --result\``,
     ].join("\n"),
@@ -134,7 +134,7 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
  * stays in the session file: it may be raw provider output or stderr, which may hold a credential.
  */
 export function describeFailure({ frontmatter, result }: SessionCompletion): string {
-  const exitReason = frontmatter.exitReason ?? "unknown exit reason";
+  const exitReason = `exit reason ${frontmatter.exitReason ?? "unknown"}`;
   const limit = result === undefined ? null : USAGE_LIMIT.exec(readLastResult(result));
   return limit === null ? exitReason : `${exitReason}: ${limit[0]}`;
 }

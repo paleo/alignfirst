@@ -70,13 +70,13 @@ flowchart TD
 
 **Events.** The end of an assistant, a watch event and a message are rows of the assistant store, pending until a turn that carried them succeeds. A turn cut short leaves them to the next one, so an event is delivered at least once.
 
-**Failed turn.** The supervisor retries a failed turn after a wait, up to three times in a row, while the assistants keep running. A message of the user starts the retry at once, since it may tell that the cause is repaired. The failed turn may have acted, so the message of the retry asks for a check of the state before any action is repeated.
+**Failed turn.** The supervisor retries a failed turn after a wait, up to three times in a row, while the assistants keep running. A message of the user starts the retry at once, since it may tell that the cause is repaired. The failed turn may have acted, so the message of the retry asks for a check of the state before any action is repeated. The supervisor keeps the retry in memory, so `dispatcher status` derives it from the session records of the turns (`turn-retry.ts`).
 
 These failures get no retry:
 
-- an expired login or a refused launch;
-- a turn stopped from outside: someone may have meant it, and the agent of a killed turn may still run;
-- a failure before the first successful turn of this `dispatcher run`: an option of the command, such as the model, is the likely cause.
+- An expired login or a refused launch.
+- A turn that a signal stopped. Someone may have meant it, and the agent of a killed turn may still run.
+- A failure before the first successful turn of this `dispatcher run`. An option of the command, such as the model, is the likely cause.
 
 **Queue.** A dispatcher session never starts an assistant itself. `assistant new` and `resume` check the request in its session, so the dispatcher gets a refusal at once, and queue it with its run options. The supervisor starts it within `maxParallelAssistants`, and never runs two of one assistant session together. The engine checks the options again in the child: a refusal there comes back as an event.
 

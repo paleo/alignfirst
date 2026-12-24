@@ -173,7 +173,7 @@ ${queueThenFinish("")}`,
       await waitForRetry(1);
       expect(log).toContain(LIMIT);
       const { lastTurn, retry } = readStatus();
-      expect(lastTurn).toMatchObject({ status: "failed", failure: `error: ${LIMIT}` });
+      expect(lastTurn).toMatchObject({ status: "failed", failure: `exit reason error: ${LIMIT}` });
       expect(retry?.number).toBe(1);
       expect(Date.parse(retry?.dueAt ?? "") - Date.parse(lastTurn?.endedAt ?? "")).toBe(MINUTE_MS);
       await sleep(TWO_TICKS_MS);
@@ -225,7 +225,7 @@ ${queueThenFinish("")}`,
       exitReason: "auth_required",
     },
     {
-      cause: "a turn stopped from outside",
+      cause: "a turn that a signal stopped",
       // The parent of the agent is the process of the turn.
       failure: `kill -TERM $PPID
   exec sleep 300`,
@@ -243,7 +243,10 @@ ${queueThenFinish("")}`,
       run(["dispatcher", "send", "--message", NEWS]);
       expect(await exitOf(supervisor), log).toBe(1);
       expect(log).toContain(exitReason);
-      expect(readStatus()).toMatchObject({ lastTurn: { failure: exitReason }, retry: null });
+      expect(readStatus()).toMatchObject({
+        lastTurn: { failure: `exit reason ${exitReason}` },
+        retry: null,
+      });
       expect(hasStarted(3)).toBe(false);
     },
     TEST_TIMEOUT_MS,

@@ -85,15 +85,19 @@ it.each([
   [
     "Claude Code",
     'claude profile "c" (HOME: inherited environment): You\'ve hit your Fable limit · resets Dec 17, 2am (Europe/Paris). Switch to another model.',
-    "error: You've hit your Fable limit · resets Dec 17, 2am (Europe/Paris)",
+    "exit reason error: You've hit your Fable limit · resets Dec 17, 2am (Europe/Paris)",
   ],
   [
     "Codex",
     "You’ve hit your usage limit. Visit https://example.com/?key=SECRET",
-    "error: You’ve hit your usage limit",
+    "exit reason error: You’ve hit your usage limit",
   ],
-  ["another error", "Incorrect API key provided: SECRET", "error"],
-  ["an earlier response", formatResults(["You've hit your usage limit"], "SECRET"), "error"],
+  ["another error", "Incorrect API key provided: SECRET", "exit reason error"],
+  [
+    "an earlier response",
+    formatResults(["You've hit your usage limit"], "SECRET"),
+    "exit reason error",
+  ],
 ])("tells of a failure only its usage limit: %s", (_name, result, expected) => {
   expect(describeFailure(session("failed", "error", result))).toBe(expected);
 });

@@ -495,7 +495,7 @@ function failTurn(
   { exitCode, stderr, session: record }: ChildEnd,
 ): void {
   const reason = record === undefined ? "launch refused" : describeFailure(record);
-  print(supervisor, `${name} failed, exit code ${exitCode}: ${reason}${file}`);
+  print(supervisor, `${name} failed, exit code ${exitCode}, ${reason}${file}`);
   supervisor.ctx.stderr.write(stderr);
   const retry = record === undefined ? undefined : nextRetry(supervisor, record);
   if (record === undefined || retry === undefined) {
