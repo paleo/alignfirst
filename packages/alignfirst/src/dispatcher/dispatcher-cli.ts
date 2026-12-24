@@ -85,12 +85,14 @@ one short prompt on the profile and the model of the dispatcher, outside its ses
 refusal, a probe comes every 15 minutes for 5 hours, every 6 hours up to 7 days, then every week up
 to 35 days, where run ends. One more comes 2 minutes after the reset that the coding agent announces
 as data, which Claude Code does. When a probe passes, the dispatcher resumes its session. A probe
-that fails for another reason is followed by the next one. The wait outlasts run: the next run
-starts with a probe.
+that fails for another reason is followed by the next one. Until a probe passes, the queued
+assistants on the profile of the dispatcher are held, and the others start. The wait outlasts run:
+the next run starts with a probe.
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session with the path of its log, its last turn, the
-wait that followed a failed turn with its attempts, its tickets, its queued and running assistants,
-its pending events, and the messages it received since its request.
+wait that followed a failed turn with its attempts, its tickets, its queued assistants and those that
+a usage limit holds, its running assistants, its pending events, and the messages it received since
+its request.
 send queues a message for the next turn of the dispatcher, and starts at once the retry or the probe
 that a wait plans. A retry that it starts counts among the three.
 stats prints the tickets, the turns, the resumes and the path of the log of each dispatcher session.

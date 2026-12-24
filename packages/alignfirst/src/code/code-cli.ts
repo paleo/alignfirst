@@ -188,6 +188,8 @@ export interface QueuedRunRequest {
   resume?: string;
   message: string;
   profile?: string;
+  /** The profile that the run gets, given or not. Absent for the built-in one of the harness. */
+  resolvedProfile?: string;
   model?: string;
   effort?: string;
   meta?: string;
@@ -513,12 +515,13 @@ export function checkQueuedRun(
   loadMessage(args, ctx.cwd);
   const { resume, message, profile, model, effort, meta } = args;
   if (message === undefined) throw new Error(ASSISTANT_MESSAGE_ERROR);
-  const { resumed } = prepareLaunch(assistantContextAt(ctx, place.startPath), {
+  const { code, resumed } = prepareLaunch(assistantContextAt(ctx, place.startPath), {
     ...args,
     profile: profile ?? (resume === undefined ? place.profile : undefined),
   });
   const ticket = queuedTicket(args, resumed?.previous);
-  return { ticket, resume, message, profile, model, effort, meta };
+  const resolvedProfile = code.profile ?? undefined;
+  return { ticket, resume, message, profile, resolvedProfile, model, effort, meta };
 }
 
 function queuedTicket(args: SessionArgs, previous: SessionRecord | undefined): string {

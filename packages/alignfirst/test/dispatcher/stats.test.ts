@@ -84,6 +84,7 @@ function runRow(
     resumed,
     prompt: "go",
     profile: undefined,
+    resolvedProfile: undefined,
     model: undefined,
     effort: undefined,
     meta: undefined,

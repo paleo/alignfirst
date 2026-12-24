@@ -22,6 +22,7 @@ const RUN: RunRow = {
   resumed: false,
   prompt: "go",
   profile: undefined,
+  resolvedProfile: undefined,
   model: undefined,
   effort: undefined,
   meta: undefined,

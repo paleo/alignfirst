@@ -23,7 +23,7 @@ flowchart TD
   Sup -->|"polls, stores the events"| Watches
 ```
 
-**Children.** The engine serves one run per process: it installs the signal handlers of the process and exits with the run. The supervisor therefore starts each turn, each probe of a [usage limit](#usage-limit) and each assistant as a child process of the CLI, in its own release ([Contract between releases](cli-installation.md#contract-between-releases)). It learns what it needs from the session file that the child prints, and from the exit code.
+**Children.** The engine serves one run per process: it installs the signal handlers of the process and exits with the run. The supervisor therefore starts each turn, each probe and each assistant as a child process of the CLI, in its own release ([Contract between releases](cli-installation.md#contract-between-releases)). It learns what it needs from the session file that the child prints, and from the exit code.
 
 **Identity.** The start place identifies the dispatcher, and a pid lock admits one supervisor there. The dispatcher keeps one ID across its sessions, so its watches and its assistants stay its own. The supervisor holds the activity record of the dispatcher, and `assistant tree` shows it between the turns too.
 
@@ -41,7 +41,7 @@ A pid read from disk may belong to an unrelated process by then. `dispatcher sto
 
 `dispatcher status` gives the state of a dispatcher. Its log tells what happened. Each dispatcher session has one file, `<home>/.alignfirst/dispatcher-logs/<dispatcher>/<session>.log` (`session-log.ts`).
 
-- **One text.** `write` (`supervisor.ts`) serves the output and the file. The stderr of a child that has a session file, or of a probe, goes to the terminal alone.
+- **One text.** `write` (`supervisor.ts`) serves the output and the file. The stderr of a probe, or of a failed turn that has a session file, goes to the terminal alone.
 - **A chain.** The last line of a file gives the reason of the end, and the path of the next file once there is one. The first line of the next file gives the path back. A supervisor that is killed closes nothing: the next `dispatcher run` notes it in the file and closes it.
 - **No failure.** A log that cannot be written stops nothing. The output says so once.
 - **Reasons.** The log follows the [rule of the store](#usage-limit): it quotes a usage limit, and gives the session file for any other error of a provider.
@@ -65,7 +65,7 @@ These failures get no retry, and end the supervisor:
 
 A turn that ends with [`exitReason: usage_limit`](assistant-coding-sessions.md#usage-limit) opens a wait of its own cause, on the first turn too. A usage limit that refuses a retry takes over the wait of the failed turn.
 
-**Probe.** A refused turn leaves its message in the native conversation that it resumes. Each attempt of the wait is therefore a probe (`dispatcher __probe`): one short prompt through the [one-shot run](watch-architecture.md#the-judge), on the harness, the profile and the model that the next turn would get. It runs from the temporary directory, with no role in its prompt and no session file, and Claude Code keeps no native session of it. The supervisor reads no quota: a reading cannot tell that a turn will pass.
+**Probe.** A refused turn leaves its message in the native conversation that it resumes. Each attempt of the wait is therefore a probe, `dispatcher __probe`. It sends one short prompt through the [one-shot run](watch-architecture.md#the-judge), on the harness, the profile and the model that the next turn would get. It runs from the temporary directory, with no role in its prompt and no session file, and Claude Code keeps no native session of it. The supervisor reads no quota: a reading cannot tell that a turn will pass.
 
 | From the start of the wait | Probe |
 | --- | --- |
@@ -83,6 +83,8 @@ The regular probes never wait for the announced reset: the user may reset a quot
 | The turn succeeds | The wait ends. |
 | The turn is refused, or fails | The next probe of the schedule. A failure that gets no retry still ends the supervisor. |
 
+**Held runs.** A queued run that would get the blocked profile stays in the queue until a probe passes. The others start. The supervisor compares two profiles of the store: the one that a run resolves to when it is queued, and the one of the refused turn. The hold starts with the wait. A run that starts just before it is refused on its own.
+
 **Restart.** The wait outlasts the supervisor, which leaves it open without a planned attempt. The next `dispatcher run` therefore probes at once, and keeps the schedule of the wait.
 
 **Reasons.** Each attempt stores its exit reason. A usage limit is quoted, and no other provider error is, since it may hold a credential.
@@ -97,7 +99,7 @@ The limit usually stops every session of the account at once. Each one is resume
 | Assistant on a ticket | The dispatcher, for each run that ended with `usage_limit`. Its guide keys this on the sentence above. | Its conversation, its assistant ID and its watches. Its harness is a new process, so no completion of an earlier background task wakes it: the message of the dispatcher tells it to read each pending agent run. |
 | Agent run | Its assistant, with `code resume` | Its conversation. The delegation guide names `usage_limit`. |
 
-The supervisor holds no run back during a wait. These cases do not restart by themselves:
+These cases do not restart by themselves:
 
 - An assistant refused while the dispatcher is not, or refused again after its resume, such as one on another profile. No turn then says that a limit is lifted, and its failure reaches the user as a question.
 - An agent refused while its assistant is not. The assistant waits for the reset by its own means.

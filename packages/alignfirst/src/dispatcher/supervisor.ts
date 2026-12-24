@@ -72,7 +72,7 @@ import {
   readOutcome,
   readReport,
 } from "./turn-message.js";
-import { describeWait, isAttemptedAgain, nextAttempt } from "./turn-wait.js";
+import { describeHold, describeWait, isAttemptedAgain, isHeld, nextAttempt } from "./turn-wait.js";
 
 const TICK_MS = 1000;
 // The limit of a session whose harness gives no context size.
@@ -110,6 +110,8 @@ interface Supervisor {
   watchProblem?: string;
   /** The number of the last event printed. */
   lastEvent: number;
+  /** The queued runs whose hold is printed. */
+  heldRuns: Set<number>;
   /** The log of the last session. */
   logPath?: string;
   /** The last failure of a write to a log, printed once. */
@@ -152,6 +154,7 @@ export async function runSupervisor(ctx: CommandContext, options: RunOptions): P
         contextCompacted: false,
         polled: false,
         lastEvent: 0,
+        heldRuns: new Set(),
         ending: new AbortController(),
         hungUp: false,
       });
@@ -315,7 +318,7 @@ function attempt(supervisor: Supervisor, action: () => void): void {
 function startQueuedRuns(supervisor: Supervisor): void {
   const { ctx, startPath, database, dispatcherId, settings } = supervisor;
   const startable = selectStartable(
-    listRunsInPhase(database, dispatcherId, "queued"),
+    withoutHeldRuns(supervisor, listRunsInPhase(database, dispatcherId, "queued")),
     listRunsInPhase(database, dispatcherId, "running"),
     settings.maxParallelAssistants,
   );
@@ -328,6 +331,21 @@ function startQueuedRuns(supervisor: Supervisor): void {
     follow(supervisor, child, (end) => finishRun(supervisor, run, end));
     print(supervisor, `run ${run.id} started on ticket ${run.ticket}`);
   }
+}
+
+/** Leaves out the runs that a usage limit would refuse, and prints each hold once. */
+function withoutHeldRuns(supervisor: Supervisor, queued: RunRow[]): RunRow[] {
+  const { database, dispatcherId, heldRuns } = supervisor;
+  const wait = findOpenWait(database, dispatcherId);
+  if (wait === undefined) return queued;
+  const attempts = listAttempts(database, wait.id);
+  const held = queued.filter((run) => isHeld(run, wait, attempts));
+  for (const { id, ticket } of held) {
+    if (!heldRuns.has(id))
+      print(supervisor, `run ${id} on ticket ${ticket} ${describeHold(wait.profile)}`);
+  }
+  supervisor.heldRuns = new Set(held.map(({ id }) => id));
+  return queued.filter(({ id }) => !supervisor.heldRuns.has(id));
 }
 
 /** The queued runs to start now, in order, within the limit and one per assistant session. */
@@ -657,7 +675,9 @@ function failTurn(
   supervisor.contextCompacted = record.frontmatter.contextCompacted;
   const resetsAt = parseReset(record.frontmatter.limitResetsAt);
   const cause = limited || open?.cause === "usage_limit" ? "usage_limit" : "failed_turn";
-  const wait = open?.cause === cause ? open : replaceWait(supervisor, open, now, { cause, reason });
+  const profile = record.frontmatter.profile ?? undefined;
+  const wait =
+    open?.cause === cause ? open : replaceWait(supervisor, open, now, { cause, reason, profile });
   planNextAttempt(supervisor, wait, resetsAt, now);
 }
 
@@ -666,7 +686,7 @@ function replaceWait(
   { database, dispatcherId }: Supervisor,
   open: WaitRow | undefined,
   now: number,
-  wait: Pick<NewWait, "cause" | "reason">,
+  wait: Omit<NewWait, "startedAt">,
 ): WaitRow {
   const startedAt = new Date(now);
   if (open !== undefined) endWait(database, open.id, "usage_limit", startedAt);

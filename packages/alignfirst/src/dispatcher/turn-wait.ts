@@ -1,5 +1,5 @@
 import { formatLocalTimestamp } from "../format.js";
-import type { WaitRow } from "./dispatcher-store.js";
+import type { AttemptRow, RunRow, WaitRow } from "./dispatcher-store.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -69,6 +69,26 @@ function nextScheduled(elapsed: number): number | undefined {
     if (next <= until) return next;
   }
   return;
+}
+
+/**
+ * Whether a wait holds a queued run back: a usage limit blocks the profile that the run gets, and no
+ * probe has found it lifted.
+ */
+export function isHeld(
+  run: Pick<RunRow, "resolvedProfile">,
+  wait: Pick<WaitRow, "cause" | "profile" | "endedAt">,
+  /** Those of the wait, oldest first. */
+  attempts: Pick<AttemptRow, "result">[],
+): boolean {
+  if (wait.cause !== "usage_limit" || wait.endedAt !== undefined) return false;
+  return attempts.at(-1)?.result !== "passed" && run.resolvedProfile === wait.profile;
+}
+
+/** Why a held run does not start. `profile` is the one that the limit blocks. */
+export function describeHold(profile: string | undefined): string {
+  const blocked = profile === undefined ? "its profile" : `the profile ${profile}`;
+  return `held until the usage limit of ${blocked} is lifted`;
 }
 
 /** An open wait, as `dispatcher run` and `dispatcher status` print it. */

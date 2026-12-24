@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { WaitRow } from "../../src/dispatcher/dispatcher-store.js";
-import { isAttemptedAgain, nextAttempt } from "../../src/dispatcher/turn-wait.js";
+import type { AttemptResult, WaitRow } from "../../src/dispatcher/dispatcher-store.js";
+import { isAttemptedAgain, isHeld, nextAttempt } from "../../src/dispatcher/turn-wait.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -59,6 +59,22 @@ describe("the wait for a usage limit", () => {
     ["at the regular time once that probe is made", 22 * MINUTE, 30 * MINUTE],
   ])("probes %s", (_name, refusedAfter, expected) => {
     expect(since(nextProbe(refusedAfter, new Date(T0 + 20 * MINUTE)))).toBe(expected);
+  });
+});
+
+describe("a queued run on the profile of the wait", () => {
+  it.each<[string, Partial<WaitRow>, AttemptResult[], boolean]>([
+    ["is held by a usage limit", {}, [], true],
+    ["is held after a probe that failed", {}, ["failed"], true],
+    ["starts once a probe has passed", {}, ["refused", "passed"], false],
+    // The limit came back between the probe and the turn.
+    ["is held after a turn refused behind a probe that passed", {}, ["passed", "refused"], true],
+    ["starts during the retries of a failed turn", { cause: "failed_turn" }, [], false],
+    ["starts after the end of the wait", { endedAt: new Date(T0) }, ["refused"], false],
+  ])("%s", (_name, wait, results, expected) => {
+    const limit = { cause: "usage_limit" as const, profile: "a", endedAt: undefined, ...wait };
+    const attempts = results.map((result) => ({ result }));
+    expect(isHeld({ resolvedProfile: "a" }, limit, attempts)).toBe(expected);
   });
 });
 

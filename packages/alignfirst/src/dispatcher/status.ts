@@ -40,7 +40,7 @@ import {
 import { findSessionLog } from "./session-log.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
 import { describeFailure } from "./turn-message.js";
-import { describeWait } from "./turn-wait.js";
+import { describeHold, describeWait, isHeld } from "./turn-wait.js";
 
 /** The attempts of a wait that the text of the status lists. */
 const SHOWN_ATTEMPTS = 5;
@@ -95,6 +95,8 @@ export interface WaitStatus {
   cause: WaitCause;
   /** The failure of the turn that opened the wait. */
   reason: string;
+  /** The profile of that turn; null for the built-in one of the harness. */
+  profile: string | null;
   startedAt: Date;
   /** The reset of the usage limit that the harness last announced as data. */
   resetsAt: Date | null;
@@ -127,6 +129,8 @@ export interface RunStatus {
   effort: string | null;
   meta: string | null;
   phase: RunPhase;
+  /** Queued, and held until the usage limit of the open wait is lifted. */
+  held: boolean;
   outcome: RunOutcome | null;
   sessionFile: string | null;
 }
@@ -148,16 +152,19 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
   const session = findLastSession(database, id);
   const lastTurn = listTurns(ctx, id, startPath).at(0);
   const wait = findLastWait(database, id);
+  const attempts = wait === undefined ? [] : listAttempts(database, wait.id);
+  const toStatus = (run: RunRow) =>
+    toRunStatus(run, run.phase === "queued" && wait !== undefined && isHeld(run, wait, attempts));
   return {
     id,
     startPath,
     supervisorPid: supervisorPid(ctx, id) ?? null,
     session: session === undefined ? null : toSessionStatus(ctx, session),
     lastTurn: lastTurn === undefined ? null : toTurnStatus(lastTurn),
-    wait: wait === undefined ? null : toWaitStatus(wait, listAttempts(database, wait.id)),
-    tickets: listLatestLoopRuns(database, id).map(toRunStatus),
-    queuedRuns: listRunsInPhase(database, id, "queued").map(toRunStatus),
-    runningRuns: listRunsInPhase(database, id, "running").map(toRunStatus),
+    wait: wait === undefined ? null : toWaitStatus(wait, attempts),
+    tickets: listLatestLoopRuns(database, id).map(toStatus),
+    queuedRuns: listRunsInPhase(database, id, "queued").map(toStatus),
+    runningRuns: listRunsInPhase(database, id, "running").map(toStatus),
     pendingEvents: listPendingEvents(database, id).map(toEventStatus),
     messages: listDeliveredMessages(database, id).map(toEventStatus),
   };
@@ -195,6 +202,7 @@ function toWaitStatus(wait: WaitRow, attempts: AttemptRow[]): WaitStatus {
   return {
     cause: wait.cause,
     reason: wait.reason,
+    profile: wait.profile ?? null,
     startedAt: wait.startedAt,
     resetsAt: wait.resetsAt ?? null,
     nextAttemptAt: wait.nextAttemptAt ?? null,
@@ -223,7 +231,7 @@ function toSessionStatus({ home }: CommandContext, session: SessionRow): Session
   };
 }
 
-function toRunStatus(run: RunRow): RunStatus {
+function toRunStatus(run: RunRow, held: boolean): RunStatus {
   return {
     id: run.id,
     ticket: run.ticket,
@@ -234,6 +242,7 @@ function toRunStatus(run: RunRow): RunStatus {
     effort: run.effort ?? null,
     meta: run.meta ?? null,
     phase: run.phase,
+    held,
     outcome: run.outcome ?? null,
     sessionFile: run.sessionFile === undefined ? null : currentSessionPath(run.sessionFile),
   };
@@ -253,7 +262,10 @@ function renderStatus(status: DispatcherStatus): string {
     `Last turn: ${lastTurn === null ? "no record" : describeTurn(lastTurn)}`,
     ...(wait === null ? [] : renderWait(wait)),
     ...section("Tickets", status.tickets.map(describeTicket)),
-    ...section("Queued runs", status.queuedRuns.map(describeRun)),
+    ...section(
+      "Queued runs",
+      status.queuedRuns.map((run) => describeQueuedRun(run, wait)),
+    ),
     ...section("Running runs", status.runningRuns.map(describeRun)),
     ...section("Pending events", status.pendingEvents.map(describeEvent)),
     `Messages received in this loop:${messages.length === 0 ? " none" : ""}`,
@@ -319,6 +331,11 @@ function describeAttempt({ kind, result, reason, attemptedAt }: AttemptStatus): 
 
 function describeTicket(run: RunStatus): string {
   return `${run.ticket}: ${run.outcome ?? run.phase}, ${describeSessionOf(run)}`;
+}
+
+function describeQueuedRun(run: RunStatus, wait: WaitStatus | null): string {
+  const text = describeRun(run);
+  return run.held ? `${text}, ${describeHold(wait?.profile ?? undefined)}` : text;
 }
 
 function describeRun(run: RunStatus): string {

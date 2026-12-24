@@ -59,6 +59,8 @@ export interface RunRow {
   resumed: boolean;
   prompt: string;
   profile: string | undefined;
+  /** The profile that the run gets, given or not. Undefined for the built-in one of the harness. */
+  resolvedProfile: string | undefined;
   model: string | undefined;
   effort: string | undefined;
   meta: string | undefined;
@@ -87,6 +89,8 @@ export interface WaitRow {
   cause: WaitCause;
   /** The failure of the turn that opened the wait. */
   reason: string;
+  /** The profile of that turn. Undefined for the built-in one of the harness. */
+  profile: string | undefined;
   /** The reset of the usage limit that the harness last announced as data. */
   resetsAt: Date | undefined;
   /** Undefined when none is planned: the wait has ended, or no supervisor runs. */
@@ -244,6 +248,7 @@ export interface NewRun {
   ticket: string;
   prompt: string;
   profile?: string;
+  resolvedProfile?: string;
   model?: string;
   effort?: string;
   meta?: string;
@@ -255,13 +260,15 @@ export interface NewRun {
 export function queueRun(database: SqliteDatabase, run: NewRun): number {
   return database.run(
     "INSERT INTO dispatcher_run (dispatcher_session_id, ticket, assistant_session_id, resumed, " +
-      "prompt, profile, model, effort, meta, phase) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued')",
+      "prompt, profile, resolved_profile, model, effort, meta, phase) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued')",
     run.dispatcherSessionId,
     run.ticket,
     run.resume ?? null,
     run.resume === undefined ? 0 : 1,
     run.prompt,
     run.profile ?? null,
+    run.resolvedProfile ?? null,
     run.model ?? null,
     run.effort ?? null,
     run.meta ?? null,
@@ -389,16 +396,19 @@ export function listDeliveredMessages(database: SqliteDatabase, dispatcherId: st
 export interface NewWait {
   cause: WaitCause;
   reason: string;
+  profile?: string;
   startedAt: Date;
 }
 
 /** Opens a wait. The caller ends the open one first. */
 export function openWait(database: SqliteDatabase, dispatcherId: string, wait: NewWait): WaitRow {
   const id = database.run(
-    "INSERT INTO dispatcher_wait (dispatcher_id, cause, reason, started_at) VALUES (?, ?, ?, ?)",
+    "INSERT INTO dispatcher_wait (dispatcher_id, cause, reason, profile, started_at) " +
+      "VALUES (?, ?, ?, ?, ?)",
     dispatcherId,
     wait.cause,
     wait.reason,
+    wait.profile ?? null,
     formatStoreTimestamp(wait.startedAt),
   ).lastInsertRowid;
   const row = mapRow(database.get("SELECT * FROM dispatcher_wait WHERE id = ?", id), toWaitRow);
@@ -580,6 +590,7 @@ function toRunRow(row: StoreRow): RunRow {
     resumed: integer(row, "resumed") === 1,
     prompt: text(row, "prompt"),
     profile: optional(row, "profile", text),
+    resolvedProfile: optional(row, "resolved_profile", text),
     model: optional(row, "model", text),
     effort: optional(row, "effort", text),
     meta: optional(row, "meta", text),
@@ -607,6 +618,7 @@ function toWaitRow(row: StoreRow): WaitRow {
     id: integer(row, "id"),
     cause: oneOf(WAIT_CAUSES)(row, "cause"),
     reason: text(row, "reason"),
+    profile: optional(row, "profile", text),
     resetsAt: optional(row, "resets_at", timestamp),
     nextAttemptAt: optional(row, "next_attempt_at", timestamp),
     endReason: optional(row, "end_reason", oneOf(WAIT_END_REASONS)),

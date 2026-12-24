@@ -115,6 +115,11 @@ describe("assistant new in a dispatcher session", () => {
       { ticket: "7", resumed: false, ...options },
       { ticket: "8", resumed: true, profile: null, model: null, effort: null, meta: null },
     ]);
+    // A usage limit holds the resume too: it runs on the profile that its session recorded.
+    expect(await storedRuns()).toMatchObject([
+      { resolvedProfile: "test" },
+      { resolvedProfile: "test" },
+    ]);
   });
 
   // The built-in profile of the harness accepts `opus`; the profile of the session does not.

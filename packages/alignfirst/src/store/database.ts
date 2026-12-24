@@ -98,6 +98,8 @@ const MIGRATIONS: readonly string[] = [
     reason       TEXT,
     attempted_at TIMESTAMP NOT NULL
   );`,
+  `ALTER TABLE dispatcher_run ADD COLUMN resolved_profile TEXT;
+  ALTER TABLE dispatcher_wait ADD COLUMN profile TEXT;`,
 ];
 const BUSY_TIMEOUT_MS = 5000;
 // The UTC text of SQLite's `CURRENT_TIMESTAMP`.

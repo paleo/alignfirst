@@ -53,6 +53,7 @@ function runRow(assistantSessionId: string | undefined, index: number): RunRow {
     resumed: assistantSessionId !== undefined,
     prompt: "go",
     profile: undefined,
+    resolvedProfile: undefined,
     model: undefined,
     effort: undefined,
     meta: undefined,

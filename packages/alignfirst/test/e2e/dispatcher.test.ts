@@ -15,7 +15,7 @@ import {
   quote,
   refusedClaudeStream,
 } from "../code/stand-ins.js";
-import { writeConfig } from "../helpers.js";
+import { writeConfig, writeSettings } from "../helpers.js";
 
 const ALIGNFIRST_BIN = fileURLToPath(new URL("../../bin/alignfirst.mjs", import.meta.url));
 const TEST_TIMEOUT_MS = 90_000;
@@ -314,6 +314,49 @@ ${printReport("probe", "Hey.")}`,
     TEST_TIMEOUT_MS,
   );
 
+  // Each held run would be refused, then resumed by hand, some without a session to resume.
+  it(
+    "holds the queued runs of the blocked profile until a probe passes, and starts the others",
+    async () => {
+      const test = { harness: "claude" };
+      writeSettings(join(base, "home"), { code: { profiles: { test, other: test } } });
+      installFakeClaude({
+        dispatcher: `if [ "$turn" = 1 ]; then ${printRefusal()}; exit 1; fi
+if [ "$turn" = 2 ]; then ${printReport("dispatcher-1", "Noted.")}; exit 0; fi
+${printReport("dispatcher-1", FINAL_REPORT)}`,
+        assistant: printReport("assistant-1", DONE_REPORT),
+      });
+      const supervisor = startSupervisor(["--message", REQUEST]);
+      await waitForPlannedProbes(1);
+      queueRun(["--ticket", "8"]);
+      queueRun(["--ticket", "9", "--profile", "other"]);
+      await waitUntil(
+        () => readStatus().tickets.some(({ outcome }) => outcome === "done"),
+        "a run has ended",
+      );
+      await sleep(TWO_TICKS_MS);
+      expect(readStatus()).toMatchObject({
+        tickets: [
+          { ticket: "8", phase: "queued" },
+          { ticket: "9", outcome: "done" },
+        ],
+        queuedRuns: [{ ticket: "8", held: true }],
+        wait: { profile: "test" },
+      });
+      expect(log.split("held until").length).toBe(2);
+
+      advanceClock(QUARTER_MS);
+      expect(await exitOf(supervisor), log).toBe(0);
+      expect(readStatus()).toMatchObject({
+        tickets: [
+          { ticket: "8", outcome: "done" },
+          { ticket: "9", outcome: "done" },
+        ],
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   // The user expects everything to restart without help, whatever restarted the supervisor.
   it(
     "goes on with the wait for a usage limit after a restart, with a probe at once",
@@ -573,10 +616,19 @@ function exitOf(child: ChildProcess): Promise<number | null> {
   });
 }
 
-function run(args: string[]): string {
+/** Queues the run of a new assistant, as a dispatcher session does. */
+function queueRun(options: string[]): void {
+  run(["assistant", "new", "--message", "go", ...options], {
+    ALIGNFIRST_ASSISTANT_ID: readStatus().id,
+    ALIGNFIRST_DISPATCHER: "1",
+    CLAUDECODE: "1",
+  });
+}
+
+function run(args: string[], role: NodeJS.ProcessEnv = {}): string {
   const result = spawnSync(process.execPath, [ALIGNFIRST_BIN, ...args], {
     cwd: project,
-    env,
+    env: { ...env, ...role },
     encoding: "utf8",
     timeout: WAIT_MS,
   });
@@ -589,6 +641,7 @@ interface Status {
   session: { turns: number } | null;
   lastTurn: object | null;
   wait: { startedAt: string; nextAttemptAt: string | null } | null;
+  tickets: { outcome: string | null }[];
   runningRuns: object[];
   messages: { body: string }[];
 }
