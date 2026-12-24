@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,6 +12,7 @@ import {
   openSession,
   recordTurn,
 } from "../../src/dispatcher/dispatcher-store.js";
+import { isProcessGone } from "../../src/process-probe.js";
 import { openStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
 import { installFakeAgent } from "../code/stand-ins.js";
@@ -139,7 +141,6 @@ describe("assistant new in a dispatcher session", () => {
   it("refuses a run from another project", async () => {
     await useStore((database) => openSession(database, dispatcherId, undefined));
     const other = makeRepository(base, "other");
-    mkdirSync(join(other, ".plans"));
     const args = ["assistant", "new", "--ticket", "7", "-m", "go"];
     const result = await run(args, dispatcherEnv(), other);
     expect(result.code).toBe(1);
@@ -186,6 +187,46 @@ describe("dispatcher", () => {
       "Follow-up",
       "Last word",
     ]);
+  });
+
+  it("reads the dispatcher of its session, wherever a dispatcher session runs", async () => {
+    const other = makeRepository(base, "other");
+    await useStore((database) => ensureDispatcher(database, other));
+    const result = await run(["dispatcher", "status", "--json"], dispatcherEnv(), other);
+    expect(JSON.parse(result.stdout)).toMatchObject({ id: dispatcherId, startPath: project });
+  });
+
+  // The retry with a profile would deliver the request twice.
+  it("keeps no request of a run refused at its launch", async () => {
+    writeFileSync(
+      join(project, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, dispatcher: {} }),
+    );
+    const result = await run(["dispatcher", "run", "-m", "Dispatch ticket 7."]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("--profile");
+    expect(await readStatus()).toMatchObject({ session: null, pendingEvents: [] });
+  });
+
+  // The supervisor died without releasing its lock, and its pid was given to another process.
+  it.each([
+    ["was reused", "another start", 0],
+    ["has an unknown start time", undefined, 1],
+  ])("stop spares a process whose pid %s", async (_name, startTime, code) => {
+    const bystander = spawn("sleep", ["60"], { stdio: "ignore" });
+    try {
+      const lock = join(home, ".alignfirst", "dispatchers", dispatcherId);
+      mkdirSync(lock, { recursive: true });
+      writeFileSync(join(lock, "pid"), String(bystander.pid));
+      writeFileSync(join(lock, "token"), "0b6c3f5e-8a1d-4c2b-9e7f-1a2b3c4d5e6f");
+      if (startTime !== undefined) writeFileSync(join(lock, "start-time"), startTime);
+      const result = await run(["dispatcher", "stop"]);
+      expect(result.code, result.stderr).toBe(code);
+      expect(bystander.killed || bystander.signalCode !== null).toBe(false);
+      expect(isProcessGone(bystander.pid ?? 0, null)).toBe(false);
+    } finally {
+      bystander.kill("SIGKILL");
+    }
   });
 
   // They give back control of a running dispatcher while the user repairs the file.

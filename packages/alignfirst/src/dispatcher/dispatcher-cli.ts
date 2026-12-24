@@ -6,11 +6,10 @@ import type { CommandContext } from "../context.js";
 import { isNodeError } from "../errors.js";
 import { readMessageInput } from "../message-input.js";
 import { parseBareCommandArgs, parseCommandArgs } from "../parse-args.js";
-import { lockHolderPid } from "../pid-lock.js";
-import { isProcessGone, readPidStartTime } from "../process-probe.js";
-import { openStoreDatabase } from "../store/database.js";
+import { liveLockHolder } from "../pid-lock.js";
+import { isSameProcess } from "../process-probe.js";
+import { withStoreDatabase } from "../store/database.js";
 import { runAssistantChild, runTurnChild } from "./children.js";
-import type { DispatcherRow } from "./dispatcher-store.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
 import { showStats } from "./stats.js";
 import { sendMessage, showStatus } from "./status.js";
@@ -66,11 +65,11 @@ second run there is refused while the first one runs.
 
 run supervises the dispatcher in the foreground, until it reports that its scope is done, or until a
 stop. It gives the dispatcher a turn when an assistant ends, a watch reports an event or a message
-arrives, and runs the assistants that it queues. The message is the request; without one, the scope
-is the tracker. After a stop or a failure, run continues the loop, and the message joins it. It needs
-a dispatcher section in the alignfirst.json of the start place. --profile, --model and --effort
-select what the dispatcher runs on, as for \`${form} assistant new\`. In a terminal, outside any
-coding agent, --profile is required.
+arrives, and runs the assistants that it queues. It prints the session file of each turn, and the
+final report. The message is the request; without one, the scope is the tracker. After a stop or a
+failure, run continues the loop, and the message joins it. It needs a dispatcher section in the
+alignfirst.json of the start place. --profile, --model and --effort select what the dispatcher runs
+on, as for \`${form} assistant new\`. In a terminal, outside any coding agent, --profile is required.
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session, its tickets, its queued and running
 assistants, its pending events, and the messages it received since its request.
@@ -114,12 +113,21 @@ function assertNotBlank(message: string | undefined): void {
 
 async function stopCommand(ctx: CommandContext, args: string[], usage: string): Promise<number> {
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
-  const { id, startPath } = await findOwnDispatcher(ctx);
+  const { id, startPath } = await withStoreDatabase(ctx.home, (database) =>
+    requireDispatcher(ctx, database),
+  );
   const lockPath = dispatcherLockPath(ctx.home, id);
-  const pid = lockHolderPid(lockPath);
-  if (pid === undefined) {
+  const holder = liveLockHolder(lockPath);
+  if (holder === undefined) {
     ctx.stdout.write(`No supervisor runs in ${startPath}.\n`);
     return 0;
+  }
+  const { pid, startTime } = holder;
+  if (!isSameProcess(pid, startTime)) {
+    throw new CliError(
+      `Error: nothing proves that the process ${pid} is the supervisor of ${startPath}, so it was ` +
+        "left alone. Stop the supervisor in its terminal.",
+    );
   }
   await terminate(pid, lockPath);
   ctx.stdout.write(
@@ -128,19 +136,9 @@ async function stopCommand(ctx: CommandContext, args: string[], usage: string): 
   return 0;
 }
 
-async function findOwnDispatcher(ctx: CommandContext): Promise<DispatcherRow> {
-  const database = await openStoreDatabase(ctx.home);
-  try {
-    return requireDispatcher(ctx, database);
-  } finally {
-    database.close();
-  }
-}
-
-// The supervisor releases its lock at the very end. The lock also tells the end of a process that its
+// The supervisor releases its lock at the very end. That also tells the end of a process that its
 // parent has not reaped, which still looks alive.
 async function terminate(pid: number, lockPath: string): Promise<void> {
-  const startTime = readPidStartTime(pid);
   try {
     process.kill(pid, "SIGTERM");
   } catch (error) {
@@ -148,7 +146,7 @@ async function terminate(pid: number, lockPath: string): Promise<void> {
     throw error;
   }
   const deadline = Date.now() + STOP_TIMEOUT_MS;
-  while (lockHolderPid(lockPath) === pid && !isProcessGone(pid, startTime)) {
+  while (liveLockHolder(lockPath)?.pid === pid) {
     if (Date.now() >= deadline) {
       throw new CliError(
         `Error: the supervisor still runs after ${STOP_TIMEOUT_MS / 1000} s (pid ${pid}).`,

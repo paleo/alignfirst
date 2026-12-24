@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { isProcessGone, readPidStartTime } from "./process-probe.js";
+
 const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface PidLock {
@@ -15,21 +17,26 @@ export interface PidLockBusy {
   pid: number | undefined;
 }
 
-interface LockOwner {
+export interface LockHolder {
+  pid: number;
+  /** Null when unknown: the pid may then belong to another process. */
+  startTime: string | null;
+}
+
+interface LockOwner extends LockHolder {
   /** The acquisition token, or the pid alone for a lock of an older release. */
   identity: string;
-  pid: number;
 }
 
 /**
- * A directory lock that holds its owner's decimal pid, as older releases read it, and a token
- * unique to the acquisition. A dead owner's lock is taken over.
+ * A directory lock that holds its owner's decimal pid, as older releases read it, the start time of
+ * its process, and a token unique to the acquisition. A dead owner's lock is taken over.
  */
 export function acquirePidLock(path: string): PidLock | PidLockBusy {
   const token = randomUUID();
   if (publishLock(path, token)) return lockHandle(path, token);
   const owner = readOwner(path);
-  if (owner !== undefined && processGone(owner.pid)) {
+  if (owner !== undefined && isGone(owner)) {
     reclaimStaleLock(path, owner.identity);
     if (publishLock(path, token)) return lockHandle(path, token);
     return { kind: "busy", path, pid: readOwner(path)?.pid };
@@ -37,10 +44,14 @@ export function acquirePidLock(path: string): PidLock | PidLockBusy {
   return { kind: "busy", path, pid: owner?.pid };
 }
 
-/** The pid of the live holder of the lock. */
-export function lockHolderPid(path: string): number | undefined {
+/** The holder of the lock, unless its process is gone. */
+export function liveLockHolder(path: string): LockHolder | undefined {
   const owner = readOwner(path);
-  return owner === undefined || processGone(owner.pid) ? undefined : owner.pid;
+  return owner === undefined || isGone(owner) ? undefined : owner;
+}
+
+function isGone({ pid, startTime }: LockHolder): boolean {
+  return isProcessGone(pid, startTime);
 }
 
 // The rename publishes the lock with its owner, and fails on a lock that holds files. It replaces
@@ -51,6 +62,8 @@ function publishLock(path: string, token: string): boolean {
   try {
     writeFileSync(join(staged, "token"), token);
     writeFileSync(join(staged, "pid"), String(process.pid));
+    const startTime = readPidStartTime(process.pid);
+    if (startTime !== null) writeFileSync(join(staged, "start-time"), startTime);
     renameSync(staged, path);
     return true;
   } catch (error) {
@@ -75,16 +88,17 @@ function lockHandle(path: string, token: string): PidLock {
   };
 }
 
-// The token is read first: when the lock is replaced between the two reads, the pid is the live
-// one of the new owner.
+// The token is read first: when the lock is replaced between the reads, the later ones give
+// the new owner, which is live.
 function readOwner(path: string): LockOwner | undefined {
   const token = readLockFile(path, "token");
   const pidValue = readLockFile(path, "pid");
   if (pidValue === undefined || !/^\d+$/.test(pidValue)) return;
   const pid = Number(pidValue);
   if (!Number.isSafeInteger(pid) || pid === 0) return;
-  if (token === undefined) return { identity: pidValue, pid };
-  if (TOKEN_PATTERN.test(token)) return { identity: token, pid };
+  const startTime = readLockFile(path, "start-time") ?? null;
+  if (token === undefined) return { identity: pidValue, pid, startTime };
+  if (TOKEN_PATTERN.test(token)) return { identity: token, pid, startTime };
 }
 
 function readLockFile(path: string, name: string): string | undefined {
@@ -92,15 +106,6 @@ function readLockFile(path: string, name: string): string | undefined {
     return readFileSync(join(path, name), "utf8").trim();
   } catch {
     return;
-  }
-}
-
-function processGone(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return hasCode(error, "ESRCH");
   }
 }
 

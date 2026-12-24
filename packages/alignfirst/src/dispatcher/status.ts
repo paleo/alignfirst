@@ -1,8 +1,8 @@
 import { currentSessionPath } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
-import { lockHolderPid } from "../pid-lock.js";
+import { liveLockHolder } from "../pid-lock.js";
 import { escapeControlCharacters } from "../project/format.js";
-import { openStoreDatabase } from "../store/database.js";
+import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import {
   addEvent,
@@ -74,13 +74,8 @@ export interface EventStatus {
 }
 
 export async function showStatus(ctx: CommandContext, json: boolean): Promise<void> {
-  const database = await openStoreDatabase(ctx.home);
-  try {
-    const status = readStatus(ctx, database);
-    ctx.stdout.write(json ? `${JSON.stringify(status, undefined, 2)}\n` : renderStatus(status));
-  } finally {
-    database.close();
-  }
+  const status = await withStoreDatabase(ctx.home, (database) => readStatus(ctx, database));
+  ctx.stdout.write(json ? `${JSON.stringify(status, undefined, 2)}\n` : renderStatus(status));
 }
 
 function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherStatus {
@@ -100,7 +95,7 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
 }
 
 function supervisorPid(ctx: CommandContext, dispatcherId: string): number | undefined {
-  return lockHolderPid(dispatcherLockPath(ctx.home, dispatcherId));
+  return liveLockHolder(dispatcherLockPath(ctx.home, dispatcherId))?.pid;
 }
 
 function toSessionStatus(session: SessionRow): SessionStatus {
@@ -198,8 +193,7 @@ function renderMessage({ id, body, createdAt }: EventStatus): string {
 }
 
 export async function sendMessage(ctx: CommandContext, message: string): Promise<void> {
-  const database = await openStoreDatabase(ctx.home);
-  try {
+  await withStoreDatabase(ctx.home, (database) => {
     const { id } = requireDispatcher(ctx, database);
     const event = addEvent(database, id, "message", message);
     ctx.stdout.write(`Message ${event} queued for the next turn.\n`);
@@ -208,7 +202,5 @@ export async function sendMessage(ctx: CommandContext, message: string): Promise
         `No supervisor runs: the message waits for the next \`${ctx.form} dispatcher run\`.\n`,
       );
     }
-  } finally {
-    database.close();
-  }
+  });
 }

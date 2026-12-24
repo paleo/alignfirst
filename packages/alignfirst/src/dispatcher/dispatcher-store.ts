@@ -3,9 +3,11 @@ import { randomBytes } from "node:crypto";
 import { inTransaction, parseStoreTimestamp } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 
+/** The outcomes that a report states. */
+export const REPORTED_OUTCOMES = ["done", "waiting", "failed"] as const;
 const END_REASONS = ["context", "stopped", "failed", "done"] as const;
 const RUN_PHASES = ["queued", "running", "ended"] as const;
-const RUN_OUTCOMES = ["done", "waiting", "failed"] as const;
+const RUN_OUTCOMES = [...REPORTED_OUTCOMES, "interrupted"] as const;
 const EVENT_KINDS = ["assistant", "watch", "message"] as const;
 const RETENTION = "-90 days";
 
@@ -20,6 +22,7 @@ const LOOP_SESSIONS = `SELECT id FROM dispatcher_session
 
 export type EndReason = (typeof END_REASONS)[number];
 export type RunPhase = (typeof RUN_PHASES)[number];
+export type ReportedOutcome = (typeof REPORTED_OUTCOMES)[number];
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 export type EventKind = (typeof EVENT_KINDS)[number];
 

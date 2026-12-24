@@ -5,11 +5,12 @@ import { openActivity } from "../activity.js";
 import type { DispatcherSettings } from "../assistant/dispatcher-settings.js";
 import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
 import { CliError } from "../cli-error.js";
+import { checkTurnLaunch } from "../code/code-cli.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
-import { formatLocalTimestamp } from "../format.js";
+import { displayPath, formatLocalTimestamp } from "../format.js";
 import { acquirePidLock, type PidLock } from "../pid-lock.js";
-import { inTransaction, openStoreDatabase } from "../store/database.js";
+import { inTransaction, withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import {
   formatWatchEvent,
@@ -34,6 +35,7 @@ import {
   type EventRow,
   findLastSession,
   findOpenSession,
+  listLatestLoopRuns,
   listLoopSessions,
   listPendingEvents,
   listRunsInPhase,
@@ -48,7 +50,13 @@ import {
 } from "./dispatcher-store.js";
 import { dispatcherLockPath, requireStartPath, startPlaceSettings } from "./start-place.js";
 import { describeEvent } from "./status.js";
-import { composeTurnMessage, describeRunEnd, NO_REQUEST, readOutcome } from "./turn-message.js";
+import {
+  composeTurnMessage,
+  describeRunEnd,
+  NO_REQUEST,
+  readOutcome,
+  readReport,
+} from "./turn-message.js";
 
 const TICK_MS = 1000;
 // The limit of a session whose harness gives no context size.
@@ -74,6 +82,8 @@ interface Supervisor {
   /** Each running child, with the handling of its end. */
   children: Map<SupervisedChild, Promise<void>>;
   turnRunning: boolean;
+  /** The harness compacted the context during the last turn. */
+  contextCompacted: boolean;
   /** The running poll round. */
   round?: Promise<void>;
   polled: boolean;
@@ -92,13 +102,14 @@ interface Supervisor {
 interface SupervisorEnd {
   reason: Exclude<EndReason, "context">;
   exitCode: number;
+  /** The final report of the dispatcher. */
+  report?: string;
 }
 
 export async function runSupervisor(ctx: CommandContext, options: RunOptions): Promise<number> {
   const startPath = requireStartPath(ctx.cwd);
   const settings = startPlaceSettings(ctx, startPath);
-  const database = await openStoreDatabase(ctx.home);
-  try {
+  return withStoreDatabase(ctx.home, async (database) => {
     const { id: dispatcherId } = ensureDispatcher(database, startPath);
     const lock = lockDispatcher(ctx.home, dispatcherId, startPath);
     try {
@@ -112,6 +123,7 @@ export async function runSupervisor(ctx: CommandContext, options: RunOptions): P
         owner: assistantIdentityKey(dispatcherId),
         children: new Map(),
         turnRunning: false,
+        contextCompacted: false,
         polled: false,
         lastEvent: 0,
         ending: new AbortController(),
@@ -120,9 +132,7 @@ export async function runSupervisor(ctx: CommandContext, options: RunOptions): P
     } finally {
       lock.release();
     }
-  } finally {
-    database.close();
-  }
+  });
 }
 
 function lockDispatcher(home: string, dispatcherId: string, startPath: string): PidLock {
@@ -134,7 +144,10 @@ function lockDispatcher(home: string, dispatcherId: string, startPath: string): 
 }
 
 async function supervise(supervisor: Supervisor): Promise<number> {
-  const { ctx, database, owner } = supervisor;
+  const { ctx, options, startPath, database, dispatcherId, owner } = supervisor;
+  // A refused launch must leave no request behind.
+  const message = options.message ?? NO_REQUEST;
+  checkTurnLaunch(ctx, { ...options, startPath, dispatcherId, message });
   pruneDispatchers(database);
   await repairCrash(supervisor);
   const newLoop = queueOpening(supervisor);
@@ -153,19 +166,21 @@ async function supervise(supervisor: Supervisor): Promise<number> {
 }
 
 /**
- * Queues the given message, or tells a new loop that it has none. A message may already wait for a
- * new loop: one that `dispatcher send` left, or the opening of a start that crashed. Returns whether
- * the loop is new.
+ * Queues the given message, or tells a new loop that it has none. A message may already wait: one
+ * that `dispatcher send` left, or the opening of a start whose first turn failed, which the user may
+ * repeat. Returns whether the loop is new.
  */
 function queueOpening({ database, dispatcherId, options }: Supervisor): boolean {
   const last = findLastSession(database, dispatcherId);
   const newLoop = last === undefined || last.endReason === "done";
-  if (options.message !== undefined) {
-    addEvent(database, dispatcherId, "message", options.message);
-  } else if (
-    newLoop &&
-    !listPendingEvents(database, dispatcherId).some(({ kind }) => kind === "message")
-  ) {
+  const { message } = options;
+  const waiting = listPendingEvents(database, dispatcherId).filter(
+    ({ kind }) => kind === "message",
+  );
+  if (message !== undefined) {
+    if (!waiting.some(({ body }) => body === message))
+      addEvent(database, dispatcherId, "message", message);
+  } else if (newLoop && waiting.length === 0) {
     addEvent(database, dispatcherId, "message", NO_REQUEST);
   }
   return newLoop;
@@ -361,7 +376,7 @@ function startTurnOnEvents(supervisor: Supervisor): void {
     sessionRowId: session.id,
     message: composeTurnMessage({
       form: ctx.form,
-      continued: session.turns === 0 && listLoopSessions(database, dispatcherId).length > 1,
+      continued: session.turns === 0 && loopHasBegun(supervisor),
       pending,
     }),
     options: session.sessionId === undefined ? options : {},
@@ -371,11 +386,20 @@ function startTurnOnEvents(supervisor: Supervisor): void {
   print(supervisor, `${nameTurn(session)} started, events: ${pending.length}`);
 }
 
+// A session whose only turn failed began nothing, unless that turn queued a run.
+function loopHasBegun({ database, dispatcherId }: Supervisor): boolean {
+  return (
+    listLoopSessions(database, dispatcherId).some(({ turns }) => turns > 0) ||
+    listLatestLoopRuns(database, dispatcherId).length > 0
+  );
+}
+
 function sessionOfNextTurn(supervisor: Supervisor): SessionRow {
   const { options, settings, database, dispatcherId } = supervisor;
   const open = findOpenSession(database, dispatcherId);
   if (open !== undefined) {
-    if (!needsFreshSession(open, settings.maxContextTokens)) return open;
+    if (!supervisor.contextCompacted && !needsFreshSession(open, settings.maxContextTokens))
+      return open;
     endSession(database, open.id, "context");
     print(
       supervisor,
@@ -413,16 +437,19 @@ function finishTurn(
 ): void {
   supervisor.turnRunning = false;
   const name = nameTurn(session);
+  const file =
+    record === undefined ? "" : `, session file: ${displayPath(supervisor.ctx.cwd, record.path)}`;
   if (exitCode !== 0 || record?.frontmatter.status !== "succeeded") {
     const reason = record?.frontmatter.exitReason ?? "launch refused";
     if (supervisor.end === undefined) {
-      print(supervisor, `${name} failed, exit code ${exitCode}: ${reason}`);
+      print(supervisor, `${name} failed, exit code ${exitCode}: ${reason}${file}`);
       supervisor.ctx.stderr.write(stderr);
       requestEnd(supervisor, { reason: "failed", exitCode: 1 });
-    } else print(supervisor, `${name} interrupted; its events stay pending`);
+    } else print(supervisor, `${name} interrupted; its events stay pending${file}`);
     return;
   }
-  const { sessionId, contextTokens } = record.frontmatter;
+  const { sessionId, contextTokens, contextCompacted } = record.frontmatter;
+  supervisor.contextCompacted = contextCompacted;
   const measured = { contextTokens: contextTokens ?? undefined };
   recordTurn(supervisor.database, session.id, {
     ...measured,
@@ -432,16 +459,20 @@ function finishTurn(
   const outcome = readOutcome(record.result);
   print(
     supervisor,
-    `${name} ended, ${describeContext(measured)}, outcome: ${outcome ?? "none, the loop goes on"}`,
+    `${name} ended, ${describeContext(measured)}, outcome: ${outcome ?? "none, the loop goes on"}${file}`,
   );
-  if (outcome === "done") requestEnd(supervisor, { reason: "done", exitCode: 0 });
-  if (outcome === "failed") requestEnd(supervisor, { reason: "failed", exitCode: 1 });
+  const report = record.result === undefined ? undefined : readReport(record.result);
+  if (outcome === "done") requestEnd(supervisor, { reason: "done", exitCode: 0, report });
+  if (outcome === "failed") requestEnd(supervisor, { reason: "failed", exitCode: 1, report });
 }
 
 // Each child is a run of the engine: on `SIGTERM`, it stops its agent, seals its session and exits.
 async function endSupervisor(supervisor: Supervisor): Promise<number> {
   const { ctx, startPath, database, dispatcherId, children, round } = supervisor;
-  const { reason, exitCode } = supervisor.end ?? { reason: "failed", exitCode: 1 };
+  const { reason, exitCode, report }: SupervisorEnd = supervisor.end ?? {
+    reason: "failed",
+    exitCode: 1,
+  };
   signalChildren(supervisor, "SIGTERM");
   await Promise.race([
     Promise.all([...children.values(), round]),
@@ -456,6 +487,7 @@ async function endSupervisor(supervisor: Supervisor): Promise<number> {
   }
   const session = findOpenSession(database, dispatcherId);
   if (session !== undefined) endSession(database, session.id, reason);
+  if (report !== undefined && !supervisor.hungUp) ctx.stdout.write(`\n${report.trimEnd()}\n\n`);
   print(supervisor, `dispatcher ended: ${reason}`);
   return exitCode;
 }

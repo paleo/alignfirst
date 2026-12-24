@@ -77,7 +77,7 @@ The handover passes what the running `main` resolved, with two changes. The laun
 
 The workspace kernel and the dispatcher supervisor respawn the CLI for their child processes through `installedCliCommand`, with the hidden argument `__respawn` (`RESPAWN_ARGUMENT` of `@alignfirst/workspace`). `main` honors it only before the commands of `RESPAWN_COMMANDS` (`src/cli.ts`). The child runs in the parent's release, whatever the pins of its worktree. It skips the pin check and the redirection, so it never hands over.
 
-The pid lock of `src/pid-lock.ts` serves the store lock and the work-files sync lock. Its directory holds the owner's decimal `pid`, which older releases read. Releases up to 0.26 reclaim the sync lock without a guard. Until every caller is upgraded, such a release can still move aside a lock that this release has just taken over from a dead owner.
+The pid lock of `src/pid-lock.ts` serves the store lock and the work-files sync lock. Its directory holds the owner's decimal `pid`, which older releases read, and the start time that tells the owner from a later process with the same pid. Releases up to 0.26 reclaim the sync lock without a guard. Until every caller is upgraded, such a release can still move aside a lock that this release has just taken over from a dead owner.
 
 ## Updater
 

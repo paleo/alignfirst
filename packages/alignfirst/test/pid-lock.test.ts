@@ -59,6 +59,13 @@ it("takes over the lock of a dead process from an older release, and writes the 
   expect(readFileSync(join(path, "pid"), "utf8")).toBe(String(process.pid));
 });
 
+// After a reboot, for example.
+it("takes over the lock of a dead process whose pid now belongs to another one", () => {
+  writeLock(path, { pid: String(process.pid), token: DEAD_TOKEN });
+  writeFileSync(join(path, "start-time"), "another start");
+  expect(acquirePidLock(path).kind).toBe("acquired");
+});
+
 it("lets one of two reclaimers of the same dead lock hold it", () => {
   writeLock(path, { pid: DEAD_PID, token: DEAD_TOKEN });
   let rival: PidLock | PidLockBusy | undefined;

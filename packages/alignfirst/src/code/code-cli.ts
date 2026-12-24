@@ -260,6 +260,35 @@ async function launchSession(
   args: SessionArgs,
   supervised?: SupervisedLaunch,
 ): Promise<number> {
+  loadMessage(args, ctx.cwd);
+  const { code, report, resumed, assistant } = prepareLaunch(ctx, args, supervised);
+  const { tree, allRecords } = resumed ?? readSessionState(report, ctx);
+  const records = allRecords.filter((record) => record.frontmatter.role === ctx.role);
+  return await runSession(ctx, {
+    args,
+    code,
+    report,
+    tree,
+    records,
+    previous: resumed?.previous,
+    assistant,
+    supervised,
+  });
+}
+
+interface PreparedLaunch {
+  code: CodeConfig;
+  report: ConfigReport;
+  resumed: ResumedState | undefined;
+  assistant: AssistantLaunch | undefined;
+}
+
+// The checks of a launch that write nothing. The message is loaded.
+function prepareLaunch(
+  ctx: RoleContext,
+  args: SessionArgs,
+  supervised?: SupervisedLaunch,
+): PreparedLaunch {
   const settings = assistantSettingsOf(ctx);
   const report = readReport(ctx);
   validateEffectivePlans(ctx);
@@ -273,38 +302,32 @@ async function launchSession(
     recorded: previous?.frontmatter.profile,
     assistant,
   });
-  loadMessage(args, ctx.cwd);
   const validationError = validateSessionArgs(
     args,
     resolveModels(code),
     resolveEfforts(code.harness, code.efforts),
     ctx.role,
   );
-  if (validationError) {
-    ctx.stderr.write(`${validationError}\n`);
-    return 1;
-  }
+  if (validationError !== undefined) throw new Error(validationError);
   assertGrokCompanionPlacement(args, code, report, ctx.cwd);
-  const { tree, allRecords } = resumed ?? readSessionState(report, ctx);
-  const records = allRecords.filter((record) => record.frontmatter.role === ctx.role);
-  return await runSession(ctx, {
-    args,
-    code,
-    report,
-    tree,
-    records,
-    previous,
-    assistant,
-    supervised,
-  });
+  return { code, report, resumed, assistant };
 }
 
-function readResume(report: ConfigReport, ctx: RoleContext, resume: string) {
+interface SessionState {
+  tree: SessionTree;
+  allRecords: SessionRecord[];
+}
+
+interface ResumedState extends SessionState {
+  previous: SessionRecord;
+}
+
+function readResume(report: ConfigReport, ctx: RoleContext, resume: string): ResumedState {
   const state = readSessionState(report, ctx);
   return { ...state, previous: resumedRecord(resume, state.allRecords, ctx.role) };
 }
 
-function readSessionState(report: ConfigReport, ctx: CommandContext) {
+function readSessionState(report: ConfigReport, ctx: CommandContext): SessionState {
   const tree = sessionTreeOf(report, ctx);
   return { tree, allRecords: listSessionRecords(tree.sessionsDir, tree.machineId) };
 }
@@ -395,15 +418,53 @@ function assertGrokCompanionPlacement(
   );
 }
 
+/** The first turn of a dispatcher session, with the options of `dispatcher run`. */
+export interface FirstTurn {
+  startPath: string;
+  dispatcherId: string;
+  profile?: string;
+  model?: string;
+  effort?: string;
+  message: string;
+}
+
+/** The checks of the first turn of a dispatcher session that can run before its request is stored. */
+export function checkTurnLaunch(ctx: CommandContext, turn: FirstTurn): void {
+  const { startPath, dispatcherId, ...options } = turn;
+  prepareLaunch(
+    assistantContextAt(ctx, startPath),
+    { ...options, noTicket: false },
+    { dispatcherId, turn: true },
+  );
+}
+
+// The checks resolve the project of `cwd`, whatever the project that `ctx` has read.
+function assistantContextAt(ctx: CommandContext, cwd: string): RoleContext {
+  return {
+    ...ctx,
+    role: "assistant",
+    cwd,
+    layout: undefined,
+    configSelection: undefined,
+    projectConfig: undefined,
+  };
+}
+
+/** The dispatcher session that queues a run. */
+export interface QueueingPlace {
+  startPath: string;
+  /** The profile of `dispatcher run`, which a new assistant gets by default. */
+  profile: string | undefined;
+}
+
 /**
  * The checks of a launch that hold in the session of the dispatcher. The executable model and the
- * launch guards wait for the run itself. `sessionProfile` is the profile of the dispatcher session
- * that queues the run.
+ * launch guards wait for the run itself.
  */
 export function checkQueuedRun(
   ctx: CommandContext,
   tokens: string[],
-  sessionProfile: string | undefined,
+  place: QueueingPlace,
 ): QueuedRunRequest {
   const command = parseCodeArgs(tokens, ctx.form, "assistant");
   if (command.kind !== "session") throw new Error("Error: only a new or resumed run is queued.");
@@ -411,26 +472,12 @@ export function checkQueuedRun(
   loadMessage(args, ctx.cwd);
   const { resume, message, profile, model, effort, meta } = args;
   if (message === undefined) throw new Error(ASSISTANT_MESSAGE_ERROR);
-  const roleCtx: RoleContext = { ...ctx, role: "assistant" };
-  const report = readReport(roleCtx);
-  validateEffectivePlans(roleCtx);
-  const previous = resume === undefined ? undefined : readResume(report, roleCtx, resume).previous;
-  const assistant = assistantLaunch(args, previous, ctx.form);
-  const code = [profile, model, effort].every((option) => option === undefined)
-    ? undefined
-    : resolveCodeConfig(assistantSettingsOf(roleCtx), ctx.env, {
-        explicit: profile ?? (resume === undefined ? sessionProfile : undefined),
-        recorded: previous?.frontmatter.profile,
-        assistant,
-      });
-  const validationError = validateSessionArgs(
-    args,
-    code === undefined ? [] : resolveModels(code),
-    code === undefined ? [] : resolveEfforts(code.harness, code.efforts),
-    "assistant",
-  );
-  if (validationError !== undefined) throw new Error(validationError);
-  return { ticket: queuedTicket(args, previous), resume, message, profile, model, effort, meta };
+  const { resumed } = prepareLaunch(assistantContextAt(ctx, place.startPath), {
+    ...args,
+    profile: profile ?? (resume === undefined ? place.profile : undefined),
+  });
+  const ticket = queuedTicket(args, resumed?.previous);
+  return { ticket, resume, message, profile, model, effort, meta };
 }
 
 function queuedTicket(args: SessionArgs, previous: SessionRecord | undefined): string {

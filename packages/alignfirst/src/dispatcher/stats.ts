@@ -1,5 +1,5 @@
 import type { CommandContext } from "../context.js";
-import { openStoreDatabase } from "../store/database.js";
+import { withStoreDatabase } from "../store/database.js";
 import {
   type EndReason,
   listRuns,
@@ -30,14 +30,11 @@ export interface SessionStats {
 }
 
 export async function showStats(ctx: CommandContext, json: boolean): Promise<void> {
-  const database = await openStoreDatabase(ctx.home);
-  try {
+  const stats = await withStoreDatabase(ctx.home, (database) => {
     const { id } = requireDispatcher(ctx, database);
-    const stats = computeStats(listSessions(database, id), listRuns(database, id));
-    ctx.stdout.write(json ? `${JSON.stringify(stats, undefined, 2)}\n` : renderStats(stats));
-  } finally {
-    database.close();
-  }
+    return computeStats(listSessions(database, id), listRuns(database, id));
+  });
+  ctx.stdout.write(json ? `${JSON.stringify(stats, undefined, 2)}\n` : renderStats(stats));
 }
 
 /** `runs` holds every run of the dispatcher, in the order of the requests. */

@@ -6,8 +6,7 @@ import { findMainWorktree } from "../git.js";
 import { readMessageInput } from "../message-input.js";
 import { parseBareCommandArgs, parseCommandArgs } from "../parse-args.js";
 import { escapeControlCharacters } from "../project/format.js";
-import { openStoreDatabase } from "../store/database.js";
-import type { SqliteDatabase } from "../store/sqlite.js";
+import { withStoreDatabase } from "../store/database.js";
 import {
   addFeedback,
   addFeedbackReport,
@@ -99,13 +98,13 @@ async function addCommand(ctx: CommandContext, args: string[], usage: string): P
     assertReportOptions(values);
     const id = parseId(values["same-as"]);
     const origin = originOf(ctx, ticket);
-    await withStore(ctx, (database) => addFeedbackReport(database, id, origin));
+    await withStoreDatabase(ctx.home, (database) => addFeedbackReport(database, id, origin));
     ctx.stdout.write(`Report added to feedback ${id}.\n`);
     return 0;
   }
   const entry = parseNewFeedback(ctx, values);
   const origin = originOf(ctx, ticket);
-  const id = await withStore(ctx, (database) => addFeedback(database, entry, origin));
+  const id = await withStoreDatabase(ctx.home, (database) => addFeedback(database, entry, origin));
   ctx.stdout.write(`Feedback ${id} added.\n`);
   return 0;
 }
@@ -153,18 +152,6 @@ function originOf(ctx: CommandContext, ticket: string | undefined): FeedbackOrig
   return { project: findMainWorktree(ctx.cwd), ticket };
 }
 
-async function withStore<T>(
-  ctx: CommandContext,
-  action: (database: SqliteDatabase) => T,
-): Promise<T> {
-  const database = await openStoreDatabase(ctx.home);
-  try {
-    return action(database);
-  } finally {
-    database.close();
-  }
-}
-
 async function listCommand(ctx: CommandContext, args: string[], usage: string): Promise<number> {
   const { values } = parseCommandArgs(usage, () =>
     parseArgs({
@@ -181,7 +168,9 @@ async function listCommand(ctx: CommandContext, args: string[], usage: string): 
     ctx.stdout.write(usage);
     return 0;
   }
-  const entries = await withStore(ctx, (database) => listFeedback(database, values.pending));
+  const entries = await withStoreDatabase(ctx.home, (database) =>
+    listFeedback(database, values.pending),
+  );
   ctx.stdout.write(values.json ? renderJson(entries) : renderEntries(entries));
   return 0;
 }
@@ -236,7 +225,7 @@ async function showCommand(ctx: CommandContext, args: string[], usage: string): 
   }
   if (positionals.length !== 1) throw new CliError("Error: show takes exactly one feedback ID.");
   const id = parseId(positionals[0]);
-  const detail = await withStore(ctx, (database) => readFeedback(database, id));
+  const detail = await withStoreDatabase(ctx.home, (database) => readFeedback(database, id));
   if (detail === undefined) throw new CliError(`Error: no feedback entry ${id}.`);
   ctx.stdout.write(renderDetail(detail));
   return 0;
@@ -284,7 +273,9 @@ async function markEscalatedCommand(
   const ids = parseIds(positionals);
   const issue = nonBlank(values.issue, "--issue");
   if (issue === undefined) throw new CliError("Error: mark-escalated requires --issue <url>.");
-  await withStore(ctx, (database) => resolveFeedback(database, ids, "escalated", issue));
+  await withStoreDatabase(ctx.home, (database) =>
+    resolveFeedback(database, ids, "escalated", issue),
+  );
   ctx.stdout.write(`Escalated: ${ids.join(", ")}.\n`);
   return 0;
 }
@@ -312,7 +303,9 @@ async function dismissCommand(ctx: CommandContext, args: string[], usage: string
   }
   const ids = parseIds(positionals);
   const reason = nonBlank(values.reason, "--reason");
-  await withStore(ctx, (database) => resolveFeedback(database, ids, "dismissed", reason));
+  await withStoreDatabase(ctx.home, (database) =>
+    resolveFeedback(database, ids, "dismissed", reason),
+  );
   ctx.stdout.write(`Dismissed: ${ids.join(", ")}.\n`);
   return 0;
 }

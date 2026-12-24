@@ -96,6 +96,19 @@ export async function openStoreDatabase(home: string): Promise<SqliteDatabase> {
   }
 }
 
+/** Runs `action` on the store, then closes it. */
+export async function withStoreDatabase<T>(
+  home: string,
+  action: (database: SqliteDatabase) => T | Promise<T>,
+): Promise<T> {
+  const database = await openStoreDatabase(home);
+  try {
+    return await action(database);
+  } finally {
+    database.close();
+  }
+}
+
 // <home>/.alignfirst/assistant.store.sqlite
 export function storePath(home: string): string {
   return join(home, ".alignfirst", "assistant.store.sqlite");

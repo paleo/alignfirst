@@ -1,6 +1,32 @@
 import { expect, it } from "vitest";
 
-import { readOutcome } from "../../src/dispatcher/turn-message.js";
+import type { ReconciledSession, SessionFrontmatter } from "../../src/code/session-file.js";
+import type { RunRow } from "../../src/dispatcher/dispatcher-store.js";
+import {
+  describeRunEnd,
+  readOutcome,
+  type RunEndInput,
+} from "../../src/dispatcher/turn-message.js";
+
+const REPORT = "Outcome: done\n\nThe PR is open.";
+const RUN: RunRow = {
+  id: 1,
+  dispatcherSessionId: 1,
+  ticket: "7",
+  assistantSessionId: undefined,
+  resumed: false,
+  prompt: "go",
+  profile: undefined,
+  model: undefined,
+  effort: undefined,
+  meta: undefined,
+  phase: "running",
+  outcome: undefined,
+  sessionFile: undefined,
+  requestedAt: new Date("2026-12-01T10:00:00Z"),
+  startedAt: undefined,
+  endedAt: undefined,
+};
 
 it.each<[string, string | undefined, string | undefined]>([
   ["the outcome of a report", "Outcome: done\n\nThe PR is open.", "done"],
@@ -16,3 +42,72 @@ it.each<[string, string | undefined, string | undefined]>([
 ])("reads %s", (_name, result, outcome) => {
   expect(readOutcome(result)).toBe(outcome);
 });
+
+// Without its event, the end of a run would never open a turn.
+it.each<[string, Partial<RunEndInput>, string, string]>([
+  ["refused at its launch", { stderr: "Error: no profile x." }, "failed", "Error: no profile x."],
+  ["that ended", { session: session("succeeded", "completed", REPORT) }, "done", "s-7.md"],
+  ["that failed", { session: session("failed", "auth_required") }, "failed", "auth_required"],
+  [
+    "that a stop cut short",
+    { session: session("failed", "terminated"), stopped: true },
+    "interrupted",
+    "s-7",
+  ],
+  ["that a crash left without a session", { stopped: true }, "interrupted", "assistant new"],
+  [
+    "that ended by itself just before the stop",
+    { session: session("succeeded", "completed", REPORT), stopped: true },
+    "done",
+    "s-7.md",
+  ],
+])("tells the end of a run %s", (_name, input, outcome, fact) => {
+  const end = describeRunEnd({
+    form: "alignfirst",
+    startPath: "/project",
+    run: RUN,
+    session: undefined,
+    stopped: false,
+    ...input,
+  });
+  expect(end.outcome).toBe(outcome);
+  expect(end.event).toContain("ticket 7");
+  expect(end.event).toContain(fact);
+});
+
+function session(
+  status: SessionFrontmatter["status"],
+  exitReason: string,
+  result?: string,
+): ReconciledSession {
+  return {
+    path: "/project/.plans/7/_sessions/s-7.md",
+    result,
+    frontmatter: {
+      status,
+      exitReason,
+      sessionId: "s-7",
+      ticket: "7",
+      role: "assistant",
+      agent: "claude",
+      profile: null,
+      protocol: null,
+      model: null,
+      effort: null,
+      command: "",
+      meta: null,
+      assistantId: null,
+      owner: null,
+      dispatcher: false,
+      pid: null,
+      pidStartTime: null,
+      machineId: null,
+      cwd: null,
+      startedAt: "",
+      endedAt: null,
+      contextTokens: null,
+      contextCompacted: false,
+      contextTokensError: null,
+    },
+  };
+}

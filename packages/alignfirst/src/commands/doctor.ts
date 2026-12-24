@@ -33,7 +33,7 @@ import {
   readableLayout,
   renderItemLocation,
 } from "../project-layout.js";
-import { openStoreDatabase, storePath } from "../store/database.js";
+import { storePath, withStoreDatabase } from "../store/database.js";
 import {
   type InspectionLine as DoctorLine,
   inspectGlobalSkills,
@@ -150,14 +150,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 async function inspectFeedback(ctx: CommandContext): Promise<DoctorLine[]> {
   if (!existsSync(storePath(ctx.home))) return [];
-  const database = await openStoreDatabase(ctx.home);
-  try {
-    const pending = countPendingFeedback(database);
-    if (pending === 0) return [];
-    return [{ level: "ok", text: `${pending} pending; list: ${ctx.form} feedback list` }];
-  } finally {
-    database.close();
-  }
+  const pending = await withStoreDatabase(ctx.home, countPendingFeedback);
+  if (pending === 0) return [];
+  return [{ level: "ok", text: `${pending} pending; list: ${ctx.form} feedback list` }];
 }
 
 // compat(aligndev): remove in v1

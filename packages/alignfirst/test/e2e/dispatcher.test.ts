@@ -15,6 +15,7 @@ const TEST_TIMEOUT_MS = 90_000;
 const WAIT_MS = 30_000;
 const REQUEST = "Dispatch ticket 7.";
 const DONE_REPORT = "Outcome: done\n\nThe pull request is open.";
+const FINAL_REPORT = "Outcome: done\n\nTicket 7 is merged.";
 
 let base: string;
 let project: string;
@@ -64,6 +65,9 @@ describe("dispatcher run", () => {
       const supervisor = startSupervisor(["--message", REQUEST]);
       expect(await exitOf(supervisor), log).toBe(0);
 
+      expect(log).toContain(FINAL_REPORT);
+      const turnFile = /session file: (\S+)\n/.exec(log)?.[1];
+      expect(run(["assistant", "status", turnFile ?? ""])).toContain("sessionId: dispatcher-1\n");
       const { id } = readStatus();
       const byKey = run(["assistant", "status", "--meta", "run-7"]);
       expect(byKey).toContain(`owner: assistant:${id}\n`);
@@ -88,7 +92,9 @@ describe("dispatcher run", () => {
       expect(readStatus()).toMatchObject({
         supervisorPid: null,
         session: { endReason: "stopped" },
-        tickets: [{ ticket: "7", phase: "ended", outcome: "failed", sessionId: "assistant-1" }],
+        tickets: [
+          { ticket: "7", phase: "ended", outcome: "interrupted", sessionId: "assistant-1" },
+        ],
         runningRuns: [],
         pendingEvents: [{ kind: "assistant" }],
       });
@@ -107,6 +113,45 @@ describe("dispatcher run", () => {
       expect(isAlive(assistantPid)).toBe(true);
       await continueLoop();
       expect(isAlive(assistantPid)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "opens a fresh session after a turn that compacted its context",
+    async () => {
+      const usage = (tokens: number) =>
+        printJsonLines({
+          type: "assistant",
+          message: { content: [], usage: { input_tokens: tokens } },
+        });
+      installFakeClaude({
+        dispatcher: `if [ "$turn" = 1 ]; then ${usage(1000)}; ${usage(10)}; fi
+${queueThenFinish("")}`,
+        assistant: printReport("assistant-1", DONE_REPORT),
+      });
+      expect(await exitOf(startSupervisor(["--message", REQUEST])), log).toBe(0);
+      expect(JSON.parse(run(["dispatcher", "stats", "--json"]))).toMatchObject([
+        { turns: 1, endReason: "context" },
+        { turns: 1, endReason: "done" },
+      ]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // An expired login, for example: the user repairs it, then repeats the command.
+  it(
+    "delivers once a request repeated after a first turn that failed",
+    async () => {
+      installFakeClaude({
+        dispatcher: `[ "$turn" = 1 ] && exit 1
+${printReport("dispatcher-1", FINAL_REPORT)}`,
+        assistant: "exit 1",
+      });
+      expect(await exitOf(startSupervisor(["--message", REQUEST]))).toBe(1);
+      expect(await exitOf(startSupervisor(["--message", REQUEST])), log).toBe(0);
+      expect(readStatus().messages.map(({ body }) => body)).toEqual([REQUEST]);
+      expect(prompt(2)).not.toContain("dispatcher status");
     },
     TEST_TIMEOUT_MS,
   );
@@ -181,7 +226,7 @@ function queueThenFinish(options: string): string {
   ${cli} assistant new --ticket 7 --message go ${options} >&2 || exit 1
   ${printReport("dispatcher-1", "One assistant queued.")}
 else
-  ${printReport("dispatcher-1", "Outcome: done")}
+  ${printReport("dispatcher-1", FINAL_REPORT)}
 fi`;
 }
 

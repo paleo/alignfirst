@@ -39,8 +39,8 @@ export interface SessionFrontmatter {
   // The CLI's own pid — lets a later scan tell a live `running` session from a stale record left by
   // an interrupted run.
   pid: number | null;
-  // Linux `/proc/<pid>/stat` start time. Distinguishes the original process from a later process
-  // that reused its pid; null on platforms without `/proc` and in legacy records.
+  // The start time of `readPidStartTime`. Distinguishes the original process from a later process
+  // that reused its pid; null when unknown and in legacy records.
   pidStartTime: string | null;
   machineId: string | null;
   // Realpath the CLI ran from. Scopes the single-protocol-run guard to the worktree, alongside the

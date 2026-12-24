@@ -550,11 +550,16 @@ describe("status", () => {
 });
 
 describe("quota", () => {
-  async function runQuota(home: string, tokens: string[], quotaReader: QuotaReader) {
+  async function runQuota(
+    home: string,
+    tokens: string[],
+    quotaReader: QuotaReader,
+    env: NodeJS.ProcessEnv = {},
+  ) {
     const stdout = makeSink();
     const code = await main({
       argv: ["node", "alignfirst", "code", "quota", ...tokens],
-      env: {},
+      env,
       home,
       stdout,
       quotaReader,
@@ -621,6 +626,15 @@ describe("quota", () => {
     await runQuota(home, [], reader);
     writeConfig(home, { code: { harness: "claude", quota: { source: "codex" } } });
     expect((await runQuota(home, [], reader)).stdout).toContain("limits of codex");
+  });
+
+  it("reads again under another native directory, which holds another account", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    const reader: QuotaReader = async (_source, { env }) => `limits of ${env.CLAUDE_CONFIG_DIR}`;
+    for (const directory of ["/first", "/second"]) {
+      const { stdout } = await runQuota(home, [], reader, { CLAUDE_CONFIG_DIR: directory });
+      expect(stdout).toContain(`limits of ${directory}`);
+    }
   });
 
   it("remembers a failed reading, which fails each call that prints it", async () => {

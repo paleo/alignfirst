@@ -1,12 +1,16 @@
 import { quoteShell } from "../code/login.js";
 import type { ReconciledSession } from "../code/session-file.js";
 import { displayPath } from "../format.js";
-import type { EventRow, RunEnd, RunOutcome, RunRow } from "./dispatcher-store.js";
+import {
+  type EventRow,
+  REPORTED_OUTCOMES,
+  type ReportedOutcome,
+  type RunEnd,
+  type RunRow,
+} from "./dispatcher-store.js";
 
 /** The `message` event of a loop that starts without a request. */
 export const NO_REQUEST = "No request was given: your scope is the tracker.";
-
-const OUTCOMES: readonly RunOutcome[] = ["done", "waiting", "failed"];
 
 export interface TurnMessageInput {
   form: string;
@@ -25,11 +29,18 @@ export function composeTurnMessage({ form, continued, pending }: TurnMessageInpu
   ].join("\n\n");
 }
 
-/** The outcome that the last `Outcome:` line of a Result block states. */
-export function readOutcome(result: string | undefined): RunOutcome | undefined {
-  const line = result?.split("\n").findLast((candidate) => candidate.startsWith("Outcome:"));
-  const word = line === undefined ? undefined : /^Outcome:\s*(\w+)/.exec(line)?.[1];
-  return OUTCOMES.find((outcome) => outcome === word);
+/** The outcome that the report of a Result block states. */
+export function readOutcome(result: string | undefined): ReportedOutcome | undefined {
+  const report = result === undefined ? undefined : readReport(result);
+  const word = report === undefined ? undefined : /^Outcome:\s*(\w+)/.exec(report)?.[1];
+  return REPORTED_OUTCOMES.find((outcome) => outcome === word);
+}
+
+/** The report of a Result block: the text from its last `Outcome:` line. */
+export function readReport(result: string): string | undefined {
+  const lines = result.split("\n");
+  const start = lines.findLastIndex((line) => line.startsWith("Outcome:"));
+  return start === -1 ? undefined : lines.slice(start).join("\n");
 }
 
 export interface RunEndInput {
@@ -59,7 +70,7 @@ function isCutShort({ frontmatter }: ReconciledSession): boolean {
 function interruptedRun({ form, run, session }: RunEndInput): RunEnd {
   const sessionId = session?.frontmatter.sessionId ?? run.assistantSessionId;
   return {
-    outcome: "failed",
+    outcome: "interrupted",
     assistantSessionId: sessionId,
     event: [
       `${nameRun(run)} was interrupted: the supervisor stopped during the run.`,

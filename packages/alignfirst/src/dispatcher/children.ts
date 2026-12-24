@@ -14,7 +14,7 @@ import {
 } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { installedCliInvocation } from "../installed-cli.js";
-import { openStoreDatabase } from "../store/database.js";
+import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import { readRun, readSession, type SessionRow } from "./dispatcher-store.js";
 
@@ -170,7 +170,7 @@ export async function runTurnChild(ctx: CommandContext, args: string[]): Promise
     strict: true,
   });
   const { session: rowId, ...options } = values;
-  const session = await readRows(ctx, (database) => requireSession(database, rowId));
+  const session = await withStoreDatabase(ctx.home, (database) => requireSession(database, rowId));
   return runSupervisedAssistant(
     ctx,
     {
@@ -195,7 +195,7 @@ async function readInput(ctx: CommandContext): Promise<string> {
 /** `dispatcher __assistant`: the run is described by its row. */
 export async function runAssistantChild(ctx: CommandContext, args: string[]): Promise<number> {
   const { values } = parseArgs({ args, options: { run: { type: "string" } }, strict: true });
-  const { run, session } = await readRows(ctx, (database) => {
+  const { run, session } = await withStoreDatabase(ctx.home, (database) => {
     const found = readRun(database, Number(values.run));
     if (found === undefined)
       throw new CliError(`Error: the assistant store holds no run ${values.run}.`);
@@ -217,15 +217,6 @@ export async function runAssistantChild(ctx: CommandContext, args: string[]): Pr
     },
     { dispatcherId: session.dispatcherId, turn: false },
   );
-}
-
-async function readRows<T>(ctx: CommandContext, read: (database: SqliteDatabase) => T): Promise<T> {
-  const database = await openStoreDatabase(ctx.home);
-  try {
-    return read(database);
-  } finally {
-    database.close();
-  }
 }
 
 function requireSession(database: SqliteDatabase, id: number | string | undefined): SessionRow {

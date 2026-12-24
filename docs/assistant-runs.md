@@ -66,13 +66,13 @@ flowchart TD
 
 **Identity.** The start place identifies the dispatcher, and a pid lock admits one supervisor there. The dispatcher keeps one ID across its sessions, so its watches and its assistants stay its own. The supervisor holds the activity record of the dispatcher, and `assistant tree` shows it between the turns too.
 
-**Loop and sessions.** A loop runs from a request to an `Outcome: done`, over one or several dispatcher sessions. A turn resumes the open session. When its context has outgrown `maxContextTokens`, the next turn opens a fresh one. No summary is carried over: the first message of the fresh session names `dispatcher status`, which gives the state and the messages of the loop.
+**Loop and sessions.** A loop runs from a request to an `Outcome: done`, over one or several dispatcher sessions. A turn resumes the open session. When its context has outgrown `maxContextTokens`, or was compacted by the harness, the next turn opens a fresh one. No summary is carried over: the first message of the fresh session names `dispatcher status`, which gives the state and the messages of the loop.
 
 **Events.** The end of an assistant, a watch event and a message are rows of the assistant store, pending until a turn that carried them succeeds. A turn cut short leaves them to the next one, so an event is delivered at least once.
 
 **Queue.** A dispatcher session never starts an assistant itself. `assistant new` and `resume` check the request in its session, so the dispatcher gets a refusal at once, and queue it with its run options. The supervisor starts it within `maxParallelAssistants`, and never runs two of one assistant session together. The engine checks the options again in the child: a refusal there comes back as an event.
 
-**End, stop and crash.** The supervisor ends on the outcome `done` or `failed` of a turn, on a failed turn, or on a signal. It stops its children through the engine's own [termination](assistant-coding-sessions.md#termination). Each assistant that it interrupts leaves an event, so the next `dispatcher run` can resume it. The children are detached, so they outlive a supervisor that is killed. The next `dispatcher run` finds them through the session records and stops them before it opens a session (`crash-repair.ts`). Otherwise, two dispatchers under one ID would act on the same tickets.
+**End, stop and crash.** The supervisor ends on the outcome `done` or `failed` of a turn, on a failed turn, or on a signal. It stops its children through the engine's own [termination](assistant-coding-sessions.md#termination). Each assistant that it interrupts leaves an event, so the next `dispatcher run` can resume it. The children are detached, so they outlive a supervisor that is killed. The next `dispatcher run` finds them through the session records and stops them before it opens a session (`crash-repair.ts`). Otherwise, two dispatchers under one ID would act on the same tickets. A pid read from disk may belong to an unrelated process by then: `dispatcher stop` and the crash repair signal it only when the start time recorded with it proves its identity.
 
 ## Dispatching Across Projects
 

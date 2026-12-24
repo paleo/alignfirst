@@ -1,11 +1,11 @@
-import { dispatcherSessionId } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
 import { checkQueuedRun } from "../code/code-cli.js";
 import type { CommandContext } from "../context.js";
 import { findMainWorktree } from "../git.js";
-import { openStoreDatabase } from "../store/database.js";
+import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
-import { findOpenSession, queueRun, readDispatcher, type SessionRow } from "./dispatcher-store.js";
+import { findOpenSession, queueRun, type SessionRow } from "./dispatcher-store.js";
+import { requireDispatcher } from "./start-place.js";
 
 /**
  * `assistant new` and `assistant resume` inside a dispatcher session: the supervisor starts the run
@@ -13,12 +13,7 @@ import { findOpenSession, queueRun, readDispatcher, type SessionRow } from "./di
  */
 export async function queueAssistantRun(ctx: CommandContext, tokens: string[]): Promise<number> {
   try {
-    const database = await openStoreDatabase(ctx.home);
-    try {
-      queueCheckedRun(ctx, database, tokens);
-    } finally {
-      database.close();
-    }
+    await withStoreDatabase(ctx.home, (database) => queueCheckedRun(ctx, database, tokens));
     return 0;
   } catch (error) {
     throw toCliError(error);
@@ -27,12 +22,15 @@ export async function queueAssistantRun(ctx: CommandContext, tokens: string[]): 
 
 function queueCheckedRun(ctx: CommandContext, database: SqliteDatabase, tokens: string[]): void {
   const { startPath, session } = requireOpenSession(ctx, database);
-  const { message, ...request } = checkQueuedRun(ctx, tokens, session.profile);
   if (findMainWorktree(ctx.cwd) !== startPath) {
     throw new CliError(
       `Error: a dispatcher starts every assistant from its start place. Run the command from ${startPath}.`,
     );
   }
+  const { message, ...request } = checkQueuedRun(ctx, tokens, {
+    startPath,
+    profile: session.profile,
+  });
   const id = queueRun(database, {
     ...request,
     dispatcherSessionId: session.id,
@@ -49,13 +47,7 @@ interface QueueingSession {
 }
 
 function requireOpenSession(ctx: CommandContext, database: SqliteDatabase): QueueingSession {
-  const dispatcherId = dispatcherSessionId(ctx.env);
-  const dispatcher =
-    dispatcherId === undefined ? undefined : readDispatcher(database, dispatcherId);
-  if (dispatcher === undefined) {
-    throw new CliError(`Error: the assistant store holds no dispatcher ${dispatcherId}.`);
-  }
-  const { id, startPath } = dispatcher;
+  const { id, startPath } = requireDispatcher(ctx, database);
   const session = findOpenSession(database, id);
   if (session !== undefined) return { startPath, session };
   throw new CliError(

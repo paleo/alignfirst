@@ -8,6 +8,7 @@ import {
   type QuotaSource,
   resolveQuotaConfig,
 } from "./code-config.js";
+import { nativeDirectory } from "./model-lists.js";
 import type { QuotaReader } from "./quota.js";
 
 const FRESHNESS_MINUTES = 15;
@@ -32,11 +33,14 @@ interface QuotaProfile {
   entry: string;
   source: QuotaSource;
   env: NodeJS.ProcessEnv;
+  // The native directory variable of `env`, which selects the account; null when unset.
+  configDir: string | null;
 }
 
 // The payload of a stored reading: the text of the native reader, or its diagnostic.
 interface QuotaReading {
   source: string;
+  configDir: string | null;
   report: string | null;
   error: string | null;
 }
@@ -52,7 +56,7 @@ export async function showQuota(
   settings: AssistantSettings,
   options: QuotaOptions,
 ): Promise<number> {
-  const profiles = readableProfiles(settings, ctx.env, options.profile);
+  const profiles = readableProfiles(settings, ctx, options.profile);
   if (profiles.length === 0) {
     ctx.stdout.write("No enabled profile has a quota source.\n");
     return 0;
@@ -72,25 +76,30 @@ export async function showQuota(
 // A profile named explicitly must have a quota source; the others are left out without one.
 function readableProfiles(
   settings: AssistantSettings,
-  env: NodeJS.ProcessEnv,
+  ctx: QuotaCliContext,
   explicit: string | undefined,
 ): QuotaProfile[] {
-  const covered = coveredProfiles(settings, env, explicit);
+  const covered = coveredProfiles(settings, ctx.env, explicit);
   const selected = explicit === undefined ? covered.filter(hasQuotaSource) : covered;
-  return selected.map((code) => describeQuotaProfile(code, env));
+  return selected.map((code) => describeQuotaProfile(code, ctx));
 }
 
 function hasQuotaSource({ harness, quota }: CodeConfig): boolean {
   return quota === undefined ? harness !== "pi" : quota.source !== "none";
 }
 
-function describeQuotaProfile(code: CodeConfig, callerEnv: NodeJS.ProcessEnv): QuotaProfile {
+function describeQuotaProfile(
+  code: CodeConfig,
+  { cwd, env: callerEnv }: QuotaCliContext,
+): QuotaProfile {
   const label = code.profile ?? "(built-in)";
   const quota = resolveQuotaConfig(code, callerEnv);
   if (quota.source === "none") {
     throw new Error(`Quota is disabled for profile ${JSON.stringify(label)} (quota.source: none).`);
   }
-  return { label, entry: quotaEntry(code), source: quota.source, env: quota.env };
+  const { source, env } = quota;
+  const configDir = nativeDirectory(source, { cwd, env });
+  return { label, entry: quotaEntry(code), source, env, configDir };
 }
 
 // `profile:{name}:quota`, or `harness:{harness}:quota` for the built-in defaults.
@@ -105,7 +114,7 @@ async function obtainReading(
 ): Promise<DatedQuotaReading> {
   if (!refresh) {
     const stored = toDatedReading(await ctx.memory.read(GLOBAL_REALM, profile.entry));
-    if (stored !== undefined && isFresh(stored, profile.source)) return stored;
+    if (stored !== undefined && isFresh(stored, profile)) return stored;
   }
   const reading = await readNativeQuota(ctx, profile);
   const row = await ctx.memory.write(GLOBAL_REALM, profile.entry, reading);
@@ -114,34 +123,43 @@ async function obtainReading(
 
 function toDatedReading(row: MemoryRow | undefined): DatedQuotaReading | undefined {
   if (row === undefined || !isQuotaReading(row.payload)) return;
-  const { source, report, error } = row.payload;
-  return { source, report, error, readAt: row.updatedAt };
+  const { source, configDir, report, error } = row.payload;
+  return { source, configDir, report, error, readAt: row.updatedAt };
 }
 
 function isQuotaReading(payload: unknown): payload is QuotaReading {
   if (typeof payload !== "object" || payload === null) return false;
-  if (!("source" in payload && "report" in payload && "error" in payload)) return false;
-  const { source, report, error } = payload;
+  if (!("source" in payload && "configDir" in payload)) return false;
+  if (!("report" in payload && "error" in payload)) return false;
+  const { source, configDir, report, error } = payload;
   return (
     typeof source === "string" &&
+    (configDir === null || typeof configDir === "string") &&
     ((typeof report === "string" && error === null) ||
       (report === null && typeof error === "string"))
   );
 }
 
-function isFresh(reading: DatedQuotaReading, source: QuotaSource): boolean {
+function isFresh(
+  reading: DatedQuotaReading,
+  { source, configDir }: Pick<QuotaProfile, "source" | "configDir">,
+): boolean {
   const ageMs = Date.now() - reading.readAt.getTime();
-  return reading.source === source && ageMs < FRESHNESS_MINUTES * MINUTE_MS;
+  return (
+    reading.source === source &&
+    reading.configDir === configDir &&
+    ageMs < FRESHNESS_MINUTES * MINUTE_MS
+  );
 }
 
 async function readNativeQuota(
   { cwd, quotaReader }: QuotaCliContext,
-  { source, env }: QuotaProfile,
+  { source, env, configDir }: QuotaProfile,
 ): Promise<QuotaReading> {
   try {
-    return { source, report: await quotaReader(source, { cwd, env }), error: null };
+    return { source, configDir, report: await quotaReader(source, { cwd, env }), error: null };
   } catch (error) {
-    return { source, report: null, error: errorMessage(error) };
+    return { source, configDir, report: null, error: errorMessage(error) };
   }
 }
 

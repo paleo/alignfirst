@@ -1,9 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { CliError } from "../cli-error.js";
 import { readMachineId } from "../code/machine-id.js";
-import { listSessionRecords, type SessionFrontmatter } from "../code/session-file.js";
+import { listSessionRecords, type SessionRecord } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
-import { isProcessGone } from "../process-probe.js";
+import { isProcessGone, isSameProcess } from "../process-probe.js";
 import { resolveProjectLayout } from "../project-layout.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import { CHILD_STOP_GRACE_MS, readChildSession } from "./children.js";
@@ -52,35 +53,50 @@ function readRunSession({ home }: CommandContext, { sessionFile }: RunRow) {
 
 // The store does not hold the session file of a turn, nor the one of a run that had not printed it
 // yet: the session records of the start place do.
-function listSurvivors(crashed: CrashedDispatcher, runs: RunRow[]): SessionFrontmatter[] {
+function listSurvivors(crashed: CrashedDispatcher, runs: RunRow[]): SessionRecord[] {
   const { ctx, startPath, dispatcherId, owner } = crashed;
   const machineId = readMachineId(ctx.home);
   const { path } = resolveProjectLayout(startPath, ctx.home).locations._sessions;
   const recorded = listSessionRecords(path, machineId)
-    .map(({ frontmatter }) => frontmatter)
-    .filter(({ role }) => role === "assistant")
-    .filter((entry) => entry.owner === owner || entry.assistantId === dispatcherId);
-  const ofRuns = runs.flatMap((run) => readRunSession(ctx, run)?.frontmatter ?? []);
+    .filter(({ frontmatter }) => frontmatter.role === "assistant")
+    .filter(
+      ({ frontmatter }) => frontmatter.owner === owner || frontmatter.assistantId === dispatcherId,
+    );
+  const ofRuns = runs.flatMap((run) => readRunSession(ctx, run) ?? []);
   return [...recorded, ...ofRuns].filter(
-    (entry) => entry.status === "running" && entry.machineId === machineId && isAlive(entry),
+    (record) =>
+      record.frontmatter.status === "running" &&
+      record.frontmatter.machineId === machineId &&
+      isAlive(record),
   );
 }
 
-function isAlive({ pid, pidStartTime }: SessionFrontmatter): boolean {
+function isAlive({ frontmatter: { pid, pidStartTime } }: SessionRecord): boolean {
   return pid !== null && !isProcessGone(pid, pidStartTime);
 }
 
-async function stopSurvivors(survivors: SessionFrontmatter[]): Promise<void> {
+async function stopSurvivors(survivors: SessionRecord[]): Promise<void> {
+  for (const survivor of survivors.filter(isAlive)) assertIdentified(survivor);
   await signalAndWait(survivors, "SIGTERM", CHILD_STOP_GRACE_MS);
   await signalAndWait(survivors.filter(isAlive), "SIGKILL", KILL_GRACE_MS);
 }
 
+// Without a matching start time, the pid may belong to an unrelated process by now.
+function assertIdentified({ path, frontmatter: { pid, pidStartTime } }: SessionRecord): void {
+  if (pid !== null && isSameProcess(pid, pidStartTime)) return;
+  throw new CliError(
+    `Error: the process ${pid} may be a run that outlived the last supervisor. Nothing ` +
+      `proves it, so it was left alone. If it is that run, end it. Otherwise, delete ${path}. ` +
+      "Then run the command again.",
+  );
+}
+
 async function signalAndWait(
-  survivors: SessionFrontmatter[],
+  survivors: SessionRecord[],
   signal: NodeJS.Signals,
   graceMs: number,
 ): Promise<void> {
-  for (const pid of new Set(survivors.flatMap((survivor) => survivor.pid ?? []))) {
+  for (const pid of new Set(survivors.flatMap(({ frontmatter }) => frontmatter.pid ?? []))) {
     try {
       process.kill(pid, signal);
     } catch {

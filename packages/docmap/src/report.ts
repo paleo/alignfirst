@@ -63,7 +63,9 @@ export function renderReport(documents: ReportedDocument[], options: ReportOptio
     countLine(
       documents,
       options.threshold,
-      records.length > 0 ? [`${records.length} records not scored`] : [],
+      records.length > 0
+        ? [`${records.length} ${records.length === 1 ? "record" : "records"} not scored`]
+        : [],
     ),
     ...rewriteAdvice(documents, options),
   ];
