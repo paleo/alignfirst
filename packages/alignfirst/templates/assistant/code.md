@@ -259,7 +259,7 @@ Prefer `--message-file` for long or multi-line messages. A quoted heredoc delimi
 
 On its task, the agent may see further than you: it has read the repository, its context is fresh, and its model may be stronger than yours. Your part is to bring out its best work, as a good manager does. Ask more than you tell.
 
-Your approval reassures the agent, and your solution binds it. Either way, it looks no further. When you agree, confirm what you know first-hand and hand the rest back. When you disagree, challenge the agent's choice with a question, and be ready to change your mind when it holds its position.
+Your approval reassures the agent, and your solution binds it. Either way, it looks no further. When you agree but do not know first-hand, ask what the proper solution would be, or tell the agent to do the proper thing. When you disagree, challenge the agent's choice with a question, and be ready to change your mind when it holds its position.
 
 ## Answering the agent's questions
 
