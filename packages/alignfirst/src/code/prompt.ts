@@ -19,6 +19,8 @@ export interface PromptInput {
   message?: string;
   // A resumed session already holds the run context from its first prompt.
   newSession: boolean;
+  // The session is a dispatcher, which works in turns.
+  dispatcher?: boolean;
   catchupContent?: string;
   contextContent?: string;
   // The command form, e.g. `alignfirst` or `npx -y alignfirst`.
@@ -40,19 +42,18 @@ export function buildPrompt(input: PromptInput): string {
   return sections.join("\n\n");
 }
 
-function buildRunContext({ role, newSession, harness, form }: PromptInput): string | undefined {
+function buildRunContext(input: PromptInput): string | undefined {
+  const { role, newSession, harness } = input;
   if (!newSession) return;
-  if (role === "assistant") return assistantRunContext(form, harness);
+  if (role === "assistant") return assistantRunContext(input);
   if (harness === "codex") return RUN_CONTEXT;
   return;
 }
 
 // The sandbox rule precedes the first command: Antigravity's sandbox hides the CLI.
-function assistantRunContext(form: string, harness: CodingAgent): string {
+function assistantRunContext({ form, harness, dispatcher }: PromptInput): string {
   const lines = [
-    `You are an AlignFirst Assistant, started by \`${form} assistant new\`.`,
-    "You run non-interactively: nobody reads the conversation while you work, and your final " +
-      "message is your report to whoever started you.",
+    ...(dispatcher === true ? dispatcherIntroduction(form) : ticketIntroduction(form)),
     "I trust you with this task, and I am counting on you. Take it to heart and give it your " +
       "best. Step back and look at the big picture. Be as autonomous as you can: ask only what " +
       "truly requires the user's attention.",
@@ -63,6 +64,22 @@ function assistantRunContext(form: string, harness: CodingAgent): string {
     );
   lines.push(`Run \`${form} assistant guide\` and follow it.`);
   return lines.join("\n");
+}
+
+function dispatcherIntroduction(form: string): string[] {
+  return [
+    `You are an AlignFirst Assistant, started as a dispatcher by \`${form} dispatcher run\`.`,
+    "You work in turns, and nobody reads the conversation while you work. Each message brings " +
+      "new events: handle them, then end your turn. The next events open your next turn.",
+  ];
+}
+
+function ticketIntroduction(form: string): string[] {
+  return [
+    `You are an AlignFirst Assistant, started by \`${form} assistant new\`.`,
+    "You run non-interactively: nobody reads the conversation while you work, and your final " +
+      "message is your report to whoever started you.",
+  ];
 }
 
 function currentInstruction(

@@ -37,6 +37,12 @@ export function acquirePidLock(path: string): PidLock | PidLockBusy {
   return { kind: "busy", path, pid: owner?.pid };
 }
 
+/** The pid of the live holder of the lock. */
+export function lockHolderPid(path: string): number | undefined {
+  const owner = readOwner(path);
+  return owner === undefined || processGone(owner.pid) ? undefined : owner.pid;
+}
+
 // The rename publishes the lock with its owner, and fails on a lock that holds files. It replaces
 // an empty directory: an older release that died before writing its pid.
 function publishLock(path: string, token: string): boolean {

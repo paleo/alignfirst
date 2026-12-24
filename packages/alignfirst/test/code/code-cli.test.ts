@@ -1503,7 +1503,6 @@ describe("assistant runs", () => {
     project = join(base, "project");
     plans = join(project, ".plans");
     mkdirSync(plans, { recursive: true });
-    writeProjectConfig({ dispatcher: {} });
     writeConfig(home, { code: { harness: "claude" } });
     const bin = join(base, "bin");
     // The fake records the role variables it receives and the live registry while it runs.
@@ -1515,11 +1514,6 @@ cat "$HOME"/.alignfirst/activity/*.json > ${quote(join(bin, "activity.json"))}
 ${CLAUDE_RESULT}`,
     );
   });
-
-  function writeProjectConfig(sections: object): void {
-    const config = { schemaVersion: 1, ...sections };
-    writeFileSync(join(project, "alignfirst.json"), JSON.stringify(config));
-  }
 
   async function run(
     group: "assistant" | "code",
@@ -1561,7 +1555,7 @@ ${CLAUDE_RESULT}`,
 
   const REFUSED: [string, NodeJS.ProcessEnv][] = [
     ["a delegated agent", { ALIGNFIRST_DELEGATED_AGENT: "1" }],
-    ["an assistant started without --dispatcher", { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" }],
+    ["an assistant on a ticket", { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" }],
     ["an OpenClaw assistant", { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" }],
   ];
 
@@ -1581,44 +1575,7 @@ ${CLAUDE_RESULT}`,
   it.each(REFUSED.slice(1))("prints the help of assistant new to %s", async (_caller, env) => {
     const result = await run("assistant", ["new", "--help"], env);
     expect(result.code, result.stderr).toBe(0);
-    expect(result.stdout).toContain("--dispatcher");
-  });
-
-  it("lets a non-interactive dispatcher start an assistant, as its owner", async () => {
-    await startAssistant([], { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" });
-    expect(newest().frontmatter.owner).toBe("assistant:a1b2c3d4");
-  });
-
-  // A dispatcher carries no ticket, so combining both flags must fail before opening a ticket dir.
-  it("refuses assistant new with both --dispatcher and --ticket", async () => {
-    const result = await run("assistant", ["new", "--dispatcher", "--ticket", "7", "-m", "go"]);
-    expect(result.code).toBe(1);
-    expect(records()).toHaveLength(0);
-    expect(existsSync(join(plans, "7"))).toBe(false);
-  });
-
-  // A late check would leave a session behind for a dispatcher that has no settings to read.
-  it("refuses assistant new --dispatcher without a dispatcher section", async () => {
-    writeProjectConfig({});
-    const result = await run("assistant", ["new", "--dispatcher", "-m", "go"]);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain("no dispatcher section");
-    expect(records()).toHaveLength(0);
-  });
-
-  // The dispatcher guide reads the settings of the main worktree: a section on a branch starts none.
-  it("checks the dispatcher section of the main worktree from a linked worktree", async () => {
-    writeProjectConfig({});
-    execGit(project, "init", "--quiet");
-    addInitialCommit(project);
-    const linked = join(base, "linked");
-    addWorktree(project, linked, "task");
-    const branchConfig = { schemaVersion: 1, dispatcher: {} };
-    writeFileSync(join(linked, "alignfirst.json"), JSON.stringify(branchConfig));
-    const result = await run("assistant", ["new", "--dispatcher", "-m", "go"], {}, linked);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain("no dispatcher section");
-    expect(records()).toHaveLength(0);
+    expect(result.stdout).toContain("assistant new");
   });
 
   it.each(REFUSED)("keeps status and tree available to %s", async (_caller, env) => {
@@ -1668,20 +1625,38 @@ ${CLAUDE_RESULT}`,
     expect(records()).toHaveLength(2);
   });
 
+  // Its supervisor alone runs a dispatcher: a second process would act under the same identity.
+  it("refuses to resume a dispatcher session", async () => {
+    writeInitialSessionFile(
+      join(plans, "_sessions", "20260829-120000.assistant.md"),
+      statusFrontmatter({
+        sessionId: "dispatcher-session",
+        protocol: null,
+        role: "assistant",
+        assistantId: "1a2b3c4d",
+        dispatcher: true,
+      }),
+    );
+    const result = await run("assistant", ["resume", "dispatcher-session", "-m", "more"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("alignfirst dispatcher run");
+    expect(records()).toHaveLength(1);
+  });
+
   // A new identity would orphan the assistant's watches.
-  it("resumes with the recorded identity and role, under the current caller", async () => {
-    const started = await startAssistant(["--dispatcher"]);
+  it("resumes with the recorded identity, under the current caller", async () => {
+    const started = await startAssistant();
     const { assistantId } = started.frontmatter;
     expect(assistantId).toMatch(/^[0-9a-f]{8}$/);
     const resumed = await run("assistant", ["resume", "session-1", "-m", "more"], {
       CLAUDE_CODE_SESSION_ID: "other-caller",
     });
     expect(resumed.code, resumed.stderr).toBe(0);
-    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=1\ndelegated=\n`);
+    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=\ndelegated=\n`);
     expect(newest().frontmatter).toMatchObject({
       role: "assistant",
       assistantId,
-      dispatcher: true,
+      dispatcher: false,
       owner: "claude:other-caller",
     });
   });

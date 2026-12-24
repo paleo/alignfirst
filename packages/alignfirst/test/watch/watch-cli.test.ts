@@ -160,6 +160,19 @@ describe("watch remove", () => {
 });
 
 describe("watch next", () => {
+  // Its supervisor polls: a second poller would hold the turn, and take the events.
+  it("is refused in a dispatcher session, for any owner", async () => {
+    await run(["add", "command", "--owner", "o", "--run", "echo x"]);
+    const env = {
+      PATH: process.env.PATH,
+      ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4",
+      ALIGNFIRST_DISPATCHER: "1",
+    };
+    const result = await run(["next", "--owner", "o", "--timeout", "1s"], env);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("dispatcher session");
+  });
+
   it.each([
     [[], "No event.\n"],
     [["--json"], "[]\n"],

@@ -1,0 +1,445 @@
+import { randomBytes } from "node:crypto";
+
+import { inTransaction, parseStoreTimestamp } from "../store/database.js";
+import type { SqliteDatabase } from "../store/sqlite.js";
+
+const END_REASONS = ["context", "stopped", "failed", "done"] as const;
+const RUN_PHASES = ["queued", "running", "ended"] as const;
+const RUN_OUTCOMES = ["done", "waiting", "failed"] as const;
+const EVENT_KINDS = ["assistant", "watch", "message"] as const;
+const RETENTION = "-90 days";
+
+// The loop of the last session: the sessions after the previous `done` end. Its parameter is the
+// dispatcher ID, three times.
+const LOOP_SESSIONS = `SELECT id FROM dispatcher_session
+  WHERE dispatcher_id = ? AND id > COALESCE((
+    SELECT MAX(id) FROM dispatcher_session
+    WHERE dispatcher_id = ? AND end_reason = 'done'
+      AND id < (SELECT MAX(id) FROM dispatcher_session WHERE dispatcher_id = ?)
+  ), 0)`;
+
+export type EndReason = (typeof END_REASONS)[number];
+export type RunPhase = (typeof RUN_PHASES)[number];
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
+export type EventKind = (typeof EVENT_KINDS)[number];
+
+export interface DispatcherRow {
+  id: string;
+  startPath: string;
+}
+
+export interface SessionRow {
+  id: number;
+  dispatcherId: string;
+  sessionId: string | undefined;
+  profile: string | undefined;
+  turns: number;
+  contextTokens: number | undefined;
+  endReason: EndReason | undefined;
+  startedAt: Date;
+  endedAt: Date | undefined;
+}
+
+export interface RunRow {
+  id: number;
+  dispatcherSessionId: number;
+  ticket: string;
+  assistantSessionId: string | undefined;
+  resumed: boolean;
+  prompt: string;
+  profile: string | undefined;
+  phase: RunPhase;
+  outcome: RunOutcome | undefined;
+  // Absolute, as the child printed it: `completedSessionPath` gives the path of an ended run.
+  sessionFile: string | undefined;
+  requestedAt: Date;
+  startedAt: Date | undefined;
+  endedAt: Date | undefined;
+}
+
+export interface EventRow {
+  id: number;
+  kind: EventKind;
+  body: string;
+  // The session that received the event; undefined while it is pending.
+  dispatcherSessionId: number | undefined;
+  createdAt: Date;
+}
+
+type StoreRow = Record<string, unknown>;
+
+export function findDispatcher(
+  database: SqliteDatabase,
+  startPath: string,
+): DispatcherRow | undefined {
+  return mapRow(
+    database.get("SELECT * FROM dispatcher WHERE start_path = ?", startPath),
+    toDispatcherRow,
+  );
+}
+
+export function readDispatcher(database: SqliteDatabase, id: string): DispatcherRow | undefined {
+  return mapRow(database.get("SELECT * FROM dispatcher WHERE id = ?", id), toDispatcherRow);
+}
+
+/** The dispatcher of a start place, created at its first run. */
+export function ensureDispatcher(database: SqliteDatabase, startPath: string): DispatcherRow {
+  database.run(
+    "INSERT INTO dispatcher (id, start_path) VALUES (?, ?) ON CONFLICT (start_path) DO NOTHING",
+    randomBytes(4).toString("hex"),
+    startPath,
+  );
+  const dispatcher = findDispatcher(database, startPath);
+  if (dispatcher === undefined) throw new Error(`Error: no dispatcher stored for ${startPath}.`);
+  return dispatcher;
+}
+
+/** Opens a session of the dispatcher; returns its row ID. `profile` is that of `dispatcher run`. */
+export function openSession(
+  database: SqliteDatabase,
+  dispatcherId: string,
+  profile: string | undefined,
+): number {
+  return database.run(
+    "INSERT INTO dispatcher_session (dispatcher_id, profile) VALUES (?, ?)",
+    dispatcherId,
+    profile ?? null,
+  ).lastInsertRowid;
+}
+
+export function readSession(database: SqliteDatabase, id: number): SessionRow | undefined {
+  return mapRow(database.get("SELECT * FROM dispatcher_session WHERE id = ?", id), toSessionRow);
+}
+
+export function findOpenSession(
+  database: SqliteDatabase,
+  dispatcherId: string,
+): SessionRow | undefined {
+  return mapRow(
+    database.get(
+      "SELECT * FROM dispatcher_session WHERE dispatcher_id = ? AND ended_at IS NULL " +
+        "ORDER BY id DESC LIMIT 1",
+      dispatcherId,
+    ),
+    toSessionRow,
+  );
+}
+
+export function findLastSession(
+  database: SqliteDatabase,
+  dispatcherId: string,
+): SessionRow | undefined {
+  return mapRow(
+    database.get(
+      "SELECT * FROM dispatcher_session WHERE dispatcher_id = ? ORDER BY id DESC LIMIT 1",
+      dispatcherId,
+    ),
+    toSessionRow,
+  );
+}
+
+/** Every session of the dispatcher, oldest first. */
+export function listSessions(database: SqliteDatabase, dispatcherId: string): SessionRow[] {
+  return database
+    .all("SELECT * FROM dispatcher_session WHERE dispatcher_id = ? ORDER BY id", dispatcherId)
+    .map(toSessionRow);
+}
+
+/** The sessions of the loop that holds the last session, oldest first. */
+export function listLoopSessions(database: SqliteDatabase, dispatcherId: string): SessionRow[] {
+  return database
+    .all(
+      `SELECT * FROM dispatcher_session WHERE id IN (${LOOP_SESSIONS}) ORDER BY id`,
+      ...loopParameters(dispatcherId),
+    )
+    .map(toSessionRow);
+}
+
+function loopParameters(dispatcherId: string): string[] {
+  return [dispatcherId, dispatcherId, dispatcherId];
+}
+
+export interface SucceededTurn {
+  sessionId: string | undefined;
+  contextTokens: number | undefined;
+  /** The events that the message of the turn carried. */
+  eventIds: number[];
+}
+
+/** Records a turn that succeeded, and marks its events as delivered. */
+export function recordTurn(database: SqliteDatabase, id: number, turn: SucceededTurn): void {
+  inTransaction(database, () => {
+    database.run(
+      "UPDATE dispatcher_session SET session_id = COALESCE(?, session_id), turns = turns + 1, " +
+        "context_tokens = ? WHERE id = ?",
+      turn.sessionId ?? null,
+      turn.contextTokens ?? null,
+      id,
+    );
+    for (const eventId of turn.eventIds) {
+      database.run(
+        "UPDATE dispatcher_event SET dispatcher_session_id = ? WHERE id = ?",
+        id,
+        eventId,
+      );
+    }
+  });
+}
+
+export function endSession(database: SqliteDatabase, id: number, reason: EndReason): void {
+  database.run(
+    "UPDATE dispatcher_session SET end_reason = ?, ended_at = CURRENT_TIMESTAMP WHERE id = ?",
+    reason,
+    id,
+  );
+}
+
+export interface NewRun {
+  dispatcherSessionId: number;
+  ticket: string;
+  prompt: string;
+  profile?: string;
+  /** The session to resume. Absent for a new assistant. */
+  resume?: string;
+}
+
+/** Queues a run; returns its row ID. */
+export function queueRun(database: SqliteDatabase, run: NewRun): number {
+  return database.run(
+    "INSERT INTO dispatcher_run (dispatcher_session_id, ticket, assistant_session_id, resumed, " +
+      "prompt, profile, phase) VALUES (?, ?, ?, ?, ?, ?, 'queued')",
+    run.dispatcherSessionId,
+    run.ticket,
+    run.resume ?? null,
+    run.resume === undefined ? 0 : 1,
+    run.prompt,
+    run.profile ?? null,
+  ).lastInsertRowid;
+}
+
+export function readRun(database: SqliteDatabase, id: number): RunRow | undefined {
+  return mapRow(database.get("SELECT * FROM dispatcher_run WHERE id = ?", id), toRunRow);
+}
+
+/** Every run of the dispatcher, in the order of the requests. */
+export function listRuns(database: SqliteDatabase, dispatcherId: string): RunRow[] {
+  return database
+    .all(
+      "SELECT * FROM dispatcher_run WHERE dispatcher_session_id IN " +
+        "(SELECT id FROM dispatcher_session WHERE dispatcher_id = ?) ORDER BY id",
+      dispatcherId,
+    )
+    .map(toRunRow);
+}
+
+/** The runs of the dispatcher in a phase, in the order of the requests, whatever their loop. */
+export function listRunsInPhase(
+  database: SqliteDatabase,
+  dispatcherId: string,
+  phase: RunPhase,
+): RunRow[] {
+  return database
+    .all(
+      "SELECT * FROM dispatcher_run WHERE phase = ? AND dispatcher_session_id IN " +
+        "(SELECT id FROM dispatcher_session WHERE dispatcher_id = ?) ORDER BY id",
+      phase,
+      dispatcherId,
+    )
+    .map(toRunRow);
+}
+
+/** The latest run of each ticket of the loop, in the order of the requests. */
+export function listLatestLoopRuns(database: SqliteDatabase, dispatcherId: string): RunRow[] {
+  return database
+    .all(
+      `SELECT * FROM dispatcher_run WHERE id IN (
+        SELECT MAX(id) FROM dispatcher_run WHERE dispatcher_session_id IN (${LOOP_SESSIONS})
+        GROUP BY ticket
+      ) ORDER BY id`,
+      ...loopParameters(dispatcherId),
+    )
+    .map(toRunRow);
+}
+
+export function startRun(database: SqliteDatabase, id: number): void {
+  database.run(
+    "UPDATE dispatcher_run SET phase = 'running', started_at = CURRENT_TIMESTAMP WHERE id = ?",
+    id,
+  );
+}
+
+export function setRunSessionFile(database: SqliteDatabase, id: number, path: string): void {
+  database.run("UPDATE dispatcher_run SET session_file = ? WHERE id = ?", path, id);
+}
+
+export interface RunEnd {
+  outcome: RunOutcome;
+  /** Undefined when the run got no session: the row keeps the one it resumed. */
+  assistantSessionId: string | undefined;
+  /** The body of the `assistant` event that tells the end. */
+  event: string;
+}
+
+/** Ends a run, and queues the event that tells its end to the dispatcher. */
+export function endRun(
+  database: SqliteDatabase,
+  dispatcherId: string,
+  id: number,
+  { outcome, assistantSessionId, event }: RunEnd,
+): void {
+  inTransaction(database, () => {
+    database.run(
+      "UPDATE dispatcher_run SET phase = 'ended', outcome = ?, ended_at = CURRENT_TIMESTAMP, " +
+        "assistant_session_id = COALESCE(?, assistant_session_id) WHERE id = ?",
+      outcome,
+      assistantSessionId ?? null,
+      id,
+    );
+    addEvent(database, dispatcherId, "assistant", event);
+  });
+}
+
+/** Adds a pending event; returns its number. */
+export function addEvent(
+  database: SqliteDatabase,
+  dispatcherId: string,
+  kind: EventKind,
+  body: string,
+): number {
+  return database.run(
+    "INSERT INTO dispatcher_event (dispatcher_id, kind, body) VALUES (?, ?, ?)",
+    dispatcherId,
+    kind,
+    body,
+  ).lastInsertRowid;
+}
+
+export function listPendingEvents(database: SqliteDatabase, dispatcherId: string): EventRow[] {
+  return database
+    .all(
+      "SELECT * FROM dispatcher_event WHERE dispatcher_id = ? AND dispatcher_session_id IS NULL " +
+        "ORDER BY id",
+      dispatcherId,
+    )
+    .map(toEventRow);
+}
+
+/** The messages that the turns of the loop received, the request first. */
+export function listDeliveredMessages(database: SqliteDatabase, dispatcherId: string): EventRow[] {
+  return database
+    .all(
+      "SELECT * FROM dispatcher_event WHERE kind = 'message' " +
+        `AND dispatcher_session_id IN (${LOOP_SESSIONS}) ORDER BY id`,
+      ...loopParameters(dispatcherId),
+    )
+    .map(toEventRow);
+}
+
+/**
+ * Deletes the sessions ended more than 90 days ago, with their runs and their events, for every
+ * dispatcher. The messages of an unfinished loop stay, with the sessions that received them: they
+ * hold its request, which every fresh session reads.
+ */
+export function pruneDispatchers(database: SqliteDatabase): void {
+  const expired = "SELECT id FROM dispatcher_session WHERE ended_at < datetime('now', ?)";
+  const finished =
+    "SELECT session.id FROM dispatcher_session AS session JOIN dispatcher_session AS last " +
+    "ON last.dispatcher_id = session.dispatcher_id AND last.id >= session.id " +
+    "WHERE last.end_reason = 'done'";
+  inTransaction(database, () => {
+    database.run(
+      `DELETE FROM dispatcher_event WHERE dispatcher_session_id IN (${expired}) ` +
+        `AND (kind <> 'message' OR dispatcher_session_id IN (${finished}))`,
+      RETENTION,
+    );
+    database.run(
+      `DELETE FROM dispatcher_run WHERE dispatcher_session_id IN (${expired})`,
+      RETENTION,
+    );
+    database.run(
+      `DELETE FROM dispatcher_session WHERE id IN (${expired}) AND NOT EXISTS (` +
+        "SELECT 1 FROM dispatcher_event WHERE dispatcher_session_id = dispatcher_session.id)",
+      RETENTION,
+    );
+  });
+}
+
+function mapRow<T>(row: StoreRow | undefined, convert: (row: StoreRow) => T): T | undefined {
+  return row === undefined ? undefined : convert(row);
+}
+
+function toDispatcherRow(row: StoreRow): DispatcherRow {
+  return { id: text(row, "id"), startPath: text(row, "start_path") };
+}
+
+function toSessionRow(row: StoreRow): SessionRow {
+  return {
+    id: integer(row, "id"),
+    dispatcherId: text(row, "dispatcher_id"),
+    sessionId: optional(row, "session_id", text),
+    profile: optional(row, "profile", text),
+    turns: integer(row, "turns"),
+    contextTokens: optional(row, "context_tokens", integer),
+    endReason: optional(row, "end_reason", oneOf(END_REASONS)),
+    startedAt: timestamp(row, "started_at"),
+    endedAt: optional(row, "ended_at", timestamp),
+  };
+}
+
+function toRunRow(row: StoreRow): RunRow {
+  return {
+    id: integer(row, "id"),
+    dispatcherSessionId: integer(row, "dispatcher_session_id"),
+    ticket: text(row, "ticket"),
+    assistantSessionId: optional(row, "assistant_session_id", text),
+    resumed: integer(row, "resumed") === 1,
+    prompt: text(row, "prompt"),
+    profile: optional(row, "profile", text),
+    phase: oneOf(RUN_PHASES)(row, "phase"),
+    outcome: optional(row, "outcome", oneOf(RUN_OUTCOMES)),
+    sessionFile: optional(row, "session_file", text),
+    requestedAt: timestamp(row, "requested_at"),
+    startedAt: optional(row, "started_at", timestamp),
+    endedAt: optional(row, "ended_at", timestamp),
+  };
+}
+
+function toEventRow(row: StoreRow): EventRow {
+  return {
+    id: integer(row, "id"),
+    kind: oneOf(EVENT_KINDS)(row, "kind"),
+    body: text(row, "body"),
+    dispatcherSessionId: optional(row, "dispatcher_session_id", integer),
+    createdAt: timestamp(row, "created_at"),
+  };
+}
+
+type ColumnReader<T> = (row: StoreRow, column: string) => T;
+
+function optional<T>(row: StoreRow, column: string, read: ColumnReader<T>): T | undefined {
+  return row[column] === null ? undefined : read(row, column);
+}
+
+function text(row: StoreRow, column: string): string {
+  const value = row[column];
+  return typeof value === "string" ? value : unreadable(row, column);
+}
+
+function integer(row: StoreRow, column: string): number {
+  const value = row[column];
+  return typeof value === "number" ? value : unreadable(row, column);
+}
+
+function timestamp(row: StoreRow, column: string): Date {
+  return parseStoreTimestamp(row[column]) ?? unreadable(row, column);
+}
+
+function oneOf<T extends string>(values: readonly T[]): ColumnReader<T> {
+  return (row, column) => values.find((value) => value === row[column]) ?? unreadable(row, column);
+}
+
+function unreadable(row: StoreRow, column: string): never {
+  throw new Error(
+    `Error: the store holds an unreadable ${column} in the dispatcher row ${row.id}.`,
+  );
+}

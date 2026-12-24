@@ -1,7 +1,9 @@
+import { dispatcherSessionId } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
 import { runCode } from "../code/code-cli.js";
 import { runAssistantContext } from "../commands/assistant-context.js";
 import type { CommandContext } from "../context.js";
+import { queueAssistantRun } from "../dispatcher/queue.js";
 import { runAssistantGuide } from "./guide/guide-cli.js";
 import { HARNESSES } from "./harness.js";
 import {
@@ -25,6 +27,8 @@ export function runAssistant(ctx: CommandContext, args: string[]): number | Prom
         return runAssistantContext(ctx, rest);
       case "new":
       case "resume":
+        if (dispatcherSessionId(ctx.env) !== undefined) return queueAssistantRun(ctx, args);
+        return runCode(ctx, args, "assistant");
       case "status":
         return runCode(ctx, args, "assistant");
       case "tree":

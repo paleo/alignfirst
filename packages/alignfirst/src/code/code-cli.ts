@@ -6,9 +6,8 @@ import { parseArgs } from "node:util";
 import { canonicalPath, type GitContext } from "@alignfirst/workspace/git";
 
 import { openActivity } from "../activity.js";
-import { resolveDispatcherSettings } from "../assistant/dispatcher-settings.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
-import { resolveCallerIdentity } from "../caller-identity.js";
+import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
 import { toCliError } from "../cli-error.js";
 import { type ConfigReport, readConfigReport } from "../commands/config.js";
 import { runContext } from "../commands/context.js";
@@ -16,14 +15,13 @@ import { checkEffectivePlans } from "../commands/plans.js";
 import { openTicket, renderTicketCatchup } from "../commands/ticket.js";
 import type { CommandContext, Output } from "../context.js";
 import { errorMessage } from "../errors.js";
-import { linkedMainWorktree } from "../git.js";
 import { readMessageInput } from "../message-input.js";
 import { assertPlansGate } from "../plans/layout.js";
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { reserveSideTicket as reserveSideTicketDir } from "../plans/ticket.js";
 import { readPidStartTime } from "../process-probe.js";
 import { resolveProjectConfig } from "../project-config.js";
-import { type ItemName, layoutOf, resolveProjectLayout } from "../project-layout.js";
+import { type ItemName, layoutOf } from "../project-layout.js";
 import { assistantSettingsOf } from "../settings.js";
 import { createMemory, type Memory } from "../store/memory.js";
 import { type AssistantLaunch, type CodeConfig, resolveCodeConfig } from "./code-config.js";
@@ -107,6 +105,7 @@ const CONTEXT_COMPANION_ITEMS: readonly ItemName[] = [
   ".plans",
 ];
 
+const ASSISTANT_MESSAGE_ERROR = "Error: --message or --message-file is required.";
 const TICKET_PATH_ERROR =
   "Error: --ticket must be a single path segment " +
   "(letters, digits, '.', '-', '_'); no path separators or '..'.";
@@ -118,9 +117,12 @@ export interface CodeOverrides {
   quotaReader?: QuotaReader;
 }
 
-interface CodeContext extends CommandContext {
+interface RoleContext extends CommandContext {
   // The group's role: `code` reads and writes agent runs, `assistant` assistant runs.
   role: RunRole;
+}
+
+interface CodeContext extends RoleContext {
   modelResolver: ExecutableModelResolver;
   modelLists: ModelLists;
   memory: Memory;
@@ -163,17 +165,49 @@ export interface SessionArgs {
   effort?: string;
   meta?: string;
   quiet?: boolean;
-  dispatcher?: boolean;
 }
 
-export async function runCode(
+/** What the dispatcher supervisor imposes on a run of the engine. No argument and no variable sets it. */
+export interface SupervisedLaunch {
+  dispatcherId: string;
+  /** A turn of the dispatcher itself. Otherwise an assistant on a ticket, owned by the dispatcher. */
+  turn: boolean;
+}
+
+/** A run that a dispatcher session queues, checked as far as its session allows. */
+export interface QueuedRunRequest {
+  ticket: string;
+  /** The session to resume. Absent for a new assistant. */
+  resume?: string;
+  message: string;
+  profile?: string;
+}
+
+export function runCode(
   ctx: CommandContext,
   args: string[],
   role: RunRole = "agent",
 ): Promise<number> {
+  return withCodeContext(ctx, role, (codeCtx) => runCodeCommand(codeCtx, args));
+}
+
+/** A run that the dispatcher supervisor starts: a turn of the dispatcher, or one of its assistants. */
+export function runSupervisedAssistant(
+  ctx: CommandContext,
+  args: SessionArgs,
+  supervised: SupervisedLaunch,
+): Promise<number> {
+  return withCodeContext(ctx, "assistant", (codeCtx) => launchSession(codeCtx, args, supervised));
+}
+
+async function withCodeContext(
+  ctx: CommandContext,
+  role: RunRole,
+  action: (codeCtx: CodeContext) => Promise<number>,
+): Promise<number> {
   const memory = createMemory(ctx.home);
   try {
-    return await runCodeCommand(codeContextOf(ctx, memory, role), args);
+    return await action(codeContextOf(ctx, memory, role));
   } catch (error) {
     throw toCliError(error);
   } finally {
@@ -200,6 +234,7 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
     ctx.stdout.write(renderSubcommandHelp(command.subcommand, ctx.form));
     return 0;
   }
+  if (command.kind === "session") return await launchSession(ctx, command.args);
   const settings = assistantSettingsOf(ctx);
   if (command.kind === "help" && settings.invalidFile !== undefined) {
     ctx.stdout.write(renderUnresolvedHelp(settings.invalidFile, ctx.form));
@@ -207,59 +242,65 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   }
   if (command.kind === "models") return await showModels(ctx, settings, command);
   if (command.kind === "quota") return await showQuota(ctx, settings, command);
+  const code = resolveCodeConfig(settings, ctx.env, {
+    project: readReport(ctx).assistant,
+    explicit: command.profile,
+  });
+  const efforts = resolveEfforts(code.harness, code.efforts);
+  ctx.stdout.write(renderHelp(code, resolveModels(code), efforts, ctx));
+  return 0;
+}
+
+async function launchSession(
+  ctx: CodeContext,
+  args: SessionArgs,
+  supervised?: SupervisedLaunch,
+): Promise<number> {
+  const settings = assistantSettingsOf(ctx);
   const report = readReport(ctx);
-  const args = command.kind === "session" ? command.args : undefined;
-  if (args?.dispatcher === true) assertDispatcherConfigured(ctx);
-  if (args !== undefined) validateEffectivePlans(ctx);
-  const resumed = args?.resume === undefined ? undefined : readResume(report, ctx, args.resume);
+  validateEffectivePlans(ctx);
+  const resumed = args.resume === undefined ? undefined : readResume(report, ctx, args.resume);
   const previous = resumed?.previous;
   const assistant =
-    args === undefined || ctx.role === "agent" ? undefined : assistantLaunch(args, previous);
+    ctx.role === "agent" ? undefined : assistantLaunch(args, previous, ctx.form, supervised);
   const code = resolveCodeConfig(settings, ctx.env, {
     project: report.assistant,
-    explicit: args?.profile ?? (command.kind === "session" ? undefined : command.profile),
+    explicit: args.profile,
     recorded: previous?.frontmatter.profile,
     assistant,
   });
-  const models = resolveModels(code);
-  const efforts = resolveEfforts(code.harness, code.efforts);
-  if (command.kind === "help") {
-    ctx.stdout.write(renderHelp(code, models, efforts, ctx));
-    return 0;
-  }
-  loadMessage(command.args, ctx.cwd);
-  const validationError = validateSessionArgs(command.args, models, efforts, ctx.role);
+  loadMessage(args, ctx.cwd);
+  const validationError = validateSessionArgs(
+    args,
+    resolveModels(code),
+    resolveEfforts(code.harness, code.efforts),
+    ctx.role,
+  );
   if (validationError) {
     ctx.stderr.write(`${validationError}\n`);
     return 1;
   }
-  assertGrokCompanionPlacement(command.args, code, report, ctx.cwd);
+  assertGrokCompanionPlacement(args, code, report, ctx.cwd);
   const { tree, allRecords } = resumed ?? readSessionState(report, ctx);
   const records = allRecords.filter((record) => record.frontmatter.role === ctx.role);
-  return await runSession(command.args, code, ctx, report, tree, records, previous, assistant);
+  return await runSession(ctx, {
+    args,
+    code,
+    report,
+    tree,
+    records,
+    previous,
+    assistant,
+    supervised,
+  });
 }
 
-// Runs before any side effect: no ticket, no session file, no model discovery. A dispatcher reads
-// its settings from the main worktree, wherever its session starts.
-function assertDispatcherConfigured(ctx: CodeContext): void {
-  const mainWorktree = linkedMainWorktree(ctx.cwd);
-  const layout =
-    mainWorktree === undefined ? layoutOf(ctx) : resolveProjectLayout(mainWorktree, ctx.home);
-  if (resolveDispatcherSettings(resolveProjectConfig(layout)?.config) !== undefined) return;
-  const where = mainWorktree === undefined ? "this project" : `the main worktree, ${mainWorktree}`;
-  throw new Error(
-    `Error: no dispatcher section in the configuration of ${where}. A dispatcher needs a ` +
-      "`dispatcher` section in the `alignfirst.json` of the project where it starts. " +
-      `Run \`${ctx.form} setup guide assistant-project\`.`,
-  );
-}
-
-function readResume(report: ConfigReport, ctx: CodeContext, resume: string) {
+function readResume(report: ConfigReport, ctx: RoleContext, resume: string) {
   const state = readSessionState(report, ctx);
   return { ...state, previous: resumedRecord(resume, state.allRecords, ctx.role) };
 }
 
-function readSessionState(report: ConfigReport, ctx: CodeContext) {
+function readSessionState(report: ConfigReport, ctx: CommandContext) {
   const tree = sessionTreeOf(report, ctx);
   return { tree, allRecords: listSessionRecords(tree.sessionsDir, tree.machineId) };
 }
@@ -293,23 +334,45 @@ function describeRole(role: RunRole): string {
   return role === "agent" ? "a coding-agent run" : "an AlignFirst Assistant run";
 }
 
-// A new assistant gets a fresh identity. A resumed one keeps its own, so it keeps its watches,
-// and its role.
-function assistantLaunch(args: SessionArgs, previous: SessionRecord | undefined): AssistantLaunch {
-  if (previous === undefined) {
-    return {
-      id: randomBytes(4).toString("hex"),
-      dispatcher: args.dispatcher === true,
-    };
-  }
+// A new assistant gets a fresh identity. A resumed one keeps its own, so it keeps its watches. A
+// turn of a dispatcher has the identity of the dispatcher, in every session.
+function assistantLaunch(
+  args: SessionArgs,
+  previous: SessionRecord | undefined,
+  form: string,
+  supervised?: SupervisedLaunch,
+): AssistantLaunch {
+  if (supervised?.turn === true) return turnLaunch(args, previous, supervised.dispatcherId);
+  if (previous === undefined) return { id: randomBytes(4).toString("hex"), dispatcher: false };
   const { assistantId, dispatcher } = previous.frontmatter;
+  if (dispatcher) {
+    throw new Error(
+      `Error: session ${args.resume} is a dispatcher; \`${form} dispatcher run\` continues it.`,
+    );
+  }
   if (assistantId === null) {
     throw new Error(
       `Error: session ${args.resume} has no recorded assistant ID; start a new session with ` +
         "`alignfirst assistant new`.",
     );
   }
-  return { id: assistantId, dispatcher };
+  return { id: assistantId, dispatcher: false };
+}
+
+function turnLaunch(
+  args: SessionArgs,
+  previous: SessionRecord | undefined,
+  dispatcherId: string,
+): AssistantLaunch {
+  if (previous !== undefined) {
+    const { assistantId, dispatcher } = previous.frontmatter;
+    if (!dispatcher || assistantId !== dispatcherId) {
+      throw new Error(
+        `Error: session ${args.resume} is not a session of the dispatcher ${dispatcherId}.`,
+      );
+    }
+  }
+  return { id: dispatcherId, dispatcher: true };
 }
 
 function assertGrokCompanionPlacement(
@@ -325,6 +388,57 @@ function assertGrokCompanionPlacement(
   throw new Error(
     `Error: Grok Build auto mode cannot add the companion ${companion.dir} beside ${realCwd}. ` +
       "Move the companion under a different parent directory and update its registration.",
+  );
+}
+
+/**
+ * The checks of a launch that hold in the session of the dispatcher. The model and the launch guards
+ * wait for the run itself.
+ */
+export function checkQueuedRun(ctx: CommandContext, tokens: string[]): QueuedRunRequest {
+  const command = parseCodeArgs(tokens, ctx.form, "assistant");
+  if (command.kind !== "session") throw new Error("Error: only a new or resumed run is queued.");
+  const { args } = command;
+  assertQueueableOptions(args);
+  loadMessage(args, ctx.cwd);
+  const { resume, message, profile } = args;
+  if (message === undefined) throw new Error(ASSISTANT_MESSAGE_ERROR);
+  const validationError = validateSessionArgs(args, [], [], "assistant");
+  if (validationError !== undefined) throw new Error(validationError);
+  const roleCtx: RoleContext = { ...ctx, role: "assistant" };
+  const report = readReport(roleCtx);
+  validateEffectivePlans(roleCtx);
+  const previous = resume === undefined ? undefined : readResume(report, roleCtx, resume).previous;
+  const assistant = assistantLaunch(args, previous, ctx.form);
+  if (profile !== undefined) {
+    resolveCodeConfig(assistantSettingsOf(roleCtx), ctx.env, { explicit: profile, assistant });
+  }
+  return { ticket: queuedTicket(args, previous), resume, message, profile };
+}
+
+// The queue carries the ticket, the message and the profile only.
+function assertQueueableOptions({ model, effort, meta }: SessionArgs): void {
+  if (model !== undefined || effort !== undefined) {
+    throw new Error(
+      "Error: a dispatcher queues its runs without --model and --effort. Select a profile that " +
+        "declares them with --profile.",
+    );
+  }
+  if (meta !== undefined) {
+    throw new Error(
+      "Error: a dispatcher queues its runs without --meta: the event of the end of the run names " +
+        "its session file.",
+    );
+  }
+}
+
+function queuedTicket(args: SessionArgs, previous: SessionRecord | undefined): string {
+  const ticket = launchTicket(args, previous, "assistant");
+  if (ticket !== undefined) return ticket;
+  throw new Error(
+    args.resume === undefined
+      ? "Error: --ticket is required: a dispatcher starts each assistant on a ticket."
+      : `Error: session ${args.resume} has no recorded ticket: a dispatcher resumes an assistant on a ticket.`,
   );
 }
 
@@ -365,13 +479,13 @@ function showStatus(ctx: CodeContext, target: StatusTarget, includeResult: boole
 }
 
 // The ticket, catch-up and context functions read the project configuration from the context.
-function readReport(ctx: CodeContext): ConfigReport {
+function readReport(ctx: CommandContext): ConfigReport {
   ctx.projectConfig = resolveProjectConfig(layoutOf(ctx));
   return readConfigReport(ctx);
 }
 
 // Every failure points to the authorized preparation.
-function validateEffectivePlans(ctx: CodeContext): void {
+function validateEffectivePlans(ctx: CommandContext): void {
   try {
     checkEffectivePlans(ctx);
   } catch (error) {
@@ -381,7 +495,7 @@ function validateEffectivePlans(ctx: CodeContext): void {
   }
 }
 
-function sessionTreeOf(report: ConfigReport, ctx: CodeContext): SessionTree {
+function sessionTreeOf(report: ConfigReport, ctx: CommandContext): SessionTree {
   return {
     cwd: realpathSync(ctx.cwd),
     sessionsDir: report.locations._sessions.path,
@@ -655,18 +769,10 @@ function parseAssistantNewCommand(tokens: string[]): CodeCommand {
     options: {
       ...ASSISTANT_SESSION_OPTIONS,
       ticket: { type: "string" },
-      dispatcher: { type: "boolean", default: false },
     },
     strict: true,
   });
-  return {
-    kind: "session",
-    args: {
-      ...assistantSessionArgs(values),
-      ticket: values.ticket,
-      dispatcher: values.dispatcher,
-    },
-  };
+  return { kind: "session", args: { ...assistantSessionArgs(values), ticket: values.ticket } };
 }
 
 function parseAssistantResumeCommand(tokens: string[]): CodeCommand {
@@ -769,7 +875,7 @@ export function validateSessionArgs(
   }
   if (args.protocol === undefined && !hasMessage && args.catchup !== true) {
     return role === "assistant"
-      ? "Error: --message or --message-file is required."
+      ? ASSISTANT_MESSAGE_ERROR
       : "Error: --message is required when --protocol is not specified.";
   }
   if (!isNew && args.catchup === true) {
@@ -777,9 +883,6 @@ export function validateSessionArgs(
   }
   if (args.ticket !== undefined && args.noTicket) {
     return "Error: --ticket and --no-ticket are mutually exclusive.";
-  }
-  if (args.dispatcher === true && args.ticket !== undefined) {
-    return "Error: --dispatcher and --ticket are mutually exclusive: a dispatcher carries no ticket.";
   }
   if (args.noTicket && args.protocol === undefined) {
     return "Error: --no-ticket requires --protocol.";
@@ -803,22 +906,26 @@ function isPathSafeTicket(ticket: string): boolean {
   return /^[A-Za-z0-9._-]+$/.test(ticket) && ticket !== "." && !ticket.includes("..");
 }
 
+interface SessionLaunch {
+  args: SessionArgs;
+  code: CodeConfig;
+  report: ConfigReport;
+  tree: SessionTree;
+  // The records of the role.
+  records: SessionRecord[];
+  previous: SessionRecord | undefined;
+  assistant: AssistantLaunch | undefined;
+  supervised: SupervisedLaunch | undefined;
+}
+
 // `alignfirst code` always runs the selected coding agent in the foreground and blocks until it
 // exits, as `alignfirst assistant` does with an assistant. The caller backgrounds it with its own
 // harness's facility (OpenClaw's `exec` tool, a coding agent's background task): the CLI owns no
 // backgrounding or callback. The per-run session file is the durable result handoff: on completion
 // the frontmatter carries the session id and status, and the `---- Result ----` block carries the
 // outcome for a waking caller (or a human).
-async function runSession(
-  args: SessionArgs,
-  code: CodeConfig,
-  ctx: CodeContext,
-  report: ConfigReport,
-  tree: SessionTree,
-  records: SessionRecord[],
-  previous: SessionRecord | undefined,
-  assistant: AssistantLaunch | undefined,
-): Promise<number> {
+async function runSession(ctx: CodeContext, launch: SessionLaunch): Promise<number> {
+  const { args, code, report, tree, records, previous, assistant, supervised } = launch;
   const { harness: agent } = code;
   const resolvedTicket = launchTicket(args, previous, ctx.role);
   const guardError = checkLaunchGuards(
@@ -853,7 +960,7 @@ async function runSession(
     companionInUse(report, CONTEXT_COMPANION_ITEMS)
       ? loadContext(ctx)
       : undefined;
-  const owner = resolveCallerIdentity(ctx.env)?.key ?? null;
+  const owner = ownerOf(ctx, supervised);
   const sessionFilePath = createSessionFile(
     tree.sessionsDir,
     ticket,
@@ -875,15 +982,19 @@ async function runSession(
     }),
   );
   ctx.stdout.write(`Session file: ${displayPath(tree.cwd, sessionFilePath)}\n\n`);
-  // The termination path ends with `process.exit`, which removes the record too.
-  const activity = openActivity(ctx.home, {
-    kind: ctx.role,
-    owner,
-    assistantId: assistant?.id ?? null,
-    cwd: tree.cwd,
-    ticket: ticket ?? null,
-    sessionFile: resolve(sessionFilePath),
-  });
+  // The termination path ends with `process.exit`, which removes the record too. The supervisor
+  // holds the record of its dispatcher, between the turns too.
+  const activity =
+    supervised?.turn === true
+      ? undefined
+      : openActivity(ctx.home, {
+          kind: ctx.role,
+          owner,
+          assistantId: assistant?.id ?? null,
+          cwd: tree.cwd,
+          ticket: ticket ?? null,
+          sessionFile: resolve(sessionFilePath),
+        });
   try {
     return await runRecordedSession({
       args,
@@ -891,6 +1002,7 @@ async function runSession(
       ctx,
       report,
       ticket,
+      dispatcher: assistant?.dispatcher ?? false,
       sessionFilePath,
       model,
       effort,
@@ -898,7 +1010,7 @@ async function runSession(
       contextContent,
     });
   } finally {
-    activity.close();
+    activity?.close();
   }
 }
 
@@ -916,12 +1028,19 @@ function launchTicket(
   return;
 }
 
+// The caller identity key of the launcher. The dispatcher owns the assistants its supervisor starts.
+function ownerOf(ctx: CodeContext, supervised: SupervisedLaunch | undefined): string | null {
+  if (supervised?.turn === false) return assistantIdentityKey(supervised.dispatcherId);
+  return resolveCallerIdentity(ctx.env)?.key ?? null;
+}
+
 interface RecordedRun {
   args: SessionArgs;
   code: CodeConfig;
   ctx: CodeContext;
   report: ConfigReport;
   ticket: string | undefined;
+  dispatcher: boolean;
   sessionFilePath: string;
   model: string | undefined;
   effort: string | undefined;
@@ -951,6 +1070,7 @@ async function runRecordedSession(run: RecordedRun): Promise<number> {
     code,
     report: run.report,
     ticket: run.ticket,
+    dispatcher: run.dispatcher,
     cwd: ctx.cwd,
     sessionFilePath,
     executableModel,
@@ -1286,7 +1406,6 @@ function formatCommand(args: SessionArgs, role: RunRole): string {
   if (args.ticket !== undefined) parts.push("--ticket", args.ticket);
   if (args.noTicket) parts.push("--no-ticket");
   if (args.catchup === true) parts.push("--catchup");
-  if (args.dispatcher === true) parts.push("--dispatcher");
   if (args.model !== undefined) parts.push("--model", args.model);
   if (args.effort !== undefined) parts.push("--effort", args.effort);
   if (args.profile !== undefined) parts.push("--profile", JSON.stringify(args.profile));
@@ -1306,6 +1425,7 @@ export interface RunInput {
   code: CodeConfig;
   report: ConfigReport;
   ticket: string | undefined;
+  dispatcher?: boolean;
   cwd: string;
   sessionFilePath: string;
   executableModel: string | undefined;
@@ -1328,6 +1448,7 @@ export function buildRunConfig(input: RunInput): RunConfig {
       ticket: input.ticket,
       message: args.message,
       newSession: args.resume === undefined,
+      dispatcher: input.dispatcher,
       catchupContent: input.catchupContent,
       contextContent: input.contextContent,
       form: input.form,

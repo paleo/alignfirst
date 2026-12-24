@@ -30,7 +30,12 @@ import { runTicket } from "./commands/ticket.js";
 import { runUninstall } from "./commands/uninstall.js";
 import { runUpdate } from "./commands/update.js";
 import type { CommandContext, MainOptions } from "./context.js";
-import { assertMayStartAssistant, assertNotDelegatedAgent } from "./delegated-agent.js";
+import {
+  assertMayStartAssistant,
+  assertMayUseDispatcher,
+  assertNotDelegatedAgent,
+} from "./delegated-agent.js";
+import { runDispatcher } from "./dispatcher/dispatcher-cli.js";
 import { runFeedback } from "./feedback/feedback-cli.js";
 import { runResolvedRelease, STORE_COMMANDS } from "./install/release-resolution.js";
 import { readPackageVersion } from "./package-version.js";
@@ -74,6 +79,7 @@ const LAZY_CONFIG_COMMANDS = [
   "dev",
   "assistant",
   "code",
+  "dispatcher",
   "feedback",
   "project",
   "watch",
@@ -148,7 +154,10 @@ export async function main(options?: MainOptions): Promise<number> {
       return 0;
     }
     assertNotDelegatedAgent(env, command, args);
-    if (!isHelpRequest(args)) assertMayStartAssistant(env, command, args);
+    if (!isHelpRequest(args)) {
+      assertMayStartAssistant(env, command, args);
+      assertMayUseDispatcher(env, command, args);
+    }
     if (!isSettingsExempt(command, args)) assertSettingsFilesValid(ctx);
     // A respawn runs in the parent's release, which passed its own pin check.
     if (!respawned && !isPinExempt(command, args)) assertPinnedVersion(ctx);
@@ -209,6 +218,7 @@ Assistant:
   ${ctx.form} assistant guide [--channel <surface>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
   ${ctx.form} assistant new | resume | status | tree [<options>]
+  ${ctx.form} dispatcher <command> [<options>]
   ${ctx.form} code <command> [<options>]
   ${ctx.form} feedback <command> [<options>]
   ${ctx.form} project <command> [<options>]
@@ -259,6 +269,8 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
       return runAssistant(ctx, args);
     case "code":
       return runCode(ctx, args);
+    case "dispatcher":
+      return runDispatcher(ctx, args);
     case "feedback":
       return runFeedback(ctx, args);
     case "project":
