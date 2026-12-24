@@ -73,28 +73,32 @@ run supervises the dispatcher in the foreground, until it reports that its scope
 stop. It gives the dispatcher a turn when an assistant ends, a watch reports an event or a message
 arrives, and runs the assistants that it queues. It prints what happens, with the session file of
 each run, then the final report. The same text goes to the log of the dispatcher session: one file
-per session, deleted 90 days after its end. The message is the request; without one, the scope is the tracker. After a stop or a
-failure, run continues the loop, and the message joins it. It needs a dispatcher section in the
-alignfirst.json of the start place. --profile, --model and --effort select what the dispatcher runs
-on, as for \`${form} assistant new\`. In a terminal, outside any coding agent, --profile is required.
+per session, deleted 90 days after its end. The message is the request; without one, the scope is
+the tracker. After a stop or a failure, run continues the loop, and the message joins it. It needs a
+dispatcher section in the alignfirst.json of the start place. --profile, --model and --effort select
+what the dispatcher runs on, as for \`${form} assistant new\`. In a terminal, outside any coding
+agent, --profile is required.
+
 A failed turn is retried up to three times, after 1, 5 and 15 minutes, while the assistants keep
-running. An expired login, a refused launch, a turn that a signal stopped, or a failure before the
-first successful turn of this run ends run at once.
-A usage limit is waited out instead, on the first turn too. During the wait, run probes the account:
-one short prompt on the profile and the model of the dispatcher, outside its session. From the first
-refusal, a probe comes every 15 minutes for 5 hours, every 6 hours up to 7 days, then every week up
-to 35 days, where run ends. One more comes 2 minutes after the reset that the coding agent announces
-as data, which Claude Code does. When a probe passes, the dispatcher resumes its session. A probe
-that fails for another reason is followed by the next one. Until a probe passes, the queued
-assistants on the profile of the dispatcher are held, and the others start. The wait outlasts run:
+running. An expired login, a refused launch or a turn that a signal stopped ends run at once.
+
+A usage limit is waited out instead. It refuses a profile and a model together: run holds the turn
+and the queued assistants on that pair, and starts the others. It queues again an assistant that a
+limit refused, and starts it once the limit is lifted. During the wait, run probes the pair with one
+short prompt, outside any session:
+  - every 15 minutes for 5 hours, from the first refusal;
+  - every 6 hours up to 7 days;
+  - every week up to 35 days, where run ends;
+  - 2 minutes after the reset that the coding agent announces as data, which Claude Code does.
+A probe that fails for another reason is retried after 1, 5 and 15 minutes. The wait outlasts run:
 the next run starts with a probe.
+
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
-status prints whether the dispatcher runs, its session with the path of its log, its last turn, the
-wait that followed a failed turn with its attempts, its tickets, its queued assistants and those that
-a usage limit holds, its running assistants, its pending events, and the messages it received since
-its request.
-send queues a message for the next turn of the dispatcher, and starts at once the retry or the probe
-that a wait plans. A retry that it starts counts among the three.
+status prints whether the dispatcher runs, its session with the path of its log, its open waits with
+their attempts, its tickets, its queued assistants and those that a usage limit holds, its running
+assistants, its pending events, and the messages it received since its request.
+send queues a message for the next turn of the dispatcher, and starts at once the retry and the
+probes that its waits plan. A retry that it starts counts among the three.
 stats prints the tickets, the turns, the resumes and the path of the log of each dispatcher session.
 logs prints the last ${DEFAULT_LOG_LINES} lines of the log of the current session, or of the last one. --session gives
 another session, by the number that status and stats print, and --lines another number of lines.

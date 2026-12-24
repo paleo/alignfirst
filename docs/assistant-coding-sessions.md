@@ -47,7 +47,7 @@ flowchart LR
   G --> H[Companion created, agent spawned]
 ```
 
-The work-files gate is `checkEffectivePlans`, the check of `alignfirst plans check`. The guards check the session records, and reading the records seals the stale ones. A resume reads them before the profile selection, since it keeps the recorded profile. The guards refuse a resume of a running session or on another agent, and a protocol run beside another one in the same worktree or on the same ticket. The model resolution comes after the session file, so a catalog failure is recorded in it.
+The work-files gate is `checkEffectivePlans`, the check of `alignfirst plans check`. The guards check the session records, and reading the records seals the stale ones. A resume reads them before the profile selection, since it keeps the recorded profile. The guards refuse a resume of a running session or on another agent. They also refuse a protocol run beside another one in the same worktree or on the same ticket. The model resolution comes after the session file, so a catalog failure is recorded in it.
 
 The CLI creates a missing companion before the spawn ([Companion Directories](companion-directories.md)). In normal permission mode, `sandboxDirectories` adds it to the agent's sandbox as an extra folder. Pi and a `skipPermissions` launch get no extra folder. Grok Build takes it only on a new session, and refuses a companion beside the working directory before the ticket opens. Under Antigravity, a linked worktree also adds its Git common directory, and any extra folder puts the working directory at the top of the prompt.
 
@@ -105,16 +105,19 @@ The text gives the login command of the profile, which reproduces what selects t
 
 ## Usage Limit
 
-A failed run that a usage limit of the account refused seals with `exitReason: usage_limit`, and exits with code `1` like any other failure. The dispatcher supervisor [waits it out](dispatcher-supervisor.md#usage-limit). Either of two pieces of evidence gives it (`findUsageLimit`, `code/run-agent.ts`):
+A failed run that a usage limit of the account refused seals with `exitReason: usage_limit`, and exits with code `1` like any other failure. The dispatcher supervisor [waits it out](dispatcher-waits.md#usage-limit). Either of two pieces of evidence gives it (`findUsageLimit`, `code/run-agent.ts`):
 
 | Evidence | Harness | Verified by |
 | --- | --- | --- |
-| A `rate_limit_event` of the stream with the status `rejected`. Its `resetsAt` becomes `limitResetsAt` in the record. | Claude Code | A live stream gave the event with the status `allowed`. The `rejected` form comes from the transcript that Claude Code 2.1.358 kept of a refused request: no refused stream was captured. |
-| The wording of the error, "You've hit your … limit" (`code/usage-limit.ts`) | Any | Refused runs of Claude Code. The wordings of Codex 0.180.0, Grok Build 2.0.25 and Antigravity 1.6.4 were read in their binaries: no refused run of them was observed, so whether that text reaches the error of a run is unknown. Pi relays the error of its provider, which no wording covers. |
+| A `rate_limit_event` of the stream with the status `rejected`. Its `resetsAt` becomes `limitResetsAt` in the record. | Claude Code | A live stream gave the event with the status `allowed`. The `rejected` form comes from the transcript of a refused request of Claude Code 2.1.358: no refused stream was captured. |
+| The wording of the error, "You've hit your … limit" (`code/usage-limit.ts`) | Any | Refused runs of Claude Code. The wordings of Codex 0.180.0, Grok Build 2.0.25 and Antigravity 1.6.4 were read in their binaries, and none was seen in a refused run. Pi relays the error of its provider, which no wording covers. |
 
-A limit that neither evidence gives ends as a plain `error`. The same wording matches a spend cap, which has no reset: the supervisor then waits until someone raises the cap.
+A limit that neither evidence gives ends as a plain `error`. The same wording matches a spend cap, which has no reset: the supervisor then waits until someone raises the cap. Only the event gives the reset time as data.
 
-Only the event carries a reset time as data. The time that a sentence states stays in the sentence.
+Two cases of Claude Code were read in its binary and are not verified:
+
+- **Extra usage.** The event carries `isUsingOverage`, which the adapter ignores. If its status stays `rejected` while requests pass on extra usage, any failure of such a run seals as `usage_limit`.
+- **Two wordings.** "You're out of extra usage" and "Usage limit reached" escape the pattern.
 
 ## Coding Agents
 
@@ -134,7 +137,9 @@ Grok Build's message events may repeat the text of a turn, so only its final `re
 
 Grok Build and Antigravity take the prompt as text, even when it starts with a slash command. Pi fails a run whose prompt it handled as a command.
 
-A resume checks the native session ID that the agent reports, and the runner stops a child whose ID is missing or differs as soon as it reads it. Most adapters receive the prompt at spawn, so the prompt may have started by then. Pi reports its ID in answer to `get_state`, and the runner sends the prompt only after that check. On an unknown `--conversation`, Antigravity starts a new conversation instead of failing. Its different ID arrives at `init`, before the model is called, so the same guard stops it early. An unknown Grok Build ID fails without starting a new conversation.
+A resume checks the native session ID that the agent reports. The runner stops a child whose ID is missing or differs as soon as it reads it. Most adapters receive the prompt at spawn, so the prompt may have started by then. Pi reports its ID in answer to `get_state`, and the runner sends the prompt only after that check.
+
+On an unknown `--conversation`, Antigravity starts a new conversation instead of failing. Its different ID arrives at `init`, before the model is called, so the same guard stops it early. An unknown Grok Build ID fails without starting a new conversation.
 
 Grok Build 2.0.21 was checked live through `alignfirst code` on 2026-12-15: a new run, a resume, an authentication failure and a background wake. Pi's support is in [Pi Extensions](pi-extensions.md#supported-and-tested-baseline).
 

@@ -14,7 +14,8 @@ Its users are agents, so `--help` and the guides are the user reference: the pla
 
 - [Coding Sessions](assistant-coding-sessions.md) — the engine of `alignfirst code`: the launch, the child environment, the session file, the adapters, the models.
 - [Assistant Runs](assistant-runs.md) — non-interactive assistants on that engine, the role of a session, the caller identity and the live registry.
-- [Dispatcher Supervisor](dispatcher-supervisor.md) — `alignfirst dispatcher run`: the turns, the events, the failed turns and the usage limits.
+- [Dispatcher Supervisor](dispatcher-supervisor.md) — `alignfirst dispatcher run`: the turns, the events, the sessions and the log.
+- [Dispatcher Waits](dispatcher-waits.md) — the retries of a failed turn, and the wait for a usage limit.
 
 ## Vocabulary
 

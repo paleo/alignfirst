@@ -48,7 +48,7 @@ A platform CLI runs from the directory where `watch add` ran, with the environme
 
 A command watch added with `--judge` reports a changed output only when a one-shot coding agent finds that the change meets the condition. The judge runs only when the output differs from the snapshot, so each change costs one run.
 
-The prompt carries untrusted command output. `runOneShot` therefore runs the agent with `RunConfig.restrictTools`: as few tools as each harness reliably allows. It also turns `skipPermissions` off and passes no extra directory, whatever the profile sets for a normal launch. Each adapter of `src/code/` sets its own flags. What remains:
+The prompt carries untrusted command output. `runOneShot` therefore runs the agent with `RunConfig.restrictTools`: as few tools as each harness reliably allows. It also turns `skipPermissions` off and passes no extra directory, whatever the profile sets for a normal launch. The judge runs in the process of `watch next` or of the dispatcher supervisor, which handles its own termination signals and aborts the run: `callerHandlesSignals` keeps the engine from handling them and exiting the process. Each adapter of `src/code/` sets its own flags. What remains:
 
 | Harness | What remains |
 | --- | --- |

@@ -67,7 +67,7 @@ Add nothing about a spec or a way to work: the assistant decides how to carry th
 The message that resumes an assistant whose run was cut short:
 
 ```text
-Your run was cut short, by a stop or by a usage limit that is now lifted. The agent runs and the background tasks you had launched may have stopped with it, and no completion will wake you. Read each pending agent run with `{{CMD}} code status`, resume those that stopped, launch again the waits you still need, then go on.
+Your run was cut short by a stop. The agent runs and the background tasks you had launched may have stopped with it, and no completion will wake you. Read each pending agent run with `{{CMD}} code status`, resume those that stopped, launch again the waits you still need, then go on.
 ```
 
 When a run is refused for the work files, by the command or in its event, follow `{{GUIDE}} work-files-setup` with START_PATH as PROJECT_PATH, then queue the run again.
@@ -101,7 +101,7 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 - **The outcome `done`** — the report gives the PR/MR: go to "Merge gate".
 - **The outcome `waiting`** — the report holds the questions: go to "Questions".
 - **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.
-- **A usage limit** — the event gives the exit reason `usage_limit`. When the message of your turn says that the limit is lifted, resume the run as after an interruption. In any other turn, the limit may still hold for that run: handle it as any other failure.
+- **A usage limit** — the supervisor waits it out. It queues the refused run again, holds it until the limit is lifted, and sends you no event. Leave a run that `{{CMD}} dispatcher status` shows as held.
 - **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
 - **A decider's answer** — resume the assistant that asked, with the answer verbatim. The answer to a question of your own lets its ticket go on.
 - **A decider's review or comment on a ticket in human review** — a request to merge goes to "Merge gate". For any other request, resume the assistant with the PR/MR and the URL of the review or comment. A bare approval asks for nothing.
@@ -147,7 +147,7 @@ The feedback you record yourself names the PROJECT_PATH of the ticket concerned,
 
 `{{CMD}} dispatcher status`, the tracker and `{{CMD}} watch list` hold the state of the loop. The first gives the tickets with their assistants, the queue, the request and the later messages of the user. A session that continues a loop reads its scope there. The board keeps what the earlier sessions asked.
 
-When something is unexpected, `{{CMD}} dispatcher logs` helps you understand what happened: the starts and the stops, the turns, the runs, the events, the failures and the waits of your session. `{{CMD}} dispatcher stats` gives the number and the log file of each earlier session, and `--session <id>` shows one.
+When something is unexpected, `{{CMD}} dispatcher logs` helps you understand what happened: the starts and the stops, the turns, the runs, the events, the failures and the waits of your session. `{{CMD}} dispatcher stats` gives the number of each earlier session, and `{{CMD}} dispatcher logs --session <id>` shows its log.
 
 A list or an epic ends when every ticket is merged, closed, left out or failed. When only blocked tickets remain, leave them out. Then remove your watches and end the turn with a report that opens with `Outcome: done` and goes ticket by ticket. The tracker scope stands until the user stops it.
 
