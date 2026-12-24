@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -113,6 +112,7 @@ const ASSISTANT_MESSAGE_ERROR = "Error: --message or --message-file is required.
 const PROBE_PROMPT = "hey";
 // A probe that hangs would hold the wait for a usage limit.
 const PROBE_TIMEOUT_MS = 5 * 60_000;
+const PRIVATE_DIRECTORY_MODE = 0o700;
 const TICKET_PATH_ERROR =
   "Error: --ticket must be a single path segment " +
   "(letters, digits, '.', '-', '_'); no path separators or '..'.";
@@ -466,8 +466,8 @@ export interface TurnProbe {
 
 /**
  * Probes the account that a turn of the dispatcher would run on. One prompt goes to the same
- * harness, profile and model, from a directory without a project: the run has no tool, no role in
- * its prompt and no session file. `args` are those of the turn.
+ * harness, profile and model, from a private directory without a project: the run has no tool, no
+ * role in its prompt and no session file. `args` are those of the turn.
  */
 export async function probeTurnLaunch(
   ctx: CommandContext,
@@ -477,7 +477,7 @@ export async function probeTurnLaunch(
   const launch = { ...args, message: PROBE_PROMPT };
   const { code, resumed } = prepareLaunch({ ...ctx, role: "assistant" }, launch, supervised);
   const result = await runOneShotAgent(ctx, {
-    cwd: tmpdir(),
+    cwd: probeDirectory(ctx.home),
     prompt: PROBE_PROMPT,
     profile: { code, model: selectModel(args, code, resumed?.previous) },
     signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
@@ -491,6 +491,14 @@ export async function probeTurnLaunch(
     limit: quoteUsageLimit(result.result),
     limitResetsAt: limitResetsAt ?? undefined,
   };
+}
+
+// A harness applies the project settings of its directory, which may redirect its requests with
+// the login of the account. Another local user could write them in a shared temporary directory.
+function probeDirectory(home: string): string {
+  const dir = join(home, ".alignfirst", "probe");
+  mkdirSync(dir, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+  return dir;
 }
 
 /** The dispatcher session that queues a run. */

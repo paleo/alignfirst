@@ -65,7 +65,7 @@ These failures get no retry, and end the supervisor:
 
 A turn that ends with [`exitReason: usage_limit`](assistant-coding-sessions.md#usage-limit) opens a wait of its own cause, on the first turn too. A usage limit that refuses a retry takes over the wait of the failed turn.
 
-**Probe.** A refused turn leaves its message in the native conversation that it resumes. Each attempt of the wait is therefore a probe, `dispatcher __probe`. It sends one short prompt through the [one-shot run](watch-architecture.md#the-judge), on the harness, the profile and the model that the next turn would get. It runs from the temporary directory, with no role in its prompt and no session file, and Claude Code keeps no native session of it. The supervisor reads no quota: a reading cannot tell that a turn will pass.
+**Probe.** A refused turn leaves its message in the native conversation that it resumes. Each attempt of the wait is therefore a probe, `dispatcher __probe`. It sends one short prompt through the [one-shot run](watch-architecture.md#the-judge), on the harness, the profile and the model that the next turn would get. It runs from a private directory under `<home>/.alignfirst/`, where no other user can write the project settings of the harness, with no role in its prompt and no session file, and Claude Code keeps no native session of it. The supervisor reads no quota: a reading cannot tell that a turn will pass.
 
 | From the start of the wait | Probe |
 | --- | --- |

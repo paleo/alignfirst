@@ -1,5 +1,13 @@
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -285,6 +293,10 @@ ${printReport("probe", "Hey.")}`,
 
       advanceClock(QUARTER_MS);
       await waitForPlannedProbes(2);
+      // Another local user must not be able to plant the project settings of the harness there.
+      const probeDirectory = readFileSync(join(base, "probe-1.txt"), "utf8").trim();
+      expect(probeDirectory.startsWith(join(base, "home"))).toBe(true);
+      expect(statSync(probeDirectory).mode & 0o777).toBe(0o700);
       // A message starts a probe at once. Its failure is no refusal, and the wait goes on.
       run(["dispatcher", "send", "--message", "Any news?"]);
       await waitForPlannedProbes(3);
@@ -562,7 +574,7 @@ function installFakeClaude(roles: FakeRoles): void {
     `case " $* " in *" --no-session-persistence "*)
 probe=1
 while [ -e ${quote(base)}/probe-$probe.txt ]; do probe=$((probe + 1)); done
-: > ${quote(base)}/probe-$probe.txt
+pwd > ${quote(base)}/probe-$probe.txt
 ${roles.probe ?? printReport("probe", "Hey.")}
 exit 0
 ;;
