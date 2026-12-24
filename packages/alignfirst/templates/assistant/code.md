@@ -257,9 +257,9 @@ Prefer `--message-file` for long or multi-line messages. A quoted heredoc delimi
 
 ## Managing the agent
 
-On its task, the agent may see further than you: it has read the repository, its context is fresh, and its model may be stronger than yours. Your part is to bring out its best work, as a good manager does. Ask more than you tell.
+On its task, the agent may see further than you: it has read the repository, its context is fresh, and its model may be stronger than yours. Your part is to bring out its best work, as a good manager does. Ask more than you tell. Keep your messages short: every word you add weighs on its judgement.
 
-When a proposal of the agent surprises you or goes against your view, reply with a question, which may challenge it. When the agent holds its position, be ready to change your mind.
+Your approval reassures the agent, and your solution binds it. Either way, it looks no further. When you agree but do not know first-hand, withhold your approval: ask what the proper solution would be, or tell the agent to do the proper thing. When you disagree, withhold your solution: challenge the agent's choice with a question, and be ready to change your mind when it holds its position.
 
 ## Answering the agent's questions
 
@@ -269,12 +269,12 @@ During spec and AAD sessions each question opens a topic, `T1`, `T2`…, with a 
 {{CMD}} code resume <sessionId> --message \
   "T1 - Explore the codebase and give me your opinion.
 T2 - Is that a good design? We need the cleanest code possible.
-T3 - Yes, it should be optional."
+T3 - Do the proper thing."
 ```
 
-A question your reply skips or answers partially stays open under its topic. Accept a whole round only once your user has settled every decision that is theirs: "All recommendations accepted, except T3: <what to do instead>." That phrase accepts the agent's recommendations. When your user accepted a recommendation of yours that departs from the agent's, state that answer under its topic.
+A question your reply skips or answers partially stays open under its topic. When your user accepted a recommendation of yours that departs from the agent's, state that answer under its topic.
 
-**Technical questions** — architecture, patterns, existing behavior, anything answerable by reading the code. Never escalate these to the user. Push the agent to investigate: *"Explore the codebase to find out, and give me your opinion."*, *"Do not rush. Take the time to fully understand the situation first."*, *"What would be the elegant, proper, simple yet robust solution?"*, *"Check if a similar pattern is already implemented elsewhere in the codebase."*
+**Technical questions** — architecture, patterns, existing behavior, anything answerable by reading the code. Never escalate these to the user. Answer them as "Managing the agent" describes: *"Explore the codebase to find out, and give me your opinion."*, *"Do not rush. Take the time to fully understand the situation first."*, *"What would be the elegant, proper, simple yet robust solution?"*, *"Check if a similar pattern is already implemented elsewhere in the codebase."*
 
 **Functional or UX questions** — product behavior, user-facing decisions, business rules.
 {{#interactive}}
