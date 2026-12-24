@@ -7,7 +7,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { isProcessGone } from "../../src/process-probe.js";
-import { installFakeAgent, printJsonLines, quote } from "../code/stand-ins.js";
+import {
+  CLAUDE_LIMIT,
+  CLAUDE_LIMIT_RESETS_AT,
+  installFakeAgent,
+  printJsonLines,
+  quote,
+  refusedClaudeStream,
+} from "../code/stand-ins.js";
 import { writeConfig } from "../helpers.js";
 
 const ALIGNFIRST_BIN = fileURLToPath(new URL("../../bin/alignfirst.mjs", import.meta.url));
@@ -19,8 +26,9 @@ const REQUEST = "Dispatch ticket 7.";
 const DONE_REPORT = "Outcome: done\n\nThe pull request is open.";
 const FINAL_REPORT = "Outcome: done\n\nTicket 7 is merged.";
 const NEWS = "The network is back.";
-const LIMIT = "You've hit your 5-hour limit · resets 3pm (Europe/Paris)";
+const OUTAGE = "The service is overloaded.";
 const MINUTE_MS = 60_000;
+const QUARTER_MS = 15 * MINUTE_MS;
 
 let base: string;
 let project: string;
@@ -165,15 +173,14 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
     "retries a failed turn after a minute, with its events, while the assistants keep running",
     async () => {
       const { supervisor, assistantPid } = await startLongAssistant(
-        `if [ "$turn" = 2 ]; then ${printError("dispatcher-1", LIMIT)}; exit 1; fi
+        `if [ "$turn" = 2 ]; then ${printError("dispatcher-1", OUTAGE)}; exit 1; fi
 if [ "$turn" = 3 ]; then ${printReport("dispatcher-1", "Noted.")}; exit 0; fi
 ${queueThenFinish("")}`,
       );
       run(["dispatcher", "send", "--message", NEWS]);
       await waitForRetry(1);
-      expect(log).toContain(LIMIT);
       const { lastTurn, retry } = readStatus();
-      expect(lastTurn).toMatchObject({ status: "failed", failure: `exit reason error: ${LIMIT}` });
+      expect(lastTurn).toMatchObject({ status: "failed", failure: "exit reason error" });
       expect(retry?.number).toBe(1);
       expect(Date.parse(retry?.dueAt ?? "") - Date.parse(lastTurn?.endedAt ?? "")).toBe(MINUTE_MS);
       await sleep(TWO_TICKS_MS);
@@ -213,6 +220,66 @@ ${queueThenFinish("")}`,
       expect(hasStarted(5)).toBe(true);
       expect(hasStarted(6)).toBe(false);
       expect(isAlive(assistantPid)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "waits out a usage limit beyond the three retries, then goes on in a fresh session",
+    async () => {
+      const { supervisor, assistantPid } = await startLongAssistant(
+        `if [ "$turn" -ge 2 ] && [ "$turn" -le 6 ]; then ${printRefusal()}; exit 1; fi
+${queueThenFinish("")}`,
+      );
+      run(["dispatcher", "send", "--message", NEWS]);
+      await waitForRefusals(1);
+      const { lastTurn, retry } = readStatus();
+      expect(lastTurn).toMatchObject({ failure: `exit reason usage_limit: ${CLAUDE_LIMIT}` });
+      expect(retry).toMatchObject({
+        usageLimit: { since: lastTurn?.endedAt, resetsAt: CLAUDE_LIMIT_RESETS_AT },
+      });
+      expect(retry?.number).toBeUndefined();
+      expect(Date.parse(retry?.dueAt ?? "") - Date.parse(lastTurn?.endedAt ?? "")).toBe(QUARTER_MS);
+      for (let refusals = 2; refusals <= 5; ++refusals) {
+        advanceClock(QUARTER_MS);
+        await waitForRefusals(refusals);
+      }
+      expect(isAlive(assistantPid)).toBe(true);
+      advanceClock(QUARTER_MS);
+      expect(await exitOf(supervisor), log).toBe(0);
+      // The refused attempts stay in the session that they resumed.
+      expect(JSON.parse(run(["dispatcher", "stats", "--json"]))).toMatchObject([
+        { turns: 1, endReason: "context" },
+        { turns: 1, endReason: "done" },
+      ]);
+      expect(prompt(2)).not.toContain("limit is now lifted");
+      expect(prompt(7)).toContain("limit is now lifted");
+      expect(prompt(7)).toContain(NEWS);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // A cron may start the dispatcher during the outage.
+  it(
+    "waits for a usage limit that refuses the first turn, counted from this run",
+    async () => {
+      installFakeClaude({
+        dispatcher: `if [ "$turn" -le 2 ]; then ${printRefusal()}; exit 1; fi
+${printReport("dispatcher-1", FINAL_REPORT)}`,
+        assistant: "exit 1",
+      });
+      const stopped = startSupervisor(["--message", REQUEST]);
+      await waitForRefusals(1);
+      run(["dispatcher", "stop"]);
+      expect(await exitOf(stopped)).toBe(143);
+
+      const supervisor = startSupervisor([]);
+      await waitForRefusals(2);
+      const { lastTurn, retry } = readStatus();
+      expect(retry?.usageLimit?.since).toBe(lastTurn?.endedAt);
+      advanceClock(QUARTER_MS);
+      expect(await exitOf(supervisor), log).toBe(0);
+      expect(readStatus().messages.map(({ body }) => body)).toEqual([REQUEST]);
     },
     TEST_TIMEOUT_MS,
   );
@@ -292,6 +359,14 @@ function waitForRetry(number: number): Promise<void> {
   return waitUntil(() => log.includes(`retry ${number} of 3`), `retry ${number} is awaited`);
 }
 
+/** The supervisor awaits the attempt that follows that number of refusals by a usage limit. */
+function waitForRefusals(count: number): Promise<void> {
+  return waitUntil(
+    () => log.split("usage limit since").length > count,
+    `refusal ${count} is handled`,
+  );
+}
+
 /** Makes `Date.now()` of the CLI follow `advanceClock`. Returns the Node options that load it. */
 function installClock(): string {
   const preload = join(base, "clock.mjs");
@@ -344,6 +419,10 @@ function printReport(sessionId: string, result: string): string {
 
 function printError(sessionId: string, result: string): string {
   return printJsonLines({ type: "result", is_error: true, result, session_id: sessionId });
+}
+
+function printRefusal(): string {
+  return printJsonLines(...refusedClaudeStream("dispatcher-1"));
 }
 
 // The first turn queues an assistant; the second one ends the loop.
@@ -423,7 +502,7 @@ interface Status {
   id: string;
   session: { turns: number } | null;
   lastTurn: { endedAt: string | null } | null;
-  retry: { number: number; dueAt: string } | null;
+  retry: { number?: number; dueAt: string; usageLimit?: { since: string } } | null;
   runningRuns: object[];
   messages: { body: string }[];
 }

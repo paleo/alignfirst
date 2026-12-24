@@ -4,6 +4,7 @@ import {
   type ReconciledSession,
   type SessionCompletion,
 } from "../code/session-file.js";
+import { quoteUsageLimit } from "../code/usage-limit.js";
 import { displayPath } from "../format.js";
 import {
   type EventRow,
@@ -16,16 +17,14 @@ import {
 /** The `message` event of a loop that starts without a request. */
 export const NO_REQUEST = "No request was given: your scope is the tracker.";
 
-// The wording that Claude Code, Codex and Grok Build share. The pattern bounds what it lets through.
-const USAGE_LIMIT =
-  /\bYou(?:['’]ve)? hit your (?:[\w'’-]{1,20} ){0,4}(?:limit|cap)\b(?: · resets (?:[A-Z][a-z]{2} \d{1,2}, )?\d{1,2}(?::\d{2})?[ap]m(?: \([A-Za-z_/]{1,40}\))?)?/;
-
 export interface TurnMessageInput {
   form: string;
   /** The first turn of a session that continues a loop. */
   continued: boolean;
   /** The previous attempt at the turn failed. */
   retried: boolean;
+  /** A usage limit refused an earlier attempt at the turn. */
+  limitLifted: boolean;
   pending: EventRow[];
 }
 
@@ -33,6 +32,7 @@ export function composeTurnMessage({
   form,
   continued,
   retried,
+  limitLifted,
   pending,
 }: TurnMessageInput): string {
   const opening =
@@ -41,8 +41,13 @@ export function composeTurnMessage({
   const notice =
     "The previous attempt at this turn failed. It may have handled some of the events below: " +
     `check \`${form} dispatcher status\` and the board before you repeat an action.`;
+  // The dispatcher guide keys the resume of the stopped runs on this sentence.
+  const lifted =
+    "A usage limit refused the earlier attempts at this turn. The limit is now lifted for your " +
+    "session.";
   return [
     ...(continued ? [opening] : []),
+    ...(limitLifted ? [lifted] : []),
     ...(retried ? [notice] : []),
     ...pending.map(({ id, kind, body }) => `## Event ${id} (${kind})\n\n${body}`),
   ].join("\n\n");
@@ -135,8 +140,8 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
  */
 export function describeFailure({ frontmatter, result }: SessionCompletion): string {
   const exitReason = `exit reason ${frontmatter.exitReason ?? "unknown"}`;
-  const limit = result === undefined ? null : USAGE_LIMIT.exec(readLastResult(result));
-  return limit === null ? exitReason : `${exitReason}: ${limit[0]}`;
+  const limit = result === undefined ? undefined : quoteUsageLimit(readLastResult(result));
+  return limit === undefined ? exitReason : `${exitReason}: ${limit}`;
 }
 
 function nameRun({ id, ticket }: RunRow): string {

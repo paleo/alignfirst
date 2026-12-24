@@ -92,6 +92,16 @@ it.each([
     "You’ve hit your usage limit. Visit https://example.com/?key=SECRET",
     "exit reason error: You’ve hit your usage limit",
   ],
+  [
+    "Grok Build",
+    "You hit your weekly limit. Purchase credits: https://example.com/?key=SECRET",
+    "exit reason error: You hit your weekly limit",
+  ],
+  [
+    "Antigravity",
+    "You've reached your quota limit. Resets SECRET.",
+    "exit reason error: You've reached your quota limit",
+  ],
   ["another error", "Incorrect API key provided: SECRET", "exit reason error"],
   [
     "an earlier response",
@@ -132,6 +142,7 @@ function session(
       cwd: null,
       startedAt: "",
       endedAt: null,
+      limitResetsAt: null,
       contextTokens: null,
       contextCompacted: false,
       contextTokensError: null,

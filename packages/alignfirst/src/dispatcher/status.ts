@@ -1,3 +1,4 @@
+import { listActivity } from "../activity.js";
 import { readMachineId } from "../code/machine-id.js";
 import {
   currentSessionPath,
@@ -30,7 +31,7 @@ import {
 } from "./dispatcher-store.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
 import { describeFailure } from "./turn-message.js";
-import { describeRetry, retryAfter, type TurnRetry } from "./turn-retry.js";
+import { describeRetry, retryAfter, toTurnFailure, type TurnRetry } from "./turn-retry.js";
 
 /** The document of `dispatcher status --json`. Each date is an ISO text there. */
 export interface DispatcherStatus {
@@ -116,7 +117,7 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
     supervisorPid: pid,
     session: session === undefined ? null : toSessionStatus(session),
     lastTurn: turns.length === 0 ? null : toTurnStatus(turns[0]),
-    retry: (running ? awaitedRetry(turns) : undefined) ?? null,
+    retry: (running ? awaitedRetry(turns, supervisorStart(ctx, id, pid)) : undefined) ?? null,
     tickets: listLatestLoopRuns(database, id).map(toRunStatus),
     queuedRuns: listRunsInPhase(database, id, "queued").map(toRunStatus),
     runningRuns: listRunsInPhase(database, id, "running").map(toRunStatus),
@@ -142,15 +143,25 @@ function listTurns(ctx: CommandContext, dispatcherId: string, startPath: string)
   }
 }
 
-// The failed turns since the last success give the number of the retry. That success may belong to
-// an earlier run: a supervisor that ends on the failure of its first turn then shows a retry here
-// until its process exits.
-function awaitedRetry(turns: SessionRecord[]): TurnRetry | undefined {
-  const firstOther = turns.findIndex(({ frontmatter }) => frontmatter.status !== "failed");
-  const failures = firstOther === -1 ? turns.length : firstOther;
-  if (failures === 0) return;
-  const { endedAt, exitReason } = turns[0].frontmatter;
-  return endedAt === null ? undefined : retryAfter(failures, Date.parse(endedAt), exitReason);
+// The supervisor counts the failed turns from its start. Without its activity record, which is
+// best-effort, the turns of an earlier run count too.
+function supervisorStart(ctx: CommandContext, id: string, pid: number | null): string | undefined {
+  return listActivity(ctx.home).find(
+    (activity) => activity.pid === pid && activity.assistantId === id,
+  )?.startedAt;
+}
+
+/** The retry that the failed turns since the last success give. `turns` is newest first. */
+function awaitedRetry(turns: SessionRecord[], since: string | undefined): TurnRetry | undefined {
+  const own = turns
+    .map(({ frontmatter }) => frontmatter)
+    .filter(({ startedAt }) => since === undefined || startedAt >= since);
+  const firstOther = own.findIndex(({ status }) => status !== "failed");
+  const failures = (firstOther === -1 ? own : own.slice(0, firstOther)).reverse();
+  return retryAfter(
+    failures.map((turn) => toTurnFailure(turn, Date.parse(turn.endedAt ?? turn.startedAt))),
+    own.some(({ status }) => status === "succeeded"),
+  );
 }
 
 function toTurnStatus({ path, frontmatter }: SessionRecord): TurnStatus {

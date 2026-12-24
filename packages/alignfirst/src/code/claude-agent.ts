@@ -62,6 +62,9 @@ export function interpretClaudeLine(line: string, state: AgentProtocolState): st
       return renderMessageContent(event);
     case "user":
       return renderMessageContent(event);
+    case "rate_limit_event":
+      captureRateLimit(event.rate_limit_info, state);
+      return;
     case "result":
       state.protocolComplete = true;
       state.protocolFailed = event.is_error === true;
@@ -92,9 +95,26 @@ export function assessClaudeState(state: AgentProtocolState) {
         ? "Claude reported no native session identity in the selected native configuration."
         : undefined),
     authEvidence: state.authEvidence,
+    usageLimit: state.usageLimit,
     contextTokens: state.contextTokens,
     contextCompacted: isCompacted(state),
   };
+}
+
+// Claude Code reports the state of the account's limits after each request, with `resetsAt` in
+// epoch seconds. The newest event stands: a later request may pass, such as that of another model.
+// A live stream gave the event with the status `allowed`. The `rejected` form comes from the
+// transcript that Claude Code kept of a refused request: no refused stream was captured.
+function captureRateLimit(info: unknown, state: AgentProtocolState): void {
+  if (!isRecord(info) || info.status !== "rejected") {
+    state.usageLimit = undefined;
+    return;
+  }
+  const { resetsAt } = info;
+  state.usageLimit =
+    typeof resetsAt === "number" && Number.isFinite(resetsAt)
+      ? { resetsAt: new Date(resetsAt * 1000) }
+      : {};
 }
 
 // Background turns each close with a result. Keep superseded responses; empty turns erase none.

@@ -75,7 +75,7 @@ stateDiagram-v2
   Ended --> [*]: renamed <stamp>.md
 ```
 
-An ended record has the status `succeeded` or `failed`, and an `exitReason`. A status query or a launch seals a stale record as `terminated`. It requires the `machineId` of this installation and a process conclusively gone (`isProcessGone`, `src/process-probe.ts`). A record of another machine, a legacy record or an uncertain probe stays `running`, and keeps blocking the launches it collides with.
+An ended record has the status `succeeded` or `failed`, and an `exitReason`. `CompletionUpdate` (`code/session-file.ts`) lists the exit reasons. A status query or a launch seals a stale record as `terminated`. It requires the `machineId` of this installation and a process conclusively gone (`isProcessGone`, `src/process-probe.ts`). A record of another machine, a legacy record or an uncertain probe stays `running`, and keeps blocking the launches it collides with.
 
 `alignfirst sync` leaves `*.running.md` out of its snapshots, so a log reaches the work-files repository only once its run has ended.
 
@@ -102,6 +102,19 @@ The separate process group has three consequences:
 When the agent's login is missing or expired, the run seals with `exitReason: auth_required` and exits with code `2`. One text, from `renderAuthenticationFailure` (`code/login.ts`), serves as the Result block and as the stderr diagnostic: an OpenClaw assistant reads the Result block only. The provider's own error follows it in the Result block alone.
 
 The text gives the login command of the profile, which reproduces what selects the account. It targets bash or zsh. It may print the run's directory, the native directory and `HOME`, never a profile `env` value. These paths reach the work-files repository with the session file.
+
+## Usage Limit
+
+A failed run that a usage limit of the account refused seals with `exitReason: usage_limit`, and exits with code `1` like any other failure. The dispatcher supervisor [waits it out](dispatcher-supervisor.md#usage-limit). Either of two pieces of evidence gives it (`findUsageLimit`, `code/run-agent.ts`):
+
+| Evidence | Harness | Verified by |
+| --- | --- | --- |
+| A `rate_limit_event` of the stream with the status `rejected`. Its `resetsAt` becomes `limitResetsAt` in the record. | Claude Code | A live stream gave the event with the status `allowed`. The `rejected` form comes from the transcript that Claude Code 2.1.358 kept of a refused request: no refused stream was captured. |
+| The wording of the error, "You've hit your … limit" (`code/usage-limit.ts`) | Any | Refused runs of Claude Code. The wordings of Codex 0.180.0, Grok Build 2.0.25 and Antigravity 1.6.4 were read in their binaries: no refused run of them was observed, so whether that text reaches the error of a run is unknown. Pi relays the error of its provider, which no wording covers. |
+
+A limit that neither evidence gives ends as a plain `error`. The same wording matches a spend cap, which has no reset: the supervisor then waits until someone raises the cap.
+
+Only the event carries a reset time as data. The time that a sentence states stays in the sentence.
 
 ## Coding Agents
 

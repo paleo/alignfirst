@@ -13,7 +13,8 @@ The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant u
 Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and two others hold what they leave out:
 
 - [Coding Sessions](assistant-coding-sessions.md) — the engine of `alignfirst code`: the launch, the child environment, the session file, the adapters, the models.
-- [Assistant Runs](assistant-runs.md) — non-interactive assistants on that engine, the dispatcher supervisor, the role of a session, the caller identity and the live registry.
+- [Assistant Runs](assistant-runs.md) — non-interactive assistants on that engine, the role of a session, the caller identity and the live registry.
+- [Dispatcher Supervisor](dispatcher-supervisor.md) — `alignfirst dispatcher run`: the turns, the events, the failed turns and the usage limits.
 
 ## Vocabulary
 
@@ -53,7 +54,7 @@ Paths are relative to `packages/alignfirst`.
 | `src/assistant/assistant-settings.ts`, `src/assistant/dispatcher-settings.ts` | The `assistant` and `dispatcher` sections of `alignfirst.json`. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`. |
 | `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. See [Coding Sessions](assistant-coding-sessions.md). |
-| `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. See [The Dispatcher Supervisor](assistant-runs.md#the-dispatcher-supervisor). |
+| `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. See [Dispatcher Supervisor](dispatcher-supervisor.md). |
 | `src/delegated-agent.ts` | The guards that refuse a command to a session by its role. |
 | `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. See [Assistant Runs](assistant-runs.md). |
 | `src/settings.ts` | `~/.alignfirst/settings.json`. |

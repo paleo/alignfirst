@@ -23,7 +23,7 @@ import {
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
 import { makeSink } from "../helpers.js";
-import { piRpcScript } from "./stand-ins.js";
+import { CLAUDE_LIMIT_RESETS_AT, piRpcScript, refusedClaudeStream } from "./stand-ins.js";
 
 const dirs: string[] = [];
 
@@ -310,6 +310,48 @@ printf '%s' '{"type":"turn.completed"}'`;
       shellFixture("printf 'service unavailable' >&2\nexit 7"),
     );
     expect(result).toMatchObject({ status: "failed", result: "service unavailable" });
+  });
+
+  // A limit sealed as a plain error ends a dispatcher after its three retries.
+  it.each([
+    {
+      evidence: "the refused stream of Claude Code",
+      adapter: createClaudeAdapter(),
+      events: refusedClaudeStream("claude-1"),
+      limitResetsAt: CLAUDE_LIMIT_RESETS_AT,
+    },
+    {
+      evidence: "the wording of an error",
+      adapter: createCodexAdapter(),
+      events: [
+        { type: "thread.started", thread_id: "thread-1" },
+        { type: "turn.failed", error: { message: "You’ve hit your usage limit." } },
+      ],
+      limitResetsAt: null,
+    },
+  ])("seals a run as usage_limit on $evidence", async ({ adapter, events, limitResetsAt }) => {
+    const { config, sessionFilePath } = makeRun();
+    const result = await runAgent(config, adapter, makeSink(), shellFixture(printLines(events)));
+    expect(result.status).toBe("failed");
+    expect(readCompletion(sessionFilePath).frontmatter).toMatchObject({
+      exitReason: "usage_limit",
+      limitResetsAt,
+    });
+  });
+
+  it("keeps a run completed when a later request passes the limit that refused one", async () => {
+    const { config, sessionFilePath } = makeRun();
+    const [init, , refusal] = refusedClaudeStream("claude-1");
+    const events = [
+      init,
+      refusal,
+      { type: "result", session_id: "claude-1", result: "Report.", is_error: false },
+    ];
+    await runAgent(config, createClaudeAdapter(), makeSink(), shellFixture(printLines(events)));
+    expect(readCompletion(sessionFilePath).frontmatter).toMatchObject({
+      exitReason: "completed",
+      limitResetsAt: null,
+    });
   });
 
   it.each([
@@ -730,6 +772,7 @@ function makeRun(resume?: string): { config: RunConfig; sessionFilePath: string 
     startedAt: new Date(0).toISOString(),
     endedAt: null,
     exitReason: null,
+    limitResetsAt: null,
     contextTokens: null,
     contextCompacted: false,
     contextTokensError: null,

@@ -1738,6 +1738,7 @@ function statusFrontmatter(overrides: Partial<SessionFrontmatter>): SessionFront
     startedAt: "2026-08-29T11:55:29.000Z",
     endedAt: "2026-08-29T11:56:29.000Z",
     exitReason: "completed",
+    limitResetsAt: null,
     contextTokens: null,
     contextCompacted: false,
     contextTokensError: null,

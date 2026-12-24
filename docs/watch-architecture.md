@@ -8,7 +8,7 @@ read_when:
 
 # Watch Architecture
 
-A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. The watches of a dispatcher are polled by [its supervisor](assistant-runs.md#the-dispatcher-supervisor) instead. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
+A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. The watches of a dispatcher are polled by [its supervisor](dispatcher-supervisor.md) instead. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
 
 ## Source Structure
 

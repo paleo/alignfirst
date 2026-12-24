@@ -1433,6 +1433,7 @@ function buildFrontmatter(input: FrontmatterInput): SessionFrontmatter {
     startedAt: now.toISOString(),
     endedAt: null,
     exitReason: null,
+    limitResetsAt: null,
     contextTokens: null,
     contextCompacted: false,
     contextTokensError: null,

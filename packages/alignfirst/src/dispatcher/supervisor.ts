@@ -59,7 +59,15 @@ import {
   readOutcome,
   readReport,
 } from "./turn-message.js";
-import { describeRetry, retryAfter, type TurnRetry } from "./turn-retry.js";
+import {
+  describeRetry,
+  outlastsSession,
+  retryAfter,
+  toTurnFailure,
+  type TurnFailure,
+  type TurnRetry,
+  waitedForLimit,
+} from "./turn-retry.js";
 
 const TICK_MS = 1000;
 // The limit of a session whose harness gives no context size.
@@ -87,6 +95,8 @@ interface Supervisor {
   turnRunning: boolean;
   /** A turn has succeeded since the start. */
   turnSucceeded: boolean;
+  /** The failed turns since the last success, oldest first. */
+  failures: TurnFailure[];
   /** The next or running retry of a failed turn. */
   retry?: AwaitedRetry;
   /** The harness compacted the context of the open session. */
@@ -138,6 +148,7 @@ export async function runSupervisor(ctx: CommandContext, options: RunOptions): P
         children: new Map(),
         turnRunning: false,
         turnSucceeded: false,
+        failures: [],
         contextCompacted: false,
         polled: false,
         lastEvent: 0,
@@ -391,6 +402,7 @@ function startTurnOnEvents(supervisor: Supervisor): void {
       form: ctx.form,
       continued: session.turns === 0 && loopHasBegun(supervisor),
       retried: retry !== undefined,
+      limitLifted: waitedForLimit(supervisor.failures),
       pending,
     }),
     options: session.sessionId === undefined ? options : {},
@@ -417,11 +429,10 @@ function loopHasBegun({ database, dispatcherId }: Supervisor): boolean {
 }
 
 function sessionOfNextTurn(supervisor: Supervisor): SessionRow {
-  const { options, settings, database, dispatcherId } = supervisor;
+  const { options, database, dispatcherId } = supervisor;
   const open = findOpenSession(database, dispatcherId);
   if (open !== undefined) {
-    if (!supervisor.contextCompacted && !needsFreshSession(open, settings.maxContextTokens))
-      return open;
+    if (!isSpent(supervisor, open)) return open;
     endSession(database, open.id, "context");
     print(
       supervisor,
@@ -434,6 +445,15 @@ function sessionOfNextTurn(supervisor: Supervisor): SessionRow {
   if (session === undefined)
     throw new Error(`the assistant store lost the dispatcher session ${id}`);
   return session;
+}
+
+function isSpent({ settings, contextCompacted, retry }: Supervisor, open: SessionRow): boolean {
+  return (
+    contextCompacted ||
+    needsFreshSession(open, settings.maxContextTokens) ||
+    // Each refused attempt leaves the message of the turn in the conversation that it resumes.
+    (open.sessionId !== undefined && outlastsSession(retry, Date.now()))
+  );
 }
 
 /** A session past its context limit, or past 30 turns when the harness gives no figure. */
@@ -470,6 +490,7 @@ function finishTurn(
   }
   const { sessionId, contextTokens, contextCompacted } = record.frontmatter;
   supervisor.turnSucceeded = true;
+  supervisor.failures = [];
   supervisor.retry = undefined;
   supervisor.contextCompacted = contextCompacted;
   const measured = { contextTokens: contextTokens ?? undefined };
@@ -497,7 +518,7 @@ function failTurn(
   const reason = record === undefined ? "launch refused" : describeFailure(record);
   print(supervisor, `${name} failed, exit code ${exitCode}, ${reason}${file}`);
   supervisor.ctx.stderr.write(stderr);
-  const retry = record === undefined ? undefined : nextRetry(supervisor, record);
+  const retry = record === undefined ? undefined : retryAfterFailure(supervisor, record);
   if (record === undefined || retry === undefined) {
     requestEnd(supervisor, { reason: "failed", exitCode: 1 });
     return;
@@ -507,14 +528,13 @@ function failTurn(
   print(supervisor, `retry ${describeRetry(retry)}`);
 }
 
-function nextRetry(
-  { database, dispatcherId, retry, turnSucceeded }: Supervisor,
+/** Counts the failure. Returns the retry that follows it, if any. */
+function retryAfterFailure(
+  { database, dispatcherId, failures, turnSucceeded }: Supervisor,
   { frontmatter }: ReconciledSession,
 ): AwaitedRetry | undefined {
-  // Before a first success, the cause is likely an option of `dispatcher run`, such as the model.
-  if (!turnSucceeded) return;
-  const failures = (retry?.number ?? 0) + 1;
-  const next = retryAfter(failures, Date.now(), frontmatter.exitReason);
+  failures.push(toTurnFailure(frontmatter, Date.now()));
+  const next = retryAfter(failures, turnSucceeded);
   if (next === undefined) return;
   const lastEvent = Math.max(...listPendingEvents(database, dispatcherId).map(({ id }) => id));
   return { ...next, lastEvent };

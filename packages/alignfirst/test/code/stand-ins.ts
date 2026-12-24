@@ -158,6 +158,37 @@ process.stdin.on("data", (chunk) => {
 `;
 }
 
+export const CLAUDE_LIMIT = "You've hit your 5-hour limit · resets 3pm (Europe/Paris)";
+export const CLAUDE_LIMIT_RESETS_AT = "2026-12-24T14:00:00.000Z";
+
+// The stream of a run that a usage limit refuses. It is built from the transcript that Claude Code
+// 2.1.358 kept of a refused request, and from the `rate_limit_event` of a live stream, whose status
+// was `allowed`. No refused stream was captured.
+export function refusedClaudeStream(sessionId: string): object[] {
+  return [
+    { type: "system", subtype: "init", session_id: sessionId },
+    {
+      type: "assistant",
+      error: "rate_limit",
+      session_id: sessionId,
+      message: { model: "<synthetic>", content: [{ type: "text", text: CLAUDE_LIMIT }] },
+    },
+    {
+      type: "rate_limit_event",
+      session_id: sessionId,
+      rate_limit_info: {
+        status: "rejected",
+        resetsAt: Date.parse(CLAUDE_LIMIT_RESETS_AT) / 1000,
+        rateLimitType: "five_hour",
+        overageStatus: "rejected",
+        overageDisabledReason: "org_level_disabled",
+        isUsingOverage: false,
+      },
+    },
+    { type: "result", is_error: true, result: CLAUDE_LIMIT, session_id: sessionId },
+  ];
+}
+
 // Shell lines printing each value as one JSON line on stdout.
 export function printJsonLines(...values: object[]): string {
   return values.map((value) => `printf '%s\\n' ${quote(JSON.stringify(value))}`).join("\n");

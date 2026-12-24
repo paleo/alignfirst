@@ -17,6 +17,7 @@ import {
   type CompletionUpdate,
   formatResults,
 } from "./session-file.js";
+import { quoteUsageLimit, type UsageLimit } from "./usage-limit.js";
 
 // Exceeds a Pi child's shutdown: its extensions give their jobs five seconds, then reap them.
 const TERMINATION_GRACE_MS = 10_000;
@@ -90,6 +91,8 @@ export interface AgentProtocolState {
   protocolComplete: boolean;
   protocolFailed: boolean;
   authEvidence: boolean;
+  // The harness reported, as data, that a usage limit refuses the account.
+  usageLimit?: UsageLimit;
   // Context-window occupancy reported by the newest model response seen so far. Each adapter
   // overwrites it, so the last write is the run's final context size.
   contextTokens?: number;
@@ -113,6 +116,7 @@ export interface AgentAssessment {
   result?: string;
   error?: string;
   authEvidence: boolean;
+  usageLimit?: UsageLimit;
   contextTokens?: number;
   contextCompacted?: boolean;
   contextTokensError?: string;
@@ -183,16 +187,17 @@ export async function runAgent(
   // Durable identity belongs to the requested conversation, even when native validation fails.
   const sessionId = config.resume ?? assessment.sessionId ?? null;
   if (config.sessionFilePath !== undefined) {
+    const usageLimit = failed && !authRequired ? findUsageLimit(assessment, outcome) : undefined;
+    const failure = authRequired
+      ? "auth_required"
+      : usageLimit === undefined
+        ? "error"
+        : "usage_limit";
     applyCompletion(config.sessionFilePath, {
       status: failed ? "failed" : "succeeded",
       endedAt: new Date().toISOString(),
-      exitReason: authRequired
-        ? "auth_required"
-        : failed
-          ? "error"
-          : assessment.wakeCapped === true
-            ? "wake_cap"
-            : "completed",
+      exitReason: failed ? failure : assessment.wakeCapped === true ? "wake_cap" : "completed",
+      limitResetsAt: usageLimit?.resetsAt?.toISOString() ?? null,
       sessionId,
       result: formatResults(state.earlierResults, result),
       contextTokens: assessment.contextTokens ?? null,
@@ -219,6 +224,17 @@ function spawnDirectChild(
 interface ProcessOutcome {
   exitCode: number | null;
   stderr: string;
+}
+
+// The evidence of the adapter, else the wording of the error. As for an authentication failure, it
+// matters only when the run failed: a refused subagent does not fail its run.
+function findUsageLimit(
+  assessment: AgentAssessment,
+  outcome: ProcessOutcome,
+): UsageLimit | undefined {
+  if (assessment.usageLimit !== undefined) return assessment.usageLimit;
+  const error = assessment.error ?? nonblank(outcome.stderr);
+  return error !== undefined && quoteUsageLimit(error) !== undefined ? {} : undefined;
 }
 
 function authenticationResult(config: RunConfig, detail: string | undefined): string {

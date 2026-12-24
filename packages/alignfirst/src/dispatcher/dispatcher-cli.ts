@@ -73,12 +73,17 @@ on, as for \`${form} assistant new\`. In a terminal, outside any coding agent, -
 A failed turn is retried up to three times, after 1, 5 and 15 minutes, while the assistants keep
 running. An expired login, a refused launch, a turn that a signal stopped, or a failure before the
 first successful turn of this run ends run at once.
+A usage limit is waited out instead, on the first turn too, and its attempts are not counted. From
+the first refusal, the turn is tried again every 15 minutes for 5 hours, every 6 hours up to 7 days,
+then every week up to 35 days, where run ends. One more attempt comes 2 minutes after the reset that
+the coding agent announces as data, which Claude Code does. After an hour of wait, the dispatcher
+goes on in a fresh session.
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
-status prints whether the dispatcher runs, its session, its last turn and the retry it awaits, its
-tickets, its queued and running assistants, its pending events, and the messages it received since
-its request.
-send queues a message for the next turn of the dispatcher, and starts a waiting retry at once, which
-counts among the three.
+status prints whether the dispatcher runs, its session, its last turn, the retry or the usage limit
+it awaits, its tickets, its queued and running assistants, its pending events, and the messages it
+received since its request.
+send queues a message for the next turn of the dispatcher, and starts a waiting retry or attempt at
+once. A retry that it starts counts among the three.
 stats prints the tickets, the turns and the resumes of each dispatcher session.
 
 A terminal, a cron and an interactive coding-agent session may run every command, and an OpenClaw

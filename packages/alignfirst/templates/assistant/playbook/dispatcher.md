@@ -95,6 +95,7 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 - **The outcome `done`** — the report gives the PR/MR: go to "Merge gate".
 - **The outcome `waiting`** — the report holds the questions: go to "Questions".
 - **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, or start the assistant again when it names none.
+- **A usage limit** — the event gives the exit reason `usage_limit`. When the message of your turn says that the limit is lifted, resume the run as after an interruption. In any other turn, the limit may still hold for that run: handle it as any other failure.
 - **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
 - **A decider's answer** — resume the assistant that asked, with the answer verbatim. The answer to a question of your own lets its ticket go on.
 - **A decider's review or comment on a ticket in human review** — a request to merge goes to "Merge gate". For any other request, resume the assistant with the PR/MR and the URL of the review or comment. A bare approval asks for nothing.

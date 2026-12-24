@@ -50,6 +50,9 @@ export interface SessionFrontmatter {
   startedAt: string;
   endedAt: string | null;
   exitReason: string | null;
+  // The reset that the harness announced for the usage limit of an `exitReason: usage_limit`, as an
+  // ISO text. Null when the harness gave no time as data.
+  limitResetsAt: string | null;
   // Tokens held in the coding agent's context window when the run ended, from its last model
   // response. It measures the conversation, so a resumed session keeps growing across runs; the
   // spec-to-plan decision in the delegation guide reads it. Null when it could not be established,
@@ -146,7 +149,8 @@ export function writeInitialSessionFile(
 export interface CompletionUpdate {
   status: "succeeded" | "failed";
   endedAt: string;
-  exitReason: "completed" | "error" | "terminated" | "auth_required" | "wake_cap";
+  exitReason: "completed" | "error" | "terminated" | "auth_required" | "usage_limit" | "wake_cap";
+  limitResetsAt?: string | null;
   sessionId: string | null;
   result: string;
   contextTokens?: number | null;
@@ -175,6 +179,7 @@ export function applyCompletion(sessionFilePath: string, update: CompletionUpdat
     status: update.status,
     endedAt: update.endedAt,
     exitReason: update.exitReason,
+    limitResetsAt: update.limitResetsAt ?? frontmatter.limitResetsAt,
     sessionId: update.sessionId ?? frontmatter.sessionId,
     contextTokens: update.contextTokens ?? frontmatter.contextTokens,
     contextCompacted: update.contextCompacted ?? frontmatter.contextCompacted,
@@ -398,6 +403,7 @@ export function parseFrontmatter(block: string): SessionFrontmatter {
     startedAt: map.startedAt ?? "",
     endedAt: map.endedAt ?? null,
     exitReason: map.exitReason ?? null,
+    limitResetsAt: map.limitResetsAt ?? null,
     contextTokens: parseCount(map.contextTokens),
     contextCompacted: map.contextCompacted === "true",
     contextTokensError: map.contextTokensError ?? null,
