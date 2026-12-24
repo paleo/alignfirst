@@ -269,8 +269,7 @@ During spec and AAD sessions each question opens a topic, `T1`, `T2`…, with a 
 {{CMD}} code resume <sessionId> --message \
   "T1 - Explore the codebase and give me your opinion.
 T2 - Is that a good design? We need the cleanest code possible.
-T3 - Your call. Do the proper thing.
-T4 - It must be optional."
+T3 - Do the proper thing."
 ```
 
 A question your reply skips or answers partially stays open under its topic. When your user accepted a recommendation of yours that departs from the agent's, state that answer under its topic.
