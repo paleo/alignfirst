@@ -117,8 +117,7 @@ Playbook topics, by context:
   thread (openclaw, --channel slack|discord): ${PLAYBOOK_TOPICS.thread.join(", ")}
   app (openclaw, --channel app): ${PLAYBOOK_TOPICS.app.join(", ")}
   codingAgent: ${PLAYBOOK_TOPICS.codingAgent.join(", ")}
-  codingAgent, every session except a non-interactive assistant started without --dispatcher:
-    ${DISPATCHER_TOPIC}
+  codingAgent, for a dispatcher session or a caller outside any harness: ${DISPATCHER_TOPIC}
 `;
 }
 
@@ -167,7 +166,7 @@ function assertChannelUse({ topic, channel }: GuideArgs, platform: Platform): vo
   }
 }
 
-// `ENTRY_TOPIC` is the entry topic of a non-interactive run, chosen from its role.
+// `ENTRY_TOPIC` is the entry topic of a codingAgent session, chosen from its role.
 function renderEntryGuide(
   active: ActiveBlocks,
   harness: Harness | undefined,

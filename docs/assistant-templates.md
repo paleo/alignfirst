@@ -18,9 +18,9 @@ One set of templates serves four contexts. The `openclaw` platform has three: a 
 
 `alignfirst assistant guide` without a topic prints the entry guide, which routes the session to its entry topic: `working-session`, `channel-handling` or `dispatcher`. An entry topic prints the playbook, then the topic, so a session reads its core in two calls. `src/assistant/guide/topics.ts` lists the topics of each context.
 
-Under `codingAgent`, an interactive session takes the dispatcher route only when the user asks for it in so many words. No text may invite an assistant to decide by itself that a situation calls for a dispatcher. A non-interactive run gets the one route of its role.
+Under `codingAgent`, each session gets the one route of its role: `dispatcher` for a dispatcher, `working-session` for any other. The user alone starts a dispatcher. No text may invite an assistant to decide by itself that a situation calls for one.
 
-The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide and serves both kinds of dispatcher.
+The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide. It has two readers: a dispatcher, and a caller outside any harness, such as a person at a terminal, who reads what a dispatcher follows. Both get the same render, so the guide holds no session block and no harness block. For every other caller, `dispatcher` is an unknown topic.
 
 ## Blocks
 
@@ -84,7 +84,7 @@ The user talks to the `codingAgent` assistant in the session's conversation. Eac
 
 ## Non-interactive prose
 
-An assistant started by `alignfirst assistant new` is non-interactive: nobody answers it during the run. "Running without a user" in `playbook.md` owns its rules, including how an instruction that people wrote applies to it. Four rules shape the templates:
+An assistant started by `alignfirst assistant new` is non-interactive, and so is a turn of a dispatcher: nobody answers during the run. "Running without a user" in `playbook.md` owns its rules, including how an instruction that people wrote applies to it. Four rules shape the templates:
 
 - **A local instruction.** The reader sees one render and acts on the sentence in front of it. Where the non-interactive reader must act differently, the sentence sits in an `{{#interactive}}` block and its counterpart in a `{{#nonInteractive}}` block, under the same step number. A sentence that holds for both readers has no fork.
 - **A fork holds the sentence that differs.** The sentences shared by both readers sit outside it, each on a line of its own. In a list item, the forked sentence is an indented line right after the item. A fork whose two sides act differently stays whole.
@@ -99,7 +99,7 @@ Seven value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKE
 
 The guide defines the deciders once. A rule that depends on them names "a decider" and restates nothing.
 
-A dispatcher never reads the working-session guide, yet it reads `code`, `workspace-cleanup` and `work-files-setup`. Under `codingAgent`, a sentence of these guides that a dispatcher reaches holds for both cores. It states its instruction in full where it can, as item 2 of "After a merge" in `workspace-cleanup` does. Otherwise, the "Questions" section of the dispatcher guide resolves the citation, and replaces "ask in your report" and "ask the user" for a dispatcher.
+A dispatcher never reads the working-session guide, yet it reads the playbook, `code`, `workspace-cleanup`, `work-files-setup` and `watch --guide`. Under `codingAgent`, a sentence of these guides that a dispatcher reaches holds for both cores. It states its instruction in full where it can, as item 2 of "After a merge" in `workspace-cleanup` does. Otherwise, the dispatcher guide owns the exception, in one place: "Questions" for asking, "Turns" for the waits and the report, "The watches" for `watch next`.
 
 ## Placeholders
 

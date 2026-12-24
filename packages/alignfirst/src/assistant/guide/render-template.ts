@@ -1,4 +1,4 @@
-import type { Platform } from "../harness.js";
+import { isOutsideHarness, type Platform } from "../harness.js";
 import { ASSISTANT_ID_VARIABLE, DISPATCHER_VARIABLE } from "../harness-variables.js";
 import { CODING_AGENTS, type CodingAgent } from "../../code/coding-agent.js";
 import { renderCommandForm } from "../../command-form.js";
@@ -31,10 +31,12 @@ export type Surface = (typeof SURFACES)[number];
 
 // codingAgent only.
 export interface SessionFacts {
-  // Started by `assistant new`: nobody answers during the run.
+  // Started by `assistant new` or by the dispatcher supervisor: nobody answers during the run.
   nonInteractive?: boolean;
-  // A non-interactive run started with `--dispatcher`.
+  // A turn of a dispatcher, a non-interactive run too. No block depends on it.
   dispatcher?: boolean;
+  // No harness runs the caller, and the caller is no assistant. No block depends on it.
+  outsideHarness?: boolean;
 }
 
 export interface ActiveBlocks extends SessionFacts {
@@ -63,8 +65,7 @@ type PlatformBlock = keyof typeof PLATFORM_BLOCKS;
 type SurfaceBlock = keyof typeof SURFACE_BLOCKS;
 type SessionBlock = (typeof SESSION_BLOCKS)[number];
 
-// An assistant that `assistant new` started carries its assistant ID, and the dispatcher variable
-// when started with `--dispatcher`. Nothing tells the role of an interactive session.
+// A non-interactive assistant carries its assistant ID, and a dispatcher the dispatcher variable too.
 export function sessionFactsOf(env: NodeJS.ProcessEnv, platform: Platform): SessionFacts {
   if (platform !== "codingAgent") return {};
   const assistantId = env[ASSISTANT_ID_VARIABLE];
@@ -72,6 +73,7 @@ export function sessionFactsOf(env: NodeJS.ProcessEnv, platform: Platform): Sess
   return {
     nonInteractive,
     dispatcher: nonInteractive && env[DISPATCHER_VARIABLE] === "1",
+    outsideHarness: !nonInteractive && isOutsideHarness(env),
   };
 }
 

@@ -8,6 +8,7 @@ import {
   type ActiveBlocks,
   renderBlocks,
   renderGuideTemplate,
+  type SessionFacts,
 } from "../../src/assistant/guide/render-template.js";
 import { PLAYBOOK_TOPICS } from "../../src/assistant/guide/topics.js";
 import { writeConfig, writeSettings } from "../helpers.js";
@@ -24,8 +25,9 @@ import {
 } from "../project/fixtures.js";
 
 const CODING_AGENT_CONFIG = { code: { harness: "claude" } };
+const CLAUDE = { ALIGNFIRST_ASSISTANT_HARNESS: "claude" };
 const NON_INTERACTIVE = { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" };
-const NON_INTERACTIVE_DISPATCHER = { ...NON_INTERACTIVE, ALIGNFIRST_DISPATCHER: "1" };
+const DISPATCHER = { ...NON_INTERACTIVE, ALIGNFIRST_DISPATCHER: "1" };
 const GUIDE_CALL = /`alignfirst assistant guide(?: ([a-z-]+))?`/g;
 
 useProjectFixtures();
@@ -116,30 +118,31 @@ describe("assistant guide validation", () => {
 
 describe("the dispatcher topic", () => {
   it.each([
-    ["an interactive coding-agent session", {}],
-    ["a non-interactive assistant started with --dispatcher", NON_INTERACTIVE_DISPATCHER],
+    ["a dispatcher session", { ...CLAUDE, ...DISPATCHER }],
+    ["a caller outside any harness", {}],
   ])("is served to %s", async (_name, env) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
-    const result = await runGuide(fixture, ["dispatcher"], {
-      env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude", ...env },
-    });
+    const result = await runGuide(fixture, ["dispatcher"], { env });
     expect(result.code, result.stderr).toBe(0);
   });
 
   it.each([
+    ["an interactive coding-agent session", ["dispatcher"], CLAUDE],
     [
-      "a non-interactive assistant started without --dispatcher",
+      "a non-interactive assistant without the role",
       ["dispatcher"],
-      { harness: "claude", ...NON_INTERACTIVE },
+      { ...CLAUDE, ...NON_INTERACTIVE },
     ],
-    ["an OpenClaw session", ["--channel", "app", "dispatcher"], { harness: "openclaw" }],
-  ])("is an unknown topic for %s", async (_name, args, { harness, ...env }) => {
+    [
+      "an OpenClaw session",
+      ["--channel", "app", "dispatcher"],
+      { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" },
+    ],
+  ])("is an unknown topic for %s", async (_name, args, env) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, { project: { root: "~/projects" } });
-    const result = await runGuide(fixture, args, {
-      env: { ALIGNFIRST_ASSISTANT_HARNESS: harness, ...env },
-    });
+    const result = await runGuide(fixture, args, { env });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('unknown guide topic "dispatcher"');
     expect(result.stderr).not.toMatch(/Topics: .*dispatcher/);
@@ -148,43 +151,30 @@ describe("the dispatcher topic", () => {
 
 describe("the entry topics", () => {
   // A dispatcher reads the playbook in the render of its own guide: it never reads another entry.
-  it.each(["working-session", "dispatcher"])("print %s after the playbook", async (topic) => {
+  it.each<[string, NodeJS.ProcessEnv, SessionFacts]>([
+    ["working-session", {}, {}],
+    ["dispatcher", DISPATCHER, { nonInteractive: true, dispatcher: true }],
+  ])("print %s after the playbook", async (topic, env, facts) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
-    const result = await runGuide(fixture, [topic], {
-      env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude" },
-    });
+    const result = await runGuide(fixture, [topic], { env: { ...CLAUDE, ...env } });
     expect(result.code, result.stderr).toBe(0);
-    const active: ActiveBlocks = { platform: "codingAgent", harness: "claude" };
+    const active: ActiveBlocks = { platform: "codingAgent", harness: "claude", ...facts };
     const playbook = renderGuideTemplate("playbook/playbook.md", active, "alignfirst");
     const guide = renderGuideTemplate(`playbook/${topic}.md`, active, "alignfirst");
     expect(result.stdout).toBe(`${playbook}\n\n${guide}\n`);
   });
 });
 
-describe("the entry guide of an interactive coding-agent session", () => {
-  // The route of a dispatcher is the exception: it precedes the route it excepts.
-  it("names the dispatcher guide, then the working-session guide", async () => {
-    const fixture = makeFixture();
-    writeConfig(fixture.home, CODING_AGENT_CONFIG);
-    const result = await runGuide(fixture, [], {
-      env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude" },
-    });
-    expect(result.code, result.stderr).toBe(0);
-    expect(guideTopicsNamedIn(result.stdout)).toEqual(["dispatcher", "working-session"]);
-  });
-});
-
-describe("the entry guide of a non-interactive run", () => {
+describe("the entry guide of a coding-agent session", () => {
   it.each([
-    ["dispatcher", "started with --dispatcher", NON_INTERACTIVE_DISPATCHER],
-    ["working-session", "started without --dispatcher", NON_INTERACTIVE],
-  ])("names the %s guide alone for an assistant %s", async (topic, _name, env) => {
+    ["working-session", "an interactive session", {}],
+    ["working-session", "a non-interactive assistant without the role", NON_INTERACTIVE],
+    ["dispatcher", "a dispatcher session", DISPATCHER],
+  ])("names the %s guide alone for %s", async (topic, _name, env) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
-    const result = await runGuide(fixture, [], {
-      env: { ALIGNFIRST_ASSISTANT_HARNESS: "claude", ...env },
-    });
+    const result = await runGuide(fixture, [], { env: { ...CLAUDE, ...env } });
     expect(result.code, result.stderr).toBe(0);
     expect(guideTopicsNamedIn(result.stdout)).toEqual([topic]);
   });

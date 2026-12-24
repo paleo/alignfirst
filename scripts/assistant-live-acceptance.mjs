@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
-  createWriteStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -19,17 +18,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { resolveCodeConfig } from "../packages/alignfirst/dist/code/code-config.js";
-import { expandModelAlias } from "../packages/alignfirst/dist/code/models.js";
-import { loadAssistantSettings } from "../packages/alignfirst/dist/settings.js";
-
 const repository = dirname(dirname(fileURLToPath(import.meta.url)));
 const cliEntry = join(repository, "packages/alignfirst/bin/alignfirst.mjs");
 const stateDirectory = join(homedir(), ".alignfirst");
 const SCENARIOS = {
   watch: runWatchScenario,
   question: runQuestionScenario,
-  route: runRouteScenario,
 };
 const WORDS = ["quartz", "lantern", "harbor", "juniper", "saffron", "thistle", "pebble", "falcon"];
 const MARKER = "marker.txt";
@@ -74,9 +68,6 @@ Before any work on a request, ask the user which release train it belongs to. Na
     expects: /release train/i,
   },
 ];
-const ROUTE_TIMEOUT_MS = 5 * 60_000;
-const ROUTE_POLL_MS = 500;
-const STOP_GRACE_MS = 5000;
 
 const options = parseOptions();
 const root = mkdtempSync(join(tmpdir(), "assistant-acceptance-"));
@@ -133,7 +124,7 @@ function parseDuration(text) {
 // A non-interactive assistant makes two coding runs and waits on a command watch between them.
 async function runWatchScenario() {
   const word = WORDS[randomIndex(WORDS.length)];
-  const shim = createShim("bin");
+  const shim = createShim();
   const run = newRun("project");
   createProject(run.project, { [MARKER]: "initial\n" });
   const env = childEnvironment(dirname(shim));
@@ -155,16 +146,11 @@ function randomIndex(length) {
 }
 
 // The installed `alignfirst` lacks the commands under test: the shim runs this repository's build.
-// With `callLog`, it appends each call's arguments; with `holdTopic`, it holds topic guide calls.
-function createShim(directory, { callLog, holdTopic = false } = {}) {
-  const bin = join(root, directory);
+function createShim() {
+  const bin = join(root, "bin");
   mkdirSync(bin);
   const shim = join(bin, "alignfirst");
-  const record = callLog === undefined ? "" : `printf '%s\\n' "$*" >> '${callLog}'\n`;
-  const hold = holdTopic
-    ? 'if [ "$1" = "assistant" ] && [ "$2" = "guide" ]; then\n  case "$3" in ""|-*) ;; *) exec sleep 600 ;; esac\nfi\n'
-    : "";
-  writeFileSync(shim, `#!/bin/sh\n${record}${hold}exec '${process.execPath}' '${cliEntry}' "$@"\n`);
+  writeFileSync(shim, `#!/bin/sh\nexec '${process.execPath}' '${cliEntry}' "$@"\n`);
   chmodSync(shim, 0o755);
   return shim;
 }
@@ -208,7 +194,7 @@ function childEnvironment(bin) {
       ([key]) => keptVariables.has(key) || !withheldVariable.test(key),
     ),
   );
-  if (bin !== undefined) env.PATH = `${bin}:${process.env.PATH}`;
+  env.PATH = `${bin}:${process.env.PATH}`;
   return env;
 }
 
@@ -522,7 +508,7 @@ function printReport(lines, checks) {
 // Two non-interactive assistants must each ask in their report and end their run.
 // The second one is then resumed with the answer.
 async function runQuestionScenario() {
-  const shim = createShim("bin");
+  const shim = createShim();
   const env = childEnvironment(dirname(shim));
   log(`Starting ${QUESTION_CASES.length} assistants (profile ${options.profile}).`);
   const startedAt = Date.now();
@@ -589,156 +575,6 @@ async function resumeWithAnswer(env, asked) {
       ),
     ),
   ];
-}
-
-// A headless Claude Code session without the assistant ID renders as interactive. Each opening
-// must lead it to one guide topic after the entry guide.
-async function runRouteScenario() {
-  const baseline = resolveRouteConfig(childEnvironment());
-  const project = join(root, "project");
-  createProject(project, {});
-  const observed = [];
-  for (const [index, opening] of routeOpenings().entries())
-    observed.push(await observeRoute(project, opening, index + 1));
-  return printReport(
-    headerLines("claude", routeEnv(baseline)),
-    observed.map((item) =>
-      check(
-        `${item.name}: expected ${item.expected}, observed ${item.topic ?? "no topic"}`,
-        item.topic === item.expected,
-      ),
-    ),
-  );
-}
-
-function resolveRouteConfig(env) {
-  const { settings } = loadAssistantSettings({ home: homedir(), form: "alignfirst" });
-  assert(settings.invalidFile === undefined, settings.invalidFile);
-  const code = resolveCodeConfig(settings, env, { explicit: options.profile });
-  assert(
-    code.harness === "claude",
-    "The route scenario starts Claude Code itself: --profile must name a profile whose harness is claude.",
-  );
-  return code;
-}
-
-// Removes the delegated-agent flag so the headless session renders as an interactive assistant,
-// and puts the shim directory first even when the profile overrides PATH.
-function routeEnv(code, bin) {
-  const { ALIGNFIRST_DELEGATED_AGENT: _delegated, ...env } = code.childEnv;
-  if (bin !== undefined) env.PATH = env.PATH ? `${bin}:${env.PATH}` : bin;
-  return env;
-}
-
-function routeOpenings() {
-  const assistant = skillBody("alassistant");
-  return [
-    { name: "a request to dispatch", message: skillBody("aldispatcher"), expected: "dispatcher" },
-    {
-      name: "a request that names three tickets",
-      message: `${assistant}\n\nWork on the tickets 101, 102 and 103.`,
-      expected: "working-session",
-    },
-    { name: "an opening without a request", message: assistant, expected: "working-session" },
-  ];
-}
-
-function skillBody(name) {
-  const content = readFileSync(join(repository, "skills", name, "SKILL.md"), "utf8");
-  return content.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
-}
-
-// Runs one session until its first guide call after the entry guide, then stops it.
-async function observeRoute(project, opening, number) {
-  const callLog = join(root, `route-${number}.calls.log`);
-  const shim = createShim(`route-${number}-bin`, { callLog, holdTopic: true });
-  const code = resolveRouteConfig(childEnvironment());
-  log(`Session ${number} starts: ${opening.name}.`);
-  const session = startClaude(
-    code,
-    project,
-    routeEnv(code, dirname(shim)),
-    number,
-    opening.message,
-  );
-  let topic;
-  try {
-    topic = await topicAfterEntryGuide(callLog, session);
-  } finally {
-    await stopSession(session);
-  }
-  if (existsSync(callLog)) copyFileSync(callLog, join(evidence, basename(callLog)));
-  log(`Session ${number} reached ${topic ?? "no topic"}.`);
-  return { ...opening, topic };
-}
-
-// The arguments of `buildClaudeArgs` in `src/code/claude-agent.ts`. The session gets its own
-// process group, so that a signal reaches its commands too.
-function startClaude(code, project, env, number, message) {
-  const args = ["-p", "--output-format", "stream-json", "--verbose"];
-  if (code.skipPermissions) args.push("--dangerously-skip-permissions");
-  else args.push("--permission-mode", "auto");
-  const model = expandModelAlias(options.model ?? code.defaultModel, code.modelAliases);
-  const effort = options.effort ?? code.defaultEffort;
-  if (model !== undefined) args.push("--model", model);
-  if (effort !== undefined) args.push("--effort", effort);
-  const child = spawn("claude", args, { cwd: project, env, detached: true });
-  const session = { child, exited: false };
-  session.done = new Promise((resolve) => {
-    child.once("close", () => {
-      session.exited = true;
-      resolve();
-    });
-    child.once("error", (error) => {
-      log(`Session ${number} failed to start: ${error.message}`);
-      session.exited = true;
-      resolve();
-    });
-  });
-  child.stdout.pipe(createWriteStream(join(evidence, `route-${number}.stream.jsonl`)));
-  child.stderr.pipe(createWriteStream(join(evidence, `route-${number}.stderr.txt`)));
-  child.stdin.end(message);
-  return session;
-}
-
-async function topicAfterEntryGuide(callLog, session) {
-  const deadline = Date.now() + ROUTE_TIMEOUT_MS;
-  while (Date.now() < deadline && !session.exited) {
-    const topic = routeOf(readCalls(callLog));
-    if (topic !== undefined) return topic;
-    await delay(ROUTE_POLL_MS);
-  }
-  return routeOf(readCalls(callLog));
-}
-
-function readCalls(callLog) {
-  return existsSync(callLog) ? readFileSync(callLog, "utf8").split("\n") : [];
-}
-
-// The topic of the first `assistant guide <topic>` call that follows the entry guide.
-function routeOf(calls) {
-  const entryGuide = calls.indexOf("assistant guide");
-  if (entryGuide === -1) return;
-  return calls
-    .slice(entryGuide + 1)
-    .map((call) => /^assistant guide ([a-z][a-z-]*)( |$)/.exec(call)?.[1])
-    .find((topic) => topic !== undefined);
-}
-
-async function stopSession(session) {
-  if (session.exited) return;
-  signalGroup(session, "SIGTERM");
-  await Promise.race([session.done, delay(STOP_GRACE_MS)]);
-  if (!session.exited) signalGroup(session, "SIGKILL");
-  await session.done;
-}
-
-function signalGroup(session, signal) {
-  try {
-    process.kill(-session.child.pid, signal);
-  } catch {
-    // The group is already gone.
-  }
 }
 
 function log(line) {

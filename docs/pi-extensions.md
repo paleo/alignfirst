@@ -78,7 +78,7 @@ node scripts/pi-live-acceptance.mjs --run
 It installs the packed artifacts in a disposable Pi home and runs the cases of `scripts/pi-live-runner.mjs`. It needs `PI_ACCEPTANCE_MODEL`, a `provider/model` selector, from the environment or the git-ignored `scripts/.env`, and an existing credential for that provider. `PI_ACCEPTANCE_CASE` selects one case. The terminal lifecycle probe needs Linux and Python 3. The sanitized evidence stays in the printed directory.
 
 ```sh
-node scripts/assistant-live-acceptance.mjs --run --profile <name> [--scenario <watch|question|route>]
+node scripts/assistant-live-acceptance.mjs --run --profile <name> [--scenario <watch|question>]
     [--model <model>] [--effort <level>] [--long-wait <duration>]
 ```
 
@@ -88,7 +88,6 @@ It runs a non-interactive assistant of any harness, with a profile of `~/.alignf
 | --- | --- | --- |
 | `watch`, the default | Two coding runs with a command watch between them. The second run needs a value that only the watch's event brings, after `--long-wait` (`2h` by default). | The assistant's turns and two short coding runs |
 | `question` | Two assistants without a question channel ask in their report and end waiting for an answer. The second, resumed with the answer, ends done. | Three short assistant runs |
-| `route` | Three headless Claude Code sessions reach the expected guide topics: `dispatcher`, then `working-session` twice. It needs a Claude Code profile. | The first two turns of three sessions |
 
 ### Manual checks
 

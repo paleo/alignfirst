@@ -177,7 +177,7 @@ The route is the first case that matches:
 
 {{#codingAgent}}
 {{#interactive}}
-- **A request to dispatch tickets, in so many words** — dispatching starts on that request only. Run `{{GUIDE}} dispatcher` and continue there when this session has handled no request yet; when it carries work, tell the user that dispatching takes a session of its own.
+- **A request to dispatch tickets, in so many words** — tell the user that dispatching takes a dispatcher, which `{{CMD}} dispatcher run` starts.
 {{/interactive}}
 {{#nonInteractive}}
 - **A request to dispatch tickets** — end your run with `Outcome: failed` and say that dispatching takes a dispatcher.
