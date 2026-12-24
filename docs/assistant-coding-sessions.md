@@ -29,7 +29,7 @@ Paths are relative to `packages/alignfirst/src`.
 | `code/prompt.ts` | The prompts and their run contexts. |
 | `code/login.ts` | The login instructions of an authentication failure. |
 | `code/quota-cli.ts`, `code/quota.ts` | `alignfirst code quota`, with its remembered readings; the native quota readers. |
-| `code/one-shot.ts` | A run without a session file, for the judge of a watch. |
+| `code/one-shot.ts` | A run without a session file, for the judge of a watch and the probe of a usage limit. |
 
 ## Running the Agent
 

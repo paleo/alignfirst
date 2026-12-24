@@ -139,9 +139,14 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
  * stays in the session file: it may be raw provider output or stderr, which may hold a credential.
  */
 export function describeFailure({ frontmatter, result }: SessionCompletion): string {
-  const exitReason = `exit reason ${frontmatter.exitReason ?? "unknown"}`;
   const limit = result === undefined ? undefined : quoteUsageLimit(readLastResult(result));
-  return limit === undefined ? exitReason : `${exitReason}: ${limit}`;
+  return describeExit(frontmatter.exitReason, limit);
+}
+
+/** `limit` is the sentence of a usage limit, as `quoteUsageLimit` gives it. */
+export function describeExit(exitReason: string | null, limit: string | undefined): string {
+  const reason = `exit reason ${exitReason ?? "unknown"}`;
+  return limit === undefined ? reason : `${reason}: ${limit}`;
 }
 
 function nameRun({ id, ticket }: RunRow): string {

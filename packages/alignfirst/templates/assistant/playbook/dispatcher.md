@@ -64,6 +64,12 @@ Carry ticket {TICKET_ID} ({TICKET_URL}) of the project at {PROJECT_PATH} to an o
 
 Add nothing about a spec or a way to work: the assistant decides how to carry the ticket, and leaves its questions in its report.
 
+The message that resumes an assistant whose run was cut short:
+
+```text
+Your run was cut short, by a stop or by a usage limit that is now lifted. The agent runs and the background tasks you had launched may have stopped with it, and no completion will wake you. Read each pending agent run with `{{CMD}} code status`, resume those that stopped, launch again the waits you still need, then go on.
+```
+
 When a run is refused for the work files, by the command or in its event, follow `{{GUIDE}} work-files-setup` with START_PATH as PROJECT_PATH, then queue the run again.
 
 ## The life of a ticket
@@ -94,7 +100,7 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 
 - **The outcome `done`** — the report gives the PR/MR: go to "Merge gate".
 - **The outcome `waiting`** — the report holds the questions: go to "Questions".
-- **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, or start the assistant again when it names none.
+- **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.
 - **A usage limit** — the event gives the exit reason `usage_limit`. When the message of your turn says that the limit is lifted, resume the run as after an interruption. In any other turn, the limit may still hold for that run: handle it as any other failure.
 - **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
 - **A decider's answer** — resume the assistant that asked, with the answer verbatim. The answer to a question of your own lets its ticket go on.

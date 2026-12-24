@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { inTransaction, parseStoreTimestamp } from "../store/database.js";
+import { formatStoreTimestamp, inTransaction, parseStoreTimestamp } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 
 /** The outcomes that a report states. */
@@ -9,6 +9,10 @@ const END_REASONS = ["context", "stopped", "failed", "done"] as const;
 const RUN_PHASES = ["queued", "running", "ended"] as const;
 const RUN_OUTCOMES = [...REPORTED_OUTCOMES, "interrupted"] as const;
 const EVENT_KINDS = ["assistant", "watch", "message"] as const;
+const WAIT_CAUSES = ["failed_turn", "usage_limit"] as const;
+const WAIT_END_REASONS = ["passed", "gave_up", "stopped", "usage_limit"] as const;
+const ATTEMPT_KINDS = ["probe", "turn"] as const;
+const ATTEMPT_RESULTS = ["passed", "refused", "failed"] as const;
 const RETENTION = "-90 days";
 
 // The loop of the last session: the sessions after the previous `done` end. Its parameter is the
@@ -25,6 +29,10 @@ export type RunPhase = (typeof RUN_PHASES)[number];
 export type ReportedOutcome = (typeof REPORTED_OUTCOMES)[number];
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 export type EventKind = (typeof EVENT_KINDS)[number];
+export type WaitCause = (typeof WAIT_CAUSES)[number];
+export type WaitEndReason = (typeof WAIT_END_REASONS)[number];
+export type AttemptKind = (typeof ATTEMPT_KINDS)[number];
+export type AttemptResult = (typeof ATTEMPT_RESULTS)[number];
 
 export interface DispatcherRow {
   id: string;
@@ -70,6 +78,37 @@ export interface EventRow {
   // The session that received the event; undefined while it is pending.
   dispatcherSessionId: number | undefined;
   createdAt: Date;
+}
+
+/** The wait that follows a failed turn, until a turn succeeds or the supervisor gives up. */
+export interface WaitRow {
+  id: number;
+  /** A usage limit is waited out with probes; any other failed turn is retried. */
+  cause: WaitCause;
+  /** The failure of the turn that opened the wait. */
+  reason: string;
+  /** The reset of the usage limit that the harness last announced as data. */
+  resetsAt: Date | undefined;
+  /** Undefined when none is planned: the wait has ended, or no supervisor runs. */
+  nextAttemptAt: Date | undefined;
+  /**
+   * `passed` after a turn that succeeded, `gave_up` after the last attempt, `stopped` when the
+   * supervisor ended during the retries, `usage_limit` when a usage limit refused a retry.
+   */
+  endReason: WaitEndReason | undefined;
+  startedAt: Date;
+  endedAt: Date | undefined;
+}
+
+export interface AttemptRow {
+  id: number;
+  /** A probe of the usage limit, or the turn itself. */
+  kind: AttemptKind;
+  /** `refused` by a usage limit, `failed` for any other reason. */
+  result: AttemptResult;
+  /** Undefined for an attempt that passed. */
+  reason: string | undefined;
+  attemptedAt: Date;
 }
 
 type StoreRow = Record<string, unknown>;
@@ -347,13 +386,137 @@ export function listDeliveredMessages(database: SqliteDatabase, dispatcherId: st
     .map(toEventRow);
 }
 
+export interface NewWait {
+  cause: WaitCause;
+  reason: string;
+  startedAt: Date;
+}
+
+/** Opens a wait. The caller ends the open one first. */
+export function openWait(database: SqliteDatabase, dispatcherId: string, wait: NewWait): WaitRow {
+  const id = database.run(
+    "INSERT INTO dispatcher_wait (dispatcher_id, cause, reason, started_at) VALUES (?, ?, ?, ?)",
+    dispatcherId,
+    wait.cause,
+    wait.reason,
+    formatStoreTimestamp(wait.startedAt),
+  ).lastInsertRowid;
+  const row = mapRow(database.get("SELECT * FROM dispatcher_wait WHERE id = ?", id), toWaitRow);
+  if (row === undefined) throw new Error(`Error: the assistant store lost the wait ${id}.`);
+  return row;
+}
+
+export function findOpenWait(database: SqliteDatabase, dispatcherId: string): WaitRow | undefined {
+  return mapRow(
+    database.get(
+      "SELECT * FROM dispatcher_wait WHERE dispatcher_id = ? AND ended_at IS NULL " +
+        "ORDER BY id DESC LIMIT 1",
+      dispatcherId,
+    ),
+    toWaitRow,
+  );
+}
+
+/** The open wait, else the last one that ended. */
+export function findLastWait(database: SqliteDatabase, dispatcherId: string): WaitRow | undefined {
+  return mapRow(
+    database.get(
+      "SELECT * FROM dispatcher_wait WHERE dispatcher_id = ? ORDER BY id DESC LIMIT 1",
+      dispatcherId,
+    ),
+    toWaitRow,
+  );
+}
+
+export interface NewAttempt {
+  kind: AttemptKind;
+  result: AttemptResult;
+  reason?: string;
+  attemptedAt: Date;
+}
+
+export function recordAttempt(database: SqliteDatabase, waitId: number, attempt: NewAttempt): void {
+  database.run(
+    "INSERT INTO dispatcher_attempt (wait_id, kind, result, reason, attempted_at) " +
+      "VALUES (?, ?, ?, ?, ?)",
+    waitId,
+    attempt.kind,
+    attempt.result,
+    attempt.reason ?? null,
+    formatStoreTimestamp(attempt.attemptedAt),
+  );
+}
+
+/** The attempts of a wait, oldest first. */
+export function listAttempts(database: SqliteDatabase, waitId: number): AttemptRow[] {
+  return database
+    .all("SELECT * FROM dispatcher_attempt WHERE wait_id = ? ORDER BY id", waitId)
+    .map(toAttemptRow);
+}
+
+/** Plans the next attempt of a wait, with the reset that the harness last announced. */
+export function planAttempt(
+  database: SqliteDatabase,
+  waitId: number,
+  at: Date,
+  resetsAt: Date | undefined,
+): void {
+  database.run(
+    "UPDATE dispatcher_wait SET next_attempt_at = ?, resets_at = ? WHERE id = ?",
+    formatStoreTimestamp(at),
+    resetsAt === undefined ? null : formatStoreTimestamp(resetsAt),
+    waitId,
+  );
+}
+
+/** Brings the next attempt of the open wait to `now`. */
+export function hastenWait(database: SqliteDatabase, dispatcherId: string, now: Date): void {
+  database.run(
+    "UPDATE dispatcher_wait SET next_attempt_at = ? WHERE dispatcher_id = ? AND ended_at IS NULL",
+    formatStoreTimestamp(now),
+    dispatcherId,
+  );
+}
+
+export function endWait(
+  database: SqliteDatabase,
+  waitId: number,
+  reason: WaitEndReason,
+  at: Date,
+): void {
+  database.run(
+    "UPDATE dispatcher_wait SET end_reason = ?, ended_at = ?, next_attempt_at = NULL WHERE id = ?",
+    reason,
+    formatStoreTimestamp(at),
+    waitId,
+  );
+}
+
+/**
+ * Records that the supervisor no longer attempts anything. The retries of a failed turn end with
+ * it. A usage limit outlasts it: its wait stays open, without a planned attempt.
+ */
+export function suspendWait(database: SqliteDatabase, dispatcherId: string, at: Date): void {
+  const open = "dispatcher_id = ? AND ended_at IS NULL";
+  inTransaction(database, () => {
+    database.run(`UPDATE dispatcher_wait SET next_attempt_at = NULL WHERE ${open}`, dispatcherId);
+    database.run(
+      "UPDATE dispatcher_wait SET end_reason = 'stopped', ended_at = ? " +
+        `WHERE cause = 'failed_turn' AND ${open}`,
+      formatStoreTimestamp(at),
+      dispatcherId,
+    );
+  });
+}
+
 /**
  * Deletes the sessions ended more than 90 days ago, with their runs and their events, for every
- * dispatcher. The messages of an unfinished loop stay, with the sessions that received them: they
+ * dispatcher, and the waits ended since as long. The messages of an unfinished loop stay, with the sessions that received them: they
  * hold its request, which every fresh session reads.
  */
 export function pruneDispatchers(database: SqliteDatabase): void {
   const expired = "SELECT id FROM dispatcher_session WHERE ended_at < datetime('now', ?)";
+  const expiredWaits = "SELECT id FROM dispatcher_wait WHERE ended_at < datetime('now', ?)";
   const finished =
     "SELECT session.id FROM dispatcher_session AS session JOIN dispatcher_session AS last " +
     "ON last.dispatcher_id = session.dispatcher_id AND last.id >= session.id " +
@@ -373,6 +536,8 @@ export function pruneDispatchers(database: SqliteDatabase): void {
         "SELECT 1 FROM dispatcher_event WHERE dispatcher_session_id = dispatcher_session.id)",
       RETENTION,
     );
+    database.run(`DELETE FROM dispatcher_attempt WHERE wait_id IN (${expiredWaits})`, RETENTION);
+    database.run(`DELETE FROM dispatcher_wait WHERE id IN (${expiredWaits})`, RETENTION);
   });
 }
 
@@ -426,6 +591,29 @@ function toEventRow(row: StoreRow): EventRow {
     body: text(row, "body"),
     dispatcherSessionId: optional(row, "dispatcher_session_id", integer),
     createdAt: timestamp(row, "created_at"),
+  };
+}
+
+function toWaitRow(row: StoreRow): WaitRow {
+  return {
+    id: integer(row, "id"),
+    cause: oneOf(WAIT_CAUSES)(row, "cause"),
+    reason: text(row, "reason"),
+    resetsAt: optional(row, "resets_at", timestamp),
+    nextAttemptAt: optional(row, "next_attempt_at", timestamp),
+    endReason: optional(row, "end_reason", oneOf(WAIT_END_REASONS)),
+    startedAt: timestamp(row, "started_at"),
+    endedAt: optional(row, "ended_at", timestamp),
+  };
+}
+
+function toAttemptRow(row: StoreRow): AttemptRow {
+  return {
+    id: integer(row, "id"),
+    kind: oneOf(ATTEMPT_KINDS)(row, "kind"),
+    result: oneOf(ATTEMPT_RESULTS)(row, "result"),
+    reason: optional(row, "reason", text),
+    attemptedAt: timestamp(row, "attempted_at"),
   };
 }
 

@@ -27,9 +27,11 @@ export function buildClaudeArgs(config: RunConfig): string[] {
     args.push("--permission-mode", "auto");
   }
   // `--tools` is variadic: an option must follow it. `disableAllHooks` there stops the hooks of the
-  // user, the project and the plugins, and keeps the login and provider settings.
+  // user, the project and the plugins, and keeps the login and provider settings. Nothing resumes a
+  // run without tools, so it keeps no native session.
   if (config.restrictTools === true) {
     args.push("--tools", "", "--strict-mcp-config", "--settings", WITHOUT_HOOKS);
+    args.push("--no-session-persistence");
   }
   // `--add-dir` is variadic: only options may follow it. The prompt goes through stdin.
   for (const dir of config.additionalDirectories) args.push("--add-dir", dir);

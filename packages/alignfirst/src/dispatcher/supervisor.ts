@@ -6,7 +6,6 @@ import type { DispatcherSettings } from "../assistant/dispatcher-settings.js";
 import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
 import { CliError } from "../cli-error.js";
 import { checkTurnLaunch } from "../code/code-cli.js";
-import type { ReconciledSession } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { displayPath, formatLocalTimestamp } from "../format.js";
@@ -22,9 +21,12 @@ import {
 import {
   CHILD_STOP_GRACE_MS,
   type ChildEnd,
+  readProbe,
   spawnAssistantRun,
+  spawnProbe,
   spawnTurn,
   type SupervisedChild,
+  type TurnTarget,
 } from "./children.js";
 import { repairCrash } from "./crash-repair.js";
 import {
@@ -32,42 +34,44 @@ import {
   type EndReason,
   endRun,
   endSession,
+  endWait,
   ensureDispatcher,
   type EventRow,
   findLastSession,
   findOpenSession,
+  findOpenWait,
+  listAttempts,
   listLatestLoopRuns,
   listLoopSessions,
   listPendingEvents,
   listRunsInPhase,
+  type NewWait,
   openSession,
+  openWait,
+  planAttempt,
   pruneDispatchers,
   readSession,
+  recordAttempt,
   recordTurn,
   type RunRow,
   type SessionRow,
   setRunSessionFile,
   startRun,
+  suspendWait,
+  type WaitRow,
 } from "./dispatcher-store.js";
 import { dispatcherLockPath, requireStartPath, startPlaceSettings } from "./start-place.js";
 import { describeEvent } from "./status.js";
 import {
   composeTurnMessage,
+  describeExit,
   describeFailure,
   describeRunEnd,
   NO_REQUEST,
   readOutcome,
   readReport,
 } from "./turn-message.js";
-import {
-  describeRetry,
-  outlastsSession,
-  retryAfter,
-  toTurnFailure,
-  type TurnFailure,
-  type TurnRetry,
-  waitedForLimit,
-} from "./turn-retry.js";
+import { describeWait, isAttemptedAgain, nextAttempt } from "./turn-wait.js";
 
 const TICK_MS = 1000;
 // The limit of a session whose harness gives no context size.
@@ -92,13 +96,10 @@ interface Supervisor {
   owner: string;
   /** Each running child, with the handling of its end. */
   children: Map<SupervisedChild, Promise<void>>;
-  turnRunning: boolean;
+  /** A turn or a probe runs. */
+  attempting: boolean;
   /** A turn has succeeded since the start. */
   turnSucceeded: boolean;
-  /** The failed turns since the last success, oldest first. */
-  failures: TurnFailure[];
-  /** The next or running retry of a failed turn. */
-  retry?: AwaitedRetry;
   /** The harness compacted the context of the open session. */
   contextCompacted: boolean;
   /** The running poll round. */
@@ -114,11 +115,6 @@ interface Supervisor {
   ending: AbortController;
   /** The terminal is gone: a write to it would fail. */
   hungUp: boolean;
-}
-
-interface AwaitedRetry extends TurnRetry {
-  /** The last event pending at the failure. */
-  lastEvent: number;
 }
 
 interface SupervisorEnd {
@@ -146,9 +142,8 @@ export async function runSupervisor(ctx: CommandContext, options: RunOptions): P
         dispatcherId,
         owner: assistantIdentityKey(dispatcherId),
         children: new Map(),
-        turnRunning: false,
+        attempting: false,
         turnSucceeded: false,
-        failures: [],
         contextCompacted: false,
         polled: false,
         lastEvent: 0,
@@ -170,9 +165,11 @@ function lockDispatcher(home: string, dispatcherId: string, startPath: string): 
 }
 
 async function supervise(supervisor: Supervisor): Promise<number> {
-  const { ctx, database, owner } = supervisor;
+  const { ctx, database, dispatcherId, owner } = supervisor;
   pruneDispatchers(database);
   await repairCrash(supervisor);
+  // A supervisor that crashed left its attempt planned.
+  suspendWait(database, dispatcherId, new Date(Date.now()));
   const newLoop = queueOpening(supervisor);
   const watchLock = lockWatchOwner(ctx.home, owner);
   const closeActivities = openActivities(supervisor);
@@ -272,7 +269,7 @@ async function runCycle(supervisor: Supervisor): Promise<void> {
     attempt(supervisor, () => {
       startQueuedRuns(supervisor);
       startPollRound(supervisor);
-      startTurnOnEvents(supervisor);
+      attemptOnEvents(supervisor);
     });
     // The end interrupts the pause.
     await sleep(TICK_MS, undefined, { signal }).catch(() => {});
@@ -389,35 +386,106 @@ async function pollRound(supervisor: Supervisor, all: boolean): Promise<void> {
   });
 }
 
-function startTurnOnEvents(supervisor: Supervisor): void {
-  const { ctx, options, startPath, database, dispatcherId, retry } = supervisor;
+function attemptOnEvents(supervisor: Supervisor): void {
+  const { database, dispatcherId } = supervisor;
   const pending = listPendingEvents(database, dispatcherId);
   printNewEvents(supervisor, pending);
-  if (supervisor.turnRunning || pending.length === 0) return;
-  if (retry !== undefined && !isDue(retry, pending)) return;
+  if (supervisor.attempting || pending.length === 0) return;
+  const wait = findOpenWait(database, dispatcherId);
+  if (wait !== undefined && !isDue(wait)) return;
+  if (wait?.cause === "usage_limit") startProbe(supervisor, wait);
+  else startTurn(supervisor, pending, wait);
+}
+
+// The wait that a supervisor finds at its start has no planned attempt: it attempts at once.
+function isDue({ nextAttemptAt }: WaitRow): boolean {
+  return nextAttemptAt === undefined || Date.now() >= nextAttemptAt.getTime();
+}
+
+// A refused turn leaves its message in the conversation that it resumes. While a usage limit
+// holds, a probe therefore goes first, and the session stays untouched.
+function startProbe(supervisor: Supervisor, wait: WaitRow): void {
+  const { ctx, startPath } = supervisor;
+  const session = sessionOfNextTurn(supervisor);
+  const child = spawnProbe(ctx, startPath, targetOf(supervisor, session));
+  supervisor.attempting = true;
+  follow(supervisor, child, (end) => finishProbe(supervisor, wait, end));
+  print(supervisor, "probe of the usage limit started");
+}
+
+function targetOf({ options }: Supervisor, session: SessionRow): TurnTarget {
+  return { sessionRowId: session.id, options: session.sessionId === undefined ? options : {} };
+}
+
+function finishProbe(supervisor: Supervisor, wait: WaitRow, end: ChildEnd): void {
+  const { ctx, database, dispatcherId } = supervisor;
+  supervisor.attempting = false;
+  if (supervisor.end !== undefined) return;
+  const probe = readProbe(end);
+  const now = Date.now();
+  if (probe?.exitReason === "completed") {
+    recordAttempt(database, wait.id, {
+      kind: "probe",
+      result: "passed",
+      attemptedAt: new Date(now),
+    });
+    print(supervisor, "probe passed: the usage limit is lifted");
+    startTurn(supervisor, listPendingEvents(database, dispatcherId), wait);
+    return;
+  }
+  const result = probe?.exitReason === "usage_limit" ? "refused" : "failed";
+  const reason =
+    probe === undefined
+      ? `no result, exit code ${end.exitCode}`
+      : describeExit(probe.exitReason, probe.limit);
+  print(supervisor, `probe ${result}, ${reason}`);
+  ctx.stderr.write(end.stderr);
+  recordAttempt(database, wait.id, { kind: "probe", result, reason, attemptedAt: new Date(now) });
+  planNextAttempt(supervisor, wait, parseReset(probe?.limitResetsAt), now);
+}
+
+function parseReset(limitResetsAt: string | null | undefined): Date | undefined {
+  const resetsAt = Date.parse(limitResetsAt ?? "");
+  return Number.isNaN(resetsAt) ? undefined : new Date(resetsAt);
+}
+
+/** Plans the next attempt of a wait. After the last one, the supervisor gives up. */
+function planNextAttempt(
+  supervisor: Supervisor,
+  wait: WaitRow,
+  /** The reset that the attempt announced. */
+  announced: Date | undefined,
+  now: number,
+): void {
+  const { database } = supervisor;
+  const resetsAt = announced ?? wait.resetsAt;
+  const attempts = listAttempts(database, wait.id).length;
+  const nextAttemptAt = nextAttempt({ ...wait, resetsAt }, attempts, now);
+  if (nextAttemptAt === undefined) {
+    endWait(database, wait.id, "gave_up", new Date(now));
+    requestEnd(supervisor, { reason: "failed", exitCode: 1 });
+    return;
+  }
+  planAttempt(database, wait.id, nextAttemptAt, resetsAt);
+  print(supervisor, describeWait({ ...wait, resetsAt, nextAttemptAt }, attempts));
+}
+
+function startTurn(supervisor: Supervisor, pending: EventRow[], wait: WaitRow | undefined): void {
+  const { ctx, startPath } = supervisor;
   const session = sessionOfNextTurn(supervisor);
   const child = spawnTurn(ctx, startPath, {
-    sessionRowId: session.id,
+    ...targetOf(supervisor, session),
     message: composeTurnMessage({
       form: ctx.form,
       continued: session.turns === 0 && loopHasBegun(supervisor),
-      retried: retry !== undefined,
-      limitLifted: waitedForLimit(supervisor.failures),
+      retried: wait !== undefined,
+      limitLifted: wait?.cause === "usage_limit",
       pending,
     }),
-    options: session.sessionId === undefined ? options : {},
   });
-  supervisor.turnRunning = true;
+  supervisor.attempting = true;
   follow(supervisor, child, (end) => finishTurn(supervisor, session, pending, end));
   print(supervisor, `${nameTurn(session)} started, events: ${pending.length}`);
-}
-
-// A message of the user starts the retry at once: it may tell that the cause is repaired.
-function isDue({ dueAt, lastEvent }: AwaitedRetry, pending: EventRow[]): boolean {
-  return (
-    Date.now() >= dueAt.getTime() ||
-    pending.some(({ id, kind }) => kind === "message" && id > lastEvent)
-  );
 }
 
 // A session whose only turn failed began nothing, unless that turn queued a run.
@@ -447,13 +515,8 @@ function sessionOfNextTurn(supervisor: Supervisor): SessionRow {
   return session;
 }
 
-function isSpent({ settings, contextCompacted, retry }: Supervisor, open: SessionRow): boolean {
-  return (
-    contextCompacted ||
-    needsFreshSession(open, settings.maxContextTokens) ||
-    // Each refused attempt leaves the message of the turn in the conversation that it resumes.
-    (open.sessionId !== undefined && outlastsSession(retry, Date.now()))
-  );
+function isSpent({ settings, contextCompacted }: Supervisor, open: SessionRow): boolean {
+  return contextCompacted || needsFreshSession(open, settings.maxContextTokens);
 }
 
 /** A session past its context limit, or past 30 turns when the harness gives no figure. */
@@ -479,7 +542,7 @@ function finishTurn(
   end: ChildEnd,
 ): void {
   const { exitCode, session: record } = end;
-  supervisor.turnRunning = false;
+  supervisor.attempting = false;
   const name = nameTurn(session);
   const file =
     record === undefined ? "" : `, session file: ${displayPath(supervisor.ctx.cwd, record.path)}`;
@@ -490,9 +553,8 @@ function finishTurn(
   }
   const { sessionId, contextTokens, contextCompacted } = record.frontmatter;
   supervisor.turnSucceeded = true;
-  supervisor.failures = [];
-  supervisor.retry = undefined;
   supervisor.contextCompacted = contextCompacted;
+  endWaitOnSuccess(supervisor);
   const measured = { contextTokens: contextTokens ?? undefined };
   recordTurn(supervisor.database, session.id, {
     ...measured,
@@ -509,35 +571,53 @@ function finishTurn(
   if (outcome === "failed") requestEnd(supervisor, { reason: "failed", exitCode: 1, report });
 }
 
+function endWaitOnSuccess({ database, dispatcherId }: Supervisor): void {
+  const wait = findOpenWait(database, dispatcherId);
+  if (wait === undefined) return;
+  const now = new Date(Date.now());
+  recordAttempt(database, wait.id, { kind: "turn", result: "passed", attemptedAt: now });
+  endWait(database, wait.id, "passed", now);
+}
+
 function failTurn(
   supervisor: Supervisor,
   name: string,
   file: string,
   { exitCode, stderr, session: record }: ChildEnd,
 ): void {
+  const { database, dispatcherId } = supervisor;
   const reason = record === undefined ? "launch refused" : describeFailure(record);
   print(supervisor, `${name} failed, exit code ${exitCode}, ${reason}${file}`);
   supervisor.ctx.stderr.write(stderr);
-  const retry = record === undefined ? undefined : retryAfterFailure(supervisor, record);
-  if (record === undefined || retry === undefined) {
+  const now = Date.now();
+  const exitReason = record?.frontmatter.exitReason ?? null;
+  const limited = exitReason === "usage_limit";
+  const open = findOpenWait(database, dispatcherId);
+  if (open !== undefined) {
+    const result = limited ? "refused" : "failed";
+    recordAttempt(database, open.id, { kind: "turn", result, reason, attemptedAt: new Date(now) });
+  }
+  if (record === undefined || !isAttemptedAgain(exitReason, supervisor.turnSucceeded)) {
     requestEnd(supervisor, { reason: "failed", exitCode: 1 });
     return;
   }
-  supervisor.retry = retry;
   supervisor.contextCompacted = record.frontmatter.contextCompacted;
-  print(supervisor, `retry ${describeRetry(retry)}`);
+  const resetsAt = parseReset(record.frontmatter.limitResetsAt);
+  const cause = limited || open?.cause === "usage_limit" ? "usage_limit" : "failed_turn";
+  const wait = open?.cause === cause ? open : replaceWait(supervisor, open, now, { cause, reason });
+  planNextAttempt(supervisor, wait, resetsAt, now);
 }
 
-/** Counts the failure. Returns the retry that follows it, if any. */
-function retryAfterFailure(
-  { database, dispatcherId, failures, turnSucceeded }: Supervisor,
-  { frontmatter }: ReconciledSession,
-): AwaitedRetry | undefined {
-  failures.push(toTurnFailure(frontmatter, Date.now()));
-  const next = retryAfter(failures, turnSucceeded);
-  if (next === undefined) return;
-  const lastEvent = Math.max(...listPendingEvents(database, dispatcherId).map(({ id }) => id));
-  return { ...next, lastEvent };
+/** Opens a wait. A usage limit that refuses a retry takes over the wait of the failed turn. */
+function replaceWait(
+  { database, dispatcherId }: Supervisor,
+  open: WaitRow | undefined,
+  now: number,
+  wait: Pick<NewWait, "cause" | "reason">,
+): WaitRow {
+  const startedAt = new Date(now);
+  if (open !== undefined) endWait(database, open.id, "usage_limit", startedAt);
+  return openWait(database, dispatcherId, { ...wait, startedAt });
 }
 
 // Each child is a run of the engine: on `SIGTERM`, it stops its agent, seals its session and exits.
@@ -561,6 +641,7 @@ async function endSupervisor(supervisor: Supervisor): Promise<number> {
   }
   const session = findOpenSession(database, dispatcherId);
   if (session !== undefined) endSession(database, session.id, reason);
+  suspendWait(database, dispatcherId, new Date(Date.now()));
   if (report !== undefined && !supervisor.hungUp) ctx.stdout.write(`\n${report.trimEnd()}\n\n`);
   print(supervisor, `dispatcher ended: ${reason}`);
   return exitCode;

@@ -1,4 +1,3 @@
-import { listActivity } from "../activity.js";
 import { readMachineId } from "../code/machine-id.js";
 import {
   currentSessionPath,
@@ -16,10 +15,16 @@ import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import {
   addEvent,
+  type AttemptKind,
+  type AttemptResult,
+  type AttemptRow,
   type EndReason,
   type EventKind,
   type EventRow,
   findLastSession,
+  findLastWait,
+  hastenWait,
+  listAttempts,
   listDeliveredMessages,
   listLatestLoopRuns,
   listPendingEvents,
@@ -28,10 +33,16 @@ import {
   type RunPhase,
   type RunRow,
   type SessionRow,
+  type WaitCause,
+  type WaitEndReason,
+  type WaitRow,
 } from "./dispatcher-store.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
 import { describeFailure } from "./turn-message.js";
-import { describeRetry, retryAfter, toTurnFailure, type TurnRetry } from "./turn-retry.js";
+import { describeWait } from "./turn-wait.js";
+
+/** The attempts of a wait that the text of the status lists. */
+const SHOWN_ATTEMPTS = 5;
 
 /** The document of `dispatcher status --json`. Each date is an ISO text there. */
 export interface DispatcherStatus {
@@ -43,8 +54,8 @@ export interface DispatcherStatus {
   session: SessionStatus | null;
   /** The running turn, else the last one; null when no session record can be read. */
   lastTurn: TurnStatus | null;
-  /** The retry that the supervisor awaits. */
-  retry: TurnRetry | null;
+  /** The wait that followed a failed turn: the open one, else the last one. */
+  wait: WaitStatus | null;
   /** The latest run of each ticket of the loop. */
   tickets: RunStatus[];
   queuedRuns: RunStatus[];
@@ -74,6 +85,31 @@ export interface TurnStatus {
   /** Null unless the turn failed. */
   failure: string | null;
   sessionFile: string;
+}
+
+/** A wait as the supervisor recorded it. */
+export interface WaitStatus {
+  cause: WaitCause;
+  /** The failure of the turn that opened the wait. */
+  reason: string;
+  startedAt: Date;
+  /** The reset of the usage limit that the harness last announced as data. */
+  resetsAt: Date | null;
+  /** Null when none is planned: the wait has ended, or no supervisor runs. */
+  nextAttemptAt: Date | null;
+  /** Null for an open wait, as `endedAt`. */
+  endReason: WaitEndReason | null;
+  endedAt: Date | null;
+  /** Oldest first. */
+  attempts: AttemptStatus[];
+}
+
+export interface AttemptStatus {
+  kind: AttemptKind;
+  result: AttemptResult;
+  /** Null for an attempt that passed. */
+  reason: string | null;
+  attemptedAt: Date;
 }
 
 export interface RunStatus {
@@ -107,17 +143,15 @@ export async function showStatus(ctx: CommandContext, json: boolean): Promise<vo
 function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherStatus {
   const { id, startPath } = requireDispatcher(ctx, database);
   const session = findLastSession(database, id);
-  const pid = supervisorPid(ctx, id) ?? null;
-  const turns = listTurns(ctx, id, startPath);
-  // The end of the supervisor closes the session.
-  const running = pid !== null && session !== undefined && session.endReason === undefined;
+  const lastTurn = listTurns(ctx, id, startPath).at(0);
+  const wait = findLastWait(database, id);
   return {
     id,
     startPath,
-    supervisorPid: pid,
+    supervisorPid: supervisorPid(ctx, id) ?? null,
     session: session === undefined ? null : toSessionStatus(session),
-    lastTurn: turns.length === 0 ? null : toTurnStatus(turns[0]),
-    retry: (running ? awaitedRetry(turns, supervisorStart(ctx, id, pid)) : undefined) ?? null,
+    lastTurn: lastTurn === undefined ? null : toTurnStatus(lastTurn),
+    wait: wait === undefined ? null : toWaitStatus(wait, listAttempts(database, wait.id)),
     tickets: listLatestLoopRuns(database, id).map(toRunStatus),
     queuedRuns: listRunsInPhase(database, id, "queued").map(toRunStatus),
     runningRuns: listRunsInPhase(database, id, "running").map(toRunStatus),
@@ -143,27 +177,6 @@ function listTurns(ctx: CommandContext, dispatcherId: string, startPath: string)
   }
 }
 
-// The supervisor counts the failed turns from its start. Without its activity record, which is
-// best-effort, the turns of an earlier run count too.
-function supervisorStart(ctx: CommandContext, id: string, pid: number | null): string | undefined {
-  return listActivity(ctx.home).find(
-    (activity) => activity.pid === pid && activity.assistantId === id,
-  )?.startedAt;
-}
-
-/** The retry that the failed turns since the last success give. `turns` is newest first. */
-function awaitedRetry(turns: SessionRecord[], since: string | undefined): TurnRetry | undefined {
-  const own = turns
-    .map(({ frontmatter }) => frontmatter)
-    .filter(({ startedAt }) => since === undefined || startedAt >= since);
-  const firstOther = own.findIndex(({ status }) => status !== "failed");
-  const failures = (firstOther === -1 ? own : own.slice(0, firstOther)).reverse();
-  return retryAfter(
-    failures.map((turn) => toTurnFailure(turn, Date.parse(turn.endedAt ?? turn.startedAt))),
-    own.some(({ status }) => status === "succeeded"),
-  );
-}
-
 function toTurnStatus({ path, frontmatter }: SessionRecord): TurnStatus {
   const { status, startedAt, endedAt } = frontmatter;
   return {
@@ -172,6 +185,24 @@ function toTurnStatus({ path, frontmatter }: SessionRecord): TurnStatus {
     endedAt: endedAt === null ? null : new Date(endedAt),
     failure: status === "failed" ? describeFailure(readCompletion(path)) : null,
     sessionFile: path,
+  };
+}
+
+function toWaitStatus(wait: WaitRow, attempts: AttemptRow[]): WaitStatus {
+  return {
+    cause: wait.cause,
+    reason: wait.reason,
+    startedAt: wait.startedAt,
+    resetsAt: wait.resetsAt ?? null,
+    nextAttemptAt: wait.nextAttemptAt ?? null,
+    endReason: wait.endReason ?? null,
+    endedAt: wait.endedAt ?? null,
+    attempts: attempts.map(({ kind, result, reason, attemptedAt }) => ({
+      kind,
+      result,
+      reason: reason ?? null,
+      attemptedAt,
+    })),
   };
 }
 
@@ -209,13 +240,13 @@ function toEventStatus({ id, kind, body, createdAt }: EventRow): EventStatus {
 }
 
 function renderStatus(status: DispatcherStatus): string {
-  const { id, startPath, supervisorPid: pid, session, lastTurn, retry, messages } = status;
+  const { id, startPath, supervisorPid: pid, session, lastTurn, wait, messages } = status;
   const lines = [
     `Dispatcher ${id} of ${startPath}`,
     pid === null ? "Supervisor: not running" : `Supervisor: running, pid ${pid}`,
     `Session: ${session === null ? "none" : describeSession(session)}`,
     `Last turn: ${lastTurn === null ? "no record" : describeTurn(lastTurn)}`,
-    ...(retry === null ? [] : [`Retry: ${describeRetry(retry)}`]),
+    ...(wait === null ? [] : renderWait(wait)),
     ...section("Tickets", status.tickets.map(describeTicket)),
     ...section("Queued runs", status.queuedRuns.map(describeRun)),
     ...section("Running runs", status.runningRuns.map(describeRun)),
@@ -248,6 +279,37 @@ function describeTurn({ status, startedAt, endedAt, failure, sessionFile }: Turn
     ...(failure === null ? [] : [failure]),
     sessionFile,
   ].join(", ");
+}
+
+function renderWait(wait: WaitStatus): string[] {
+  const { attempts } = wait;
+  const shown = attempts.slice(-SHOWN_ATTEMPTS);
+  const title =
+    shown.length < attempts.length
+      ? `Attempts of the wait, the last ${shown.length} of ${attempts.length}`
+      : "Attempts of the wait";
+  return [
+    `${wait.endedAt === null ? "Wait" : "Last wait"}: ${describeWaitStatus(wait)}, after ${wait.reason}`,
+    ...section(title, shown.map(describeAttempt)),
+  ];
+}
+
+function describeWaitStatus(wait: WaitStatus): string {
+  const { cause, startedAt, endReason, endedAt, attempts } = wait;
+  if (endedAt === null) {
+    const resetsAt = wait.resetsAt ?? undefined;
+    const nextAttemptAt = wait.nextAttemptAt ?? undefined;
+    return describeWait({ cause, startedAt, resetsAt, nextAttemptAt }, attempts.length);
+  }
+  return [
+    `${cause === "usage_limit" ? "usage limit" : "retries"} from ${formatLocalTimestamp(startedAt)}`,
+    `to ${formatLocalTimestamp(endedAt)}, ended: ${endReason}`,
+  ].join(" ");
+}
+
+function describeAttempt({ kind, result, reason, attemptedAt }: AttemptStatus): string {
+  const outcome = `${formatLocalTimestamp(attemptedAt)} ${kind} ${result}`;
+  return reason === null ? outcome : `${outcome}, ${reason}`;
 }
 
 function describeTicket(run: RunStatus): string {
@@ -290,6 +352,9 @@ export async function sendMessage(ctx: CommandContext, message: string): Promise
       ctx.stdout.write(
         `No supervisor runs: the message waits for the next \`${ctx.form} dispatcher run\`.\n`,
       );
+      return;
     }
+    // The message may tell that the cause of a wait is repaired.
+    hastenWait(database, id, new Date(Date.now()));
   });
 }

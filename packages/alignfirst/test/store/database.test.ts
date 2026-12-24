@@ -48,6 +48,8 @@ describe("openStoreDatabase", () => {
           "dispatcher_session",
           "dispatcher_run",
           "dispatcher_event",
+          "dispatcher_wait",
+          "dispatcher_attempt",
           "feedback",
           "feedback_report",
         ]),

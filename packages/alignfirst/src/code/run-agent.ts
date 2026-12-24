@@ -75,10 +75,15 @@ export interface AuthenticationFailure {
 
 export interface RunResult {
   status: "succeeded" | "failed";
+  exitReason: RunExitReason;
+  // The reset that the harness announced for the usage limit of an `exitReason: usage_limit`.
+  limitResetsAt: string | null;
   authRequired: boolean;
   sessionId: string | null;
   result: string;
 }
+
+export type RunExitReason = Exclude<CompletionUpdate["exitReason"], "terminated">;
 
 export interface AgentProtocolState {
   sessionId?: string;
@@ -186,18 +191,20 @@ export async function runAgent(
     : selectResult(config, adapter, state, assessment, outcome, failed);
   // Durable identity belongs to the requested conversation, even when native validation fails.
   const sessionId = config.resume ?? assessment.sessionId ?? null;
+  const usageLimit = failed && !authRequired ? findUsageLimit(assessment, outcome) : undefined;
+  const failure = authRequired
+    ? "auth_required"
+    : usageLimit === undefined
+      ? "error"
+      : "usage_limit";
+  const exitReason = failed ? failure : assessment.wakeCapped === true ? "wake_cap" : "completed";
+  const limitResetsAt = usageLimit?.resetsAt?.toISOString() ?? null;
   if (config.sessionFilePath !== undefined) {
-    const usageLimit = failed && !authRequired ? findUsageLimit(assessment, outcome) : undefined;
-    const failure = authRequired
-      ? "auth_required"
-      : usageLimit === undefined
-        ? "error"
-        : "usage_limit";
     applyCompletion(config.sessionFilePath, {
       status: failed ? "failed" : "succeeded",
       endedAt: new Date().toISOString(),
-      exitReason: failed ? failure : assessment.wakeCapped === true ? "wake_cap" : "completed",
-      limitResetsAt: usageLimit?.resetsAt?.toISOString() ?? null,
+      exitReason,
+      limitResetsAt,
       sessionId,
       result: formatResults(state.earlierResults, result),
       contextTokens: assessment.contextTokens ?? null,
@@ -207,6 +214,8 @@ export async function runAgent(
   }
   return {
     status: failed ? "failed" : "succeeded",
+    exitReason,
+    limitResetsAt,
     authRequired,
     sessionId,
     result,

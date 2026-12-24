@@ -5,8 +5,9 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { CliError } from "../cli-error.js";
-import { runSupervisedAssistant } from "../code/code-cli.js";
+import { probeTurnLaunch, runSupervisedAssistant, type TurnProbe } from "../code/code-cli.js";
 import { readMachineId } from "../code/machine-id.js";
+import { asString, isRecord } from "../code/message-stream.js";
 import {
   currentSessionPath,
   type ReconciledSession,
@@ -22,7 +23,7 @@ import { readRun, readSession, type SessionRow } from "./dispatcher-store.js";
 export const CHILD_STOP_GRACE_MS = 20_000;
 // The terminal signals then reach the supervisor alone, which stops its children itself.
 const DETACH_CHILD = process.platform !== "win32";
-const MAX_STDERR_CHARACTERS = 8_000;
+const MAX_OUTPUT_CHARACTERS = 8_000;
 
 export interface SupervisedChild {
   /** Settles once the process has closed. It never rejects. */
@@ -33,6 +34,8 @@ export interface SupervisedChild {
 export interface ChildEnd {
   /** `128 + signal` after a termination. */
   exitCode: number;
+  /** The start of the child's stdout. */
+  stdout: string;
   /** The end of the child's stderr: the diagnostic of a launch that the engine refused. */
   stderr: string;
   /** Undefined for a refused launch, which leaves no session file. */
@@ -46,27 +49,41 @@ export interface TurnOptions {
   effort?: string;
 }
 
-export interface TurnLaunch {
+/** What a turn of a dispatcher session runs on. */
+export interface TurnTarget {
   /** The row of the dispatcher session. */
   sessionRowId: number;
-  message: string;
   options: TurnOptions;
+}
+
+export interface TurnLaunch extends TurnTarget {
+  message: string;
 }
 
 /** A turn: a run of the engine with the dispatcher role. */
 export function spawnTurn(
   ctx: CommandContext,
   startPath: string,
-  { sessionRowId, message, options }: TurnLaunch,
+  { message, ...target }: TurnLaunch,
 ): SupervisedChild {
+  return spawnChild(ctx, startPath, { args: ["__turn", ...targetArgs(target)], input: message });
+}
+
+/** A probe of the account that a turn would run on. `readProbe` gives what it found. */
+export function spawnProbe(
+  ctx: CommandContext,
+  startPath: string,
+  target: TurnTarget,
+): SupervisedChild {
+  return spawnChild(ctx, startPath, { args: ["__probe", ...targetArgs(target)] });
+}
+
+function targetArgs({ sessionRowId, options }: TurnTarget): string[] {
   const { profile, model, effort } = options;
   const flags = Object.entries({ profile, model, effort }).flatMap(([name, value]) =>
     value === undefined ? [] : [`--${name}=${value}`],
   );
-  return spawnChild(ctx, startPath, {
-    args: ["__turn", "--session", String(sessionRowId), ...flags],
-    input: message,
-  });
+  return ["--session", String(sessionRowId), ...flags];
 }
 
 /** A run of an assistant on a ticket. `onSessionFile` receives the absolute path that it prints. */
@@ -115,31 +132,32 @@ function observeEnd(
   child: ChildProcess,
   onSessionFile?: (path: string) => void,
 ): Promise<ChildEnd> {
-  let head = "";
+  let stdout = "";
   let sessionFile: string | undefined;
   let stderr = "";
   child.stdout?.setEncoding("utf8");
   child.stdout?.on("data", (chunk: string) => {
+    stdout = `${stdout}${chunk}`.slice(0, MAX_OUTPUT_CHARACTERS);
     if (sessionFile !== undefined) return;
-    head += chunk;
-    const printed = /^Session file: (.+)\n/m.exec(head)?.[1];
+    const printed = /^Session file: (.+)\n/m.exec(stdout)?.[1];
     if (printed === undefined) return;
     sessionFile = resolve(startPath, printed);
     onSessionFile?.(sessionFile);
   });
   child.stderr?.setEncoding("utf8");
   child.stderr?.on("data", (chunk: string) => {
-    stderr = `${stderr}${chunk}`.slice(-MAX_STDERR_CHARACTERS);
+    stderr = `${stderr}${chunk}`.slice(-MAX_OUTPUT_CHARACTERS);
   });
   return new Promise((settle) => {
     // Also emitted for a signal that could not be sent: the child then still runs.
     child.on("error", (error) => {
       if (child.pid === undefined)
-        settle({ exitCode: 1, stderr: error.message, session: undefined });
+        settle({ exitCode: 1, stdout, stderr: error.message, session: undefined });
     });
     child.on("close", (code, signal) => {
       settle({
         exitCode: code ?? (signal === null ? 1 : 128 + constants.signals[signal]),
+        stdout,
         stderr,
         session: sessionFile === undefined ? undefined : readChildSession(ctx.home, sessionFile),
       });
@@ -157,8 +175,58 @@ export function readChildSession(home: string, sessionFile: string): ReconciledS
   }
 }
 
+/** What a probe printed. Undefined when it ended before it could tell. */
+export function readProbe({ stdout }: ChildEnd): TurnProbe | undefined {
+  let printed: unknown;
+  try {
+    printed = JSON.parse(stdout);
+  } catch {
+    return;
+  }
+  if (!isRecord(printed)) return;
+  const exitReason = asString(printed.exitReason);
+  if (exitReason === undefined) return;
+  return {
+    exitReason,
+    limit: asString(printed.limit),
+    limitResetsAt: asString(printed.limitResetsAt),
+  };
+}
+
 /** `dispatcher __turn`: the message of the turn comes on stdin. */
 export async function runTurnChild(ctx: CommandContext, args: string[]): Promise<number> {
+  const { session, options } = await readTurnTarget(ctx, args);
+  return runSupervisedAssistant(
+    ctx,
+    {
+      ...options,
+      resume: session.sessionId,
+      noTicket: false,
+      message: await readInput(ctx),
+      quiet: true,
+    },
+    { dispatcherId: session.dispatcherId, turn: true },
+  );
+}
+
+/** `dispatcher __probe`: prints what it found as one JSON line. */
+export async function runProbeChild(ctx: CommandContext, args: string[]): Promise<number> {
+  const { session, options } = await readTurnTarget(ctx, args);
+  const probe = await probeTurnLaunch(
+    ctx,
+    { ...options, resume: session.sessionId, noTicket: false },
+    { dispatcherId: session.dispatcherId, turn: true },
+  );
+  ctx.stdout.write(`${JSON.stringify(probe)}\n`);
+  return probe.exitReason === "completed" ? 0 : 1;
+}
+
+interface StoredTurnTarget {
+  session: SessionRow;
+  options: TurnOptions;
+}
+
+async function readTurnTarget(ctx: CommandContext, args: string[]): Promise<StoredTurnTarget> {
   const { values } = parseArgs({
     args,
     options: {
@@ -171,17 +239,7 @@ export async function runTurnChild(ctx: CommandContext, args: string[]): Promise
   });
   const { session: rowId, ...options } = values;
   const session = await withStoreDatabase(ctx.home, (database) => requireSession(database, rowId));
-  return runSupervisedAssistant(
-    ctx,
-    {
-      ...options,
-      resume: session.sessionId,
-      noTicket: false,
-      message: await readInput(ctx),
-      quiet: true,
-    },
-    { dispatcherId: session.dispatcherId, turn: true },
-  );
+  return { session, options };
 }
 
 // `--message-file -` reads stdin at once, and fails when the message has not arrived in full.

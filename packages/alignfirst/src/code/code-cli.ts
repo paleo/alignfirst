@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -43,6 +44,7 @@ import {
 import { showModels } from "./models-cli.js";
 import { renderAuthenticationFailure, renderLoginInstructions } from "./login.js";
 import { describeNativeStorage, modelDiscoveryContext, nativeContext } from "./native-context.js";
+import { runOneShotAgent } from "./one-shot.js";
 import { buildPrompt, PROTOCOLS } from "./prompt.js";
 import { type QuotaReader, readQuota } from "./quota.js";
 import { showQuota } from "./quota-cli.js";
@@ -61,6 +63,7 @@ import {
   type SessionRecord,
   sessionDirsOf,
 } from "./session-file.js";
+import { quoteUsageLimit } from "./usage-limit.js";
 
 // Distinct from 1 (ordinary run failure) so a script can branch on an auth failure that needs an
 // operator re-login rather than a retry.
@@ -107,6 +110,9 @@ const CONTEXT_COMPANION_ITEMS: readonly ItemName[] = [
 ];
 
 const ASSISTANT_MESSAGE_ERROR = "Error: --message or --message-file is required.";
+const PROBE_PROMPT = "hey";
+// A probe that hangs would hold the wait for a usage limit.
+const PROBE_TIMEOUT_MS = 5 * 60_000;
 const TICKET_PATH_ERROR =
   "Error: --ticket must be a single path segment " +
   "(letters, digits, '.', '-', '_'); no path separators or '..'.";
@@ -444,6 +450,44 @@ function assistantContextAt(ctx: CommandContext, cwd: string): RoleContext {
     layout: undefined,
     configSelection: undefined,
     projectConfig: undefined,
+  };
+}
+
+/** What a probe found: the exit reason of its run, and the usage limit that refused it, if any. */
+export interface TurnProbe {
+  exitReason: string;
+  /** The sentence of the usage limit, and nothing else of the error. */
+  limit?: string;
+  /** The reset that the harness announced as data, as an ISO date. */
+  limitResetsAt?: string;
+}
+
+/**
+ * Probes the account that a turn of the dispatcher would run on. One prompt goes to the same
+ * harness, profile and model, from a directory without a project: the run has no tool, no role in
+ * its prompt and no session file. `args` are those of the turn.
+ */
+export async function probeTurnLaunch(
+  ctx: CommandContext,
+  args: SessionArgs,
+  supervised: SupervisedLaunch,
+): Promise<TurnProbe> {
+  const launch = { ...args, message: PROBE_PROMPT };
+  const { code, resumed } = prepareLaunch({ ...ctx, role: "assistant" }, launch, supervised);
+  const result = await runOneShotAgent(ctx, {
+    cwd: tmpdir(),
+    prompt: PROBE_PROMPT,
+    profile: { code, model: selectModel(args, code, resumed?.previous) },
+    signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+  });
+  const { exitReason, limitResetsAt } = result;
+  if (result.authRequired) {
+    ctx.stderr.write(`${renderAuthenticationFailure(code, ctx.cwd).instructions}\n`);
+  }
+  return {
+    exitReason,
+    limit: quoteUsageLimit(result.result),
+    limitResetsAt: limitResetsAt ?? undefined,
   };
 }
 
