@@ -162,6 +162,8 @@ The assistants record what surprised them in AlignFirst, in a project's setup or
 
 `{{CMD}} doctor` prints the number of pending entries, and `{{CMD}} feedback list` the entries. Once an issue exists, `{{CMD}} feedback mark-escalated <id> --issue <url>` records it. The user closes an entry that will not be fixed with `{{CMD}} feedback dismiss <id> --reason "..."`.
 
+Each report names its project with `--project <path>`, since a session may work on another project than the one it runs in. An entry belongs to the project of its first report, which wrote its title and message. A dispatcher session reads the entries of its start place alone, so the issue it creates carries no text recorded for another project. A dispatcher that covers several projects leaves the feedback of the others pending.
+
 ### Accounts of watched platforms
 
 A watch polls GitHub, GitLab or Linear later, from the process that runs `watch next` or `dispatcher run`, with the account that is active then. When the developer uses several accounts or workspaces, write one launcher per account. The launcher of a project's tracker goes in `tracker.cli` (`{{CMD}} setup guide assistant-project`), and the assistant instructions name the others, such as "For the repositories of `acme`, pass `--cli gh-acme` to `watch add`." A launcher is an executable on the `PATH` of every such process, or an absolute path, and takes no arguments of its own.

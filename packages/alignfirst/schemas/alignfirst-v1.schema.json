@@ -121,7 +121,7 @@
           "pattern": "\\S"
         },
         "feedbackIssue": {
-          "description": "Where the dispatcher creates the issue of the pending feedback. Without this property, it escalates nothing.",
+          "description": "Where the dispatcher creates the issue of the pending feedback of its start place. Without this property, it escalates nothing.",
           "type": "string",
           "pattern": "\\S"
         },

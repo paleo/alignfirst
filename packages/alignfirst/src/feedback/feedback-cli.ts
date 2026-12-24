@@ -1,12 +1,17 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { dispatcherSessionId } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { requireDispatcher } from "../dispatcher/start-place.js";
 import { findMainWorktree } from "../git.js";
 import { readMessageInput } from "../message-input.js";
 import { parseBareCommandArgs, parseCommandArgs } from "../parse-args.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { withStoreDatabase } from "../store/database.js";
+import type { SqliteDatabase } from "../store/sqlite.js";
 import {
   addFeedback,
   addFeedbackReport,
@@ -52,9 +57,9 @@ export async function runFeedback(ctx: CommandContext, args: string[]): Promise<
 
 function feedbackUsage(form: string): string {
   return `Usage:
-  ${form} feedback add --about <${FEEDBACK_ABOUTS.join("|")}> --title "..."
-                      (--message "..." | --message-file <path|->) [--ticket <id>]
-  ${form} feedback add --same-as <id> [--ticket <id>]
+  ${form} feedback add --project <path> --about <${FEEDBACK_ABOUTS.join("|")}>
+                      --title "..." (--message "..." | --message-file <path|->) [--ticket <id>]
+  ${form} feedback add --project <path> --same-as <id> [--ticket <id>]
   ${form} feedback list [--pending] [--json]
   ${form} feedback show <id>
   ${form} feedback mark-escalated <id>... --issue <url>
@@ -70,6 +75,14 @@ list prints the entries of the three states, or the pending ones.
 show prints an entry, its reports and its message.
 mark-escalated records the issue that now carries the entries. It creates no issue.
 dismiss closes entries that will not be fixed, on the user's decision.
+
+--project names the project that a report comes from, by a path inside it: the project of the work
+that met the surprise. The working directory never gives it. A path outside any repository records
+no project.
+
+An entry belongs to the project of its first report, which wrote its title and message. In a
+dispatcher session, list and show serve the entries of its start place alone, and show gives only
+the date of a report from elsewhere.
 `;
 }
 
@@ -83,6 +96,7 @@ async function addCommand(ctx: CommandContext, args: string[], usage: string): P
         message: { type: "string", short: "m" },
         "message-file": { type: "string" },
         "same-as": { type: "string" },
+        project: { type: "string" },
         ticket: { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -93,17 +107,15 @@ async function addCommand(ctx: CommandContext, args: string[], usage: string): P
     ctx.stdout.write(usage);
     return 0;
   }
-  const ticket = nonBlank(values.ticket, "--ticket");
+  const origin = originOf(ctx, values.project, nonBlank(values.ticket, "--ticket"));
   if (values["same-as"] !== undefined) {
     assertReportOptions(values);
     const id = parseId(values["same-as"]);
-    const origin = originOf(ctx, ticket);
     await withStoreDatabase(ctx.home, (database) => addFeedbackReport(database, id, origin));
     ctx.stdout.write(`Report added to feedback ${id}.\n`);
     return 0;
   }
   const entry = parseNewFeedback(ctx, values);
-  const origin = originOf(ctx, ticket);
   const id = await withStoreDatabase(ctx.home, (database) => addFeedback(database, entry, origin));
   ctx.stdout.write(`Feedback ${id} added.\n`);
   return 0;
@@ -148,8 +160,22 @@ function parseId(value: string): number {
   throw new CliError(`Error: "${value}" is not a feedback ID: a positive integer.`);
 }
 
-function originOf(ctx: CommandContext, ticket: string | undefined): FeedbackOrigin {
-  return { project: findMainWorktree(ctx.cwd), ticket };
+// A session may work on another project than the one it runs in: the report names its project.
+function originOf(
+  ctx: CommandContext,
+  project: string | undefined,
+  ticket: string | undefined,
+): FeedbackOrigin {
+  const named = nonBlank(project, "--project");
+  if (named === undefined) {
+    throw new CliError(
+      "Error: --project is required: a path in the project that the report comes from. " +
+        "The working directory does not give it.",
+    );
+  }
+  const path = resolve(ctx.cwd, named);
+  if (!existsSync(path)) throw new CliError(`Error: --project names no directory: ${path}.`);
+  return { project: findMainWorktree(path), ticket };
 }
 
 async function listCommand(ctx: CommandContext, args: string[], usage: string): Promise<number> {
@@ -169,10 +195,19 @@ async function listCommand(ctx: CommandContext, args: string[], usage: string): 
     return 0;
   }
   const entries = await withStoreDatabase(ctx.home, (database) =>
-    listFeedback(database, values.pending),
+    listFeedback(database, { pendingOnly: values.pending, project: readerProject(ctx, database) }),
   );
   ctx.stdout.write(values.json ? renderJson(entries) : renderEntries(entries));
   return 0;
+}
+
+/**
+ * The start place of a dispatcher session, which reads its entries alone: the issue it creates
+ * carries no text recorded for another project. Any other caller reads every entry.
+ */
+function readerProject(ctx: CommandContext, database: SqliteDatabase): string | undefined {
+  if (dispatcherSessionId(ctx.env) === undefined) return;
+  return requireDispatcher(ctx, database).startPath;
 }
 
 function renderJson(entries: FeedbackEntry[]): string {
@@ -225,10 +260,19 @@ async function showCommand(ctx: CommandContext, args: string[], usage: string): 
   }
   if (positionals.length !== 1) throw new CliError("Error: show takes exactly one feedback ID.");
   const id = parseId(positionals[0]);
-  const detail = await withStoreDatabase(ctx.home, (database) => readFeedback(database, id));
-  if (detail === undefined) throw new CliError(`Error: no feedback entry ${id}.`);
+  const detail = await withStoreDatabase(ctx.home, (database) => readEntry(ctx, database, id));
   ctx.stdout.write(renderDetail(detail));
   return 0;
+}
+
+function readEntry(ctx: CommandContext, database: SqliteDatabase, id: number): FeedbackDetail {
+  const project = readerProject(ctx, database);
+  const detail = readFeedback(database, id, project);
+  if (detail !== undefined) return detail;
+  if (project === undefined) throw new CliError(`Error: no feedback entry ${id}.`);
+  throw new CliError(
+    `Error: no feedback entry ${id} of ${project}. A dispatcher reads the entries of its start place alone.`,
+  );
 }
 
 function renderDetail(detail: FeedbackDetail): string {

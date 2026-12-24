@@ -8,7 +8,9 @@ const RETENTION = "-90 days";
 
 const ENTRY_COLUMNS =
   "id, about, title, body, state, resolution, created_at, " +
-  "(SELECT COUNT(*) FROM feedback_report WHERE feedback_id = feedback.id) AS reports";
+  "(SELECT COUNT(*) FROM feedback_report WHERE feedback_id = feedback.id) AS reports, " +
+  "(SELECT project FROM feedback_report WHERE feedback_id = feedback.id ORDER BY id LIMIT 1) " +
+  "AS project";
 
 export type FeedbackAbout = (typeof FEEDBACK_ABOUTS)[number];
 export type FeedbackState = (typeof FEEDBACK_STATES)[number];
@@ -21,6 +23,8 @@ export interface FeedbackEntry {
   // The issue of an escalated entry, or the reason of a dismissed one.
   resolution?: string;
   reports: number;
+  // Where the first report comes from: it wrote the title and the body, so the entry belongs there.
+  project?: string;
   createdAt: Date;
 }
 
@@ -105,11 +109,21 @@ function assertEntriesExist(database: SqliteDatabase, ids: readonly number[]): v
   throw new Error(`Error: no feedback entry ${unknown.join(", ")}. Nothing was changed.`);
 }
 
-export function listFeedback(database: SqliteDatabase, pendingOnly: boolean): FeedbackEntry[] {
+export interface FeedbackSelection {
+  pendingOnly: boolean;
+  /** Keeps the entries of this project alone. */
+  project?: string;
+}
+
+export function listFeedback(
+  database: SqliteDatabase,
+  { pendingOnly, project }: FeedbackSelection,
+): FeedbackEntry[] {
   const filter = pendingOnly ? "WHERE state = 'pending' " : "";
   return database
     .all(`SELECT ${ENTRY_COLUMNS} FROM feedback ${filter}ORDER BY about, id`)
-    .map(toFeedbackEntry);
+    .map(toFeedbackEntry)
+    .filter((entry) => project === undefined || entry.project === project);
 }
 
 function toFeedbackEntry(row: Record<string, unknown>): FeedbackEntry {
@@ -125,7 +139,16 @@ function toFeedbackEntry(row: Record<string, unknown>): FeedbackEntry {
   ) {
     throw new Error(`Error: the feedback entry ${id} is unreadable.`);
   }
-  return { id, about, title, state, resolution: optionalText(resolution), reports, createdAt };
+  return {
+    id,
+    about,
+    title,
+    state,
+    resolution: optionalText(resolution),
+    reports,
+    project: optionalText(row.project),
+    createdAt,
+  };
 }
 
 function isFeedbackState(value: unknown): value is FeedbackState {
@@ -136,9 +159,16 @@ function optionalText(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-export function readFeedback(database: SqliteDatabase, id: number): FeedbackDetail | undefined {
+/** With a project, reads an entry of that project alone, and only the date of its other reports. */
+export function readFeedback(
+  database: SqliteDatabase,
+  id: number,
+  project?: string,
+): FeedbackDetail | undefined {
   const row = database.get(`SELECT ${ENTRY_COLUMNS} FROM feedback WHERE id = ?`, id);
   if (row === undefined) return;
+  const entry = toFeedbackEntry(row);
+  if (project !== undefined && entry.project !== project) return;
   const origins = database
     .all(
       "SELECT project, ticket, created_at FROM feedback_report WHERE feedback_id = ? ORDER BY id",
@@ -150,8 +180,13 @@ export function readFeedback(database: SqliteDatabase, id: number): FeedbackDeta
         ticket: optionalText(report.ticket),
         createdAt: parseStoreTimestamp(report.created_at),
       }),
+    )
+    .map((origin) =>
+      project === undefined || origin.project === project
+        ? origin
+        : { createdAt: origin.createdAt },
     );
-  return { ...toFeedbackEntry(row), body: String(row.body), origins };
+  return { ...entry, body: String(row.body), origins };
 }
 
 /** Closes entries, whatever their current state; an unknown ID leaves all of them unchanged. */

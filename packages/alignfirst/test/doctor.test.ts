@@ -101,7 +101,8 @@ describe("doctor command", () => {
 
   it("reports the number of pending feedback entries, when there is one", async () => {
     const home = temp();
-    const add = ["feedback", "add", "--about", "machine", "--title", "Odd", "-m", "Details."];
+    const entry = ["--about", "machine", "--title", "Odd", "-m", "Details."];
+    const add = ["feedback", "add", "--project", home, ...entry];
     expect((await runMain(add, { cwd: home, home })).code).toBe(0);
     const pending = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
     expect(lineOf(pending.stdout, "] Feedback:")).toMatch(/^\[ok\] Feedback: 1\b/);

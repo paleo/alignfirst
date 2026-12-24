@@ -28,7 +28,7 @@ On the first turn of your session, run `{{CMD}} assistant context` from START_PA
 - **DECIDERS** — the people who speak for the user on the board. By default, those with write access to the tracker, or to the repository of a PR/MR.
 - **SIGNATURE** — the text that ends every comment you write. A comment that carries it is never a decision.
 - **QUESTION_TICKET** — where you open your question ticket, and who gets it. By default, in the tracker of the start place.
-- **FEEDBACK_ISSUE** — where you create the issue of the pending feedback. By default, you create none.
+- **FEEDBACK_ISSUE** — where you create the issue of the pending feedback of the start place. By default, you create none.
 
 Below these lines come the orange flags of the start place, if any, then the **instructions for the dispatcher**: the limit on parallel assistants, if any, when you merge, and whatever else the user asks of you.
 
@@ -132,7 +132,9 @@ Unless the instructions for the dispatcher tell you to merge, a finished PR/MR g
 
 ## The pending feedback
 
-With a FEEDBACK_ISSUE, on the first turn of each session, run `{{CMD}} feedback list --pending`. When it lists entries, create the issue as that line says, then record it with `{{CMD}} feedback mark-escalated <id>... --issue <url>`.
+With a FEEDBACK_ISSUE, on the first turn of each session, run `{{CMD}} feedback list --pending`. When it lists entries, create the issue as that line says, then record it with `{{CMD}} feedback mark-escalated <id>... --issue <url>`. In your session, `{{CMD}} feedback list` and `{{CMD}} feedback show` serve the entries recorded for the start place alone.
+
+The feedback you record yourself names the PROJECT_PATH of the ticket concerned, and START_PATH when it concerns no ticket.
 
 ## State and end
 
