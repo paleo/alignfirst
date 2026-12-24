@@ -8,7 +8,7 @@ read_when:
 
 # Watch Architecture
 
-A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
+A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. The watches of a dispatcher are polled by [its supervisor](assistant-runs.md#the-dispatcher-supervisor) instead. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
 
 ## Source Structure
 
@@ -17,7 +17,7 @@ Paths are relative to `packages/alignfirst`.
 | Path | Responsibility |
 | --- | --- |
 | `src/watch/watch-cli.ts` | The `watch` group: arguments, owner, `add`, `list`, `remove`, `--guide`. |
-| `src/watch/watch-next.ts` | The `watch next` loop. |
+| `src/watch/watch-next.ts` | The `watch next` loop, and the round it shares with the dispatcher supervisor. |
 | `src/watch/watch-store.ts` | The records, and the lock path of `watch next`. |
 | `src/watch/events.ts` | The readings, the snapshots, and their comparison into events. |
 | `src/watch/judge.ts` | The judge of a command watch: its profile, its prompt, its verdict. |
@@ -80,6 +80,8 @@ flowchart TD
 ```
 
 Events stay pending until the output has accepted them. A call killed between the two writes, or whose output fails, leaves them in the records. The next call prints them in its first round.
+
+The dispatcher supervisor holds the same lock and runs the same rounds, for as long as it lives. Its delivery differs: `takePendingEvents` passes the events to the assistant store, then clears them. They wait there for the next turn.
 
 The `--timeout` deadline and a termination signal abort the running polls alike. They kill a source's process group and a judge's agent. An aborted poll writes nothing.
 

@@ -89,6 +89,8 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 }
 ```
 
+`{{CMD}} dispatcher run`, run in the start place, starts the dispatcher and supervises it in the foreground. `{{CMD}} dispatcher stop` stops it, `status` shows its state, and `send` gives it a message.
+
 No property is required: an empty section lets a dispatcher start. Without the section, none starts. Every string and item is non-blank, and unknown properties are rejected.
 
 | Property | Type | Default | Meaning |
@@ -108,7 +110,7 @@ No property is required: an empty section lets a dispatcher start. Without the s
 
 Each ticket in progress runs its own assistant and coding agents on the machine. When writing the section, recommend that the user set `maxParallelAssistants`, and write `2` when the user gives no value.
 
-A non-interactive assistant is started by `{{CMD}} assistant new`, and nobody answers during its run. It leaves its questions in its report. The dispatcher asks them on the ticket board, as `questionChannel` says.
+Nobody answers a non-interactive assistant during its run. It leaves its questions in its report. The dispatcher asks them on the ticket board, as `questionChannel` says.
 
 `{{CMD}} assistant context` prints the section to a dispatcher session and to a caller outside any harness:
 

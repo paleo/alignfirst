@@ -69,7 +69,7 @@ The `alignfirst` CLI provides the AlignFirst workflows. See [the CLI README](pac
 
 ## AlignFirst Assistant
 
-The AlignFirst Assistant runs in Claude Code, Codex, Pi, Antigravity, Grok Build or OpenClaw. You talk to the assistant, and it delegates coding to an AI agent through the AlignFirst protocols. It runs through the `alignfirst` CLI. See [the AlignFirst Assistant](packages/alignfirst/README.md#alignfirst-assistant).
+The AlignFirst Assistant runs in Claude Code, Codex, Pi, Antigravity, Grok Build or OpenClaw. You talk to the assistant, and it delegates coding to an AI agent through the AlignFirst protocols. It runs through the `alignfirst` CLI. To hand several tickets to assistants, start a dispatcher in the project with `alignfirst dispatcher run`. See [the AlignFirst Assistant](packages/alignfirst/README.md#alignfirst-assistant).
 
 ### AlignFirst Assistant for OpenClaw
 

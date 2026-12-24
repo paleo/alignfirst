@@ -1,0 +1,234 @@
+import { installedCliCommand } from "@alignfirst/workspace";
+import { type ChildProcess, spawn } from "node:child_process";
+import { constants } from "node:os";
+import { resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+import { CliError } from "../cli-error.js";
+import { runSupervisedAssistant } from "../code/code-cli.js";
+import { readMachineId } from "../code/machine-id.js";
+import {
+  currentSessionPath,
+  type ReconciledSession,
+  reconcileSessionFile,
+} from "../code/session-file.js";
+import type { CommandContext } from "../context.js";
+import { installedCliInvocation } from "../installed-cli.js";
+import { openStoreDatabase } from "../store/database.js";
+import type { SqliteDatabase } from "../store/sqlite.js";
+import { readRun, readSession, type SessionRow } from "./dispatcher-store.js";
+
+/** Exceeds the grace that a run of the engine gives its agent. */
+export const CHILD_STOP_GRACE_MS = 20_000;
+// The terminal signals then reach the supervisor alone, which stops its children itself.
+const DETACH_CHILD = process.platform !== "win32";
+const MAX_STDERR_CHARACTERS = 8_000;
+
+export interface SupervisedChild {
+  /** Settles once the process has closed. It never rejects. */
+  ended: Promise<ChildEnd>;
+  signal(name: NodeJS.Signals): void;
+}
+
+export interface ChildEnd {
+  /** `128 + signal` after a termination. */
+  exitCode: number;
+  /** The end of the child's stderr: the diagnostic of a launch that the engine refused. */
+  stderr: string;
+  /** Undefined for a refused launch, which leaves no session file. */
+  session: ReconciledSession | undefined;
+}
+
+/** The options of `dispatcher run` that select what a new dispatcher session runs on. */
+export interface TurnOptions {
+  profile?: string;
+  model?: string;
+  effort?: string;
+}
+
+export interface TurnLaunch {
+  /** The row of the dispatcher session. */
+  sessionRowId: number;
+  message: string;
+  options: TurnOptions;
+}
+
+/** A turn: a run of the engine with the dispatcher role. */
+export function spawnTurn(
+  ctx: CommandContext,
+  startPath: string,
+  { sessionRowId, message, options }: TurnLaunch,
+): SupervisedChild {
+  const { profile, model, effort } = options;
+  const flags = Object.entries({ profile, model, effort }).flatMap(([name, value]) =>
+    value === undefined ? [] : [`--${name}=${value}`],
+  );
+  return spawnChild(ctx, startPath, {
+    args: ["__turn", "--session", String(sessionRowId), ...flags],
+    input: message,
+  });
+}
+
+/** A run of an assistant on a ticket. `onSessionFile` receives the absolute path that it prints. */
+export function spawnAssistantRun(
+  ctx: CommandContext,
+  startPath: string,
+  runId: number,
+  onSessionFile: (path: string) => void,
+): SupervisedChild {
+  return spawnChild(ctx, startPath, {
+    args: ["__assistant", "--run", String(runId)],
+    onSessionFile,
+  });
+}
+
+interface ChildLaunch {
+  args: string[];
+  /** Written to stdin. */
+  input?: string;
+  onSessionFile?: (path: string) => void;
+}
+
+function spawnChild(ctx: CommandContext, startPath: string, launch: ChildLaunch): SupervisedChild {
+  const { input } = launch;
+  const command = installedCliCommand(installedCliInvocation(ctx), ["dispatcher", ...launch.args]);
+  const child = spawn(command.executable, command.args, {
+    cwd: startPath,
+    env: ctx.env,
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    detached: DETACH_CHILD,
+  });
+  // A child that a check refuses exits before it reads its input: its exit tells why.
+  child.stdin?.on("error", () => {});
+  child.stdin?.end(input);
+  return {
+    ended: observeEnd(ctx, startPath, child, launch.onSessionFile),
+    signal: (name) => {
+      child.kill(name);
+    },
+  };
+}
+
+function observeEnd(
+  ctx: CommandContext,
+  startPath: string,
+  child: ChildProcess,
+  onSessionFile?: (path: string) => void,
+): Promise<ChildEnd> {
+  let head = "";
+  let sessionFile: string | undefined;
+  let stderr = "";
+  child.stdout?.setEncoding("utf8");
+  child.stdout?.on("data", (chunk: string) => {
+    if (sessionFile !== undefined) return;
+    head += chunk;
+    const printed = /^Session file: (.+)\n/m.exec(head)?.[1];
+    if (printed === undefined) return;
+    sessionFile = resolve(startPath, printed);
+    onSessionFile?.(sessionFile);
+  });
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (chunk: string) => {
+    stderr = `${stderr}${chunk}`.slice(-MAX_STDERR_CHARACTERS);
+  });
+  return new Promise((settle) => {
+    // Also emitted for a signal that could not be sent: the child then still runs.
+    child.on("error", (error) => {
+      if (child.pid === undefined)
+        settle({ exitCode: 1, stderr: error.message, session: undefined });
+    });
+    child.on("close", (code, signal) => {
+      settle({
+        exitCode: code ?? (signal === null ? 1 : 128 + constants.signals[signal]),
+        stderr,
+        session: sessionFile === undefined ? undefined : readChildSession(ctx.home, sessionFile),
+      });
+    });
+  });
+}
+
+/** The record of a child from the path it printed, sealed when its process is gone. */
+export function readChildSession(home: string, sessionFile: string): ReconciledSession | undefined {
+  try {
+    return reconcileSessionFile(currentSessionPath(sessionFile), readMachineId(home));
+  } catch {
+    // Removed or edited by hand.
+    return;
+  }
+}
+
+/** `dispatcher __turn`: the message of the turn comes on stdin. */
+export async function runTurnChild(ctx: CommandContext, args: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      session: { type: "string" },
+      profile: { type: "string" },
+      model: { type: "string" },
+      effort: { type: "string" },
+    },
+    strict: true,
+  });
+  const { session: rowId, ...options } = values;
+  const session = await readRows(ctx, (database) => requireSession(database, rowId));
+  return runSupervisedAssistant(
+    ctx,
+    {
+      ...options,
+      resume: session.sessionId,
+      noTicket: false,
+      message: await readInput(ctx),
+      quiet: true,
+    },
+    { dispatcherId: session.dispatcherId, turn: true },
+  );
+}
+
+// `--message-file -` reads stdin at once, and fails when the message has not arrived in full.
+async function readInput(ctx: CommandContext): Promise<string> {
+  ctx.stdin.setEncoding("utf8");
+  let text = "";
+  for await (const chunk of ctx.stdin) text += chunk;
+  return text;
+}
+
+/** `dispatcher __assistant`: the run is described by its row. */
+export async function runAssistantChild(ctx: CommandContext, args: string[]): Promise<number> {
+  const { values } = parseArgs({ args, options: { run: { type: "string" } }, strict: true });
+  const { run, session } = await readRows(ctx, (database) => {
+    const found = readRun(database, Number(values.run));
+    if (found === undefined) throw new CliError(`Error: the store holds no run ${values.run}.`);
+    return { run: found, session: requireSession(database, found.dispatcherSessionId) };
+  });
+  const { model, effort, meta, resumed } = run;
+  return runSupervisedAssistant(
+    ctx,
+    {
+      ...(resumed
+        ? { resume: run.assistantSessionId, profile: run.profile }
+        : { ticket: run.ticket, profile: run.profile ?? session.profile }),
+      model,
+      effort,
+      meta,
+      noTicket: false,
+      message: run.prompt,
+      quiet: true,
+    },
+    { dispatcherId: session.dispatcherId, turn: false },
+  );
+}
+
+async function readRows<T>(ctx: CommandContext, read: (database: SqliteDatabase) => T): Promise<T> {
+  const database = await openStoreDatabase(ctx.home);
+  try {
+    return read(database);
+  } finally {
+    database.close();
+  }
+}
+
+function requireSession(database: SqliteDatabase, id: number | string | undefined): SessionRow {
+  const session = readSession(database, Number(id));
+  if (session !== undefined) return session;
+  throw new CliError(`Error: the store holds no dispatcher session ${id}.`);
+}

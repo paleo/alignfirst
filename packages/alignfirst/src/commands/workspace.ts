@@ -32,10 +32,10 @@ import {
 import { git, canonicalPath } from "@alignfirst/workspace/git";
 import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { installedCliInvocation } from "../installed-cli.js";
 import { legacyRuntimeWarning } from "../legacy-runtime.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import { resolveProjectConfig } from "../project-config.js";
@@ -264,10 +264,7 @@ function workspaceOperation(
     env: ctx.env,
     output,
     commands: ctx.workspaceCommands ?? defaultCommands,
-    invocation: ctx.workspaceInvocation ?? {
-      executable: process.execPath,
-      entryPoint: fileURLToPath(new URL("../../bin/alignfirst.mjs", import.meta.url)),
-    },
+    invocation: installedCliInvocation(ctx),
     host: alignfirstWorkspaceHost(ctx, output, signal),
   };
 }

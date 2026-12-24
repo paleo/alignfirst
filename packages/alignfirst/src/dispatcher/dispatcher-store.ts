@@ -48,6 +48,9 @@ export interface RunRow {
   resumed: boolean;
   prompt: string;
   profile: string | undefined;
+  model: string | undefined;
+  effort: string | undefined;
+  meta: string | undefined;
   phase: RunPhase;
   outcome: RunOutcome | undefined;
   // Absolute, as the child printed it: `completedSessionPath` gives the path of an ended run.
@@ -199,6 +202,9 @@ export interface NewRun {
   ticket: string;
   prompt: string;
   profile?: string;
+  model?: string;
+  effort?: string;
+  meta?: string;
   /** The session to resume. Absent for a new assistant. */
   resume?: string;
 }
@@ -207,13 +213,16 @@ export interface NewRun {
 export function queueRun(database: SqliteDatabase, run: NewRun): number {
   return database.run(
     "INSERT INTO dispatcher_run (dispatcher_session_id, ticket, assistant_session_id, resumed, " +
-      "prompt, profile, phase) VALUES (?, ?, ?, ?, ?, ?, 'queued')",
+      "prompt, profile, model, effort, meta, phase) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued')",
     run.dispatcherSessionId,
     run.ticket,
     run.resume ?? null,
     run.resume === undefined ? 0 : 1,
     run.prompt,
     run.profile ?? null,
+    run.model ?? null,
+    run.effort ?? null,
+    run.meta ?? null,
   ).lastInsertRowid;
 }
 
@@ -395,6 +404,9 @@ function toRunRow(row: StoreRow): RunRow {
     resumed: integer(row, "resumed") === 1,
     prompt: text(row, "prompt"),
     profile: optional(row, "profile", text),
+    model: optional(row, "model", text),
+    effort: optional(row, "effort", text),
+    meta: optional(row, "meta", text),
     phase: oneOf(RUN_PHASES)(row, "phase"),
     outcome: optional(row, "outcome", oneOf(RUN_OUTCOMES)),
     sessionFile: optional(row, "session_file", text),

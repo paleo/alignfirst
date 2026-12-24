@@ -105,6 +105,11 @@ export function completedSessionPath(sessionFilePath: string): string {
   return `${sessionFilePath.slice(0, -RUNNING_SUFFIX.length)}.md`;
 }
 
+/** The path of a record that may have been renamed since `path` was printed: its run has ended. */
+export function currentSessionPath(path: string): string {
+  return existsSync(path) ? path : completedSessionPath(path);
+}
+
 function claimSessionFile(path: string, frontmatter: SessionFrontmatter): void {
   writeFileSync(path, `${serializeFrontmatter(frontmatter)}\n`, { flag: "wx" });
 }

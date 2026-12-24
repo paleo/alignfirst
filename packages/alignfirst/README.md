@@ -125,7 +125,9 @@ A session started on a ticket branch works on that ticket in place. Started on `
 
 The assistant waits on a ticket, a pull request or its CI through a watch, which wakes it when something changes.
 
-In a coding agent, a session can also act as a dispatcher. Ask it to dispatch a list of tickets, the children of an epic or the ready tickets of the tracker: it starts one assistant per ticket, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation. The dispatcher asks you on the ticket board, requests a spec for a ticket that leaves a decision open, and can dispatch tickets of several projects from the repository where it starts.
+A dispatcher works on several tickets at once: a list, the children of an epic or the ready tickets of the tracker. It hands each ticket to an assistant of its own, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation. The dispatcher asks you on the ticket board, and can dispatch tickets of several projects from the repository where it starts.
+
+Start it in the project with `alignfirst dispatcher run --message "<your request>"`, which supervises it in the foreground. Without a message, its scope is the tracker. The project needs a `dispatcher` section in its `alignfirst.json`: see `alignfirst setup guide assistant-project`.
 
 ## Set up a project (with your agent)
 
@@ -182,10 +184,15 @@ alignfirst doctor
 - `watch` — Wait for a change on an issue, an issue list, a PR/MR or the output of a command.
 - `assistant guide` — Print the AlignFirst Assistant's entry guide, or the guide of a topic.
 - `assistant context` — Print the project conventions, the workspace guidance and the project's assistant instructions.
-- `assistant new` — Start a non-interactive assistant: nobody answers during its run, and its final message is its report. `--dispatcher` starts it as a dispatcher.
+- `assistant new` — Start a non-interactive assistant: nobody answers during its run, and its final message is its report.
 - `assistant resume` — Continue a non-interactive assistant with a new message.
 - `assistant status` — Read the durable record of an assistant run.
 - `assistant tree` — Show the running assistants that a session started, with their agents, watches and approximate memory.
+- `dispatcher run` — Supervise the dispatcher of the project: it hands tickets to assistants and tracks them. A next run continues an interrupted one.
+- `dispatcher stop` — Stop the dispatcher with its assistants.
+- `dispatcher status` — Show the dispatcher's session, tickets, assistants and pending events.
+- `dispatcher send` — Send a message to the dispatcher.
+- `dispatcher stats` — Print the tickets, the turns and the resumes of each dispatcher session.
 - `code` — Start, resume and track the coding-agent sessions the assistant delegates to; report quotas and models.
 - `feedback` — Record what surprised the assistants in AlignFirst, a project's setup or the machine, and list, escalate or dismiss it.
 - `project` — List the host's projects and report their status, issues and ports.

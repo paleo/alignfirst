@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -33,7 +33,7 @@ beforeEach(async () => {
   home = join(base, "home");
   project = makeRepository(base, "project");
   mkdirSync(join(project, ".plans"));
-  writeConfig(home, { code: { harness: "claude" } });
+  writeConfig(home, { code: { harness: "claude", models: ["fast"] } });
   ({ path } = installFakeAgent(base, "claude", ""));
   dispatcherId = await useStore((database) => ensureDispatcher(database, project).id);
 });
@@ -73,7 +73,7 @@ describe("assistant new in a dispatcher session", () => {
   it("queues the run and starts no assistant", async () => {
     const session = await useStore((database) => openSession(database, dispatcherId, undefined));
     const result = await run(
-      ["assistant", "new", "--ticket", "7", "-m", "Do it.\nThen stop.", "--profile", "test"],
+      ["assistant", "new", "--ticket", "7", "-m", "Do it.\nThen stop."],
       dispatcherEnv(),
     );
     expect(result.code, result.stderr).toBe(0);
@@ -82,7 +82,6 @@ describe("assistant new in a dispatcher session", () => {
         dispatcherSessionId: session,
         ticket: "7",
         prompt: "Do it.\nThen stop.",
-        profile: "test",
         phase: "queued",
         resumed: false,
       },
@@ -90,11 +89,36 @@ describe("assistant new in a dispatcher session", () => {
     expect(existsSync(join(base, "bin", "claude-args.txt"))).toBe(false);
   });
 
+  it("keeps the run options of a new run, and none for a resume without them", async () => {
+    await useStore((database) => openSession(database, dispatcherId, undefined));
+    const sessions = join(project, ".plans", "8", "_sessions");
+    mkdirSync(sessions, { recursive: true });
+    writeFileSync(
+      join(sessions, "20261201-100000.assistant.md"),
+      "---\nstatus: succeeded\nrole: assistant\nagent: claude\nprofile: test\nmodel: fast\n" +
+        "ticket: 8\nsessionId: s-8\nassistantId: 0f0f0f0f\n---\n",
+    );
+    const options = { profile: "test", model: "fast", effort: "high", meta: "key" };
+    const flags = Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]);
+    for (const args of [
+      ["new", "--ticket", "7", "-m", "go", ...flags],
+      ["resume", "s-8", "-m", "more"],
+    ]) {
+      const result = await run(["assistant", ...args], dispatcherEnv());
+      expect(result.code, result.stderr).toBe(0);
+    }
+    expect((await readStatus()).queuedRuns).toMatchObject([
+      { ticket: "7", resumed: false, ...options },
+      { ticket: "8", resumed: true, profile: null, model: null, effort: null, meta: null },
+    ]);
+  });
+
+  // The built-in profile of the harness accepts `opus`; the profile of the session does not.
   it.each([
     ["without a ticket", [], "--ticket is required"],
-    ["with a model, which the queue would lose", ["--ticket", "7", "--model", "x"], "--profile"],
+    ["with a model that its profile does not accept", ["--ticket", "7", "--model", "opus"], "fast"],
   ])("refuses a run %s", async (_name, args, reason) => {
-    await useStore((database) => openSession(database, dispatcherId, undefined));
+    await useStore((database) => openSession(database, dispatcherId, "test"));
     const result = await run(["assistant", "new", "-m", "go", ...args], dispatcherEnv());
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(reason);
@@ -162,6 +186,14 @@ describe("dispatcher", () => {
       "Follow-up",
       "Last word",
     ]);
+  });
+
+  // They give back control of a running dispatcher while the user repairs the file.
+  it.each(["status", "stop"])("serves %s while the settings file is invalid", async (command) => {
+    writeFileSync(join(home, ".alignfirst", "settings.json"), "{");
+    const result = await run(["dispatcher", command]);
+    expect(result.code, result.stderr).toBe(0);
+    expect((await run(["dispatcher", "send", "-m", "go"])).code).toBe(1);
   });
 
   it.each<[string, () => NodeJS.ProcessEnv, { status: number; send: number }]>([

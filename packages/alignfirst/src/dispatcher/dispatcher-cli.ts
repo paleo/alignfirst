@@ -1,23 +1,44 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { isNodeError } from "../errors.js";
 import { readMessageInput } from "../message-input.js";
 import { parseBareCommandArgs, parseCommandArgs } from "../parse-args.js";
+import { lockHolderPid } from "../pid-lock.js";
+import { isProcessGone, readPidStartTime } from "../process-probe.js";
+import { openStoreDatabase } from "../store/database.js";
+import { runAssistantChild, runTurnChild } from "./children.js";
+import type { DispatcherRow } from "./dispatcher-store.js";
+import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
 import { showStats } from "./stats.js";
 import { sendMessage, showStatus } from "./status.js";
+import { runSupervisor } from "./supervisor.js";
+
+// The supervisor gives its children 20 seconds, then kills them.
+const STOP_TIMEOUT_MS = 60_000;
+const STOP_PROBE_MS = 100;
 
 export async function runDispatcher(ctx: CommandContext, args: string[]): Promise<number> {
   const [command, ...rest] = args;
   const usage = dispatcherUsage(ctx.form);
   try {
     switch (command) {
+      case "run":
+        return await runCommand(ctx, rest, usage);
+      case "stop":
+        return await stopCommand(ctx, rest, usage);
       case "status":
         return await readCommand(ctx, rest, usage, showStatus);
       case "send":
         return await sendCommand(ctx, rest, usage);
       case "stats":
         return await readCommand(ctx, rest, usage, showStats);
+      case "__turn":
+        return await runTurnChild(ctx, rest);
+      case "__assistant":
+        return await runAssistantChild(ctx, rest);
       case "--help":
       case "-h":
         parseBareCommandArgs(ctx, args, usage);
@@ -32,22 +53,108 @@ export async function runDispatcher(ctx: CommandContext, args: string[]): Promis
 
 function dispatcherUsage(form: string): string {
   return `Usage:
+  ${form} dispatcher run [--profile <name>] [--model <model>] [--effort <level>]
+      [--message "..." | --message-file <path|->]
+  ${form} dispatcher stop
   ${form} dispatcher status [--json]
   ${form} dispatcher send (--message "..." | --message-file <path|->)
   ${form} dispatcher stats [--json]
 
 A dispatcher hands tickets to assistants and tracks them. Each command applies to the dispatcher of
-the main worktree of the working directory.
+the main worktree of the working directory: its start place. A start place has one dispatcher, and a
+second run there is refused while the first one runs.
 
+run supervises the dispatcher in the foreground, until it reports that its scope is done, or until a
+stop. It gives the dispatcher a turn when an assistant ends, a watch reports an event or a message
+arrives, and runs the assistants that it queues. The message is the request; without one, the scope
+is the tracker. After a stop or a failure, run continues the loop, and the message joins it. It needs
+a dispatcher section in the alignfirst.json of the start place. --profile, --model and --effort
+select what the dispatcher runs on, as for \`${form} assistant new\`.
+stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session, its tickets, its queued and running
 assistants, its pending events, and the messages it received since its request.
 send queues a message for the next turn of the dispatcher.
 stats prints the tickets, the turns and the resumes of each dispatcher session.
 
-A terminal, a cron, an interactive session and OpenClaw may run every command. A dispatcher session
-gets status and stats. An assistant on a ticket and a coding agent launched by \`${form} code\` get
-none.
+A terminal, a cron and an interactive coding-agent session may run every command, and an OpenClaw
+session every one but run. A dispatcher session gets status and stats. An assistant on a ticket and a
+coding agent launched by \`${form} code\` get none.
 `;
+}
+
+async function runCommand(ctx: CommandContext, args: string[], usage: string): Promise<number> {
+  const { values } = parseCommandArgs(usage, () =>
+    parseArgs({
+      args,
+      options: {
+        profile: { type: "string" },
+        model: { type: "string" },
+        effort: { type: "string" },
+        message: { type: "string", short: "m" },
+        "message-file": { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      strict: true,
+    }),
+  );
+  if (values.help) {
+    ctx.stdout.write(usage);
+    return 0;
+  }
+  const { profile, model, effort } = values;
+  const message = readMessageInput(ctx.cwd, values.message, values["message-file"]);
+  assertNotBlank(message);
+  return runSupervisor(ctx, { profile, model, effort, message });
+}
+
+function assertNotBlank(message: string | undefined): void {
+  if (message?.trim() === "") throw new CliError("Error: the message is blank.");
+}
+
+async function stopCommand(ctx: CommandContext, args: string[], usage: string): Promise<number> {
+  if (parseBareCommandArgs(ctx, args, usage)) return 0;
+  const { id, startPath } = await findOwnDispatcher(ctx);
+  const lockPath = dispatcherLockPath(ctx.home, id);
+  const pid = lockHolderPid(lockPath);
+  if (pid === undefined) {
+    ctx.stdout.write(`No supervisor runs in ${startPath}.\n`);
+    return 0;
+  }
+  await terminate(pid, lockPath);
+  ctx.stdout.write(
+    `Dispatcher ${id} stopped. The next \`${ctx.form} dispatcher run\` continues its loop.\n`,
+  );
+  return 0;
+}
+
+async function findOwnDispatcher(ctx: CommandContext): Promise<DispatcherRow> {
+  const database = await openStoreDatabase(ctx.home);
+  try {
+    return requireDispatcher(ctx, database);
+  } finally {
+    database.close();
+  }
+}
+
+// The supervisor releases its lock at the very end. The lock also tells the end of a process that its
+// parent has not reaped, which still looks alive.
+async function terminate(pid: number, lockPath: string): Promise<void> {
+  const startTime = readPidStartTime(pid);
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch (error) {
+    if (isNodeError(error) && error.code === "ESRCH") return;
+    throw error;
+  }
+  const deadline = Date.now() + STOP_TIMEOUT_MS;
+  while (lockHolderPid(lockPath) === pid && !isProcessGone(pid, startTime)) {
+    if (Date.now() >= deadline) {
+      throw new CliError(
+        `Error: the supervisor still runs after ${STOP_TIMEOUT_MS / 1000} s (pid ${pid}).`,
+      );
+    }
+    await sleep(STOP_PROBE_MS);
+  }
 }
 
 async function readCommand(
@@ -89,7 +196,7 @@ async function sendCommand(ctx: CommandContext, args: string[], usage: string): 
   }
   const message = readMessageInput(ctx.cwd, values.message, values["message-file"]);
   if (message === undefined) throw new CliError("Error: --message or --message-file is required.");
-  if (message.trim() === "") throw new CliError("Error: the message is blank.");
+  assertNotBlank(message);
   await sendMessage(ctx, message);
   return 0;
 }

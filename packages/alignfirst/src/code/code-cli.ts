@@ -52,6 +52,7 @@ import {
   applyCompletion,
   completedSessionPath,
   createSessionFile,
+  currentSessionPath,
   findNewestSessionFile,
   listSessionRecords,
   reconcileSessionFile,
@@ -181,6 +182,9 @@ export interface QueuedRunRequest {
   resume?: string;
   message: string;
   profile?: string;
+  model?: string;
+  effort?: string;
+  meta?: string;
 }
 
 export function runCode(
@@ -392,44 +396,41 @@ function assertGrokCompanionPlacement(
 }
 
 /**
- * The checks of a launch that hold in the session of the dispatcher. The model and the launch guards
- * wait for the run itself.
+ * The checks of a launch that hold in the session of the dispatcher. The executable model and the
+ * launch guards wait for the run itself. `sessionProfile` is the profile of the dispatcher session
+ * that queues the run.
  */
-export function checkQueuedRun(ctx: CommandContext, tokens: string[]): QueuedRunRequest {
+export function checkQueuedRun(
+  ctx: CommandContext,
+  tokens: string[],
+  sessionProfile: string | undefined,
+): QueuedRunRequest {
   const command = parseCodeArgs(tokens, ctx.form, "assistant");
   if (command.kind !== "session") throw new Error("Error: only a new or resumed run is queued.");
   const { args } = command;
-  assertQueueableOptions(args);
   loadMessage(args, ctx.cwd);
-  const { resume, message, profile } = args;
+  const { resume, message, profile, model, effort, meta } = args;
   if (message === undefined) throw new Error(ASSISTANT_MESSAGE_ERROR);
-  const validationError = validateSessionArgs(args, [], [], "assistant");
-  if (validationError !== undefined) throw new Error(validationError);
   const roleCtx: RoleContext = { ...ctx, role: "assistant" };
   const report = readReport(roleCtx);
   validateEffectivePlans(roleCtx);
   const previous = resume === undefined ? undefined : readResume(report, roleCtx, resume).previous;
   const assistant = assistantLaunch(args, previous, ctx.form);
-  if (profile !== undefined) {
-    resolveCodeConfig(assistantSettingsOf(roleCtx), ctx.env, { explicit: profile, assistant });
-  }
-  return { ticket: queuedTicket(args, previous), resume, message, profile };
-}
-
-// The queue carries the ticket, the message and the profile only.
-function assertQueueableOptions({ model, effort, meta }: SessionArgs): void {
-  if (model !== undefined || effort !== undefined) {
-    throw new Error(
-      "Error: a dispatcher queues its runs without --model and --effort. Select a profile that " +
-        "declares them with --profile.",
-    );
-  }
-  if (meta !== undefined) {
-    throw new Error(
-      "Error: a dispatcher queues its runs without --meta: the event of the end of the run names " +
-        "its session file.",
-    );
-  }
+  const code = [profile, model, effort].every((option) => option === undefined)
+    ? undefined
+    : resolveCodeConfig(assistantSettingsOf(roleCtx), ctx.env, {
+        explicit: profile ?? (resume === undefined ? sessionProfile : undefined),
+        recorded: previous?.frontmatter.profile,
+        assistant,
+      });
+  const validationError = validateSessionArgs(
+    args,
+    code === undefined ? [] : resolveModels(code),
+    code === undefined ? [] : resolveEfforts(code.harness, code.efforts),
+    "assistant",
+  );
+  if (validationError !== undefined) throw new Error(validationError);
+  return { ticket: queuedTicket(args, previous), resume, message, profile, model, effort, meta };
 }
 
 function queuedTicket(args: SessionArgs, previous: SessionRecord | undefined): string {
@@ -551,9 +552,7 @@ function resolveStatusSessionFile(tree: SessionTree, input: string): string {
         `${sessionsDir}/<ticket>/${SESSIONS_DIR}/.`,
     );
   }
-  const sessionFilePath = existsSync(requestedPath)
-    ? requestedPath
-    : completedSessionPath(requestedPath);
+  const sessionFilePath = currentSessionPath(requestedPath);
   if (!existsSync(sessionFilePath)) {
     throw new Error(`Error: session file not found: ${displayPath(tree.cwd, requestedPath)}`);
   }

@@ -8,12 +8,12 @@ read_when:
 
 # AlignFirst Assistant Architecture
 
-The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
+The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, `dispatcher` supervises a dispatcher, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
 
 Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and two others hold what they leave out:
 
 - [Coding Sessions](assistant-coding-sessions.md) — the engine of `alignfirst code`: the launch, the child environment, the session file, the adapters, the models.
-- [Assistant Runs](assistant-runs.md) — non-interactive assistants and dispatchers on that engine, the role of a session, the caller identity and the live registry.
+- [Assistant Runs](assistant-runs.md) — non-interactive assistants on that engine, the dispatcher supervisor, the role of a session, the caller identity and the live registry.
 
 ## Vocabulary
 
@@ -25,17 +25,19 @@ The code, the help, the guides and the docs give each notion one name.
 | agent | A coding agent that `alignfirst code` runs for an assistant. |
 | harness | The program that runs an assistant or an agent: Claude Code, Codex, Pi, Antigravity, Grok Build or OpenClaw. |
 | headless | Said of a harness that runs without its user interface, such as `codex exec`. A fact about the harness, never about the assistant. |
-| dispatcher | A kind of assistant. It hands the tickets of one or several projects to assistants, each on a ticket of its own, and tracks them. It carries no ticket and holds no authority on the work. |
-| start place | The project where the session of a dispatcher started. Every dispatcher setting comes from it. The guides name its path START_PATH. |
+| dispatcher | A kind of non-interactive assistant. It hands the tickets of one or several projects to assistants, each on a ticket of its own, and tracks them. It carries no ticket and holds no authority on the work. |
+| supervisor | The process of `alignfirst dispatcher run`. It has no model: it waits for the dispatcher, runs its assistants and polls its watches. |
+| turn | One run of a dispatcher on the events that are pending. |
+| start place | The main worktree where `alignfirst dispatcher run` starts. It identifies the dispatcher, and every dispatcher setting comes from it. The guides name its path START_PATH. |
 | user | The person who decides on the work of an assistant. |
 | decider | A person whose comment or review a dispatcher takes as the user's. |
 | interactive | Said of an assistant the user talks to in its conversation. |
-| non-interactive | Said of an assistant started by `alignfirst assistant new`: nobody answers during its run. |
+| non-interactive | Said of an assistant started by `alignfirst assistant new` or by the supervisor: nobody answers during its run. |
 | question channel | How a dispatcher asks the user. A non-interactive assistant has none: it leaves its questions in its report. |
 | owner | The caller of the CLI that a run or a watch belongs to. |
 | entry guide | The page `alignfirst assistant guide` prints without a topic. |
 
-The pairs are independent: a dispatcher is interactive or non-interactive, as any assistant. The relation to a dispatcher is said with a verb or a possessive, as in "the assistants it started".
+The relation to a dispatcher is said with a verb or a possessive, as in "the assistants it started".
 
 ## Source Structure
 
@@ -51,7 +53,8 @@ Paths are relative to `packages/alignfirst`.
 | `src/assistant/assistant-settings.ts`, `src/assistant/dispatcher-settings.ts` | The `assistant` and `dispatcher` sections of `alignfirst.json`. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`. |
 | `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. See [Coding Sessions](assistant-coding-sessions.md). |
-| `src/delegated-agent.ts` | The guards that refuse a command to a delegated agent or to an assistant that may not start assistants. |
+| `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. See [The Dispatcher Supervisor](assistant-runs.md#the-dispatcher-supervisor). |
+| `src/delegated-agent.ts` | The guards that refuse a command to a session by its role. |
 | `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. See [Assistant Runs](assistant-runs.md). |
 | `src/settings.ts` | `~/.alignfirst/settings.json`. |
 | `src/store/` | The SQLite store of the OS account. See [The Assistant Store](#the-assistant-store). |
@@ -85,7 +88,7 @@ The entry guide and `assistant guide project` are the only `openclaw` renders wi
 
 The assistant settings section prints one line, `Work without a ticket: <instruction>`, whose instruction follows the mode of `assistant.newTicket` (`resolveAssistantSettings`). Step 1 of the `change` guide cites the line by its label, so the label is fixed. `alignfirst context` and `alignfirst conventions` leave the section out. The setup topic `assistant-project` gives the modes.
 
-Only a dispatcher acts on the dispatcher settings, so only its session gets their section, from its start place. A caller outside any harness, such as a terminal, gets it too (`readsDispatcherSettings`). Without a `dispatcher` section in the configuration, both get one line that says so, and the dispatcher guide stops the dispatcher.
+Only a dispatcher acts on the dispatcher settings, so only its session gets their section, from its start place. A caller outside any harness, such as a terminal, gets it too (`readsDispatcherSettings`). Without a `dispatcher` section in the configuration, both get one line that says so, and `dispatcher run` refuses to start.
 
 ## Delegated Agents
 

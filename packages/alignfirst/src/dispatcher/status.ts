@@ -1,6 +1,4 @@
-import { existsSync } from "node:fs";
-
-import { completedSessionPath } from "../code/session-file.js";
+import { currentSessionPath } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { lockHolderPid } from "../pid-lock.js";
 import { escapeControlCharacters } from "../project/format.js";
@@ -58,6 +56,11 @@ export interface RunStatus {
   /** The session of the assistant; null for a new assistant until its run ends. */
   sessionId: string | null;
   resumed: boolean;
+  /** The run options as given, null when absent. */
+  profile: string | null;
+  model: string | null;
+  effort: string | null;
+  meta: string | null;
   phase: RunPhase;
   outcome: RunOutcome | null;
   sessionFile: string | null;
@@ -119,15 +122,14 @@ function toRunStatus(run: RunRow): RunStatus {
     ticket: run.ticket,
     sessionId: run.assistantSessionId ?? null,
     resumed: run.resumed,
+    profile: run.profile ?? null,
+    model: run.model ?? null,
+    effort: run.effort ?? null,
+    meta: run.meta ?? null,
     phase: run.phase,
     outcome: run.outcome ?? null,
     sessionFile: run.sessionFile === undefined ? null : currentSessionPath(run.sessionFile),
   };
-}
-
-// The child prints the path of a running record, which is renamed when the run ends.
-function currentSessionPath(printed: string): string {
-  return existsSync(printed) ? printed : completedSessionPath(printed);
 }
 
 function toEventStatus({ id, kind, body, createdAt }: EventRow): EventStatus {
@@ -169,7 +171,11 @@ function describeTicket(run: RunStatus): string {
 }
 
 function describeRun(run: RunStatus): string {
-  return `run ${run.id}: ticket ${run.ticket}, ${describeSessionOf(run)}`;
+  const { profile, model, effort } = run;
+  const options = Object.entries({ profile, model, effort }).flatMap(([name, value]) =>
+    value === null ? [] : [`${name} ${value}`],
+  );
+  return [`run ${run.id}: ticket ${run.ticket}`, ...options, describeSessionOf(run)].join(", ");
 }
 
 function describeSessionOf({ sessionId, sessionFile }: RunStatus): string {
@@ -177,7 +183,12 @@ function describeSessionOf({ sessionId, sessionFile }: RunStatus): string {
   return sessionFile === null ? session : `${session}, ${sessionFile}`;
 }
 
-function describeEvent({ id, kind, body }: EventStatus): string {
+/** The number of an event, its kind and its first line. */
+export function describeEvent({
+  id,
+  kind,
+  body,
+}: Pick<EventStatus, "id" | "kind" | "body">): string {
   const [firstLine] = body.trimStart().split("\n", 1);
   return `${id} ${kind}: ${escapeControlCharacters(firstLine.trimEnd())}`;
 }

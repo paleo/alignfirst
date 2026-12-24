@@ -49,14 +49,15 @@ import { runWatch } from "./watch/watch-cli.js";
 // `skills` commands check the release they run themselves.
 const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", "skills", ...STORE_COMMANDS];
 
-// Read-only, they diagnose an invalid settings file, or watch the running agents and assistants
-// during its repair; any other command refuses to run on it. The help of every command is exempt
-// too.
+// Read-only, they diagnose an invalid settings file, or watch the running agents, assistants and
+// dispatcher during its repair. `dispatcher stop` reads no settings either. Any other command
+// refuses to run on it. The help of every command is exempt too.
 const SETTINGS_EXEMPT_COMMANDS = ["config", "doctor"];
 const SETTINGS_EXEMPT_SUBCOMMANDS = new Map<string, (string | undefined)[]>([
   ["setup", [undefined, "guide", "status"]],
   ["code", ["status"]],
   ["assistant", ["status", "tree"]],
+  ["dispatcher", ["status", "stop"]],
 ]);
 
 // Workspace and dev subcommands prepare a worktree before its dependencies are installed, or stop
@@ -87,8 +88,8 @@ const LAZY_CONFIG_COMMANDS = [
   ...STORE_COMMANDS,
 ];
 
-// The workspace kernel launches its internal children with the respawn argument.
-const RESPAWN_COMMANDS = ["workspace", "dev"];
+// The workspace kernel and the dispatcher supervisor launch their children with the respawn argument.
+const RESPAWN_COMMANDS = ["workspace", "dev", "dispatcher"];
 
 /** The package root of the running release. */
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));

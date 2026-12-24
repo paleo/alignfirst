@@ -53,7 +53,7 @@ function assistantUsage(ctx: CommandContext): string {
   return `Usage:
   ${ctx.form} assistant guide [--channel <slack|discord|app>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
-  ${ctx.form} assistant new [--ticket <id> | --dispatcher] (--message "..." | --message-file <path|->)
+  ${ctx.form} assistant new [--ticket <id>] (--message "..." | --message-file <path|->)
       [<run options>]
   ${ctx.form} assistant resume <sessionId> (--message "..." | --message-file <path|->)
       [<run options>]
@@ -77,9 +77,9 @@ commands are invisible to it.
 Run options (new, resume), with their meaning in \`${ctx.form} code\`: --profile <name>,
 --model <model>, --effort <level>, --quiet, --meta "...".
 
---dispatcher starts the assistant as a dispatcher: an assistant that hands tickets to assistants,
-each on a ticket of its own, and tracks them. It needs a dispatcher section in the alignfirst.json
-of the project's main worktree. resume keeps the role and the identity of the session.
+Inside a dispatcher session, new and resume queue the run with its run options and return at once:
+the supervisor of the dispatcher starts it, and its end opens a later turn. There, new needs
+--ticket, and --quiet changes nothing.
 
 The assistant runs under --profile, else its caller's own profile (without following its
 defaultAgentProfile), else the built-ins of the caller's harness. Supported harnesses: claude, pi,
@@ -88,11 +88,9 @@ agy and grok. Under pi, it requires @alignfirst/pi-jobs in the Pi installation;
 turn ends, which kills the background runs an assistant depends on.
 
 The environment of the assistant carries ${ASSISTANT_ID_VARIABLE}, its identity, and
-${DISPATCHER_VARIABLE}=1 for a dispatcher. new and resume are refused to a coding agent launched by
-\`${ctx.form} code\`, to an assistant started without --dispatcher, and under OpenClaw.
-
-The CLI knows the role of a non-interactive run from its environment. It cannot tell an
-interactive dispatcher from another interactive session: there, the role rests on the guides.
+${DISPATCHER_VARIABLE}=1 for a dispatcher: the CLI knows the role of a session from them. Only
+\`${ctx.form} dispatcher run\` starts a dispatcher. new and resume are refused to a coding agent
+launched by \`${ctx.form} code\`, to an assistant that is no dispatcher, and under OpenClaw.
 
 The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.

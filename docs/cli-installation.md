@@ -75,7 +75,7 @@ A release calls another release in two ways. Each call is a contract that a late
 
 The handover passes what the running `main` resolved, with two changes. The launch evidence names the target's `bin/alignfirst.mjs` as its entry point, so a child that the CLI respawns starts in the target. A redirected call loses the package-runner variables, so the target resolves a direct launch and prints the bare form.
 
-The workspace kernel respawns the CLI for its internal steps through `installedCliCommand`, with the hidden argument `__respawn` (`RESPAWN_ARGUMENT` of `@alignfirst/workspace`). `main` honors it only before `workspace` or `dev`. The child runs in the parent's release, whatever the pins of its worktree. It skips the pin check and the redirection, so it never hands over.
+The workspace kernel and the dispatcher supervisor respawn the CLI for their child processes through `installedCliCommand`, with the hidden argument `__respawn` (`RESPAWN_ARGUMENT` of `@alignfirst/workspace`). `main` honors it only before the commands of `RESPAWN_COMMANDS` (`src/cli.ts`). The child runs in the parent's release, whatever the pins of its worktree. It skips the pin check and the redirection, so it never hands over.
 
 The pid lock of `src/pid-lock.ts` serves the store lock and the work-files sync lock. Its directory holds the owner's decimal `pid`, which older releases read. Releases up to 0.26 reclaim the sync lock without a guard. Until every caller is upgraded, such a release can still move aside a lock that this release has just taken over from a dead owner.
 
