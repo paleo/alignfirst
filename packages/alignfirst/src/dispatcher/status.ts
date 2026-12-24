@@ -1,6 +1,15 @@
-import { currentSessionPath } from "../code/session-file.js";
+import { readMachineId } from "../code/machine-id.js";
+import {
+  currentSessionPath,
+  listSessionRecords,
+  readCompletion,
+  type SessionFrontmatter,
+  type SessionRecord,
+} from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
+import { formatLocalTimestamp } from "../format.js";
 import { liveLockHolder } from "../pid-lock.js";
+import { resolveProjectLayout } from "../project-layout.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
@@ -20,6 +29,8 @@ import {
   type SessionRow,
 } from "./dispatcher-store.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
+import { describeFailure } from "./turn-message.js";
+import { describeRetry, retryAfter, type TurnRetry } from "./turn-retry.js";
 
 /** The document of `dispatcher status --json`. Each date is an ISO text there. */
 export interface DispatcherStatus {
@@ -29,6 +40,10 @@ export interface DispatcherStatus {
   supervisorPid: number | null;
   /** The open session, else the last one; null before the first turn. */
   session: SessionStatus | null;
+  /** The running turn, else the last one; null when no session record can be read. */
+  lastTurn: TurnStatus | null;
+  /** The retry that the supervisor awaits. */
+  retry: TurnRetry | null;
   /** The latest run of each ticket of the loop. */
   tickets: RunStatus[];
   queuedRuns: RunStatus[];
@@ -48,6 +63,16 @@ export interface SessionStatus {
   endReason: EndReason | null;
   startedAt: Date;
   endedAt: Date | null;
+}
+
+export interface TurnStatus {
+  status: SessionFrontmatter["status"];
+  startedAt: Date;
+  /** Null for a running turn. */
+  endedAt: Date | null;
+  /** Null unless the turn failed. */
+  failure: string | null;
+  sessionFile: string;
 }
 
 export interface RunStatus {
@@ -81,11 +106,17 @@ export async function showStatus(ctx: CommandContext, json: boolean): Promise<vo
 function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherStatus {
   const { id, startPath } = requireDispatcher(ctx, database);
   const session = findLastSession(database, id);
+  const pid = supervisorPid(ctx, id) ?? null;
+  const turns = listTurns(ctx, id, startPath);
+  // The end of the supervisor closes the session.
+  const running = pid !== null && session !== undefined && session.endReason === undefined;
   return {
     id,
     startPath,
-    supervisorPid: supervisorPid(ctx, id) ?? null,
+    supervisorPid: pid,
     session: session === undefined ? null : toSessionStatus(session),
+    lastTurn: turns.length === 0 ? null : toTurnStatus(turns[0]),
+    retry: (running ? awaitedRetry(turns) : undefined) ?? null,
     tickets: listLatestLoopRuns(database, id).map(toRunStatus),
     queuedRuns: listRunsInPhase(database, id, "queued").map(toRunStatus),
     runningRuns: listRunsInPhase(database, id, "running").map(toRunStatus),
@@ -96,6 +127,40 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
 
 function supervisorPid(ctx: CommandContext, dispatcherId: string): number | undefined {
   return liveLockHolder(dispatcherLockPath(ctx.home, dispatcherId))?.pid;
+}
+
+/** The session records of the turns, newest first. */
+function listTurns(ctx: CommandContext, dispatcherId: string, startPath: string): SessionRecord[] {
+  try {
+    const { path } = resolveProjectLayout(startPath, ctx.home).locations._sessions;
+    return listSessionRecords(path, readMachineId(ctx.home))
+      .filter(({ frontmatter }) => frontmatter.assistantId === dispatcherId)
+      .sort((a, b) => b.frontmatter.startedAt.localeCompare(a.frontmatter.startedAt));
+  } catch {
+    // Such as an invalid settings file: the rest of the status does not depend on it.
+    return [];
+  }
+}
+
+// The supervisor retries only after a success of its own run, so every failure since the last
+// success belongs to that run: their count gives the number of the retry.
+function awaitedRetry(turns: SessionRecord[]): TurnRetry | undefined {
+  const firstOther = turns.findIndex(({ frontmatter }) => frontmatter.status !== "failed");
+  const failures = firstOther === -1 ? turns.length : firstOther;
+  if (failures === 0) return;
+  const { endedAt, exitReason } = turns[0].frontmatter;
+  return endedAt === null ? undefined : retryAfter(failures, Date.parse(endedAt), exitReason);
+}
+
+function toTurnStatus({ path, frontmatter }: SessionRecord): TurnStatus {
+  const { status, startedAt, endedAt } = frontmatter;
+  return {
+    status,
+    startedAt: new Date(startedAt),
+    endedAt: endedAt === null ? null : new Date(endedAt),
+    failure: status === "failed" ? describeFailure(readCompletion(path)) : null,
+    sessionFile: path,
+  };
 }
 
 function toSessionStatus(session: SessionRow): SessionStatus {
@@ -132,11 +197,13 @@ function toEventStatus({ id, kind, body, createdAt }: EventRow): EventStatus {
 }
 
 function renderStatus(status: DispatcherStatus): string {
-  const { id, startPath, supervisorPid: pid, session, messages } = status;
+  const { id, startPath, supervisorPid: pid, session, lastTurn, retry, messages } = status;
   const lines = [
     `Dispatcher ${id} of ${startPath}`,
     pid === null ? "Supervisor: not running" : `Supervisor: running, pid ${pid}`,
     `Session: ${session === null ? "none" : describeSession(session)}`,
+    `Last turn: ${lastTurn === null ? "no record" : describeTurn(lastTurn)}`,
+    ...(retry === null ? [] : [`Retry: ${describeRetry(retry)}`]),
     ...section("Tickets", status.tickets.map(describeTicket)),
     ...section("Queued runs", status.queuedRuns.map(describeRun)),
     ...section("Running runs", status.runningRuns.map(describeRun)),
@@ -158,6 +225,16 @@ function describeSession(session: SessionStatus): string {
     session.endReason === null ? "open" : `ended: ${session.endReason}`,
     `turns: ${session.turns}`,
     `contextTokens: ${session.contextTokens ?? "unknown"}`,
+  ].join(", ");
+}
+
+function describeTurn({ status, startedAt, endedAt, failure, sessionFile }: TurnStatus): string {
+  return [
+    endedAt === null
+      ? `${status} since ${formatLocalTimestamp(startedAt)}`
+      : `${status} at ${formatLocalTimestamp(endedAt)}`,
+    ...(failure === null ? [] : [failure]),
+    sessionFile,
   ].join(", ");
 }
 

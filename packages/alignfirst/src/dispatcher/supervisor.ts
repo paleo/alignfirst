@@ -6,6 +6,7 @@ import type { DispatcherSettings } from "../assistant/dispatcher-settings.js";
 import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
 import { CliError } from "../cli-error.js";
 import { checkTurnLaunch } from "../code/code-cli.js";
+import type { ReconciledSession } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { displayPath, formatLocalTimestamp } from "../format.js";
@@ -58,12 +59,11 @@ import {
   readOutcome,
   readReport,
 } from "./turn-message.js";
+import { describeRetry, retryAfter, type TurnRetry } from "./turn-retry.js";
 
 const TICK_MS = 1000;
 // The limit of a session whose harness gives no context size.
 const MAX_UNMEASURED_TURNS = 30;
-/** The wait before each retry of a failed turn. */
-const RETRY_DELAYS_MIN = [1, 5, 15];
 const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 export interface RunOptions {
@@ -88,7 +88,7 @@ interface Supervisor {
   /** A turn has succeeded since the start. */
   turnSucceeded: boolean;
   /** The next or running retry of a failed turn. */
-  retry?: TurnRetry;
+  retry?: AwaitedRetry;
   /** The harness compacted the context of the open session. */
   contextCompacted: boolean;
   /** The running poll round. */
@@ -106,11 +106,7 @@ interface Supervisor {
   hungUp: boolean;
 }
 
-interface TurnRetry {
-  /** From 1. */
-  number: number;
-  /** In epoch milliseconds. */
-  dueAt: number;
+interface AwaitedRetry extends TurnRetry {
   /** The last event pending at the failure. */
   lastEvent: number;
 }
@@ -405,9 +401,10 @@ function startTurnOnEvents(supervisor: Supervisor): void {
 }
 
 // A message of the user starts the retry at once: it may tell that the cause is repaired.
-function isDue({ dueAt, lastEvent }: TurnRetry, pending: EventRow[]): boolean {
+function isDue({ dueAt, lastEvent }: AwaitedRetry, pending: EventRow[]): boolean {
   return (
-    Date.now() >= dueAt || pending.some(({ id, kind }) => kind === "message" && id > lastEvent)
+    Date.now() >= dueAt.getTime() ||
+    pending.some(({ id, kind }) => kind === "message" && id > lastEvent)
   );
 }
 
@@ -500,36 +497,27 @@ function failTurn(
   const reason = record === undefined ? "launch refused" : describeFailure(record);
   print(supervisor, `${name} failed, exit code ${exitCode}: ${reason}${file}`);
   supervisor.ctx.stderr.write(stderr);
-  // Before a first success, the cause is likely an option of `dispatcher run`, such as the model.
-  // Someone may have stopped a `terminated` turn on purpose. After a `SIGKILL`, its agent may
-  // survive, and a retry would run beside it.
-  const exitReason = record?.frontmatter.exitReason;
-  const retryable =
-    supervisor.turnSucceeded && exitReason !== "auth_required" && exitReason !== "terminated";
-  const retry = retryable ? nextRetry(supervisor) : undefined;
+  const retry = record === undefined ? undefined : nextRetry(supervisor, record);
   if (record === undefined || retry === undefined) {
     requestEnd(supervisor, { reason: "failed", exitCode: 1 });
     return;
   }
   supervisor.retry = retry;
   supervisor.contextCompacted = record.frontmatter.contextCompacted;
-  print(
-    supervisor,
-    `retry ${retry.number} of ${RETRY_DELAYS_MIN.length} at ` +
-      `${formatLocalTimestamp(new Date(retry.dueAt))}, or on the next message`,
-  );
+  print(supervisor, `retry ${describeRetry(retry)}`);
 }
 
-/** Undefined once the retries are exhausted. */
-function nextRetry({ database, dispatcherId, retry }: Supervisor): TurnRetry | undefined {
-  const number = (retry?.number ?? 0) + 1;
-  const delay = RETRY_DELAYS_MIN.at(number - 1);
-  if (delay === undefined) return;
-  return {
-    number,
-    dueAt: Date.now() + delay * 60_000,
-    lastEvent: Math.max(...listPendingEvents(database, dispatcherId).map(({ id }) => id)),
-  };
+function nextRetry(
+  { database, dispatcherId, retry, turnSucceeded }: Supervisor,
+  { frontmatter }: ReconciledSession,
+): AwaitedRetry | undefined {
+  // Before a first success, the cause is likely an option of `dispatcher run`, such as the model.
+  if (!turnSucceeded) return;
+  const failures = (retry?.number ?? 0) + 1;
+  const next = retryAfter(failures, Date.now(), frontmatter.exitReason);
+  if (next === undefined) return;
+  const lastEvent = Math.max(...listPendingEvents(database, dispatcherId).map(({ id }) => id));
+  return { ...next, lastEvent };
 }
 
 // Each child is a run of the engine: on `SIGTERM`, it stops its agent, seals its session and exits.

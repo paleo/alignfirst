@@ -5,7 +5,6 @@ import {
   type SessionCompletion,
 } from "../code/session-file.js";
 import { displayPath } from "../format.js";
-import { escapeControlCharacters } from "../project/format.js";
 import {
   type EventRow,
   REPORTED_OUTCOMES,
@@ -16,6 +15,10 @@ import {
 
 /** The `message` event of a loop that starts without a request. */
 export const NO_REQUEST = "No request was given: your scope is the tracker.";
+
+// The wording that Claude Code, Codex and Grok Build share. The pattern bounds what it lets through.
+const USAGE_LIMIT =
+  /\bYou(?:['’]ve)? hit your (?:[\w'’-]{1,20} ){0,4}(?:limit|cap)\b(?: · resets (?:[A-Z][a-z]{2} \d{1,2}, )?\d{1,2}(?::\d{2})?[ap]m(?: \([A-Za-z_/]{1,40}\))?)?/;
 
 export interface TurnMessageInput {
   form: string;
@@ -126,12 +129,14 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
   };
 }
 
-/** The exit reason of a failed run, then the first line of the error that its record gives. */
+/**
+ * The exit reason of a failed run, with the usage limit that stopped it, if any. Any other error
+ * stays in the session file: it may be raw provider output or stderr, which may hold a credential.
+ */
 export function describeFailure({ frontmatter, result }: SessionCompletion): string {
   const exitReason = frontmatter.exitReason ?? "unknown exit reason";
-  if (result === undefined) return exitReason;
-  const [error] = readLastResult(result).split("\n", 1);
-  return `${exitReason}: ${escapeControlCharacters(error.trimEnd())}`;
+  const limit = result === undefined ? null : USAGE_LIMIT.exec(readLastResult(result));
+  return limit === null ? exitReason : `${exitReason}: ${limit[0]}`;
 }
 
 function nameRun({ id, ticket }: RunRow): string {

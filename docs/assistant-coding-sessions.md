@@ -81,6 +81,8 @@ An ended record has the status `succeeded` or `failed`, and an `exitReason`. A s
 
 The Result block lists every completed response of the run, oldest first. What counts as a response depends on the adapter: see [Coding Agents](#coding-agents).
 
+The error of a failed run stays in this block, since raw provider output may hold a credential. The diagnostic of the command points to the file, and the dispatcher commands quote a usage limit at most.
+
 ## Termination
 
 On POSIX, the agent runs in its own process group, so the terminal's signals reach only the CLI. The CLI forwards one `SIGTERM`, waits for the agent's shutdown within a grace, then kills the group and seals the session as `terminated`. `run-agent.ts` comments each rule. Three native behaviors shape them:
@@ -97,7 +99,7 @@ The separate process group has three consequences:
 
 ## Authentication
 
-When the agent's login is missing or expired, the run seals with `exitReason: auth_required` and exits with code `2`. One text, from `renderAuthenticationFailure` (`code/login.ts`), serves as the Result block and as the stderr diagnostic: an OpenClaw assistant reads the Result block only. The provider's own error follows it in the Result block alone, since provider output may hold a credential.
+When the agent's login is missing or expired, the run seals with `exitReason: auth_required` and exits with code `2`. One text, from `renderAuthenticationFailure` (`code/login.ts`), serves as the Result block and as the stderr diagnostic: an OpenClaw assistant reads the Result block only. The provider's own error follows it in the Result block alone.
 
 The text gives the login command of the profile, which reproduces what selects the account. It targets bash or zsh. It may print the run's directory, the native directory and `HOME`, never a profile `env` value. These paths reach the work-files repository with the session file.
 

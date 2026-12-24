@@ -7,6 +7,7 @@ import {
 } from "../../src/code/session-file.js";
 import type { RunRow } from "../../src/dispatcher/dispatcher-store.js";
 import {
+  describeFailure,
   describeRunEnd,
   readOutcome,
   type RunEndInput,
@@ -53,12 +54,6 @@ it.each<[string, Partial<RunEndInput>, string, string]>([
   ["that ended", { session: session("succeeded", "completed", REPORT) }, "done", "s-7.md"],
   ["that failed", { session: session("failed", "auth_required") }, "failed", "auth_required"],
   [
-    "that failed, with its error",
-    { session: session("failed", "error", formatResults(["Working."], "Limit hit.\nDetails.")) },
-    "failed",
-    "error: Limit hit.\n",
-  ],
-  [
     "that a stop cut short",
     { session: session("failed", "terminated"), stopped: true },
     "interrupted",
@@ -83,6 +78,24 @@ it.each<[string, Partial<RunEndInput>, string, string]>([
   expect(end.outcome).toBe(outcome);
   expect(end.event).toContain("ticket 7");
   expect(end.event).toContain(fact);
+});
+
+// Provider output may hold a credential, and the dispatcher writes on a board.
+it.each([
+  [
+    "Claude Code",
+    'claude profile "c" (HOME: inherited environment): You\'ve hit your Fable limit · resets Dec 17, 2am (Europe/Paris). Switch to another model.',
+    "error: You've hit your Fable limit · resets Dec 17, 2am (Europe/Paris)",
+  ],
+  [
+    "Codex",
+    "You’ve hit your usage limit. Visit https://example.com/?key=SECRET",
+    "error: You’ve hit your usage limit",
+  ],
+  ["another error", "Incorrect API key provided: SECRET", "error"],
+  ["an earlier response", formatResults(["You've hit your usage limit"], "SECRET"), "error"],
+])("tells of a failure only its usage limit: %s", (_name, result, expected) => {
+  expect(describeFailure(session("failed", "error", result))).toBe(expected);
 });
 
 function session(

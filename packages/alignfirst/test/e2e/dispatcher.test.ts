@@ -19,7 +19,7 @@ const REQUEST = "Dispatch ticket 7.";
 const DONE_REPORT = "Outcome: done\n\nThe pull request is open.";
 const FINAL_REPORT = "Outcome: done\n\nTicket 7 is merged.";
 const NEWS = "The network is back.";
-const LIMIT = "You've hit your 5-hour limit";
+const LIMIT = "You've hit your 5-hour limit · resets 3pm (Europe/Paris)";
 const MINUTE_MS = 60_000;
 
 let base: string;
@@ -172,11 +172,16 @@ ${queueThenFinish("")}`,
       run(["dispatcher", "send", "--message", NEWS]);
       await waitForRetry(1);
       expect(log).toContain(LIMIT);
+      const { lastTurn, retry } = readStatus();
+      expect(lastTurn).toMatchObject({ status: "failed", failure: `error: ${LIMIT}` });
+      expect(retry?.number).toBe(1);
+      expect(Date.parse(retry?.dueAt ?? "") - Date.parse(lastTurn?.endedAt ?? "")).toBe(MINUTE_MS);
       await sleep(TWO_TICKS_MS);
       expect(hasStarted(3)).toBe(false);
       expect(isAlive(assistantPid)).toBe(true);
       advanceClock(MINUTE_MS);
       await waitUntil(() => readStatus().session?.turns === 2, "the retry has succeeded");
+      expect(readStatus()).toMatchObject({ lastTurn: { status: "succeeded" }, retry: null });
       run(["dispatcher", "send", "--message", "Finish."]);
       expect(await exitOf(supervisor), log).toBe(0);
       expect(prompt(3)).toContain(NEWS);
@@ -201,6 +206,7 @@ ${queueThenFinish("")}`,
       await waitForRetry(2);
       run(["dispatcher", "send", "--message", NEWS]);
       await waitForRetry(3);
+      expect(readStatus().retry?.number).toBe(3);
       expect(prompt(4)).toContain(NEWS);
       advanceClock(15 * MINUTE_MS);
       expect(await exitOf(supervisor), log).toBe(1);
@@ -237,6 +243,7 @@ ${queueThenFinish("")}`,
       run(["dispatcher", "send", "--message", NEWS]);
       expect(await exitOf(supervisor), log).toBe(1);
       expect(log).toContain(exitReason);
+      expect(readStatus()).toMatchObject({ lastTurn: { failure: exitReason }, retry: null });
       expect(hasStarted(3)).toBe(false);
     },
     TEST_TIMEOUT_MS,
@@ -412,6 +419,8 @@ function run(args: string[]): string {
 interface Status {
   id: string;
   session: { turns: number } | null;
+  lastTurn: { endedAt: string | null } | null;
+  retry: { number: number; dueAt: string } | null;
   runningRuns: object[];
   messages: { body: string }[];
 }
