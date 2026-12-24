@@ -7,6 +7,7 @@ import {
   addEvent,
   endSession,
   ensureDispatcher,
+  findDispatcher,
   listPendingEvents,
   listRuns,
   openSession,
@@ -196,16 +197,18 @@ describe("dispatcher", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ id: dispatcherId, startPath: project });
   });
 
-  // The retry with a profile would deliver the request twice.
-  it("keeps no request of a run refused at its launch", async () => {
+  // The retry with a profile would deliver the request twice, and `status` would show a dispatcher.
+  it("stores nothing of a run refused at its launch", async () => {
+    const other = makeRepository(base, "other");
+    mkdirSync(join(other, ".plans"));
     writeFileSync(
-      join(project, "alignfirst.json"),
+      join(other, "alignfirst.json"),
       JSON.stringify({ schemaVersion: 1, dispatcher: {} }),
     );
-    const result = await run(["dispatcher", "run", "-m", "Dispatch ticket 7."]);
+    const result = await run(["dispatcher", "run", "-m", "Dispatch ticket 7."], {}, other);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("--profile");
-    expect(await readStatus()).toMatchObject({ session: null, pendingEvents: [] });
+    expect(await useStore((database) => findDispatcher(database, other))).toBeUndefined();
   });
 
   // The supervisor died without releasing its lock, and its pid was given to another process.

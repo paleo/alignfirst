@@ -109,6 +109,8 @@ interface SupervisorEnd {
 export async function runSupervisor(ctx: CommandContext, options: RunOptions): Promise<number> {
   const startPath = requireStartPath(ctx.cwd);
   const settings = startPlaceSettings(ctx, startPath);
+  // Before the store: a refused launch must leave nothing behind.
+  checkTurnLaunch(ctx, { ...options, startPath, message: options.message ?? NO_REQUEST });
   return withStoreDatabase(ctx.home, async (database) => {
     const { id: dispatcherId } = ensureDispatcher(database, startPath);
     const lock = lockDispatcher(ctx.home, dispatcherId, startPath);
@@ -144,10 +146,7 @@ function lockDispatcher(home: string, dispatcherId: string, startPath: string): 
 }
 
 async function supervise(supervisor: Supervisor): Promise<number> {
-  const { ctx, options, startPath, database, dispatcherId, owner } = supervisor;
-  // A refused launch must leave no request behind.
-  const message = options.message ?? NO_REQUEST;
-  checkTurnLaunch(ctx, { ...options, startPath, dispatcherId, message });
+  const { ctx, database, owner } = supervisor;
   pruneDispatchers(database);
   await repairCrash(supervisor);
   const newLoop = queueOpening(supervisor);

@@ -126,7 +126,7 @@ async function stopCommand(ctx: CommandContext, args: string[], usage: string): 
   if (!isSameProcess(pid, startTime)) {
     throw new CliError(
       `Error: nothing proves that the process ${pid} is the supervisor of ${startPath}, so it was ` +
-        "left alone. Stop the supervisor in its terminal.",
+        `left alone. If it is the supervisor, stop it in its terminal. Otherwise, delete ${lockPath}.`,
     );
   }
   await terminate(pid, lockPath);

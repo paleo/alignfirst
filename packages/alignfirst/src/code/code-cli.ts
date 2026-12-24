@@ -421,21 +421,18 @@ function assertGrokCompanionPlacement(
 /** The first turn of a dispatcher session, with the options of `dispatcher run`. */
 export interface FirstTurn {
   startPath: string;
-  dispatcherId: string;
   profile?: string;
   model?: string;
   effort?: string;
   message: string;
 }
 
-/** The checks of the first turn of a dispatcher session that can run before its request is stored. */
+/** The checks of the first turn of a dispatcher session that can run before anything is stored. */
 export function checkTurnLaunch(ctx: CommandContext, turn: FirstTurn): void {
-  const { startPath, dispatcherId, ...options } = turn;
-  prepareLaunch(
-    assistantContextAt(ctx, startPath),
-    { ...options, noTicket: false },
-    { dispatcherId, turn: true },
-  );
+  const { startPath, ...options } = turn;
+  // A dispatcher has no ID before its first run, and the checks of a new session judge none.
+  const supervised: SupervisedLaunch = { dispatcherId: "unassigned", turn: true };
+  prepareLaunch(assistantContextAt(ctx, startPath), { ...options, noTicket: false }, supervised);
 }
 
 // The checks resolve the project of `cwd`, whatever the project that `ctx` has read.

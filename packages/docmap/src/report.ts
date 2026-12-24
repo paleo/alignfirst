@@ -63,9 +63,7 @@ export function renderReport(documents: ReportedDocument[], options: ReportOptio
     countLine(
       documents,
       options.threshold,
-      records.length > 0
-        ? [`${records.length} ${records.length === 1 ? "record" : "records"} not scored`]
-        : [],
+      records.length > 0 ? [`${countOf(records.length, "record")} not scored`] : [],
     ),
     ...rewriteAdvice(documents, options),
   ];
@@ -215,12 +213,16 @@ function countLine(
   const heavy = documents.filter((doc) => isAboveThreshold(doc.scored, threshold)).length;
   const long = documents.filter((doc) => isAboveCeiling(doc.scored)).length;
   const counts = [
-    `${documents.length} documents checked`,
+    `${countOf(documents.length, "document")} checked`,
     `${heavy} above the threshold of ${threshold}`,
     `${long} above the ceiling of ${formatCount(CEILING_CHARACTERS)} characters`,
     ...extraCounts,
   ];
   return `${counts.join(", ")}.`;
+}
+
+function countOf(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 function formatCount(count: number): string {

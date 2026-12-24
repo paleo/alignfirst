@@ -2,13 +2,13 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 // A process is conclusively gone when probing its pid fails with `ESRCH`, or when the pid now
-// belongs to a process with another start time. `EPERM`, or a start time that is unknown on
-// either side, proves nothing.
+// belongs to a process with another start time, whoever owns it. A start time that is unknown on
+// either side proves nothing.
 export function isProcessGone(pid: number, pidStartTime: string | null): boolean {
   try {
     process.kill(pid, 0);
   } catch (error) {
-    return error instanceof Error && "code" in error && error.code === "ESRCH";
+    if (error instanceof Error && "code" in error && error.code === "ESRCH") return true;
   }
   if (pidStartTime === null) return false;
   const currentStartTime = readPidStartTime(pid);

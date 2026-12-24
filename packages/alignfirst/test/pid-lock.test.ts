@@ -59,9 +59,12 @@ it("takes over the lock of a dead process from an older release, and writes the 
   expect(readFileSync(join(path, "pid"), "utf8")).toBe(String(process.pid));
 });
 
-// After a reboot, for example.
-it("takes over the lock of a dead process whose pid now belongs to another one", () => {
-  writeLock(path, { pid: String(process.pid), token: DEAD_TOKEN });
+// After a reboot, for example. A probe of the pid 1, which belongs to root, fails with EPERM.
+it.each([
+  ["another one", process.pid],
+  ["one of another user", 1],
+])("takes over the lock of a dead process whose pid now belongs to %s", (_owner, pid) => {
+  writeLock(path, { pid: String(pid), token: DEAD_TOKEN });
   writeFileSync(join(path, "start-time"), "another start");
   expect(acquirePidLock(path).kind).toBe("acquired");
 });
