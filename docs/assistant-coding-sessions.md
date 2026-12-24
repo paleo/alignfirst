@@ -25,10 +25,10 @@ Paths are relative to `packages/alignfirst/src`.
 | `code/code-settings.ts`, `code/code-config.ts` | The `code` section and its load-time checks; the selection of the profile and the layers of the child environment. |
 | `code/session-file.ts` | The session file. |
 | `code/models.ts`, `code/model-lists.ts` | The model resolution and the remembered model lists. |
-| `memory/` | The model memory. |
+| `store/` | The assistant store, which holds the model lists and the quota readings. |
 | `code/prompt.ts` | The prompts and their run contexts. |
 | `code/login.ts` | The login instructions of an authentication failure. |
-| `code/quota.ts` | The native quota readers. |
+| `code/quota-cli.ts`, `code/quota.ts` | `alignfirst code quota`, with its remembered readings; the native quota readers. |
 | `code/one-shot.ts` | A run without a session file, for the judge of a watch. |
 
 ## Running the Agent
@@ -131,13 +131,4 @@ A launch, `code models` and the judge of a watch build the same discovery contex
 
 ### The Model Memory
 
-The memory is `<home>/.alignfirst/assistant.store.sqlite`, one SQLite file for the invocations of the OS account. `memory/sqlite.ts` is the only module that knows the two runtimes: `node:sqlite` under Node.js, `bun:sqlite` under Bun. Node.js has `node:sqlite` without a flag from 22.13, while the package's `engines` is `>=22.11.0`: only the model memory needs it.
-
-The table `store` is keyed by `realm` and `entry`, with a JSON `payload`. These conventions bind a new attribute:
-
-- `realm` is `global` for a row of the OS account. A project row would take `project:{project-path}`.
-- `entry` is written as a Redis key: `type:id` pairs, then the attribute, such as `harness:{harness}:profile:{profile}:models`.
-- The payload's shape belongs to the attribute.
-- A migration may delete the rows of a rebuildable attribute, such as the model lists, instead of converting them.
-
-A memory that fails to open, migrate, read or write stays unavailable for the invocation: reads find nothing, writes do nothing. Only `alignfirst code models` reports it.
+The model lists live in [the assistant store](assistant-architecture.md#the-assistant-store), which every invocation of the OS account shares. Without the store, each launch runs the catalog command again.

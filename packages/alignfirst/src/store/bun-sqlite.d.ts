@@ -10,6 +10,15 @@ declare module "bun:sqlite" {
 
   export interface Statement {
     // null when no row matches.
-    get(...params: string[]): Record<string, unknown> | null;
+    get(...params: SqlValue[]): Record<string, unknown> | null;
+    all(...params: SqlValue[]): Record<string, unknown>[];
+    run(...params: SqlValue[]): RunResult;
+  }
+
+  type SqlValue = string | number | null;
+
+  interface RunResult {
+    changes: number;
+    lastInsertRowid: number | bigint;
   }
 }

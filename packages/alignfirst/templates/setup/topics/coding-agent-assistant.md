@@ -134,7 +134,7 @@ Pi does not need any of these CLIs to run, including when it uses a ChatGPT subs
    Adapt these commands to the actual quota environment; a bare login in another shell may authenticate another store or route. Inspect credential-variable names only. Keep secrets out of chat, settings examples, shell history and logs. Complete browser or device authentication privately.
 5. **Confirm the intended account pairing.** When quota should represent Pi's allowance, compare the identity and organization or workspace selected during the native login with those used for Pi's relevant provider login. A shared email alone may not establish the same allowance. For existing logins, use the provider's account UI or native identity information where available; do not dump credential files. The CLI does not verify account identity. A successful login or quota retrieval alone does not prove a match.
 
-   Once separately authenticated, `{{CMD}} code quota --profile pi-quota` reads the selected native account's limits. The report labels the profile and source, not a verified Pi account. If the pairing cannot be established, treat it only as that CLI's quota or select `none`.
+   Once separately authenticated, `{{CMD}} code quota --profile pi-quota --refresh` reads the selected native account's limits. The report labels the profile and source, not a verified Pi account. If the pairing cannot be established, treat it only as that CLI's quota or select `none`.
 
 For an OpenClaw Pi deployment, installation and native authentication target the service account and its effective service environment instead; follow the `alignfirst-openclaw-setup` skill.
 
@@ -148,11 +148,19 @@ Use the `claude` profile by default, `pi` for code reviews and `agy` for consult
 
 The instructions name profiles of `~/.alignfirst/settings.json`; a missing one fails the launch. The assistant applies them through `--profile`, which outranks the selection of the companion registry.
 
+They may also say what to do when a profile runs out of quota, such as "When `claude` has used 90% of its week, run the protocols on `codex`." With `code.quotaCheck` in `~/.alignfirst/settings.json`, the assistant reads the quotas before each protocol run.
+
 `~/.alignfirst/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions of that assistant's profile. Without a profile, or with several, `ASSISTANTS.md` applies.
 
 `{{CMD}} assistant guide` prints the file that applies at the start of every session, and on every activation under OpenClaw. Keep it short: past about 20,000 characters, a harness may truncate it.
 
 Rules for the coding agents stay in each harness's own global files.
+
+### Feedback
+
+The assistants record what surprised them in AlignFirst, in a project's setup or on the machine, in one list for the OS account. A report on a known entry counts instead of repeating it. An entry is `pending`, `escalated` or `dismissed`, and a new report keeps its state.
+
+`{{CMD}} doctor` prints the number of pending entries, and `{{CMD}} feedback list` the entries. Once an issue exists, `{{CMD}} feedback mark-escalated <id> --issue <url>` records it. The user closes an entry that will not be fixed with `{{CMD}} feedback dismiss <id> --reason "..."`.
 
 ### Accounts of watched platforms
 

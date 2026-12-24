@@ -15,6 +15,10 @@ Coding runs can last several hours: always run `{{CMD}} code` as a background ta
 Each report moves to its run's completion. Runs in different worktrees can overlap, and one turn can launch several. The agent's completed turn does not complete the whole request.
 
 One protocol run at a time per worktree and per ticket: protocol runs share the working tree and the ticket's work files. Finish or cancel the current protocol run before launching or resuming another. A plain message (an answer, a question) goes to a session whose run has ended.
+{{#quotaCheck}}
+
+Before each protocol run, read the quota left on each profile with `{{CMD}} code quota`.
+{{/quotaCheck}}
 
 A `Session file:` path can be relative to the run's worktree. Retain the worktree with the path: `{{CMD}} code status` runs from it, and a relative path resolves from it.
 
@@ -164,7 +168,7 @@ The fix of a failing check is a fresh run with its own completion wake; the wake
 {{CMD}} code resume <sessionId> [--protocol <protocol>] [--message "..."]
 {{CMD}} code (new | resume <sessionId>) --message-file <path> [--quiet] [--meta <key>]
 {{CMD}} code status (<session-file> | --ticket <id> | --no-ticket | --meta <key>) [--result]
-{{CMD}} code quota [--profile <name>]
+{{CMD}} code quota [--profile <name>] [--refresh]
 ```
 
 | Command | Description |
@@ -172,7 +176,7 @@ The fix of a failing check is a fresh run with its own completion wake; the wake
 | `new` | Start a new session. |
 | `resume <sessionId>` | Continue an existing session. |
 | `status` | Reconcile and show one run's durable status, including `contextTokens`. Select exactly one of the session file, `--ticket <id>`, `--no-ticket` or `--meta <key>`. Does not start the agent. |
-| `quota` | Show the profile's native quota source and account limits. Accepts `--profile`; independent of the agent. |
+| `quota` | Show the native account limits of each enabled profile, or of `--profile`. A reading serves for 15 minutes; `--refresh` reads again. |
 
 | Option | Description |
 |--------|-------------|
@@ -189,7 +193,7 @@ The fix of a failing check is a fresh run with its own completion wake; the wake
 | `--quiet` | `new/resume` only. Suppress live transcript stdout, preserving the durable transcript, initial `Session file:` line, new `Session ID:`, and failure diagnostics. |
 | `--result` | `status` only. Append a terminal run's final Result when present, without transcript output. No numeric final-text byte cap. |
 
-`{{CMD}} code status` seals a `running` record only when its `machineId` matches this installation and its pid is conclusively gone or reused. Foreign, legacy and uncertain records stay `running`; a sealed run reports `status: failed`, `exitReason: terminated`. `{{CMD}} code quota` needs no `.plans` and starts no session. Its output belongs to the selected native quota CLI's account; account pairing with the agent is not verified.
+`{{CMD}} code status` seals a `running` record only when its `machineId` matches this installation and its pid is conclusively gone or reused. Foreign, legacy and uncertain records stay `running`; a sealed run reports `status: failed`, `exitReason: terminated`. `{{CMD}} code quota` needs no `.plans` and starts no session. Each report belongs to the account of its native quota CLI; account pairing with the agent is not verified.
 
 ### Profiles and resume
 

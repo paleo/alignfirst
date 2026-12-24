@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -17,7 +17,7 @@ import { openTicket, renderTicketCatchup } from "../commands/ticket.js";
 import type { CommandContext, Output } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { linkedMainWorktree } from "../git.js";
-import { createMemory, type Memory } from "../memory/memory.js";
+import { readMessageInput } from "../message-input.js";
 import { assertPlansGate } from "../plans/layout.js";
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { reserveSideTicket as reserveSideTicketDir } from "../plans/ticket.js";
@@ -25,12 +25,8 @@ import { readPidStartTime } from "../process-probe.js";
 import { resolveProjectConfig } from "../project-config.js";
 import { type ItemName, layoutOf, resolveProjectLayout } from "../project-layout.js";
 import { assistantSettingsOf } from "../settings.js";
-import {
-  type AssistantLaunch,
-  type CodeConfig,
-  resolveCodeConfig,
-  resolveQuotaConfig,
-} from "./code-config.js";
+import { createMemory, type Memory } from "../store/memory.js";
+import { type AssistantLaunch, type CodeConfig, resolveCodeConfig } from "./code-config.js";
 import { type CodingAgent, createAgentAdapter } from "./coding-agent.js";
 import { readLinkedGitCommonDir } from "./linked-worktree.js";
 import { readMachineId } from "./machine-id.js";
@@ -51,6 +47,7 @@ import { renderAuthenticationFailure, renderLoginInstructions } from "./login.js
 import { describeNativeStorage, modelDiscoveryContext, nativeContext } from "./native-context.js";
 import { buildPrompt, PROTOCOLS } from "./prompt.js";
 import { type QuotaReader, readQuota } from "./quota.js";
+import { showQuota } from "./quota-cli.js";
 import { runAgent, type RunConfig } from "./run-agent.js";
 import { type RunRole, roleGroup } from "./run-role.js";
 import {
@@ -126,6 +123,7 @@ interface CodeContext extends CommandContext {
   role: RunRole;
   modelResolver: ExecutableModelResolver;
   modelLists: ModelLists;
+  memory: Memory;
   quotaReader: QuotaReader;
 }
 
@@ -141,7 +139,7 @@ interface SessionTree {
 export type CodeCommand =
   | { kind: "help"; profile?: string; subcommand?: "status" | "models" }
   | { kind: "status"; target: StatusTarget; includeResult: boolean }
-  | { kind: "quota"; profile?: string }
+  | { kind: "quota"; profile?: string; refresh: boolean }
   | { kind: "models"; profile?: string; refresh: boolean }
   | { kind: "session"; args: SessionArgs };
 
@@ -190,6 +188,7 @@ function codeContextOf(ctx: CommandContext, memory: Memory, role: RunRole): Code
     role,
     modelResolver: overrides?.modelResolver ?? createExecutableModelResolver({}, { memory }),
     modelLists: overrides?.modelLists ?? createModelLists(memory),
+    memory,
     quotaReader: overrides?.quotaReader ?? readQuota,
   };
 }
@@ -207,6 +206,7 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
     return 0;
   }
   if (command.kind === "models") return await showModels(ctx, settings, command);
+  if (command.kind === "quota") return await showQuota(ctx, settings, command);
   const report = readReport(ctx);
   const args = command.kind === "session" ? command.args : undefined;
   if (args?.dispatcher === true) assertDispatcherConfigured(ctx);
@@ -221,7 +221,6 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
     recorded: previous?.frontmatter.profile,
     assistant,
   });
-  if (command.kind === "quota") return await showQuota(ctx, code);
   const models = resolveModels(code);
   const efforts = resolveEfforts(code.harness, code.efforts);
   if (command.kind === "help") {
@@ -390,28 +389,6 @@ function sessionTreeOf(report: ConfigReport, ctx: CodeContext): SessionTree {
   };
 }
 
-async function showQuota(ctx: CodeContext, code: CodeConfig): Promise<number> {
-  const label = `profile ${JSON.stringify(code.profile ?? "(built-in)")}`;
-  const quota = resolveQuotaConfig(code, ctx.env);
-  if (quota.source === "none")
-    throw new Error(`Quota is disabled for ${label} (quota.source: none).`);
-  let report: string;
-  try {
-    report = await ctx.quotaReader(quota.source, { cwd: ctx.cwd, env: quota.env });
-  } catch (error) {
-    throw new Error(
-      `Quota source ${quota.source}, ${label}, selected native configuration: ${errorMessage(error)} ` +
-        `Check that ${quota.source} is installed and authenticated under this quota configuration.`,
-    );
-  }
-  ctx.stdout.write(
-    `Profile: ${code.profile ?? "(built-in)"}; native source: ${quota.source}\n` +
-      "Limits belong to this native CLI's account; account pairing with the coding agent is not verified.\n" +
-      `${report.trimEnd()}\n`,
-  );
-  return 0;
-}
-
 // A scope or key selects among the runs of the role.
 function resolveStatusTargetSessionFile(
   tree: SessionTree,
@@ -446,14 +423,7 @@ function resolveMetaSessionFile(tree: SessionTree, meta: string, role: RunRole):
 }
 
 function loadMessage(args: SessionArgs, cwd: string): void {
-  if (args.messageFile === undefined) return;
-  if (args.message !== undefined) {
-    throw new Error("Error: --message and --message-file are mutually exclusive.");
-  }
-  args.message = readFileSync(
-    args.messageFile === "-" ? 0 : resolve(cwd, args.messageFile),
-    "utf8",
-  );
+  args.message = readMessageInput(cwd, args.message, args.messageFile);
 }
 
 // A caller may retain the `.running.md` path of a run that has ended since: it resolves to the
@@ -551,9 +521,9 @@ export function parseCodeArgs(
       throw new Error(`Error: no command given. Run \`${form} code --help\`.`);
     case "--help":
     case "-h":
-      return parseBareCommand(tokens, "help");
+      return parseHelpCommand(tokens);
     case "--profile":
-      return parseBareCommand(tokens, "help");
+      return parseHelpCommand(tokens);
     case "new":
       return parseNewCommand(rest);
     case "resume":
@@ -561,7 +531,7 @@ export function parseCodeArgs(
     case "status":
       return parseStatusCommand(rest, "agent");
     case "quota":
-      return parseBareCommand(rest, "quota");
+      return parseQuotaCommand(rest);
     case "models":
       return parseModelsCommand(rest);
     default:
@@ -736,6 +706,12 @@ function assistantSessionArgs(values: AssistantOptionValues): SessionArgs {
 }
 
 function parseModelsCommand(tokens: string[]): CodeCommand {
+  const { help, ...options } = parseReadingArgs(tokens);
+  return help ? { kind: "help", subcommand: "models" } : { kind: "models", ...options };
+}
+
+// The options of a command that reports remembered readings.
+function parseReadingArgs(tokens: string[]): { help: boolean; profile?: string; refresh: boolean } {
   const { values } = parseArgs({
     args: tokens,
     options: {
@@ -745,12 +721,16 @@ function parseModelsCommand(tokens: string[]): CodeCommand {
     },
     strict: true,
   });
-  if (values.help) return { kind: "help", subcommand: "models" };
   const profile = values.profile === undefined ? {} : { profile: values.profile };
-  return { kind: "models", ...profile, refresh: values.refresh };
+  return { help: values.help, ...profile, refresh: values.refresh };
 }
 
-function parseBareCommand(tokens: string[], kind: "quota" | "help"): CodeCommand {
+function parseQuotaCommand(tokens: string[]): CodeCommand {
+  const { help, refresh, ...profile } = parseReadingArgs(tokens);
+  return help ? { kind: "help", ...profile } : { kind: "quota", ...profile, refresh };
+}
+
+function parseHelpCommand(tokens: string[]): CodeCommand {
   const { values } = parseArgs({
     args: tokens,
     options: {
@@ -759,10 +739,7 @@ function parseBareCommand(tokens: string[], kind: "quota" | "help"): CodeCommand
     },
     strict: true,
   });
-  return {
-    kind: values.help ? "help" : kind,
-    ...(values.profile === undefined ? {} : { profile: values.profile }),
-  };
+  return { kind: "help", ...(values.profile === undefined ? {} : { profile: values.profile }) };
 }
 
 export function validateSessionArgs(
@@ -1399,7 +1376,7 @@ function renderCodeUsage(form: string): string {
   ${form} code new --message "..."
   ${form} code resume <sessionId> [--protocol <protocol>] [--message "..."]
   ${form} code status (<session-file> | --ticket <id> | --no-ticket | --meta <key>) [--result]
-  ${form} code quota
+  ${form} code quota [--profile <name>] [--refresh]
   ${form} code models [--profile <name>] [--refresh]
   ${form} code -h, --help
 
@@ -1411,7 +1388,9 @@ Commands:
                         Includes contextTokens, the context-window occupancy the run ended on, and
                         contextCompacted. Does not start an agent. \`${form} assistant status\`
                         reads an assistant run.
-  quota                 Show native account limits via the profile's quota source.
+  quota                 Show the native account limits of each enabled profile that has a quota
+                        source, or of --profile. A reading, or its failure, is remembered for 15
+                        minutes; --refresh reads again. Fails when a reading failed.
   models                Show the accepted model names of each enabled profile, or of --profile,
                         and the model each name selects in the remembered model list. --refresh
                         looks the lists up again first, and fails when a pattern has no single

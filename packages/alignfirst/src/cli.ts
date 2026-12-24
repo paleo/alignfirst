@@ -31,6 +31,7 @@ import { runUninstall } from "./commands/uninstall.js";
 import { runUpdate } from "./commands/update.js";
 import type { CommandContext, MainOptions } from "./context.js";
 import { assertMayStartAssistant, assertNotDelegatedAgent } from "./delegated-agent.js";
+import { runFeedback } from "./feedback/feedback-cli.js";
 import { runResolvedRelease, STORE_COMMANDS } from "./install/release-resolution.js";
 import { readPackageVersion } from "./package-version.js";
 import { runProject } from "./project/project-cli.js";
@@ -73,6 +74,7 @@ const LAZY_CONFIG_COMMANDS = [
   "dev",
   "assistant",
   "code",
+  "feedback",
   "project",
   "watch",
   "skills",
@@ -208,6 +210,7 @@ Assistant:
   ${ctx.form} assistant context
   ${ctx.form} assistant new | resume | status | tree [<options>]
   ${ctx.form} code <command> [<options>]
+  ${ctx.form} feedback <command> [<options>]
   ${ctx.form} project <command> [<options>]
 
 Setup:
@@ -256,6 +259,8 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
       return runAssistant(ctx, args);
     case "code":
       return runCode(ctx, args);
+    case "feedback":
+      return runFeedback(ctx, args);
     case "project":
       return runProject(ctx, args);
     case "watch":

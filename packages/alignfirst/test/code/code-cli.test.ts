@@ -57,9 +57,11 @@ import {
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
 import type { CodeConfig } from "../../src/code/code-config.js";
+import type { QuotaReader } from "../../src/code/quota.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
 import { listActivity } from "../../src/activity.js";
-import { createMemory, type Memory, memoryPath } from "../../src/memory/memory.js";
+import { storePath } from "../../src/store/database.js";
+import { createMemory, type Memory } from "../../src/store/memory.js";
 import { makeSink, writeConfig, writeRegistry, writeSettings } from "../helpers.js";
 import {
   addInitialCommit,
@@ -186,7 +188,8 @@ describe("parseCodeArgs", () => {
   it.each<[string[], object]>([
     [["--help"], { kind: "help" }],
     [["-h"], { kind: "help" }],
-    [["quota"], { kind: "quota" }],
+    [["quota"], { kind: "quota", refresh: false }],
+    [["quota", "--profile", "p", "--refresh"], { kind: "quota", profile: "p", refresh: true }],
     [["models"], { kind: "models", refresh: false }],
     [["models", "--profile", "p", "--refresh"], { kind: "models", profile: "p", refresh: true }],
     [
@@ -547,6 +550,29 @@ describe("status", () => {
 });
 
 describe("quota", () => {
+  async function runQuota(home: string, tokens: string[], quotaReader: QuotaReader) {
+    const stdout = makeSink();
+    const code = await main({
+      argv: ["node", "alignfirst", "code", "quota", ...tokens],
+      env: {},
+      home,
+      stdout,
+      quotaReader,
+    });
+    return { code, stdout: stdout.text() };
+  }
+
+  function ageReadings(home: string, minutes: number): void {
+    const database = new DatabaseSync(storePath(home));
+    try {
+      database
+        .prepare("UPDATE store SET updated_at = datetime('now', ?)")
+        .run(`-${minutes} minutes`);
+    } finally {
+      database.close();
+    }
+  }
+
   it("reads the quota without a plans directory or model discovery", async () => {
     const stdout = makeSink();
     const modelResolver = vi.fn(async () => {
@@ -574,21 +600,71 @@ describe("quota", () => {
     expect(modelResolver).not.toHaveBeenCalled();
   });
 
-  it("reports quota failures", async () => {
-    const stderr = makeSink();
-    const quotaReader = async () => {
-      throw new Error("limits unavailable");
-    };
-    expect(
-      await main({
-        argv: ["node", "alignfirst", "code", "quota"],
-        env: {},
-        home: makeHome({ code: { harness: "codex" } }),
-        stderr,
-        quotaReader,
-      }),
-    ).toBe(1);
-    expect(stderr.text()).toContain("limits unavailable");
+  it("reads again after 15 minutes or on --refresh, and prints the stored reading before", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    const reader = vi.fn<QuotaReader>().mockResolvedValue("reading 3");
+    reader.mockResolvedValueOnce("reading 1").mockResolvedValueOnce("reading 2");
+
+    expect((await runQuota(home, [], reader)).stdout).toContain("reading 1");
+    ageReadings(home, 14);
+    expect((await runQuota(home, [], reader)).stdout).toContain("reading 1");
+    expect(reader).toHaveBeenCalledOnce();
+
+    ageReadings(home, 16);
+    expect((await runQuota(home, [], reader)).stdout).toContain("reading 2");
+    expect((await runQuota(home, ["--refresh"], reader)).stdout).toContain("reading 3");
+  });
+
+  it("reads again when the quota source of the profile changes", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    const reader: QuotaReader = async (source) => `limits of ${source}`;
+    await runQuota(home, [], reader);
+    writeConfig(home, { code: { harness: "claude", quota: { source: "codex" } } });
+    expect((await runQuota(home, [], reader)).stdout).toContain("limits of codex");
+  });
+
+  it("remembers a failed reading, which fails each call that prints it", async () => {
+    const home = makeHome({ code: { harness: "codex" } });
+    const reader = vi.fn<QuotaReader>().mockRejectedValue(new Error("limits unavailable"));
+    for (let call = 0; call < 2; ++call) {
+      const { code, stdout } = await runQuota(home, [], reader);
+      expect(code).toBe(1);
+      expect(stdout).toContain("limits unavailable");
+    }
+    expect(reader).toHaveBeenCalledOnce();
+  });
+
+  it("reads natively at each call when the store cannot be used", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    writeFileSync(storePath(home), "not a database\n".repeat(200));
+    const reader = vi.fn<QuotaReader>().mockResolvedValue("current limits");
+    for (let call = 0; call < 2; ++call) {
+      const { code, stdout } = await runQuota(home, [], reader);
+      expect(code).toBe(0);
+      expect(stdout).toContain("current limits");
+    }
+    expect(reader).toHaveBeenCalledTimes(2);
+  });
+
+  it("covers every enabled profile that has a quota source", async () => {
+    const home = makeHome();
+    writeSettings(home, {
+      code: {
+        profiles: {
+          work: { harness: "claude" },
+          local: { harness: "pi", quota: { source: "grok" } },
+          off: { harness: "codex", disabled: true },
+          silent: { harness: "codex", quota: { source: "none" } },
+          bare: { harness: "pi" },
+        },
+      },
+    });
+    const reader = vi.fn<QuotaReader>(async (source) => `limits of ${source}`);
+    const { code, stdout } = await runQuota(home, [], reader);
+    expect(code).toBe(0);
+    expect(reader.mock.calls.map(([source]) => source).toSorted()).toEqual(["claude", "grok"]);
+    expect(stdout.indexOf("limits of claude")).toBeGreaterThan(-1);
+    expect(stdout.indexOf("limits of grok")).toBeGreaterThan(stdout.indexOf("limits of claude"));
   });
 });
 
@@ -693,8 +769,8 @@ describe("models", () => {
     [
       "fails at the first read",
       (home) => {
-        mkdirSync(dirname(memoryPath(home)), { recursive: true });
-        const database = new DatabaseSync(memoryPath(home));
+        mkdirSync(dirname(storePath(home)), { recursive: true });
+        const database = new DatabaseSync(storePath(home));
         database.exec("PRAGMA user_version = 1");
         database.close();
         return createMemory(home);

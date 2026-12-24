@@ -173,6 +173,18 @@ export function enabledCodingProfiles(settings: AssistantSettings): NamedProfile
   return enabledProfiles(settings).filter(isCodingProfile);
 }
 
+/** The profile named by `profile`, else every enabled coding profile, else the built-in one. */
+export function coveredProfiles(
+  settings: AssistantSettings,
+  env: NodeJS.ProcessEnv,
+  profile: string | undefined,
+): CodeConfig[] {
+  if (profile !== undefined) return [resolveCodeConfig(settings, env, { explicit: profile })];
+  const named = enabledCodingProfiles(settings);
+  if (named.length === 0) return [resolveCodeConfig(settings, env)];
+  return named.map(({ name }) => resolveCodeConfig(settings, env, { explicit: name }));
+}
+
 function isCodingProfile(entry: NamedProfile): entry is NamedProfile<CodingProfile> {
   return entry.profile.harness !== "openclaw";
 }

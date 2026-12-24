@@ -1,6 +1,6 @@
 import { reportDirectory } from "../commands/config.js";
 import type { CommandContext, Output } from "../context.js";
-import { createMemory, type Memory } from "../memory/memory.js";
+import { createMemory, type Memory } from "../store/memory.js";
 import { assistantSettingsOf, type ProfileChoice } from "../settings.js";
 import { type CodeConfig, resolveCodeConfig } from "./code-config.js";
 import { createAgentAdapter } from "./coding-agent.js";

@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { main } from "../../src/cli.js";
 import { describeNativeStorage } from "../../src/code/native-context.js";
-import type { QuotaReader } from "../../src/code/quota.js";
 import { resolveAssistantHarness } from "../../src/assistant/harness.js";
 import {
   type ProfileSelection,
@@ -69,7 +68,7 @@ function profileConfig(profile: object): object {
   return { code: { fallbackProfile: "test", profiles: { test: profile } } };
 }
 
-function run(home: string, argv: string[], env: NodeJS.ProcessEnv = {}, quotaReader?: QuotaReader) {
+function run(home: string, argv: string[], env: NodeJS.ProcessEnv = {}) {
   const stdout = makeSink();
   const stderr = makeSink();
   return main({
@@ -79,7 +78,6 @@ function run(home: string, argv: string[], env: NodeJS.ProcessEnv = {}, quotaRea
     env: { HOME: home, ...env },
     stdout,
     stderr,
-    codeOverrides: { quotaReader },
   }).then((code) => ({ code, stdout: stdout.text(), stderr: stderr.text() }));
 }
 
@@ -902,20 +900,12 @@ describe("command boundaries outside Git", () => {
     for (const args of [
       ["code", "--help"],
       ["assistant", "guide", "code"],
-      ["code", "quota"],
     ]) {
-      let calls = 0;
       const env = { CLAUDECODE: "1", CLAUDE_CONFIG_DIR: join(home, "native") };
-      const result = await run(home, args, env, async (source, options) => {
-        ++calls;
-        expect(source).toBe("claude");
-        expect(options.env.CLAUDE_CONFIG_DIR).toBe(join(home, "native"));
-        return "synthetic limits";
-      });
+      const result = await run(home, args, env);
       expect(result.code, result.stderr).toBe(0);
       expect(result.stdout).toContain("inferred");
       expect(result.stdout).toContain("claude");
-      expect(calls).toBe(args.includes("quota") ? 1 : 0);
     }
     expect(existsSync(join(home, ".plans"))).toBe(false);
     expect(existsSync(join(home, ".git"))).toBe(false);

@@ -132,6 +132,7 @@ OpenClaw sessions delegate to `service-pi`. A Codex session on that account is d
 
 - `code.profiles` — named profiles, each with a required `harness`. Names and references are exact, nonblank strings. Profiles have no inheritance or merging.
 - `code.fallbackProfile` — the profile used when the assistant has no profile and its harness has no built-in defaults: an `openclaw` harness without an `openclaw` profile, or an unrecognized harness.
+- `code.quotaCheck` — `true` adds one instruction to `{{CMD}} assistant guide code`: read the quotas with `{{CMD}} code quota` before each protocol run. Default false. The global assistant instructions say what to do with the reading; see `{{CMD}} setup guide coding-agent-assistant`.
 
 ## Coding-agent profile
 
@@ -169,7 +170,7 @@ An `agy` profile rejects `configDir`. Antigravity keeps one store under `~/.gemi
 
 The assistant's profile is the enabled profile that describes the session: the `openclaw` profile under OpenClaw, or a profile of the session's coding-agent harness whose `configDir` matches. An exact `configDir` match wins over an omitted one. Among several candidates, the one flagged `default: true` wins; without a flag, the launch fails and lists them. `~/.alignfirst/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions of that profile. Without a profile, or with several candidates left, `ASSISTANTS.md` applies.
 
-Selection for new sessions, help, `guide code`, and quota:
+Selection for new sessions, help and `guide code`:
 
 1. `--profile`.
 2. The project registry selection.
@@ -216,15 +217,15 @@ A selector that holds `{latest}` is a pattern, in a `modelAliases` target or a `
 
 ### The model memory
 
-`~/.alignfirst/assistant.store.sqlite` is the model memory: a SQLite file shared by the CLI instances of the OS account, created at the first use. It holds paths and native CLI versions, so it stays local to the machine.
+`~/.alignfirst/assistant.store.sqlite` is the store: a SQLite file shared by the CLI instances of the OS account, created at the first use. It holds the model lists, the quota readings, the feedback and the state of the dispatchers. It stays local to the machine, because it holds paths and native CLI versions.
 
-The memory keeps the model list of each harness and profile, so a `{latest}` pattern needs no catalog command at each launch. A Pi extension can add models, and Pi loads the project extensions from `.pi` in its working directory. So a working directory that holds `.pi` has its own Pi lists. A launch reads the native CLI version (`codex --version`, `pi --version`, `agy --version` or `grok --version`), then resolves from the remembered list. The catalog command runs again when the list is missing, on the first use of a day, after an upgrade of the native CLI or a change of its native directory, and when the list cannot resolve the pattern. When the command fails, the list of the same native directory still serves if it resolves the pattern.
+The model memory is the part that keeps the model list of each harness and profile, so a `{latest}` pattern needs no catalog command at each launch. A Pi extension can add models, and Pi loads the project extensions from `.pi` in its working directory. So a working directory that holds `.pi` has its own Pi lists. A launch reads the native CLI version (`codex --version`, `pi --version`, `agy --version` or `grok --version`), then resolves from the remembered list. The catalog command runs again when the list is missing, on the first use of a day, after an upgrade of the native CLI or a change of its native directory, and when the list cannot resolve the pattern. When the command fails, the list of the same native directory still serves if it resolves the pattern.
 
 `{{CMD}} code models [--profile <name>] [--refresh]` shows the accepted names and what they select in the remembered list. By default it covers all enabled named coding profiles, or the effective built-in profile when none are enabled. `--profile` selects one named profile. `--refresh` fetches the lists first and exits with 1 when a pattern has no single match. A fixed selector is shown as written: the first launch checks it.
 
 After switching Grok teams in the same `GROK_HOME`, run `{{CMD}} code models --profile <name> --refresh` for the affected profile. The remembered list can still contain the previous team's models that day. If you use built-in Grok with no enabled named coding profiles, run `{{CMD}} code models --refresh` from a Grok session. If any named coding profile is enabled, configure and use a named Grok profile for that `GROK_HOME` instead.
 
-The CLI works without the memory. When the file cannot be opened, read or written, or comes from a newer CLI, the CLI leaves it untouched and runs the catalog command at each launch. `{{CMD}} code models` reports the reason.
+The model lists and the quota readings work without the store. When the file cannot be opened, read or written, or comes from a newer CLI, the CLI leaves it untouched. It then runs the catalog command at each launch, and the quota reader at each `{{CMD}} code quota`. `{{CMD}} code models` reports the reason. The feedback and dispatcher commands need the store, with Node.js 22.13 or later, or Bun, and fail with the reason.
 
 ## Efforts
 
@@ -245,7 +246,7 @@ The level reaches the native CLI unchanged. The CLI checks no level against the 
 
 `quota` selects an independent native usage reader: `source` is `claude`, `codex`, `agy`, `grok` or `none`, with optional `configDir`, `env`, `unset`. An `agy` source rejects `configDir`. `none` disables quota and accepts no other recognized options. Omitted quota uses the coding environment of Claude Code, Codex, Antigravity or Grok Build; Pi requires an explicit source.
 
-`{{CMD}} code quota [--profile <name>]` follows the selection of new sessions. It needs neither a ticket nor `.plans` and starts no coding session.
+`{{CMD}} code quota [--profile <name>] [--refresh]` prints the limits of every enabled coding-agent profile that has a quota source, or of the one that `--profile` names. Without an enabled profile, it uses the effective built-in one. The sessions of the machine share each reading, a report or a failure, for 15 minutes; `--refresh` reads again. The command exits with 1 when a reading failed. It needs neither a ticket nor `.plans` and starts no coding session.
 
 Explicit quota settings start from the caller environment without its launcher variables, apply only their own `unset`, `env` and source-specific `configDir`, then strip the assistant's session identities. Coding-profile overrides and Pi credentials are not copied into the quota environment. The path and validation rules of the coding profile apply.
 

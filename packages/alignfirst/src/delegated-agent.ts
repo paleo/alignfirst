@@ -7,7 +7,7 @@ import {
 import { CliError, toCliError } from "./cli-error.js";
 
 /**
- * Refuses the assistant's commands, `code`, `assistant guide`, `assistant new` and
+ * Refuses the assistant's commands, `code`, `feedback`, `assistant guide`, `assistant new` and
  * `assistant resume`, to a delegated coding agent.
  */
 export function assertNotDelegatedAgent(
@@ -24,7 +24,7 @@ export function assertNotDelegatedAgent(
 }
 
 function reservedCommand(command: string, args: string[]): string | undefined {
-  if (command === "code") return "code";
+  if (command === "code" || command === "feedback") return command;
   if (command === "assistant" && ["guide", "new", "resume"].includes(args[0]))
     return `assistant ${args[0]}`;
   return;

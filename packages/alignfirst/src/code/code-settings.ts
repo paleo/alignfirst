@@ -19,7 +19,7 @@ import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
 import { LATEST, MODEL_FAMILY_NAMES } from "./models.js";
 
 /** The keys of the `code` section. */
-export const CODE_SETTING_KEYS = ["fallbackProfile", "profiles"];
+export const CODE_SETTING_KEYS = ["fallbackProfile", "quotaCheck", "profiles"];
 /** The warning path of any profile: the profile names are redacted. */
 export const PROFILE_WARNING_PATH = "code.profiles[<entry>]";
 
@@ -44,6 +44,8 @@ const CODING_ONLY_PROFILE_KEYS = [
 
 export interface CodeSettings {
   fallbackProfile?: string;
+  // Adds the quota check to the delegation guide.
+  quotaCheck?: boolean;
   profiles?: Record<string, Profile>;
 }
 

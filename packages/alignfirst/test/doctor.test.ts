@@ -98,6 +98,18 @@ describe("doctor command", () => {
     expect(lineOf(result.stdout, "upgrade-data-dir")).toMatch(/^\[warn\] Workspace: /);
   });
 
+  it("reports the number of pending feedback entries, when there is one", async () => {
+    const home = temp();
+    const add = ["feedback", "add", "--about", "machine", "--title", "Odd", "-m", "Details."];
+    expect((await runMain(add, { cwd: home, home })).code).toBe(0);
+    const pending = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(lineOf(pending.stdout, "] Feedback:")).toMatch(/^\[ok\] Feedback: 1\b/);
+
+    expect((await runMain(["feedback", "dismiss", "1"], { cwd: home, home })).code).toBe(0);
+    const none = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(lineOf(none.stdout, "] Feedback:")).toBeUndefined();
+  });
+
   it("accepts a missing assistant guide in a companion placement", async () => {
     const { root, home, project, companion } = makeCompanionProject({
       assistantInstructionsFile: "companion",

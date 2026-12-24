@@ -8,7 +8,7 @@ read_when:
 
 # AlignFirst Assistant Architecture
 
-The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, and `project` inventories the host's projects.
+The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
 
 Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and two others hold what they leave out:
 
@@ -54,6 +54,8 @@ Paths are relative to `packages/alignfirst`.
 | `src/delegated-agent.ts` | The guards that refuse a command to a delegated agent or to an assistant that may not start assistants. |
 | `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. See [Assistant Runs](assistant-runs.md). |
 | `src/settings.ts` | `~/.alignfirst/settings.json`. |
+| `src/store/` | The SQLite store of the OS account. See [The Assistant Store](#the-assistant-store). |
+| `src/feedback/` | `alignfirst feedback`. |
 | `src/project/` | `alignfirst project`. |
 | `src/legacy-names.ts` | The detector of the former names. |
 | `templates/assistant/` | The entry guide, the playbook and its topics (`playbook/`), and the guides `code.md` and `project.md`. |
@@ -71,6 +73,7 @@ The assistant commands call the rest of the package in-process: the configuratio
 | Harness | The assistant's harness, under `codingAgent`. Absent when unrecognized: every harness block then holds. |
 | `interactive` or `nonInteractive` | `ALIGNFIRST_ASSISTANT_ID`, under `codingAgent`. Always `interactive` under `openclaw`. |
 | Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `dispatcher` topic and picks the entry topic. |
+| `quotaCheck` | `code.quotaCheck` in the machine settings, for the `code` guide only. |
 
 `resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). The CLI keeps no record of a session's role: [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.
 
@@ -95,6 +98,28 @@ Delegated agents run the test suites. Every test helper and script that spawns t
 `src/settings.ts` loads `~/.alignfirst/settings.json` for the whole CLI. The setup topic `settings` (`templates/setup/topics/settings.md`) is the reference of its keys and its validation.
 
 The checks of the `code` section sit at two levels. A load checks each property and each profile alone, and ignores an invalid one with a warning (`codingProfileProblem`, `src/code/code-settings.ts`). A selection checks what needs every profile or the resolved harness (`resolveCodeConfig`, `src/code/code-config.ts`). A command that needs an ignored value fails.
+
+## The Assistant Store
+
+`<home>/.alignfirst/assistant.store.sqlite` is one SQLite file for the invocations of the OS account. `store/sqlite.ts` is the only module that knows the two runtimes: `node:sqlite` under Node.js, `bun:sqlite` under Bun. Node.js has `node:sqlite` without a flag from 22.13, while the package's `engines` is `>=22.11.0`: a command that needs the store fails below that version.
+
+`store/database.ts` opens the file and brings it to the current schema. A schema change is a new step at the end of `MIGRATIONS`. An older CLI refuses a file of a later schema and leaves it untouched.
+
+A command reaches the store in one of two ways:
+
+| Access | Used by | When the store cannot be used |
+| --- | --- | --- |
+| Lenient, `Memory` (`store/memory.ts`) | The model lists, the quota readings | It stays unavailable for the invocation: reads find nothing, writes do nothing. Only `alignfirst code models` reports it. |
+| Required, `openStoreDatabase` | The feedback, the dispatcher commands | The command fails with the reason. |
+
+`Memory` keeps rebuildable values in the table `store`, keyed by `realm` and `entry`, with a JSON `payload`. These conventions bind a new attribute:
+
+- `realm` is `global` for a row of the OS account. A project row would take `project:{project-path}`.
+- `entry` is written as a Redis key: `type:id` pairs, then the attribute, such as `harness:{harness}:profile:{profile}:models`.
+- The payload's shape belongs to the attribute.
+- A migration may delete the rows of a rebuildable attribute, such as the model lists, instead of converting them.
+
+The feedback and the dispatchers have tables of their own.
 
 ## Workspaces
 

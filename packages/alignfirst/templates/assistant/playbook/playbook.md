@@ -98,6 +98,10 @@ Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code 
 
 To install, configure or upgrade AlignFirst tooling in a project, have the agent run `{{CMD}} setup guide` and follow it, without a protocol.
 
+## Feedback
+
+What surprises you in AlignFirst, in the project's setup or on the machine is a feedback. Read `{{CMD}} feedback list` first. Report a known entry with `{{CMD}} feedback add --same-as <id>`, and a new one with `{{CMD}} feedback add`. `{{CMD}} feedback --help` gives the options.
+
 ## Who "the user" is depends on where the instruction lives
 
 You are an autonomous programmer. Instructions reach you from two places, and "the user" names a different person in each:

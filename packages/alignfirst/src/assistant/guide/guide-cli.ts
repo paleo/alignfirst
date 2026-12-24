@@ -19,7 +19,7 @@ import { resolveModels } from "../../code/models.js";
 import { readConfigReport } from "../../commands/config.js";
 import type { CommandContext } from "../../context.js";
 import { PROTOCOLS } from "../../protocols.js";
-import { assistantSettingsOf, requireProjectRoot } from "../../settings.js";
+import { assertSettingValid, assistantSettingsOf, requireProjectRoot } from "../../settings.js";
 import { renderCodeGuide } from "./code-guide.js";
 import { renderGlobalInstructions } from "./global-instructions.js";
 import {
@@ -189,13 +189,14 @@ function withCodeSurface(active: ActiveBlocks): ActiveBlocks {
 
 function renderCodeTopic(active: ActiveBlocks, ctx: CommandContext, profile?: string): string {
   const settings = assistantSettingsOf(ctx);
+  assertSettingValid(settings, "code.quotaCheck");
   const report = readConfigReport(ctx);
   const code = resolveCodeConfig(settings, ctx.env, {
     project: report.assistant,
     explicit: profile,
   });
   return renderCodeGuide({
-    active,
+    active: { ...active, quotaCheck: settings.code.quotaCheck === true },
     form: ctx.form,
     harness: code.harness,
     models: resolveModels(code),

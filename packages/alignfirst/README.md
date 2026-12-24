@@ -90,7 +90,7 @@ AlignFirst stores the work files of a ticket, such as specifications, plans and 
 
 Autonomous software development. You say what you want; the assistant drives the coding agents and brings you the decisions. See the [product page](https://alignfirst.paroi.tech/assistant) for an overview.
 
-The `assistant`, `code`, `project` and `watch` commands of the CLI serve the assistant: it runs them, you never do. The model memory of `code models` needs Node.js 22.13 or later, or Bun.
+The `assistant`, `code`, `feedback`, `project` and `watch` commands of the CLI serve the assistant: it runs them for you. The store of the CLI, `~/.alignfirst/assistant.store.sqlite`, needs Node.js 22.13 or later, or Bun. It keeps the model lists, the quota readings and the feedback.
 
 ### In a Coding Agent
 
@@ -187,6 +187,7 @@ alignfirst doctor
 - `assistant status` — Read the durable record of an assistant run.
 - `assistant tree` — Show the running assistants that a session started, with their agents, watches and approximate memory.
 - `code` — Start, resume and track the coding-agent sessions the assistant delegates to; report quotas and models.
+- `feedback` — Record what surprised the assistants in AlignFirst, a project's setup or the machine, and list, escalate or dismiss it.
 - `project` — List the host's projects and report their status, issues and ports.
 
 Run `alignfirst --help` for command usage or `alignfirst guide` to choose a protocol. `alignfirst guide <protocol>` prints the selected protocol followed by the ticket directory and work file rules. Add `--protocol-only` when those rules are already in context.

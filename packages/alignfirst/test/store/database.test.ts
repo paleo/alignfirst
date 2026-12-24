@@ -1,0 +1,59 @@
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { openStoreDatabase, storePath } from "../../src/store/database.js";
+import { makeTempDir } from "../helpers.js";
+
+// The first schema, as the released versions wrote it.
+const VERSION_1 = `
+  CREATE TABLE store (
+    realm      TEXT NOT NULL,
+    entry      TEXT NOT NULL,
+    payload    TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (realm, entry)
+  );
+  INSERT INTO store (realm, entry, payload) VALUES ('global', 'harness:codex:models', '{}');
+  PRAGMA user_version = 1;
+`;
+
+const homes: string[] = [];
+
+afterEach(() => {
+  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+});
+
+describe("openStoreDatabase", () => {
+  it("adds the later tables to a file at version 1 and keeps its rows", async () => {
+    const home = makeTempDir("alignfirst-store-");
+    homes.push(home);
+    mkdirSync(dirname(storePath(home)));
+    const former = new DatabaseSync(storePath(home));
+    former.exec(VERSION_1);
+    former.close();
+
+    const database = await openStoreDatabase(home);
+    try {
+      expect(database.all("SELECT entry FROM store")).toEqual([
+        expect.objectContaining({ entry: "harness:codex:models" }),
+      ]);
+      const tables = database
+        .all("SELECT name FROM sqlite_schema WHERE type = 'table'")
+        .map(({ name }) => name);
+      expect(tables).toEqual(
+        expect.arrayContaining([
+          "dispatcher",
+          "dispatcher_session",
+          "dispatcher_run",
+          "dispatcher_event",
+          "feedback",
+          "feedback_report",
+        ]),
+      );
+    } finally {
+      database.close();
+    }
+  });
+});

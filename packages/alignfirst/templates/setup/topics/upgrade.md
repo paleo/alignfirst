@@ -189,7 +189,7 @@ After:
 }
 ```
 
-For new sessions, help, guide and quota, the assistant's profile is the sole profile matching the session, or the true flag among several matches. Without a match, the built-ins of the assistant's harness apply; another harness's profile never overrides them. An OpenClaw or unrecognized harness uses `code.fallbackProfile` instead. Flags never choose between harnesses.
+For new sessions, help and guide, the assistant's profile is the sole profile matching the session, or the true flag among several matches. Without a match, the built-ins of the assistant's harness apply; another harness's profile never overrides them. An OpenClaw or unrecognized harness uses `code.fallbackProfile` instead. Flags never choose between harnesses.
 
 Automatic profile matching is an intentional behavior change. New runs that previously used built-ins may now use configured native storage, models, environment and permission settings. Review those settings before launching.
 

@@ -1,6 +1,6 @@
 import type { Output } from "../context.js";
 import type { AssistantSettings } from "../settings.js";
-import { type CodeConfig, enabledCodingProfiles, resolveCodeConfig } from "./code-config.js";
+import { type CodeConfig, coveredProfiles } from "./code-config.js";
 import { describeModelFailure } from "./model-failure.js";
 import type { StoredModelList } from "./model-lists.js";
 import {
@@ -87,18 +87,6 @@ function reportUnavailable(
   const reports = profiles.map((profile) => renderProfile(ctx.modelLists, profile, {}));
   ctx.stdout.write(`The model memory is unavailable: ${reason}\n\n${reports.join("\n")}`);
   return options.refresh ? 1 : 0;
-}
-
-// Every enabled coding-agent profile, else the effective built-in profile.
-function coveredProfiles(
-  settings: AssistantSettings,
-  env: NodeJS.ProcessEnv,
-  profile: string | undefined,
-): CodeConfig[] {
-  if (profile !== undefined) return [resolveCodeConfig(settings, env, { explicit: profile })];
-  const named = enabledCodingProfiles(settings);
-  if (named.length === 0) return [resolveCodeConfig(settings, env)];
-  return named.map(({ name }) => resolveCodeConfig(settings, env, { explicit: name }));
 }
 
 function describeProfileModels(code: CodeConfig, cwd: string): ProfileModels {

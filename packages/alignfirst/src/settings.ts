@@ -485,9 +485,11 @@ function readCode(load: FileLoad, raw: unknown): CodeSettings | undefined {
     nonblankString,
     section.fallbackProfile,
   );
+  const quotaCheck = readValue(load, "code.quotaCheck", boolean, section.quotaCheck);
   const profiles = readProfiles(load, section.profiles);
   return {
     ...(fallbackProfile === undefined ? {} : { fallbackProfile }),
+    ...(quotaCheck === undefined ? {} : { quotaCheck }),
     ...(profiles === undefined ? {} : { profiles }),
   };
 }
