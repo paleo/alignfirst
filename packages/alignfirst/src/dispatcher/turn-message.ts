@@ -16,15 +16,26 @@ export interface TurnMessageInput {
   form: string;
   /** The first turn of a session that continues a loop. */
   continued: boolean;
+  /** The previous attempt at the turn failed. */
+  retried: boolean;
   pending: EventRow[];
 }
 
-export function composeTurnMessage({ form, continued, pending }: TurnMessageInput): string {
+export function composeTurnMessage({
+  form,
+  continued,
+  retried,
+  pending,
+}: TurnMessageInput): string {
   const opening =
     `This session continues a loop that an earlier session began. \`${form} dispatcher status\` ` +
     "gives its state and the messages it received.";
+  const notice =
+    "The previous attempt at this turn failed. It may have handled some of the events below: " +
+    `check \`${form} dispatcher status\` and the board before you repeat an action.`;
   return [
     ...(continued ? [opening] : []),
+    ...(retried ? [notice] : []),
     ...pending.map(({ id, kind, body }) => `## Event ${id} (${kind})\n\n${body}`),
   ].join("\n\n");
 }

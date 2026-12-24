@@ -61,6 +61,8 @@ import {
 const TICK_MS = 1000;
 // The limit of a session whose harness gives no context size.
 const MAX_UNMEASURED_TURNS = 30;
+/** The wait before each retry of a failed turn. */
+const RETRY_DELAYS_MIN = [1, 5, 15];
 const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 export interface RunOptions {
@@ -82,7 +84,11 @@ interface Supervisor {
   /** Each running child, with the handling of its end. */
   children: Map<SupervisedChild, Promise<void>>;
   turnRunning: boolean;
-  /** The harness compacted the context during the last turn. */
+  /** A turn has succeeded since the start. */
+  turnSucceeded: boolean;
+  /** The next or running retry of a failed turn. */
+  retry?: TurnRetry;
+  /** The harness compacted the context of the open session. */
   contextCompacted: boolean;
   /** The running poll round. */
   round?: Promise<void>;
@@ -97,6 +103,15 @@ interface Supervisor {
   ending: AbortController;
   /** The terminal is gone: a write to it would fail. */
   hungUp: boolean;
+}
+
+interface TurnRetry {
+  /** From 1. */
+  number: number;
+  /** In epoch milliseconds. */
+  dueAt: number;
+  /** The last event pending at the failure. */
+  lastEvent: number;
 }
 
 interface SupervisorEnd {
@@ -125,6 +140,7 @@ export async function runSupervisor(ctx: CommandContext, options: RunOptions): P
         owner: assistantIdentityKey(dispatcherId),
         children: new Map(),
         turnRunning: false,
+        turnSucceeded: false,
         contextCompacted: false,
         polled: false,
         lastEvent: 0,
@@ -366,16 +382,18 @@ async function pollRound(supervisor: Supervisor, all: boolean): Promise<void> {
 }
 
 function startTurnOnEvents(supervisor: Supervisor): void {
-  const { ctx, options, startPath, database, dispatcherId } = supervisor;
+  const { ctx, options, startPath, database, dispatcherId, retry } = supervisor;
   const pending = listPendingEvents(database, dispatcherId);
   printNewEvents(supervisor, pending);
   if (supervisor.turnRunning || pending.length === 0) return;
+  if (retry !== undefined && !isDue(retry, pending)) return;
   const session = sessionOfNextTurn(supervisor);
   const child = spawnTurn(ctx, startPath, {
     sessionRowId: session.id,
     message: composeTurnMessage({
       form: ctx.form,
       continued: session.turns === 0 && loopHasBegun(supervisor),
+      retried: retry !== undefined,
       pending,
     }),
     options: session.sessionId === undefined ? options : {},
@@ -383,6 +401,13 @@ function startTurnOnEvents(supervisor: Supervisor): void {
   supervisor.turnRunning = true;
   follow(supervisor, child, (end) => finishTurn(supervisor, session, pending, end));
   print(supervisor, `${nameTurn(session)} started, events: ${pending.length}`);
+}
+
+// A message of the user starts the retry at once: it may tell that the cause is repaired.
+function isDue({ dueAt, lastEvent }: TurnRetry, pending: EventRow[]): boolean {
+  return (
+    Date.now() >= dueAt || pending.some(({ id, kind }) => kind === "message" && id > lastEvent)
+  );
 }
 
 // A session whose only turn failed began nothing, unless that turn queued a run.
@@ -405,6 +430,7 @@ function sessionOfNextTurn(supervisor: Supervisor): SessionRow {
       `fresh session: session ${open.id} ends, turns: ${open.turns}, ${describeContext(open)}`,
     );
   }
+  supervisor.contextCompacted = false;
   const id = openSession(database, dispatcherId, options.profile);
   const session = readSession(database, id);
   if (session === undefined)
@@ -432,23 +458,22 @@ function finishTurn(
   supervisor: Supervisor,
   session: SessionRow,
   delivered: EventRow[],
-  { exitCode, stderr, session: record }: ChildEnd,
+  end: ChildEnd,
 ): void {
+  const { exitCode, session: record } = end;
   supervisor.turnRunning = false;
   const name = nameTurn(session);
   const file =
     record === undefined ? "" : `, session file: ${displayPath(supervisor.ctx.cwd, record.path)}`;
   if (exitCode !== 0 || record?.frontmatter.status !== "succeeded") {
-    const reason = record?.frontmatter.exitReason ?? "launch refused";
-    if (supervisor.end === undefined) {
-      print(supervisor, `${name} failed, exit code ${exitCode}: ${reason}${file}`);
-      supervisor.ctx.stderr.write(stderr);
-      requestEnd(supervisor, { reason: "failed", exitCode: 1 });
-    } else print(supervisor, `${name} interrupted; its events stay pending${file}`);
+    if (supervisor.end === undefined) failTurn(supervisor, name, file, end);
+    else print(supervisor, `${name} interrupted; its events stay pending${file}`);
     return;
   }
   const { sessionId, contextTokens, contextCompacted } = record.frontmatter;
-  supervisor.contextCompacted = contextCompacted;
+  supervisor.turnSucceeded = true;
+  supervisor.retry = undefined;
+  supervisor.contextCompacted ||= contextCompacted;
   const measured = { contextTokens: contextTokens ?? undefined };
   recordTurn(supervisor.database, session.id, {
     ...measured,
@@ -463,6 +488,43 @@ function finishTurn(
   const report = record.result === undefined ? undefined : readReport(record.result);
   if (outcome === "done") requestEnd(supervisor, { reason: "done", exitCode: 0, report });
   if (outcome === "failed") requestEnd(supervisor, { reason: "failed", exitCode: 1, report });
+}
+
+function failTurn(
+  supervisor: Supervisor,
+  name: string,
+  file: string,
+  { exitCode, stderr, session: record }: ChildEnd,
+): void {
+  const reason = record?.frontmatter.exitReason ?? "launch refused";
+  print(supervisor, `${name} failed, exit code ${exitCode}: ${reason}${file}`);
+  supervisor.ctx.stderr.write(stderr);
+  // Before a first success, the cause is likely an option of `dispatcher run`, such as the model.
+  const retryable = supervisor.turnSucceeded && record !== undefined && reason !== "auth_required";
+  const retry = retryable ? nextRetry(supervisor) : undefined;
+  if (retry === undefined) {
+    requestEnd(supervisor, { reason: "failed", exitCode: 1 });
+    return;
+  }
+  supervisor.retry = retry;
+  supervisor.contextCompacted ||= record?.frontmatter.contextCompacted === true;
+  print(
+    supervisor,
+    `retry ${retry.number} of ${RETRY_DELAYS_MIN.length} at ` +
+      `${formatLocalTimestamp(new Date(retry.dueAt))}, or on the next message`,
+  );
+}
+
+/** Undefined once the retries are exhausted. */
+function nextRetry({ database, dispatcherId, retry }: Supervisor): TurnRetry | undefined {
+  const number = (retry?.number ?? 0) + 1;
+  const delay = RETRY_DELAYS_MIN.at(number - 1);
+  if (delay === undefined) return;
+  return {
+    number,
+    dueAt: Date.now() + delay * 60_000,
+    lastEvent: Math.max(...listPendingEvents(database, dispatcherId).map(({ id }) => id)),
+  };
 }
 
 // Each child is a run of the engine: on `SIGTERM`, it stops its agent, seals its session and exits.

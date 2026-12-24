@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { isProcessGone } from "../../src/process-probe.js";
@@ -13,9 +13,13 @@ import { writeConfig } from "../helpers.js";
 const ALIGNFIRST_BIN = fileURLToPath(new URL("../../bin/alignfirst.mjs", import.meta.url));
 const TEST_TIMEOUT_MS = 90_000;
 const WAIT_MS = 30_000;
+// The supervisor looks for a turn to start every second.
+const TWO_TICKS_MS = 2_000;
 const REQUEST = "Dispatch ticket 7.";
 const DONE_REPORT = "Outcome: done\n\nThe pull request is open.";
 const FINAL_REPORT = "Outcome: done\n\nTicket 7 is merged.";
+const NEWS = "The network is back.";
+const MINUTE_MS = 60_000;
 
 let base: string;
 let project: string;
@@ -38,7 +42,7 @@ beforeEach(() => {
   const home = join(base, "home");
   writeConfig(home, { code: { harness: "claude" } });
   // A fresh environment: no harness marker and no role variable.
-  env = { HOME: home, PATH: process.env.PATH };
+  env = { HOME: home, PATH: process.env.PATH, NODE_OPTIONS: installClock() };
 });
 
 afterEach(async () => {
@@ -156,6 +160,69 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
     TEST_TIMEOUT_MS,
   );
 
+  it(
+    "retries a failed turn after a minute, with its events, while the assistants keep running",
+    async () => {
+      const { supervisor, assistantPid } = await startLongAssistant(
+        `if [ "$turn" = 2 ]; then exit 1; fi
+${queueThenFinish("")}`,
+      );
+      run(["dispatcher", "send", "--message", NEWS]);
+      await waitForRetry(1);
+      await sleep(TWO_TICKS_MS);
+      expect(hasStarted(3)).toBe(false);
+      expect(isAlive(assistantPid)).toBe(true);
+      advanceClock(MINUTE_MS);
+      expect(await exitOf(supervisor), log).toBe(0);
+      expect(prompt(3)).toContain(NEWS);
+      // The failed turn may have acted: the retry is sent to the state of the loop.
+      expect(prompt(2)).not.toContain("dispatcher status");
+      expect(prompt(3)).toContain("dispatcher status");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "gives up after three retries, one of them started early by a message",
+    async () => {
+      const { supervisor, assistantPid } = await startLongAssistant(
+        `if [ "$turn" -ge 2 ]; then exit 1; fi
+${queueThenFinish("")}`,
+      );
+      run(["dispatcher", "send", "--message", "Hurry."]);
+      await waitForRetry(1);
+      advanceClock(MINUTE_MS);
+      await waitForRetry(2);
+      run(["dispatcher", "send", "--message", NEWS]);
+      await waitForRetry(3);
+      expect(prompt(4)).toContain(NEWS);
+      advanceClock(15 * MINUTE_MS);
+      expect(await exitOf(supervisor), log).toBe(1);
+      expect(hasStarted(5)).toBe(true);
+      expect(hasStarted(6)).toBe(false);
+      expect(isAlive(assistantPid)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "ends at once on an expired login, after a turn that succeeded",
+    async () => {
+      const { supervisor } = await startLongAssistant(
+        `if [ "$turn" = 2 ]; then
+  ${printJsonLines({ type: "assistant", error: "authentication_failed", message: { content: [] } })}
+  exit 1
+fi
+${queueThenFinish("")}`,
+      );
+      run(["dispatcher", "send", "--message", NEWS]);
+      expect(await exitOf(supervisor), log).toBe(1);
+      expect(log).toContain("auth_required");
+      expect(hasStarted(3)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   // A second message would contradict the request, by saying that none was given.
   it(
     "takes a message sent after the end of a loop as the request of the next one",
@@ -175,9 +242,9 @@ ${printReport("dispatcher-1", FINAL_REPORT)}`,
 });
 
 /** A supervisor whose first turn has ended, and whose assistant runs until it is stopped. */
-async function startLongAssistant() {
+async function startLongAssistant(dispatcher = queueThenFinish("")) {
   installFakeClaude({
-    dispatcher: queueThenFinish(""),
+    dispatcher,
     assistant: `${printJsonLines({ type: "system", subtype: "init", session_id: "assistant-1" })}
 echo $$ > ${quote(assistantPidFile())}
 exec sleep 300`,
@@ -189,6 +256,33 @@ exec sleep 300`,
     return session?.turns === 1 && runningRuns.length === 1;
   }, "the first turn has ended and the assistant runs");
   return { supervisor, assistantPid: readAssistantPid() };
+}
+
+/** The failed turn is handled, and the retry of that number is awaited. */
+function waitForRetry(number: number): Promise<void> {
+  return waitUntil(() => log.includes(`retry ${number} of 3`), `retry ${number} is awaited`);
+}
+
+/** Makes `Date.now()` of the CLI follow `advanceClock`. Returns the Node options that load it. */
+function installClock(): string {
+  const preload = join(base, "clock.mjs");
+  writeFileSync(clockFile(), "0");
+  writeFileSync(
+    preload,
+    `import { readFileSync } from "node:fs";
+const now = Date.now;
+Date.now = () => now() + Number(readFileSync(${JSON.stringify(clockFile())}, "utf8"));
+`,
+  );
+  return `--import=${pathToFileURL(preload).href}`;
+}
+
+function advanceClock(ms: number): void {
+  writeFileSync(clockFile(), String(Number(readFileSync(clockFile(), "utf8")) + ms));
+}
+
+function clockFile(): string {
+  return join(base, "clock-offset");
 }
 
 function assistantPidFile(): string {
@@ -249,7 +343,15 @@ fi`,
 }
 
 function prompt(turn: number): string {
-  return readFileSync(join(base, `turn-${turn}.txt`), "utf8");
+  return readFileSync(promptPath(turn), "utf8");
+}
+
+function hasStarted(turn: number): boolean {
+  return existsSync(promptPath(turn));
+}
+
+function promptPath(turn: number): string {
+  return join(base, `turn-${turn}.txt`);
 }
 
 function startSupervisor(args: string[]): ChildProcess {
