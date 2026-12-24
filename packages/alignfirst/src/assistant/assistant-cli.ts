@@ -58,8 +58,8 @@ function assistantUsage(ctx: CommandContext): string {
   ${ctx.form} assistant tree [--all] [--json]
 
 guide prints the AlignFirst Assistant's entry guide, or the guide of a topic. context prints the
-conventions, the dispatcher settings and the assistant instructions of the project in the working
-directory.
+conventions, the settings and the assistant instructions of the project in the working directory.
+Only a dispatcher, or a caller outside any harness, gets the dispatcher settings.
 
 new starts a non-interactive assistant: nobody answers during its run, and its final message is
 its report. resume continues one with a new message. Both run in the foreground until the
@@ -100,6 +100,8 @@ or built-in defaults; an assistant run follows neither. See \`${ctx.form} code -
 selection order.
 
 Global assistant instructions (optional): ~/.alignfirst/ASSISTANTS.md. \`${ctx.form} assistant guide\`
-prints them at the end of the entry guide.
+prints them at the end of the entry guide. When ~/.alignfirst/ASSISTANTS.<profile>.md holds text,
+it replaces that file for the sessions of the assistant's own profile. Without such a profile, or
+when several describe the session, ASSISTANTS.md applies.
 `;
 }

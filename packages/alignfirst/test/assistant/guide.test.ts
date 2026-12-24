@@ -278,6 +278,28 @@ describe("global assistant instructions", () => {
     expect(codingAgent.stdout).not.toContain("<assistant-instructions");
   });
 
+  it.each([
+    { name: "the profile's file", profileText: "Profile rules.\n", other: {}, printed: "profile" },
+    { name: "ASSISTANTS.md over a blank file", profileText: " \n", other: {}, printed: "shared" },
+    {
+      name: "ASSISTANTS.md when two profiles describe the session",
+      profileText: "Profile rules.\n",
+      other: { home: { harness: "claude" } },
+      printed: "shared",
+    },
+  ])("prints $name", async ({ profileText, other, printed }) => {
+    const fixture = makeFixture();
+    writeSettings(fixture.home, {
+      code: { profiles: { work: { harness: "claude" }, ...other } },
+    });
+    writeGlobalInstructions(fixture, "Shared rules.\n");
+    writeGlobalInstructions(fixture, profileText, "ASSISTANTS.work.md");
+    const result = await runGuide(fixture, [], { env: { CLAUDECODE: "1" } });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout.includes("Profile rules.")).toBe(printed === "profile");
+    expect(result.stdout.includes("Shared rules.")).toBe(printed === "shared");
+  });
+
   it("fails the entry guide when the file cannot be read", async () => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
@@ -462,8 +484,8 @@ function writeBrokenRegistry(fixture: Fixture): void {
   writeFileSync(join(dir, "registry.json"), "not json");
 }
 
-function writeGlobalInstructions(fixture: Fixture, text: string): string {
-  const path = join(fixture.home, ".alignfirst", "ASSISTANTS.md");
+function writeGlobalInstructions(fixture: Fixture, text: string, file = "ASSISTANTS.md"): string {
+  const path = join(fixture.home, ".alignfirst", file);
   mkdirSync(join(fixture.home, ".alignfirst"), { recursive: true });
   writeFileSync(path, text);
   return path;

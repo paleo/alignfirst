@@ -13,7 +13,6 @@ import { runAssistant } from "./assistant/assistant-cli.js";
 import { CliError } from "./cli-error.js";
 import { assertPinnedVersion } from "./cli-pin.js";
 import { runCode } from "./code/code-cli.js";
-import { runAssistantContext } from "./commands/assistant-context.js";
 import { runCompanion } from "./commands/companion.js";
 import { runConfig } from "./commands/config.js";
 import { runContext } from "./commands/context.js";
@@ -262,10 +261,10 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
     case "watch":
       return runWatch(ctx, args);
     case "assistant-instructions":
-      return runAssistantContext(ctx, args);
+      return runAssistant(ctx, ["context", ...args]);
     case "developer-instructions":
       console.warn("Warning: developer-instructions is deprecated; use assistant context instead.");
-      return runAssistantContext(ctx, args);
+      return runAssistant(ctx, ["context", ...args]);
     case "companion":
       return runCompanion(ctx, args);
     case "config":

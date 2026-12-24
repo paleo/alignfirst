@@ -250,8 +250,7 @@ function assertDispatcherConfigured(ctx: CodeContext): void {
   const where = mainWorktree === undefined ? "this project" : `the main worktree, ${mainWorktree}`;
   throw new Error(
     `Error: no dispatcher section in the configuration of ${where}. A dispatcher needs a ` +
-      "`dispatcher` section in the `alignfirst.json` of the project where it starts, with " +
-      "`specRequest` and `specReady`. " +
+      "`dispatcher` section in the `alignfirst.json` of the project where it starts. " +
       `Run \`${ctx.form} setup guide assistant-project\`.`,
   );
 }

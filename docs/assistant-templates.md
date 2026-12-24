@@ -95,7 +95,7 @@ A text that an assistant reads says "whoever started you" for the receiver of it
 
 ## Dispatcher prose
 
-Four value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, SPEC_REQUEST and SPEC_READY. The guide defines each one by its source, a line of the `# Dispatcher Settings` section, so that a model does not look for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
+Seven value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, READY_TICKET, DECIDERS, SIGNATURE, QUESTION_TICKET and FEEDBACK_ISSUE. The guide defines each one by its source, a line of the `# Dispatcher Settings` section, so that a model does not look for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
 
 The guide defines the deciders once. A rule that depends on them names "a decider" and restates nothing.
 
@@ -111,7 +111,7 @@ A dispatcher never reads the working-session guide, yet it reads `code`, `worksp
 
 ## Core and runbooks
 
-A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). The renders for an unrecognized harness hold every harness block, and no test bounds them. An operator shell receives them, and has no output cap. So does a session whose environment carries the markers of several harnesses. The global assistant instructions that the entry guide appends from `~/.alignfirst/ASSISTANTS.md` fall outside the limits too: their author keeps them short.
+A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). The renders for an unrecognized harness hold every harness block, and no test bounds them. An operator shell receives them, and has no output cap. So does a session whose environment carries the markers of several harnesses. The global assistant instructions that the entry guide appends from `~/.alignfirst/ASSISTANTS.md` or the profile's file fall outside the limits too: their author keeps them short.
 
 When a guide reaches its limit, the limit stays. Challenge every other part of the guide. It can often become sharper and more concise, and its instructions more precise at the same time.
 
@@ -130,6 +130,6 @@ A cross-reference depends on where its target lives:
 
 ## Project assistant instructions
 
-`{{CMD}} assistant context` prints the project's conventions and workspace guidance, the assistant settings, the dispatcher settings, then the project's assistant instructions when they exist (`src/commands/assistant-context.ts`). The guides call it once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session). They call it again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started in a repository that is not the project of its task also reads the context of that repository (Step 1 of the working session). Edits go to the file that `locations.assistantInstructionsFile` of `config --json` names. A render reads no project file, so no block depends on one.
+`{{CMD}} assistant context` prints the project's conventions, workspace guidance, assistant settings, tracker, dispatcher settings (for a dispatcher) and assistant instructions (`src/commands/assistant-context.ts`). The guides call it once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session). They call it again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started in a repository that is not the project of its task also reads the context of that repository (Step 1 of the working session). Edits go to the file that `locations.assistantInstructionsFile` of `config --json` names. A render reads no project file, so no block depends on one.
 
 One session can carry several projects. A per-project setting therefore reaches the texts as a line of `assistant context`, which a guide cites by its label.

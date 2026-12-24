@@ -12,6 +12,8 @@ export interface ProjectConfig extends WorkspaceManifest {
   conventions?: ConventionsConfig;
   /** Shared work-file organization and sync policy; omit to retain default behavior. */
   plans?: PlansConfig;
+  /** The tracker that holds the tickets of this project; omit when no text needs it. */
+  tracker?: TrackerConfig;
   /** Settings of a dispatcher started in this project; omit to start no dispatcher here. */
   dispatcher?: DispatcherConfig;
   /** Settings of an assistant that works in this project; omit for the defaults. */
@@ -66,20 +68,44 @@ export interface PlansConfig {
   autoArchive?: boolean;
 }
 
+/** The tracker that holds the tickets of this project. */
+export interface TrackerConfig {
+  /** The platform: `github`, `gitlab`, `linear`, or any other name. */
+  platform: string;
+  /** The launcher that replaces the platform's CLI, such as one that pins an account. */
+  cli?: string;
+  /** Where the tickets live on the platform, and what a reader must know before its first command. */
+  scope?: string;
+  /** The names that stand for the three statuses the guides use. */
+  statuses?: { todo?: string; inProgress?: string; review?: string };
+}
+
 /** Settings of a dispatcher started in this project, whatever the project of a ticket. */
 export interface DispatcherConfig {
   /** How the dispatcher asks the user a question; omit to ask in a comment on the ticket. */
   questionChannel?: string;
   /** How to find the project of a ticket; omit when every ticket belongs to the start place. */
   ticketProject?: string;
-  /** What the dispatcher does on a ticket to request a spec. */
-  specRequest: string;
-  /** The condition, readable on the ticket: the spec is ready, or the ticket goes without one. */
-  specReady: string;
+  /** When a ticket is ready, where it differs from the default. */
+  readyTicket?: string;
+  /** The people whose comments and reviews count as the user's, where they differ from the default. */
+  deciders?: string;
+  /** The text that ends every comment of the dispatcher. A comment that carries it is never a decision. */
+  signature?: string;
+  /** Where the dispatcher opens its question ticket, and who gets it. */
+  questionTicket?: string;
+  /** Where the dispatcher creates the issue of the pending feedback; omit to escalate nothing. */
+  feedbackIssue?: string;
+  /** The criteria of the start place, added to the default orange flags. */
+  orangeFlags?: string[];
+  /** Any other instruction for the dispatcher. */
+  instructions?: string[];
   /** The most assistants running at the same time, at least 1; omit for no limit. */
   maxParallelAssistants?: number;
-  /** Merge a finished PR/MR that raises no orange flag; defaults to false (human review). */
+  /** Merge a finished PR/MR that raises no orange flag; defaults to false. */
   autoMerge?: boolean;
+  /** Above this context size, the next turn starts a fresh session; defaults to 200000. */
+  maxContextTokens?: number;
 }
 
 /** Settings of an assistant that works in this project. */

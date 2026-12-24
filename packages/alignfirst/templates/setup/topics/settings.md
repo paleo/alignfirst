@@ -167,7 +167,7 @@ An `agy` profile rejects `configDir`. Antigravity keeps one store under `~/.gemi
 
 ## Selection
 
-The assistant's profile is the enabled profile that describes the session: the `openclaw` profile under OpenClaw, or a profile of the session's coding-agent harness whose `configDir` matches. An exact `configDir` match wins over an omitted one. Among several candidates, the one flagged `default: true` wins; without a flag, the launch fails and lists them.
+The assistant's profile is the enabled profile that describes the session: the `openclaw` profile under OpenClaw, or a profile of the session's coding-agent harness whose `configDir` matches. An exact `configDir` match wins over an omitted one. Among several candidates, the one flagged `default: true` wins; without a flag, the launch fails and lists them. `~/.alignfirst/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions of that profile. Without a profile, or with several candidates left, `ASSISTANTS.md` applies.
 
 Selection for new sessions, help, `guide code`, and quota:
 
@@ -175,9 +175,9 @@ Selection for new sessions, help, `guide code`, and quota:
 2. The project registry selection.
 3. On resume, the latest recorded named profile.
 4. The assistant profile's `defaultAgentProfile`, or the assistant's profile itself.
-5. Without an assistant's profile: the built-in defaults of a Claude Code, Codex, Pi, Antigravity or Grok Build harness, or `code.fallbackProfile` for an `openclaw` or unrecognized harness. Without that key, the error names the remedies; with one enabled coding-agent profile, it prints the line to add.
+5. Without an assistant's profile: the built-in defaults of a Claude Code, Codex, Pi, Antigravity or Grok Build harness, or `code.fallbackProfile` for an `openclaw` or unrecognized harness. Without that key, the error names the remedies.
 
-A named reference never falls through: a `--profile`, project selection, recorded profile, `defaultAgentProfile` or `code.fallbackProfile` that names a missing, disabled or `openclaw` profile fails. Project selections use the actual working directory, matching linked worktrees through AlignFirst; help, guide, quota and models need no `.plans` or Git repository. `--profile` is rejected on status and unrelated guide topics. `{{CMD}} assistant guide code` lists every enabled coding-agent profile with its harness and models, so the assistant passes `--profile <name>` for another agent or account.
+A named reference never falls through: it fails when its profile is missing, disabled or `openclaw`. Project selections match the actual working directory, linked worktrees included; help, guide, quota and models need no `.plans` or Git repository. `--profile` is rejected on status and unrelated guide topics. `{{CMD}} assistant guide code` lists every enabled coding-agent profile with its harness and models, for a launch with `--profile <name>`.
 
 ## Models
 

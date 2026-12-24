@@ -10,7 +10,6 @@ const projectSchema: Record<string, unknown> = JSON.parse(
   readFileSync(new URL("../schemas/alignfirst-v1.schema.json", import.meta.url), "utf8"),
 );
 const SPAWN_SERVER = { kind: "spawn", name: "app", exec: { run: "true" }, ready: { log: "ready" } };
-const SPEC = { specRequest: "Add the label `NEED_SPEC`.", specReady: "The label is removed." };
 const dirs: string[] = [];
 // Avoid colliding with the runtime's separately loaded schema in the shared Ajv instance.
 delete projectSchema.$id;
@@ -45,6 +44,22 @@ describe("project config", () => {
     const input = { schemaVersion: 1, assistantInstructionsFile: "guides/team.md" };
     expect(validateProjectConfig(input, "config")).toEqual(input);
     expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("drops the properties of the former spec gate and warns for each", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dispatcher = { specRequest: "Ask.", specReady: "Answered.", autoMerge: true };
+    const input = { schemaVersion: 1, dispatcher };
+    expect(() => validateConfigSchema(input, projectSchema, "config")).not.toThrow();
+    expect(validateProjectConfig(input, "config")).toEqual({
+      schemaVersion: 1,
+      dispatcher: { autoMerge: true },
+    });
+    const warnings = warn.mock.calls.map(([message]) => String(message));
+    expect(warnings).toEqual([
+      expect.stringContaining("dispatcher.specRequest"),
+      expect.stringContaining("dispatcher.specReady"),
+    ]);
   });
 
   it.each([null, false, "", "   "])(
@@ -96,12 +111,25 @@ describe("project config", () => {
         },
       },
       plans: { repositoryFolder: "project", autoArchive: true },
+      tracker: {
+        platform: "linear",
+        cli: "linear-acme",
+        scope: "The team ACME.",
+        statuses: { todo: "Backlog", inProgress: "Doing", review: "In Review" },
+      },
       dispatcher: {
         questionChannel: "Ask in a comment on the ticket.",
         ticketProject: "The Linear project of a ticket names its repository.",
-        ...SPEC,
+        readyTicket: "In Backlog, with the label `ready`.",
+        deciders: "Alice and Bob.",
+        signature: "— The dispatcher",
+        questionTicket: "In the team ACME, assigned to Alice.",
+        feedbackIssue: "In the repository acme/feedback.",
+        orangeFlags: ["A change of the billing."],
+        instructions: ["Answer in French."],
         maxParallelAssistants: 3,
         autoMerge: true,
+        maxContextTokens: 150_000,
       },
       assistant: { newTicket: "side" },
       docmap: { scoreThreshold: 0, recordDirs: ["decisions", "reports/audits"] },
@@ -114,6 +142,8 @@ describe("project config", () => {
       plans: {},
       conventions: { git: {} },
     });
+    const emptyDispatcher = { schemaVersion: 1, dispatcher: {} };
+    expect(validateProjectConfig(emptyDispatcher, "config")).toEqual(emptyDispatcher);
   });
 
   it.each([
@@ -127,17 +157,19 @@ describe("project config", () => {
     [{ schemaVersion: 1, conventions: { git: { commit: { style: "other" } } } }, "style"],
     [{ schemaVersion: 1, conventions: { git: { commit: {} } } }, "style"],
     [{ schemaVersion: 1, conventions: { ticketIdPattern: "[PRIVATE" } }, "ticketIdPattern"],
+    [{ schemaVersion: 1, tracker: { cli: "gh-acme" } }, "/tracker/platform"],
+    [{ schemaVersion: 1, tracker: { platform: "github", cli: " " } }, "/tracker/cli"],
+    [{ schemaVersion: 1, dispatcher: { questionChannel: "" } }, "/dispatcher/questionChannel"],
     [
-      { schemaVersion: 1, dispatcher: { ...SPEC, questionChannel: "" } },
-      "/dispatcher/questionChannel",
-    ],
-    [
-      { schemaVersion: 1, dispatcher: { ...SPEC, maxParallelAssistants: 0 } },
+      { schemaVersion: 1, dispatcher: { maxParallelAssistants: 0 } },
       "/dispatcher/maxParallelAssistants",
     ],
-    [{ schemaVersion: 1, dispatcher: { specRequest: "Ask." } }, "/dispatcher/specReady"],
-    [{ schemaVersion: 1, dispatcher: { specReady: "Answered." } }, "/dispatcher/specRequest"],
-    [{ schemaVersion: 1, dispatcher: { ...SPEC, specRequest: "" } }, "/dispatcher/specRequest"],
+    [{ schemaVersion: 1, dispatcher: { maxContextTokens: 0 } }, "/dispatcher/maxContextTokens"],
+    [
+      { schemaVersion: 1, dispatcher: { orangeFlags: ["Billing.", " "] } },
+      "/dispatcher/orangeFlags",
+    ],
+    [{ schemaVersion: 1, dispatcher: { instructions: [" "] } }, "/dispatcher/instructions"],
     [{ schemaVersion: 1, assistant: { newTicket: "createTicket" } }, "/assistant/newTicket"],
     [{ schemaVersion: 1, docmap: { scoreThreshold: -1 } }, "/docmap/scoreThreshold"],
     [{ schemaVersion: 1, docmap: { scoreThreshold: 1.5 } }, "/docmap/scoreThreshold"],
@@ -151,15 +183,20 @@ describe("project config", () => {
     expect(() => validateProjectConfig(value, "config")).not.toThrow("PRIVATE");
   });
 
-  it.each(["questionChannel", "ticketProject", "specRequest", "specReady"])(
-    "rejects a dispatcher.%s of whitespace alone",
-    (setting) => {
-      const dispatcher = { ...SPEC, [setting]: " \n" };
-      expect(() => validateProjectConfig({ schemaVersion: 1, dispatcher }, "config")).toThrow(
-        `/dispatcher/${setting}`,
-      );
-    },
-  );
+  it.each([
+    "questionChannel",
+    "ticketProject",
+    "readyTicket",
+    "deciders",
+    "signature",
+    "questionTicket",
+    "feedbackIssue",
+  ])("rejects a dispatcher.%s of whitespace alone", (setting) => {
+    const dispatcher = { [setting]: " \n" };
+    expect(() => validateProjectConfig({ schemaVersion: 1, dispatcher }, "config")).toThrow(
+      `/dispatcher/${setting}`,
+    );
+  });
 
   it.each([
     ["cli", { cli: ">=1" }],
@@ -171,7 +208,9 @@ describe("project config", () => {
       { conventions: { git: { commit: { style: "conventionalCommit", typo: true } } } },
     ],
     ["assistant/questionChannel", { assistant: { questionChannel: "Ask." } }],
-    ["dispatcher/typo", { dispatcher: { ...SPEC, typo: true } }],
+    ["tracker/typo", { tracker: { platform: "github", typo: true } }],
+    ["tracker/statuses/done", { tracker: { platform: "github", statuses: { done: "Done" } } }],
+    ["dispatcher/typo", { dispatcher: { typo: true } }],
   ])("rejects the retired or unknown setting %s", (pointer, settings) => {
     expect(() => validateProjectConfig({ schemaVersion: 1, ...settings }, "config")).toThrow(
       `/${pointer}`,

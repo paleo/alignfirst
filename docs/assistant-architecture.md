@@ -47,7 +47,7 @@ Paths are relative to `packages/alignfirst`.
 | `src/assistant/guide/` | `alignfirst assistant guide`: the topics of each context (`topics.ts`), the renderer (`render-template.ts`) and the global section of the entry guide. |
 | `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation, and the guide platform derived from it. |
 | `src/assistant/harness-variables.ts` | The names of the harness and role variables. |
-| `src/commands/assistant-context.ts` | `alignfirst assistant context`, with the assistant and dispatcher settings sections. |
+| `src/commands/assistant-context.ts` | `alignfirst assistant context`, with its sections rendered from `alignfirst.json`. |
 | `src/assistant/assistant-settings.ts`, `src/assistant/dispatcher-settings.ts` | The `assistant` and `dispatcher` sections of `alignfirst.json`. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`. |
 | `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. See [Coding Sessions](assistant-coding-sessions.md). |
@@ -82,7 +82,7 @@ The entry guide and `assistant guide project` are the only `openclaw` renders wi
 
 The assistant settings section prints one line, `Work without a ticket: <instruction>`, whose instruction follows the mode of `assistant.newTicket` (`resolveAssistantSettings`). Step 1 of the `change` guide cites the line by its label, so the label is fixed. `alignfirst context` and `alignfirst conventions` leave the section out. The setup topic `assistant-project` gives the modes.
 
-Every assistant meets the dispatcher settings section, and only a dispatcher uses it, from its start place. Without a `dispatcher` section in the configuration, the section holds one line that says so. The setup instructions stay where a dispatcher is started: the refusal of `assistant new --dispatcher`, and the dispatcher guide, which stops a dispatcher whose section is not configured.
+Only a dispatcher acts on the dispatcher settings, so only its session gets their section, from its start place. A caller outside any harness, such as a terminal, gets it too (`readsDispatcherSettings`). Without a `dispatcher` section in the configuration, both get one line that says so, and the dispatcher guide stops the dispatcher.
 
 ## Delegated Agents
 

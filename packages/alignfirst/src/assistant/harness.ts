@@ -55,6 +55,12 @@ function isHarness(value: string): value is Harness {
   return (HARNESSES as readonly string[]).includes(value);
 }
 
+/** A terminal, a cron or a CI job: no harness is requested and none is detected. */
+export function isOutsideHarness(env: NodeJS.ProcessEnv): boolean {
+  const { harness, detected } = resolveAssistantHarness(env);
+  return harness === undefined && detected.length === 0;
+}
+
 export function platformOf(harness: Harness | undefined): Platform {
   return harness === "openclaw" ? "openclaw" : "codingAgent";
 }

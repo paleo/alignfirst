@@ -152,18 +152,18 @@ Branch, worktree, and dev-server URL live in the conversation under `[WORKSPACE]
 {{#oc}}
   Run `{{CMD}} project list --json` when the affected projects are not all recorded.
 {{/oc}}
-- A request may need no project. Do not ask for one until the work itself requires project files.
-- **Work on a ticket** is a change, a code review, a ticket status request or a named protocol. It needs PROJECT, PROJECT_PATH and TICKET_ID. Ask for a value only after the available sources fail to supply it. Work without a ticket gets one in Step 1 of `{{GUIDE}} change`; a status request asks which ticket.
+- A request may need no project: ask for one only when the work requires project files.
+- **Work on a ticket** is a change, a code review, a ticket status request or a named protocol. It needs PROJECT, PROJECT_PATH and TICKET_ID. Ask for a value only when the available sources lack it. Work without a ticket gets one in Step 1 of `{{GUIDE}} change`; a status request asks which ticket.
 
 Once a project's PROJECT_PATH is known, run `{{CMD}} config --json` and `{{CMD}} assistant context` from PROJECT_PATH, once per project and per session.
 {{#conversation}}
 Run them from the project's session workplace instead when it has one.
 {{/conversation}}
-The configuration report gives `locations.assistantInstructionsFile`, the default branch (`config.conventions.git.defaultBranch`, else the project's instructions or its remote; ask when unclear) and the companion directory.
+The configuration report gives `locations.assistantInstructionsFile`, the default branch (`config.conventions.git.defaultBranch`, else the project's instructions or its remote; ask when unclear) and the companion directory. A `# Tracker` section of `{{CMD}} assistant context` gives the tracker's platform, launcher, scope and statuses.
 
 The **work-files gate**: complete `{{GUIDE}} work-files-setup` before a project's first work-files operation in the session. A work-files operation is `{{CMD}} sync`, a `{{CMD}} ticket` command, a request capture, a `{{CMD}} code` run or a recording.
 
-The **known-ticket preflight** applies to work on a ticket. As soon as PROJECT_PATH and TICKET_ID are known, and before project work, run `{{CMD}} sync`, then `{{CMD}} ticket {TICKET_ID}` from PROJECT_PATH. The second command validates the id and creates or restores TICKET_DIR before `{{CMD}} code` can create session artifacts. Stop if either command fails. If either value becomes known later in the session, run the preflight then.
+The **known-ticket preflight** applies to work on a ticket. As soon as PROJECT_PATH and TICKET_ID are known, and before project work, run `{{CMD}} sync`, then `{{CMD}} ticket {TICKET_ID}` from PROJECT_PATH. The second validates the ID and creates or restores TICKET_DIR before any `{{CMD}} code` session artifact. Stop if either command fails.
 
 TICKET_DIR lies in the work-files directory, `.plans/`, which may live in the project's companion. Use TICKET_DIR exactly as `{{CMD}} ticket` prints it, resolved from PROJECT_PATH when relative.
 

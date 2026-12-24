@@ -29,16 +29,17 @@ Keep only the optional fields that apply.
 | `cliVersion` | The exact `alignfirst` version required in the project | `{{CMD}} setup guide pin` |
 | `conventions` | Ticket IDs, default branch, branch names, commits, agent attribution | `{{CMD}} setup guide protocols` |
 | `plans` | Work-files repository folder and automatic archival | `{{CMD}} setup guide work-files` |
-| `assistant` | The settings of an assistant that works in the project: what it does with work that arrives without a ticket | `{{CMD}} setup guide assistant-project` |
-| `docmap` | The score threshold and the record directories of the documentation check | `{{CMD}} setup guide docmap` |
-| `dispatcher` | The settings of a dispatcher started in the project: spec gate, question channel, project of a ticket, limits | `{{CMD}} setup guide assistant-project` |
+| `assistant` | What an assistant does with work without a ticket | `{{CMD}} setup guide assistant-project` |
+| `tracker` | The project's tracker: platform, launcher, scope, statuses | `{{CMD}} setup guide assistant-project` |
+| `docmap` | The score threshold and record directories of the documentation check | `{{CMD}} setup guide docmap` |
+| `dispatcher` | The settings and policies of a dispatcher started in the project | `{{CMD}} setup guide assistant-project` |
 | `assistantInstructionsFile` | Deprecated: relative path of an assistant guide not named `ASSISTANTS.md` | `{{CMD}} setup guide upgrade` |
 | `workspace`, `devServer` | Workspace preparation, ports and services; port ranges belong only in `devServer.ports` | `{{CMD}} setup guide workspace` |
 
 ## Format rules
 
 - One required `schemaVersion: 1` covers all sections.
-- The optional `$schema` is URI-valued editor metadata. It is never fetched and never selects the validation.
+- The optional `$schema` is URI-valued editor metadata and never selects the validation.
 - The editor schema ships at `alignfirst/schemas/alignfirst-v1.schema.json`. Validation uses the packaged schema, without network requests.
 - Unknown properties and unsupported schema majors fail with upgrade guidance. An invalid file never falls back to defaults.
 - Compatible additions keep the major. A future breaking major comes with sequential in-memory converters, retained through the CLI major. Reading never rewrites committed files.

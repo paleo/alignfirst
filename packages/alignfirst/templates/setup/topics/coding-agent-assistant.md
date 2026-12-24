@@ -1,8 +1,8 @@
 # A Coding Agent as the Assistant
 
-Claude Code, Codex, Antigravity, Grok Build or a persistent Pi session can act as the AlignFirst Assistant. It works on the repository where its session starts, and on any project designated by a path. It follows the playbook of `{{CMD}} assistant guide` and delegates through `{{CMD}} code`. The assistant's harness and the agent's harness are independent. No OpenClaw deployment is needed.
+Claude Code, Codex, Antigravity, Grok Build or a persistent Pi session can act as the AlignFirst Assistant. It works on the repository where its session starts, and on any project designated by a path. It follows the playbook of `{{CMD}} assistant guide` and delegates through `{{CMD}} code`. The assistant's harness and the agent's harness are independent.
 
-Supported systems: Linux and macOS, and Windows through WSL.
+Supported systems: Linux, macOS, and Windows through WSL.
 
 ## 1. Prepare the project
 
@@ -29,13 +29,13 @@ Without settings, the agent runs with the built-in defaults of the assistant's h
 
 A profile's required `harness` is `claude`, `codex`, `pi`, `agy` or `grok`. Profiles are complete, without inheritance.
 
-The assistant's profile is the enabled profile that describes the session. It launches the agent itself, or delegates to the profile named by its `defaultAgentProfile`. In the example, a Claude Code session delegates to Codex through `codex-personal`; a Codex session matches `codex-personal` and delegates to Codex too.
+The assistant's profile is the enabled profile that describes the session. It launches the agent itself, or delegates to the profile named by its `defaultAgentProfile`. In the example, a Claude Code session delegates to Codex through `codex-personal`; a Codex session matches it and delegates to Codex too.
 
-`{{CMD}} setup guide settings` is the reference of the file: every key, the selection order, native directories, models, efforts, quota, the agent's environment and resume. Read it before writing anything beyond the cases below.
+Read `{{CMD}} setup guide settings`, the reference of the file, before writing anything beyond the cases below.
 
 Creating a project, onboarding a repository and removing a project require `project.root`, the directory that holds the projects, such as `"project": { "root": "~/projects" }`.
 
-Omit `configDir` for ordinary Claude, Codex, Pi and Grok Build setup. Do not add a directory-selection question unless the user asks to select a specific native configuration.
+Omit `configDir` for ordinary Claude, Codex, Pi and Grok Build setup. Ask about it only when the user wants a specific native configuration.
 
 For existing settings, follow the sections "Replace AlignDev with AlignFirst Assistant", "Convert AlignDev Launch Settings", "Convert AlignDev Profile Defaults", "Convert AlignDev Harness Settings", "Declare AlignDev Pi Models" and "Declare AlignDev Antigravity Models" of `{{CMD}} setup guide upgrade`.
 
@@ -146,15 +146,17 @@ For an OpenClaw Pi deployment, installation and native authentication target the
 Use the `claude` profile by default, `pi` for code reviews and `agy` for consultations.
 ```
 
-The instructions select among the profiles of `~/.alignfirst/settings.json` by name; a missing profile fails the launch. The assistant applies such an instruction through `--profile`, which outranks a project's profile selection in the companion registry.
+The instructions name profiles of `~/.alignfirst/settings.json`; a missing one fails the launch. The assistant applies them through `--profile`, which outranks the selection of the companion registry.
 
-`{{CMD}} assistant guide` prints the file at the start of every session, and on every activation under OpenClaw. Keep it short: past about 20,000 characters, a harness may truncate it.
+`~/.alignfirst/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions of that assistant's profile. Without a profile, or with several, `ASSISTANTS.md` applies.
+
+`{{CMD}} assistant guide` prints the file that applies at the start of every session, and on every activation under OpenClaw. Keep it short: past about 20,000 characters, a harness may truncate it.
 
 Rules for the coding agents stay in each harness's own global files.
 
 ### Accounts of watched platforms
 
-A watch polls GitHub, GitLab or Linear later, from the session that runs `watch next`, with the account that is active then. When the developer uses several accounts or workspaces, write one launcher per account, and name it in the assistant instructions, such as "For the repositories of `acme`, pass `--cli gh-acme` to `watch add`." Every poll of that watch runs the launcher. A launcher is an executable on the `PATH` of every session that runs `watch next`, or an absolute path, and takes no arguments of its own.
+A watch polls GitHub, GitLab or Linear later, from the session that runs `watch next`, with the account that is active then. When the developer uses several accounts or workspaces, write one launcher per account. The launcher of a project's tracker goes in `tracker.cli` (`{{CMD}} setup guide assistant-project`), and the assistant instructions name the others, such as "For the repositories of `acme`, pass `--cli gh-acme` to `watch add`." A launcher is an executable on the `PATH` of every session that runs `watch next`, or an absolute path, and takes no arguments of its own.
 
 A `gh` launcher for a stored account, independent of the account that `gh auth switch` makes active:
 
@@ -217,7 +219,7 @@ Install the current stable package and inspect its declared Pi peer and Node run
 
 Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code, Antigravity or Grok Build, `$alassistant` in Codex, or `/skill:alassistant` in Pi. `aldispatcher`, invoked the same way, starts the session as a dispatcher. Either skill runs `alignfirst assistant guide` through the installed CLI (`{{CMD}} setup guide install`). Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
 
-A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or `~/.alignfirst/ASSISTANTS.md` give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
+A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or the global ones give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
 
 ## Permissions
 

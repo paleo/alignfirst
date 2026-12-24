@@ -18,7 +18,7 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 - `--name <name>` names the watch. The default derives from the source, such as `github-pr-17`. Command watches are named `command`, `command-2` and so on.
 - `--interval <duration>` sets the time between polls, such as `30s`, `5m` or `1h`. The minimum is `10s`; the default is `1m`, or `5m` with `--judge`.
 - A list watch passes everything after `--` to the list command, so the options of `watch add` come before `--`. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
-- `--cli <executable>` replaces the platform's CLI (`gh`, `glab` or `linearis`) at every poll. When your user's or your project's instructions name a launcher for the platform or the project, pass it with `--cli`: it selects the account or the workspace.
+- `--cli <executable>` replaces the platform's CLI (`gh`, `glab` or `linearis`) at every poll. It selects the account or the workspace: pass the launcher that `{{CMD}} assistant context` (`# Tracker`), your user's or your project's instructions name.
 - A command watch reports a change of its standard output. A nonzero exit is a failed poll.
 - `--judge "<condition>"` makes a command watch report a change only when it meets the condition, with a one-line summary.
 - The judge costs one coding-agent run per change. It decides from the previous and the new output.
