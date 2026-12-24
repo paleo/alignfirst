@@ -26,6 +26,8 @@ export interface Comment {
   // ISO time, compared as text.
   at: string;
   author: string;
+  // The ID of the root comment that a reply belongs to, on Linear only.
+  thread?: string;
 }
 
 export interface PullRequestReading {
@@ -176,7 +178,12 @@ function commentEvents(comments: Comment[], previous: CommentCursor): EventDraft
         (comment.at === lastCommentAt && !lastCommentIds.includes(comment.id)),
     )
     .sort((a, b) => a.at.localeCompare(b.at))
-    .map((comment) => ({ type: "comment", summary: `by ${comment.author}` }));
+    .map(commentEvent);
+}
+
+function commentEvent({ author, thread }: Comment): EventDraft {
+  if (thread === undefined) return { type: "comment", summary: `by ${author}` };
+  return { type: "reply", summary: `by ${author} in thread ${thread}` };
 }
 
 function commentCursor(comments: Comment[], previous: CommentCursor | undefined): CommentCursor {

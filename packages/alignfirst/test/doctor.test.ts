@@ -253,7 +253,7 @@ describe("doctor command", () => {
     expect(levelOf(result.stdout, blocking)).toBe("error");
   });
 
-  it.each(["alassistant", "aldispatcher"])(
+  it.each(["alassistant"])(
     "reports the %s skill at info level without expecting it",
     async (skill) => {
       const home = temp();
@@ -291,12 +291,12 @@ describe("doctor managed skills", () => {
     expect(levelOf(result.stdout, `Skills: ${claude}`)).toBe("warn");
   });
 
-  it("asks for the install when no command skill is installed", async () => {
+  it("asks for the install when no protocol skill is installed", async () => {
     const home = temp();
     writeInstall(home);
     const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-    expect(levelOf(result.stdout, "no command skill")).toBe("warn");
-    expect(lineOf(result.stdout, "no command skill")).toContain("skills install");
+    expect(levelOf(result.stdout, "no protocol skill")).toBe("warn");
+    expect(lineOf(result.stdout, "no protocol skill")).toContain("skills install");
   });
 
   it.each([
@@ -335,7 +335,7 @@ describe("doctor managed skills", () => {
   );
 });
 
-/** A CLI install with the default skills, linked into `~/.claude`. */
+/** A CLI install with the command skills, linked into `~/.claude`. */
 async function homeWithManagedSkills(): Promise<string> {
   const home = temp();
   writeInstall(home);

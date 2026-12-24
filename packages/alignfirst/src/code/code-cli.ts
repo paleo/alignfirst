@@ -888,6 +888,7 @@ async function runSession(
       profile: code.profile,
       model,
       effort,
+      meta: args.meta ?? previous?.frontmatter.meta ?? undefined,
       now,
       realCwd: tree.cwd,
       ticket,
@@ -1257,6 +1258,8 @@ interface FrontmatterInput {
   // The model name chosen by `selectModel`, before alias resolution.
   model: string | undefined;
   effort: string | undefined;
+  // A resume without `--meta` keeps the key of its session.
+  meta: string | undefined;
   now: Date;
   realCwd: string;
   ticket: string | undefined;
@@ -1279,7 +1282,7 @@ function buildFrontmatter(input: FrontmatterInput): SessionFrontmatter {
     effort: input.effort ?? null,
     sessionId: args.resume ?? null,
     command: formatCommand(args, input.role),
-    meta: args.meta ?? null,
+    meta: input.meta ?? null,
     assistantId: assistant?.id ?? null,
     owner: input.owner,
     dispatcher: assistant?.dispatcher ?? false,
@@ -1456,7 +1459,8 @@ Options (new, resume):
                         session's effort.
   --meta "..."          Opaque handoff string, stored verbatim in the session file frontmatter
                         (\`meta:\`). The CLI never interprets it; a later reader of the session file
-                        (e.g. the caller reporting the run's outcome) can use it.
+                        (e.g. the caller reporting the run's outcome) can use it. A resume keeps the
+                        session's key.
 
 Config (~/.alignfirst/settings.json):
   Unknown/obsolete keys are ignored with value-free warnings on stderr. An invalid value, or a

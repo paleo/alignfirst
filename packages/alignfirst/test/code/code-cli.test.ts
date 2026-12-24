@@ -1047,6 +1047,20 @@ describe("launches", () => {
     expect(dirname(newest().path)).toBe(join(plans, "7", "_sessions"));
   });
 
+  it("finds a resumed run by the --meta key of its session", async () => {
+    const run = (tokens: string[], answer: string) => {
+      const fake = installFakeClaude(
+        base,
+        printJsonLines({ type: "result", session_id: "session-1", result: answer }),
+      );
+      return launch(tokens, { env: { PATH: fake.path } });
+    };
+    expect((await run(["new", "-m", "go", "--meta", "k"], "first answer")).code).toBe(0);
+    expect((await run(["resume", "session-1", "-m", "more"], "second answer")).code).toBe(0);
+    const status = await launch(["status", "--meta", "k", "--result"]);
+    expect(status.stdout).toContain("second answer");
+  });
+
   describe("an ignored profile", () => {
     // `broken` fails a load-time check: the load ignores it with one warning.
     const PROFILES = {

@@ -135,9 +135,14 @@ describe("Codex protocol", () => {
   });
 
   it("recognizes explicit login evidence but not generic authorization or model failures", () => {
-    const login = createCodexState();
-    event(login, { type: "error", message: "Not logged in. Run codex login." });
-    expect(assessCodexState(login).authEvidence).toBe(true);
+    for (const message of [
+      "Not logged in. Run codex login.",
+      "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.",
+    ]) {
+      const login = createCodexState();
+      event(login, { type: "error", message });
+      expect(assessCodexState(login).authEvidence).toBe(true);
+    }
 
     for (const message of ["HTTP 401", "403 forbidden", "model is unavailable"]) {
       const state = createCodexState();

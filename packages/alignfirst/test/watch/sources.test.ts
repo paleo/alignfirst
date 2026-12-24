@@ -250,6 +250,36 @@ describe("source mapping", () => {
     ]);
   });
 
+  it("names the root comment of a nested Linear reply", async () => {
+    const root = {
+      id: "cm1",
+      createdAt: "2026-12-01T10:00:00Z",
+      parentId: null,
+      user: { displayName: "Ann" },
+    };
+    const reply = {
+      id: "cm2",
+      createdAt: "2026-12-02T10:00:00Z",
+      parentId: "cm1",
+      user: { displayName: "Bob" },
+    };
+    const issue = {
+      title: "Crash",
+      description: null,
+      state: { name: "Todo" },
+      assignee: null,
+      labels: { nodes: [] },
+      comments: { nodes: [root] },
+    };
+    const events = await addThenNext(
+      "lin",
+      { [LINEAR_ISSUE]: issue },
+      { [LINEAR_ISSUE]: { ...issue, comments: { nodes: [reply, root] } } },
+      ["linear", "issue", "ABC-12", "--cli", "lin"],
+    );
+    expect(events).toEqual([event("linear-issue-ABC-12", "reply", "cm1")]);
+  });
+
   it("reports a trashed Linear issue as a state change", async () => {
     const issue = {
       title: "Crash",

@@ -170,7 +170,7 @@ GH_TOKEN="$(gh auth token --user <login>)" exec gh "$@"
 
 ## 3. Install the skill globally
 
-The `alassistant` skill goes in the developer's global agent configuration, with `aldispatcher` beside it. `{{RUNNER_CMD}} install --with-skills` installs both, among the default skills; see `{{CMD}} setup guide skills`. To install the playbook alone, install the CLI without `--with-skills`, then run `{{CMD}} skills install --skill alassistant`. Restart the agent after installation.
+The `alassistant` skill goes in the developer's global agent configuration. `{{RUNNER_CMD}} install --with-command-skills` installs it, among the command skills; see `{{CMD}} setup guide skills`. To install it alone, install the CLI without `--with-command-skills`, then run `{{CMD}} skills install --skill alassistant`. Restart the agent after installation.
 
 Without a skill, add this section to the developer's global agent instructions instead: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`, `~/.gemini/AGENTS.md` or the equivalent. The user then asks the session to work with the AlignFirst Assistant.
 
@@ -217,7 +217,7 @@ Install the current stable package and inspect its declared Pi peer and Node run
 
 ## 5. Start the assistant
 
-Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code, Antigravity or Grok Build, `$alassistant` in Codex, or `/skill:alassistant` in Pi. `aldispatcher`, invoked the same way, starts the session as a dispatcher. Either skill runs `alignfirst assistant guide` through the installed CLI (`{{CMD}} setup guide install`). Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
+Start the assistant's harness in the project's repository and invoke `/alassistant` in Claude Code, Antigravity or Grok Build, `$alassistant` in Codex, or `/skill:alassistant` in Pi. The skill runs `alignfirst assistant guide` through the installed CLI (`{{CMD}} setup guide install`). Under Bun, Bun runs the CLI only: the coding agent keeps its own runtime, installation and authentication. Confirm skill discovery and the requested tools without changing trust or settings merely to test them.
 
 A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or the global ones give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
 

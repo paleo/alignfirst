@@ -227,12 +227,21 @@ async function printPending(
     ctx,
     json
       ? `${JSON.stringify(events, undefined, 2)}\n`
-      : events.map((event) => `[${event.watch}] ${event.type}: ${event.summary}\n`).join(""),
+      : `${events.map(formatEvent).join("")}${formatReminder(ctx, records.length)}`,
   );
   for (const record of records) {
     if (record.pending.length > 0) updateWatch(ctx.home, { ...record, pending: [] });
   }
   return true;
+}
+
+function formatEvent({ watch, type, summary }: WatchEvent): string {
+  return `[${watch}] ${type}: ${summary}\n`;
+}
+
+function formatReminder(ctx: CommandContext, watches: number): string {
+  const remaining = watches === 1 ? "1 watch remains" : `${watches} watches remain`;
+  return `${remaining}. Polling resumes with the next \`${ctx.form} watch next\`.\n`;
 }
 
 // A closed reader fails the call, before the events are cleared.

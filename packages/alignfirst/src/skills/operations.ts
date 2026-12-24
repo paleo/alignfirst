@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 
 import type { CommandContext } from "../context.js";
 import { isNodeError } from "../errors.js";
-import { COMMAND_SKILLS, MANAGED_SKILLS } from "../skills.js";
+import { MANAGED_SKILLS, PROTOCOL_SKILLS, RETIRED_SKILLS } from "../skills.js";
 import {
   type ClaudeDirectory,
   canonicalSkillDir,
@@ -39,11 +39,10 @@ import {
 import { renderShippedSkill } from "./shipped.js";
 
 const SKILL_FILE = "SKILL.md";
-const COMMAND_SKILL_NAMES: readonly string[] = COMMAND_SKILLS;
 
 /**
  * The shared behavior of `skills update` and of the skills step of `install`: applies the skills
- * in the `managed` state, from the release that a global call runs, only. Without a command skill,
+ * in the `managed` state, from the release that a global call runs, only. Without a protocol skill,
  * warns with the command to install them. Requires the store lock.
  */
 export function refreshSkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
@@ -52,9 +51,9 @@ export function refreshSkills(ctx: CommandContext, names: readonly string[]): Sk
   const otherRelease = otherReleaseReason(ctx);
   if (otherRelease !== undefined) return skippedReport(otherRelease);
   const report = applySkills(ctx, names);
-  if (!COMMAND_SKILL_NAMES.some((name) => isSkillInstalled(ctx.home, name)))
+  if (!PROTOCOL_SKILLS.some((name) => isSkillInstalled(ctx.home, name)))
     report.warnings.push(
-      `no command skill is installed. Install them: \`${ctx.form} skills install\`, or set ` +
+      `no protocol skill is installed. Install them: \`${ctx.form} skills install\`, or set ` +
         `manageSkills: false in ${settingsFilePath(ctx.home)} to keep them out.`,
     );
   return report;
@@ -72,8 +71,8 @@ function unmanagedReport(
 }
 
 /**
- * Writes the named and the installed managed skills from the text shipped in this release, then
- * links every installed one into each Claude directory. Requires the store lock.
+ * Writes the named and the installed managed skills from the text shipped in this release, removes
+ * the retired ones, then links every installed one into each Claude directory. Requires the store lock.
  */
 export function applySkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
   const report = emptyReport();
@@ -81,10 +80,15 @@ export function applySkills(ctx: CommandContext, names: readonly string[]): Skil
     (name) => names.includes(name) || isSkillInstalled(ctx.home, name),
   );
   for (const name of targets) writeSkill(ctx.home, name, report);
-  const installed = MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name));
+  removeInstalledSkills(ctx, installedAmong(ctx.home, RETIRED_SKILLS), report);
+  const installed = installedAmong(ctx.home, MANAGED_SKILLS);
   for (const directory of resolveClaudeDirectories(ctx))
     report.linkDirectories.push(linkSkills(ctx.home, skillsDirOf(directory), installed, report));
   return report;
+}
+
+function installedAmong(home: string, names: readonly string[]): string[] {
+  return names.filter((name) => isSkillInstalled(home, name));
 }
 
 function writeSkill(home: string, name: string, report: SkillsReport): void {
@@ -192,8 +196,8 @@ function isSameRealPath(path: string, other: string): boolean {
 }
 
 /**
- * The skills step of `uninstall`: removes every installed managed skill in the `managed` state
- * only. Requires the store lock.
+ * The skills step of `uninstall`: removes every installed skill of AlignFirst in the `managed`
+ * state only. Requires the store lock.
  */
 export function removeManagedSkills(ctx: CommandContext): SkillsReport {
   const management = skillsManagementOf(ctx);
@@ -203,19 +207,31 @@ export function removeManagedSkills(ctx: CommandContext): SkillsReport {
 }
 
 /**
- * Removes each installed skill among `names`, or every installed managed one without names: its
- * links in the Claude directories and in the Gemini directory of `npx skills`, then its canonical
- * folder. Requires the store lock.
+ * Removes each installed skill among `names`, or every installed managed or retired one without
+ * names. Requires the store lock.
  */
 export function removeSkills(ctx: CommandContext, names?: readonly string[]): SkillsReport {
   const report = emptyReport();
-  const installed = (names ?? MANAGED_SKILLS).filter((name) => isSkillInstalled(ctx.home, name));
+  const installed = installedAmong(ctx.home, names ?? [...MANAGED_SKILLS, ...RETIRED_SKILLS]);
   report.notInstalled.push(...(names ?? []).filter((name) => !installed.includes(name)));
+  removeInstalledSkills(ctx, installed, report);
+  return report;
+}
+
+/**
+ * Removes the links of the installed skills `names` in the Claude directories and in the Gemini
+ * directory of `npx skills`, then their canonical folders.
+ */
+function removeInstalledSkills(
+  ctx: CommandContext,
+  names: readonly string[],
+  report: SkillsReport,
+): void {
+  if (names.length === 0) return;
   const claudeDirs = resolveClaudeDirectories(ctx).map(skillsDirOf);
   for (const skillsDir of [...claudeDirs, geminiSkillsDir(ctx.home)])
-    report.linkDirectories.push(unlinkSkills(ctx.home, skillsDir, installed, report));
-  for (const name of installed) removeFolder(canonicalSkillDir(ctx.home, name), name, report);
-  return report;
+    report.linkDirectories.push(unlinkSkills(ctx.home, skillsDir, names, report));
+  for (const name of names) removeFolder(canonicalSkillDir(ctx.home, name), name, report);
 }
 
 /** Removes only the symlinks that resolve to the canonical folders. */

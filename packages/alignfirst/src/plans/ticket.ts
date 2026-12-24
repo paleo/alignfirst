@@ -139,6 +139,10 @@ export function nextFilePosition(
     (highest, prefix) => (prefix.cycle > highest ? prefix.cycle : highest),
     "A",
   );
+  if (newCycle && highestCycle === "Z")
+    throw new CliError(
+      "The ticket has used its 26 cycles. Continue in cycle Z, or in a follow-up ticket.",
+    );
   if (newCycle)
     return { cycleLetter: String.fromCharCode(highestCycle.charCodeAt(0) + 1), fileNumber: 1 };
   const cycleLetter = selectedCycle ?? highestCycle;

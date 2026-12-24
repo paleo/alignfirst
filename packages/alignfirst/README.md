@@ -11,10 +11,10 @@ Supported systems: Linux and macOS, and Windows through WSL.
 1. Install the CLI and the [agent skill commands](#agent-skill-commands):
 
    ```sh
-   npx -y alignfirst install --with-skills
+   npx -y alignfirst install --with-command-skills
    ```
 
-   Or install with Bun: `bunx --bun alignfirst install --with-skills`.
+   Or install with Bun: `bunx --bun alignfirst install --with-command-skills`.
 
 2. Restart your coding agent, then ask it in your project:
 
@@ -43,15 +43,15 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 
 ## Agent skill commands
 
-Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity and Grok Build. They call the installed CLI, and `alignfirst install --with-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
+Ten agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity and Grok Build. They call the installed CLI, and `alignfirst install --with-command-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
 
 ```sh
-alignfirst skills install                  # install the eleven commands, and update the installed skills
+alignfirst skills install                  # install the ten commands, and update the installed skills
 alignfirst skills update                   # update the installed skills, offline
 alignfirst skills remove --skill <name>    # or --all
 ```
 
-To add an optional skill, name it: `alignfirst skills install --skill alignfirst`. Add `--commands` to install the eleven commands in the same call.
+To add an optional skill, name it: `alignfirst skills install --skill alignfirst`. Add `--commands` to install the ten commands in the same call.
 
 ### The `npx` variant
 
@@ -63,8 +63,7 @@ npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx
   --yes --agent universal --agent claude-code \
   --global --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill alassistant \
-  --skill aldispatcher
+  --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
 ## Protocols
@@ -100,8 +99,6 @@ A Claude Code, Codex, Pi, Antigravity or Grok Build session becomes the assistan
 > Run `alignfirst setup guide coding-agent-assistant` and prepare this project for the AlignFirst Assistant.
 
 Invoke `/alassistant` in Claude Code, Antigravity or Grok Build, `$alassistant` in Codex, or `/skill:alassistant` in Pi.
-
-To have several tickets worked on at once, invoke `aldispatcher` the same way and name the tickets: the session becomes a dispatcher.
 
 ### As an OpenClaw Bot
 

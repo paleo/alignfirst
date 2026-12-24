@@ -38,13 +38,13 @@ One line per event: `[<watch>] <type>: <summary>`.
 
 | Watched | Event types |
 | --- | --- |
-| An issue | `state`, `edited` (title or description), `labels`, `assignees`, `comment` (one per comment, with its author) |
+| An issue | `state`, `edited` (title or description), `labels`, `assignees`, `comment` (one per comment, with its author), `reply` (Linear only, with its author and its thread ID) |
 | A PR/MR | `state` (merged, closed, reopened, draft, ready), `commits` (new head), `review` (author and verdict), `comment`, `checks` (all settled, or a first failure, with counts), `mergeability` |
 | An issue list | `entered`, `left` |
 | A command | `changed`, with an excerpt of the added and removed lines, or the judge's summary |
 | Any watch | `failing`, after 5 consecutive failed polls |
 
-An event names what changed, without the content: read the details with the platform CLI. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.
+An event names what changed, without the content: read the details with the platform CLI. On Linear, its usual comment listing shows root threads only: read a thread by its ID. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.
 
 ## Waiting
 

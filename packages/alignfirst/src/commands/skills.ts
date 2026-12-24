@@ -7,10 +7,9 @@ import { parseCommandArgs } from "../parse-args.js";
 import {
   ASSISTANT_SKILL,
   COMMAND_SKILLS,
-  DEFAULT_SKILLS,
-  DISPATCHER_SKILL,
   MANAGED_SKILLS,
   OPTIONAL_SKILLS,
+  PROTOCOL_SKILLS,
 } from "../skills.js";
 import { describeConflict, otherReleaseReason, skillsManagementOf } from "../skills/management.js";
 import { applySkills, refreshSkills, removeSkills } from "../skills/operations.js";
@@ -42,22 +41,22 @@ function renderUsage(ctx: CommandContext): string {
   ${ctx.form} skills update
   ${ctx.form} skills remove --skill <name>... | --all
 
-install  Installs the named skills, or the command set without a name, then updates every
-         installed skill. --commands takes no argument and installs the same command set
-         as a bare ${ctx.form} skills install.
+install  Installs the named skills, or the command skills without a name, then updates every
+         installed skill. --commands takes no argument and selects the command skills, as a
+         bare ${ctx.form} skills install does.
 update   Rewrites the installed skills from the text shipped in the running CLI, and repairs
          their links. It installs no skill, fetches nothing, and leaves the CLI release unchanged.
 remove   Removes the named skills, or every installed one with --all, and their links.
 
-Repeat --skill to name several skills. To install the command set and both optional skills:
+Repeat --skill to name several skills. To install the command skills and both optional skills:
   ${ctx.form} skills install --commands --skill alignfirst --skill paseo-alignfirst-workspace
 
 The skills are written to ~/.agents/skills, in the variant that calls \`alignfirst\`, and linked
 into each Claude directory.
 
-Default skills:
-  ${COMMAND_SKILLS.join(", ")},
-  ${ASSISTANT_SKILL}, ${DISPATCHER_SKILL}
+Command skills:
+  ${PROTOCOL_SKILLS.join(", ")},
+  ${ASSISTANT_SKILL}
 Optional skills:
   ${OPTIONAL_SKILLS.join(", ")}
 `;
@@ -71,7 +70,7 @@ async function runSkillsInstall(
   const { names, commands, help } = parseSkillsArgs(args, usage, "install");
   if (help) return writeUsage(ctx, usage);
   assertManagedNames(names);
-  const selected = commands || names.length === 0 ? [...DEFAULT_SKILLS, ...names] : names;
+  const selected = commands || names.length === 0 ? [...COMMAND_SKILLS, ...names] : names;
   return runUnderLock(ctx, { requiresInstall: true }, () => {
     assertManaging(ctx, selected);
     assertSelectedRelease(ctx);

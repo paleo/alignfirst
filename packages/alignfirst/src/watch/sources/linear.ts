@@ -1,5 +1,5 @@
 import { arrayOf, boolean, object, optional, string } from "../../json-shape.js";
-import type { IssueReading, ListReading } from "../events.js";
+import type { Comment, IssueReading, ListReading } from "../events.js";
 import type { ItemTarget, LinearSource, ListTarget } from "../watch-store.js";
 import { fullListError, ignoreOtherKeys, LIST_LIMIT, nullable } from "./platform-output.js";
 import { type PollContext, runJsonCli } from "./run-cli.js";
@@ -69,6 +69,8 @@ interface LinearIssue {
 interface LinearComment {
   id: string;
   createdAt: string;
+  // The parent of a reply.
+  parentId?: string | null;
   user: { displayName: string } | null;
 }
 
@@ -99,6 +101,7 @@ async function readIssue(
                 {
                   id: string,
                   createdAt: string,
+                  parentId: optional(nullable(string)),
                   user: nullable(object({ displayName: string }, ignoreOtherKeys)),
                 },
                 ignoreOtherKeys,
@@ -118,10 +121,29 @@ async function readIssue(
     description: issue.description ?? "",
     labels: issue.labels.nodes.map((label) => label.name),
     assignees: issue.assignee === null ? [] : [issue.assignee.name],
-    comments: issue.comments.nodes.map((comment) => ({
-      id: comment.id,
-      at: comment.createdAt,
-      author: comment.user?.displayName ?? "unknown",
-    })),
+    comments: toComments(issue.comments.nodes),
   };
+}
+
+function toComments(nodes: LinearComment[]): Comment[] {
+  const parents = new Map(nodes.map((node) => [node.id, node.parentId ?? undefined]));
+  return nodes.map((node) => ({
+    id: node.id,
+    at: node.createdAt,
+    author: node.user?.displayName ?? "unknown",
+    thread: findThread(node.id, parents),
+  }));
+}
+
+// The root of a reply, or the farthest ancestor that the reading names. Undefined for a root.
+function findThread(id: string, parents: Map<string, string | undefined>): string | undefined {
+  const visited = new Set([id]);
+  let thread: string | undefined;
+  let parent = parents.get(id);
+  while (parent !== undefined && !visited.has(parent)) {
+    visited.add(parent);
+    thread = parent;
+    parent = parents.get(parent);
+  }
+  return thread;
 }

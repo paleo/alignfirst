@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { CliError } from "../src/cli-error.js";
 import { detectTicketFromBranch, nextFilePosition } from "../src/plans/ticket.js";
 import { configureGit, git, makeCompanionProject, makeTempDir, runMain } from "./helpers.js";
 
@@ -93,6 +94,10 @@ describe("ticket command", () => {
   ])("next file position: %s", (_case, entries, newCycle, selectedCycle, expected) => {
     const { cycleLetter, fileNumber } = nextFilePosition(entries, newCycle, selectedCycle);
     expect(`${cycleLetter}${fileNumber}`).toBe(expected);
+  });
+
+  it("rejects a new cycle after Z", () => {
+    expect(() => nextFilePosition(["Y1-spec.md", "Z4-plan.md"], true)).toThrow(CliError);
   });
 
   it.each([

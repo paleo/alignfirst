@@ -29,4 +29,4 @@ In Antigravity, run every `{{CMD}}` command with `BypassSandbox: true`: they fai
 {{/agy}}
 {{/codingAgent}}
 
-Read every guide in full before acting, even when its output is truncated or saved to a file.
+Run a guide command alone: the output of a chained command may be truncated. Read every guide in full before acting, even when its output is truncated or saved to a file.

@@ -25,10 +25,10 @@ The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on you
 1. Install the CLI and the command skills:
 
    ```sh
-   npx -y alignfirst install --with-skills
+   npx -y alignfirst install --with-command-skills
    ```
 
-   Or install with Bun: `bunx --bun alignfirst install --with-skills`.
+   Or install with Bun: `bunx --bun alignfirst install --with-command-skills`.
 
 2. Restart your coding agent, then ask it in your project:
 
@@ -54,7 +54,6 @@ Use `/` in Claude Code, Antigravity and Grok Build, `$` in Codex, or `/skill:` i
 | Catch up and AAD | `/alcatchupaad <request>` | Load ticket history, then start AAD. |
 | Catch up and spec | `/alcatchupspec <request>` | Load ticket history, then start specification. |
 | AlignFirst Assistant | `/alassistant <request>` | Turn your session into an assistant that delegates the coding to agent sessions. |
-| Dispatcher | `/aldispatcher <request>` | Turn your session into a dispatcher that hands each ticket to an assistant of its own and tracks them. |
 
 ## `alignfirst` CLI
 

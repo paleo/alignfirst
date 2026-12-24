@@ -187,6 +187,7 @@ function isCodexAuthenticationMessage(message: string): boolean {
   const normalized = message.trim();
   return (
     /^(?:error:\s*)?(?:you are |user is )?not logged in\b/i.test(normalized) ||
+    /^(?:error:\s*)?your access token could not be refreshed\b/i.test(normalized) ||
     /^(?:error:\s*)?.*\brun [`']?codex login[`']?\b/i.test(normalized)
   );
 }

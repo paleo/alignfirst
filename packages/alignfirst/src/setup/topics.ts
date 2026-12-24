@@ -3,7 +3,7 @@ import { type InvocationCommand, renderCommand } from "@alignfirst/docmap/invoca
 import { CliError } from "../cli-error.js";
 import { renderCommandForm } from "../command-form.js";
 import type { CommandContext } from "../context.js";
-import { callerInvocation, DEFAULT_SKILLS, skillsCommand } from "../skills.js";
+import { callerInvocation, COMMAND_SKILLS, skillsCommand } from "../skills.js";
 import { readTemplate } from "../templates.js";
 
 export const SETUP_TOPICS: readonly SetupTopic[] = [
@@ -171,11 +171,11 @@ function readSetupTemplate(path: string): string {
 }
 
 /**
- * Installs the default skills in the `npx` variant, through `npx skills`. The non-interactive
+ * Installs the command skills in the `npx` variant, through `npx skills`. The non-interactive
  * options stand on their own line: deleting it leaves the command of the interactive dialog.
  */
 function renderNpxSkillsInstall(launcher: InvocationCommand): string {
-  const options = ["--global", ...DEFAULT_SKILLS.map((name) => `--skill ${name}`)];
+  const options = ["--global", ...COMMAND_SKILLS.map((name) => `--skill ${name}`)];
   const lines = [renderCommand(launcher, ["add", NPX_SKILLS_SOURCE]), NPX_SKILLS_NON_INTERACTIVE];
   for (let i = 0; i < options.length; i += OPTIONS_PER_LINE)
     lines.push(options.slice(i, i + OPTIONS_PER_LINE).join(" "));
