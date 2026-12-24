@@ -101,6 +101,14 @@ A delegated agent gets its own identity from its own harness session, since the 
 
 The script runs left no watch and no activity record behind. A `question` run passed on 2026-12-12 on `pi` 1.10.0, before the scenario changed to questions left in the report: its current version has no live run.
 
-The dispatcher has no live run. The evidence of its supervisor is `test/e2e/dispatcher.test.ts`, on a fake harness.
+The dispatcher was run by hand on scratch projects, with its own sessions on Claude Sonnet. Every loop below ended with `Outcome: done`:
 
-No live run covers an assistant on Grok Build, an `agy` assistant in its sandboxed mode, or an `agy` resume.
+| Harness | Date | Scenario | Result |
+| --- | --- | --- | --- |
+| `claude` 2.1.358 | 2026-12-24 | Two tickets, `maxParallelAssistants: 1`, a `dispatcher send` during the run | Five turns in one session. The assistants ran one after the other, and the next turn received the message. |
+| `claude` 2.1.358 | 2026-12-24 | `dispatcher stop` during an assistant run, then `dispatcher run`, twice | No process was left. The next session resumed the interrupted assistant session. |
+| `claude` 2.1.358 | 2026-12-24 | `maxContextTokens: 1`, an assistant queued with `--model haiku` | Three sessions. The second found the state of the loop through `dispatcher status`. The assistant was launched with that model. |
+
+On a fake harness, `test/e2e/dispatcher.test.ts` also covers a crash of the supervisor and a compaction.
+
+No live run covers a dispatcher with watches or on another harness, an assistant on Grok Build, an `agy` assistant in its sandboxed mode, or an `agy` resume.
