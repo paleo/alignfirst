@@ -190,11 +190,9 @@ function driveDevSnippet(pm: WorkspaceCommands): string {
 }
 
 function renderSharedLayout(sharedDirs: string[]): string {
-  if (sharedDirs.length === 0) {
-    return "- Effective plans are shared; usable untracked `.local/` is shared when present.";
-  }
+  if (sharedDirs.length === 0) return "- Effective plans are shared.";
   const names = sharedDirs.map((dir) => `\`${dir}/\``).join(", ");
-  return `- Effective plans and optional untracked \`.local/\` are shared. Additional shared directories: ${names}.`;
+  return `- Effective plans and these directories are shared: ${names}.`;
 }
 
 export function renderGuide(pm: WorkspaceCommands, layout: GuideLayout): string {

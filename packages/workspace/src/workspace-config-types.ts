@@ -10,7 +10,7 @@ export interface WorkspaceManifest {
 
 /** Preparation and destructive cleanup hooks shared by the main and linked worktrees. */
 export interface WorkspaceSettings {
-  /** Additional worktree-relative shares from main, beyond mandatory plans and default `.local`. */
+  /** Additional worktree-relative shares from main, beyond mandatory plans. */
   sharedDirs?: string[];
   /** Files needed for install/build/test, seeded during workspace setup; exclude port-bearing files. */
   gitignoredFiles?: FileEntry[];

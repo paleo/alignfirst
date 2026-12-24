@@ -20,7 +20,7 @@ Use `{{WS}}`. No project wrapper, package manifest or local JavaScript dependenc
 
 Setup requires usable effective `.plans` and selected runtime storage before branch creation. Project runtime lives in `.data`, where the kernel owns `.data/logs/` and `.data/{{REGISTRY_SUBDIR}}/`; both must be ignored and untracked, through a single `.data` ignore rule. A clone that still holds `.local-wt/{{REGISTRY_SUBDIR}}` stays on `.local-wt` until upgraded with `alignfirst setup guide upgrade-data-dir`. Companion runtime creates no checkout directory or registry link. Prepare local/shared work files or select a companion separately. Setup never provisions plans, registers a companion or edits tracked ignore rules.
 
-Without a manifest, setup shares effective plans and usable untracked `.local` when present, then completes synchronously. This means protocol-ready; dependencies and applications are not prepared. Additional `sharedDirs` do not replace these defaults. Tracked `.local` stays branch-local.
+Without a manifest, setup shares effective plans, then completes synchronously. This means protocol-ready; dependencies and applications are not prepared.
 
 ```sh
 {{COMMANDS:setup}}

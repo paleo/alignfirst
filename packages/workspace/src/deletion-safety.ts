@@ -27,7 +27,11 @@ export async function assertDeletionSafe(
     const protection = await host?.sharedDirectoryProtection(tree.path);
     const paths = protection?.protectedPaths ?? [];
     if (tree.path !== path) {
-      for (const name of [".local", ".plans"]) {
+      for (const name of [
+        // compat(local-share): remove in v1
+        ".local",
+        ".plans",
+      ]) {
         const location = join(tree.path, name);
         if (pathExists(location)) {
           try {
