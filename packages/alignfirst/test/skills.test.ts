@@ -300,6 +300,16 @@ describe("skills update", () => {
     expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe(committedSkill("alspec"));
   });
 
+  it("warns about no missing skill when alassistant is installed alone", async () => {
+    const home = installedHome();
+    writeOutdatedSkill(home, "alassistant");
+
+    const result = await skills(home, ["update"]);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(installedSkills(home)).toEqual(["alassistant"]);
+  });
+
   it("removes a retired skill and its link", async () => {
     const home = installedHome();
     writeOutdatedSkill(home, "alspec");

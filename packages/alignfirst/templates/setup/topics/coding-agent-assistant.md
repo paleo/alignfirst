@@ -178,7 +178,7 @@ GH_TOKEN="$(gh auth token --user <login>)" exec gh "$@"
 
 ## 3. Install the skill globally
 
-The `alassistant` skill goes in the developer's global agent configuration. `{{RUNNER_CMD}} install --with-command-skills` installs it, among the command skills; see `{{CMD}} setup guide skills`. To install it alone, install the CLI without `--with-command-skills`, then run `{{CMD}} skills install --skill alassistant`. Restart the agent after installation.
+The `alassistant` skill goes in the developer's global agent configuration. `{{RUNNER_CMD}} install --with-command-skills` installs it, among the command skills; see `{{CMD}} setup guide skills`. Alone, it is a complete setup: install the CLI without `--with-command-skills`, then run `{{CMD}} skills install --skill alassistant`. Restart the agent after installation.
 
 Without a skill, add this section to the developer's global agent instructions instead: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`, `~/.gemini/AGENTS.md` or the equivalent. The user then asks the session to work with the AlignFirst Assistant.
 

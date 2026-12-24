@@ -138,6 +138,22 @@ describe("install skills step", () => {
   });
 
   it.each([
+    { installed: "no skill", names: [], suggestions: 1 },
+    { installed: "alassistant alone", names: ["alassistant"], suggestions: 0 },
+  ])("gives $suggestions skill install command with $installed", async ({ names, suggestions }) => {
+    writeStubRelease(packageVersion);
+    for (const name of names) {
+      const skill = join(home, ".agents", "skills", name);
+      mkdirSync(skill, { recursive: true });
+      writeFileSync(join(skill, "SKILL.md"), "installed\n");
+    }
+    const result = await install(["--no-link"]);
+    expect(result.code, result.stderr).toBe(0);
+    const lines = result.stdout.split("\n");
+    expect(lines.filter((line) => line.includes("skills install"))).toHaveLength(suggestions);
+  });
+
+  it.each([
     { mode: "plain install", flags: [], installOptions: "--skill alignfirst" },
     {
       mode: "--with-command-skills",

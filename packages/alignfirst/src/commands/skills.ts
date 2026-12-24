@@ -4,13 +4,7 @@ import { CliError, toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { requireInstall, storeOf, withStoreLock } from "../install/store.js";
 import { parseCommandArgs } from "../parse-args.js";
-import {
-  ASSISTANT_SKILL,
-  COMMAND_SKILLS,
-  MANAGED_SKILLS,
-  OPTIONAL_SKILLS,
-  PROTOCOL_SKILLS,
-} from "../skills.js";
+import { COMMAND_SKILLS, MANAGED_SKILLS, OPTIONAL_SKILLS } from "../skills.js";
 import { describeConflict, otherReleaseReason, skillsManagementOf } from "../skills/management.js";
 import { applySkills, refreshSkills, removeSkills } from "../skills/operations.js";
 import { type SkillsReport, writeSkillsReport } from "../skills/report.js";
@@ -55,8 +49,7 @@ The skills are written to ~/.agents/skills, in the variant that calls \`alignfir
 into each Claude directory.
 
 Command skills:
-  ${PROTOCOL_SKILLS.join(", ")},
-  ${ASSISTANT_SKILL}
+  ${COMMAND_SKILLS.join(", ")}
 Optional skills:
   ${OPTIONAL_SKILLS.join(", ")}
 `;

@@ -42,7 +42,7 @@ A snapshot holds what the next comparison needs, never the full content of an is
 
 Any failure of the CLI, of its output or of the judge is a failed poll, which keeps the snapshot.
 
-A platform CLI runs from the directory where `watch add` ran, with the environment of `watch next`. The session that polls may have another active account than the one that added the watch. `--cli` therefore takes a launcher that pins the account or the workspace. The record holds the launcher's name, never a token.
+A platform CLI runs from the directory where `watch add` ran, with the environment of the process that polls. That process may have another active account than the session that added the watch. `--cli` therefore takes a launcher that pins the account or the workspace. The record holds the launcher's name, never a token.
 
 ## The Judge
 

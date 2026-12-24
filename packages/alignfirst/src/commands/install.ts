@@ -39,7 +39,7 @@ import { compareVersions } from "../install/version-order.js";
 import { parseCommandArgs } from "../parse-args.js";
 import { CLI_VERSION_PATTERN } from "../settings.js";
 import { updateSettingsFile } from "../settings-write.js";
-import { COMMAND_SKILLS, MANAGED_SKILLS, PROTOCOL_SKILLS } from "../skills.js";
+import { COMMAND_SKILLS, MANAGED_SKILLS } from "../skills.js";
 import { isSkillInstalled } from "../skills/locations.js";
 import {
   describeConflict,
@@ -212,7 +212,7 @@ interface InstallSkillsStep {
   warning?: string;
   /** A plain install left installed skills as they are. */
   untouched?: boolean;
-  /** A plain install found no protocol skill. */
+  /** A plain install found no command skill. */
   suggestsInstall?: boolean;
 }
 
@@ -237,7 +237,7 @@ function runInstallSkillsStep(ctx: CommandContext, withCommandSkills: boolean): 
     return { warning: describeConflict(installedCtx, management.lock) };
   return {
     untouched: MANAGED_SKILLS.some((name) => isSkillInstalled(ctx.home, name)),
-    suggestsInstall: !PROTOCOL_SKILLS.some((name) => isSkillInstalled(ctx.home, name)),
+    suggestsInstall: !COMMAND_SKILLS.some((name) => isSkillInstalled(ctx.home, name)),
   };
 }
 

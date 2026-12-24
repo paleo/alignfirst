@@ -6,7 +6,7 @@ When preparing a project for an assistant, skip the skills and the global bootst
 
 ## The skills
 
-The command skills are the nine protocol skills and `alassistant`. They carry `disable-model-invocation: true`: only a human invokes them.
+The command skills are the nine protocol skills and `alassistant`. They carry `disable-model-invocation: true`: only a human invokes them. `alassistant` alone is a complete setup too.
 
 - `alspec`, `alplan`, `al`, `almerge`, `alreview` and `aldescription` select one protocol each.
 - `alcatchup` loads the ticket history. `alcatchupaad` and `alcatchupspec` load it before starting AAD or a specification.
@@ -33,7 +33,7 @@ The CLI manages the skills globally only, with the text shipped in its running r
 
 With the user's approval, run `{{CMD}} skills install` or `{{CMD}} skills install --commands` to install the command skills. `--commands` takes no value. Add one `--skill <name>` per named skill. When given names without `--commands`, `install` selects only those names. It also refreshes every installed skill, repairs the links, and removes the skills that the release no longer ships. It requires the installed CLI.
 
-`{{CMD}} skills update` refreshes, repairs and removes in the same way. It adds no skills and fetches nothing. If no protocol skill is installed, it suggests installing them. For the CLI updater and the machine-pin exception, see `{{CMD}} setup guide install`.
+`{{CMD}} skills update` refreshes, repairs and removes in the same way. It adds no skills and fetches nothing. If no command skill is installed, it suggests installing them. For the CLI updater and the machine-pin exception, see `{{CMD}} setup guide install`.
 
 The skills follow the release that a global `alignfirst` call runs: `cliVersion` of `~/.alignfirst/settings.json`, else the default release. A project pin never applies. From another release, such as an `npx` call of another version, `skills update` skips the skills and exits 0, since `update` runs it as a step; `skills install` fails.
 
@@ -78,7 +78,7 @@ The Antigravity App and CLI also read the shared `~/.agents/skills/`. Most comma
 
 Pi discovers the global `~/.agents/skills/`, where the CLI writes. It also discovers `<agent-dir>/skills`, by default `~/.pi/agent/skills`; `PI_CODING_AGENT_DIR` replaces the agent directory. Target layouts can change: confirm them in the current help or source when upgrading. Stock Pi invokes `/skill:alspec`, not `/alspec`.
 
-`{{CMD}} doctor` states who manages the skills: AlignFirst, another tool under `manageSkills: false`, or both in conflict. When AlignFirst manages them, it compares each installed skill with the text of the running release, checks the links of each Claude directory, and warns about a missing protocol skill, or about the absence of all of them. Each warning names the command that fixes it. Without the installed CLI, or when AlignFirst leaves the skills to another tool, `doctor` checks the global skill roots in order. It keeps the first installation found and deduplicates canonical roots. It reports missing protocol skills once any is installed, and warns about old or unknown versions. The `PI_CODING_AGENT_DIR` override accepts `~`, `~/`, absolute or relative paths and native file URLs. An empty override selects the default. A nonempty path keeps its whitespace and expands neither variables nor `~otheruser`. The check also excludes ancestor resources.
+`{{CMD}} doctor` states who manages the skills: AlignFirst, another tool under `manageSkills: false`, or both in conflict. When AlignFirst manages them, it compares each installed skill with the text of the running release, checks the links of each Claude directory, and asks for the command skills when none is installed. Each warning names the command that fixes it. Without the installed CLI, or when AlignFirst leaves the skills to another tool, `doctor` checks the global skill roots in order. It keeps the first installation found and deduplicates canonical roots. It warns about a skill of an unknown version, or of an older major than the shipped one. Both checks report each missing command skill once a protocol skill is installed. `PI_CODING_AGENT_DIR` accepts `~`, `~/`, absolute or relative paths and native file URLs. Empty, it selects the default. A nonempty path keeps its whitespace and expands neither variables nor `~otheruser`. The check also excludes ancestor resources.
 
 A skill alone supplies no executable Pi tools. Preserve duplicate-tool audits and the native trust and permission policies.
 

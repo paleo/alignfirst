@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 
 import type { CommandContext } from "../context.js";
 import { isNodeError } from "../errors.js";
-import { MANAGED_SKILLS, PROTOCOL_SKILLS, RETIRED_SKILLS } from "../skills.js";
+import { COMMAND_SKILLS, MANAGED_SKILLS, RETIRED_SKILLS } from "../skills.js";
 import {
   type ClaudeDirectory,
   canonicalSkillDir,
@@ -42,7 +42,7 @@ const SKILL_FILE = "SKILL.md";
 
 /**
  * The shared behavior of `skills update` and of the skills step of `install`: applies the skills
- * in the `managed` state, from the release that a global call runs, only. Without a protocol skill,
+ * in the `managed` state, from the release that a global call runs, only. Without a command skill,
  * warns with the command to install them. Requires the store lock.
  */
 export function refreshSkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
@@ -51,9 +51,9 @@ export function refreshSkills(ctx: CommandContext, names: readonly string[]): Sk
   const otherRelease = otherReleaseReason(ctx);
   if (otherRelease !== undefined) return skippedReport(otherRelease);
   const report = applySkills(ctx, names);
-  if (!PROTOCOL_SKILLS.some((name) => isSkillInstalled(ctx.home, name)))
+  if (!COMMAND_SKILLS.some((name) => isSkillInstalled(ctx.home, name)))
     report.warnings.push(
-      `no protocol skill is installed. Install them: \`${ctx.form} skills install\`, or set ` +
+      `no command skill is installed. Install them: \`${ctx.form} skills install\`, or set ` +
         `manageSkills: false in ${settingsFilePath(ctx.home)} to keep them out.`,
     );
   return report;

@@ -13,7 +13,7 @@ The `alignfirst` package ships its skills, and the CLI installs them and keeps t
 
 ## Managed and Outside Skills
 
-The CLI manages two sets: `COMMAND_SKILLS` and `OPTIONAL_SKILLS` in `packages/alignfirst/src/skills.ts`. The command skills are those that only a human invokes: the protocol skills and `alassistant`. A bare `alignfirst skills install` selects them. An optional skill is installed only when named. Once installed, every managed skill is updated alike. A write of the skills removes the installed skills of `RETIRED_SKILLS`, which the release no longer ships.
+The CLI manages two sets: `COMMAND_SKILLS` and `OPTIONAL_SKILLS` in `packages/alignfirst/src/skills.ts`. The command skills are those that only a human invokes: the nine protocol skills and `alassistant`. A bare `alignfirst skills install` installs them together, and `alassistant` alone is a complete setup. An optional skill is installed only when named. Once installed, every managed skill is updated alike. A write of the skills removes the installed skills of `RETIRED_SKILLS`, which the release no longer ships.
 
 `alignfirst-openclaw-setup` stays outside, on `npx skills`. It is hand-written, in `skills/` only. Its assets weigh more than all the templates of the package, and every stored release would carry them. Its freshness gate compares the installed version with `main`, which a skill tied to an npm release cannot follow. See "The OpenClaw Skill" in [setup-guide.md](setup-guide.md).
 
@@ -85,7 +85,7 @@ The standalone Antigravity IDE reads `~/.gemini/config/skills/`. The CLI writes 
 
 An invalid `manageSkills`, or an unreadable or malformed lock, never counts as `managed`: the `skills` commands fail, the lifecycle steps skip, and `doctor` warns. Only a missing lock counts as absent.
 
-In the `managed` state, while no protocol skill is installed, `skills update` and `doctor` warn with the command to install them. A plain `install` gives it as a next step. This catches a CLI installed without `--with-command-skills`.
+In the `managed` state, while no command skill is installed, `skills update` and `doctor` warn with the command to install them. A plain `install` gives it as a next step. This catches a CLI installed without `--with-command-skills`. Once one of the nine is installed, `doctor` reports each missing command skill (`missingCommandSkills` in `skills.ts`).
 
 ### Handover from `npx skills`
 
@@ -104,4 +104,4 @@ metadata:
   repository: https://github.com/paleo/alignfirst
 ```
 
-`version` is set by hand in the source. In the `managed` state, `doctor` compares each installed skill with the shipped text (`isSkillCurrent` in `operations.ts`). Without a CLI install, or in another state, it warns about a protocol skill or `alignfirst` below major 5 (`describeInstalledSkill` in `packages/alignfirst/src/inspection.ts`). A major bump of the sources moves that threshold too. Keep this shape: `findInstalledSkill` (`skills.ts`) reads it line by line.
+`version` is set by hand in the source. In the `managed` state, `doctor` compares each installed skill with the shipped text (`isSkillCurrent` in `operations.ts`). Otherwise, it warns about a command skill or `alignfirst` below the major of its own source (`describeInstalledSkill` in `packages/alignfirst/src/inspection.ts`). Keep this shape: `findInstalledSkill` (`skills.ts`) reads it line by line.

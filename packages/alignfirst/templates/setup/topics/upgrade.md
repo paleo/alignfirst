@@ -39,7 +39,7 @@ When `skills-lock.json` is present, inspect it through the current skills CLI. I
 - Assistant settings with `platform`, `code.profile`, `portRange` or a profile `agent`, or a `.alignfirst-projects.json` marker: apply "Convert AlignDev Harness Settings" below.
 - Assistant settings with a `pi` profile: apply "Declare AlignDev Pi Models" below.
 - Assistant settings with an `agy` profile, or scripts and instructions that pass a native Antigravity model name to `{{CMD}} code`: apply "Declare AlignDev Antigravity Models" below.
-- A skill that "predates v5", or a lock of `npx skills` that tracks AlignFirst skills, in the global skills line of the `{{CMD}} setup status` report: apply "Install the CLI for the Skills" below.
+- A skill that "predates" a major version, or a lock of `npx skills` that tracks AlignFirst skills, in the global skills line of the `{{CMD}} setup status` report: apply "Install the CLI for the Skills" below.
 - CLI-backed skills: keep the current skills. Set `plans.autoArchive: true` in the selected `alignfirst.json` or `alignfirst.jsonc`; the user can remove it after the upgrade to opt out. If `plans-share` artifacts remain, apply the cleanup, command sweep and check of `{{CMD}} setup guide upgrade-v3`.
 - `assistantInstructionsFile` or `developerInstructions` in the selected `alignfirst.json` or `.jsonc`: apply "Rename the Assistant Guide" below.
 - No detected installation: follow `{{CMD}} setup guide protocols`.
@@ -48,7 +48,7 @@ The documentation and standalone-skill migrations preserve project knowledge bef
 
 ## Install the CLI for the Skills
 
-Skills before v5 run the CLI through a package runner. The current skills call the installed CLI, which manages them in place of `npx skills`.
+Older skills run the CLI through a package runner. The current skills call the installed CLI, which manages them in place of `npx skills`.
 
 1. Install the CLI with the user's approval: `{{CMD}} setup guide install`.
 2. Install the skills: `{{CMD}} skills install`. This also replaces the former Bun variant, `skills-variants/bun`. If `npx skills` still tracks the skills, follow "Another skill manager" in `{{CMD}} setup guide skills` before removing anything.
@@ -68,7 +68,7 @@ The `aligndev` CLI is now part of `alignfirst`, and AlignDev is now the AlignFir
 3. Replace `aligndev guide` in the global agent instructions with the snippet of `{{CMD}} setup guide coding-agent-assistant`. In scripts and other instructions, `aligndev guide`, `aligndev code` and `aligndev project` become `{{CMD}} assistant guide`, `{{CMD}} code` and `{{CMD}} project`.
 4. In `~/.alignfirst/companions/registry.json`, rename the keys `aligndev` and `items._aligndev` of each entry to `assistant` and `items._sessions`.
 5. Rename the variable `ALIGNDEV_ASSISTANT_HARNESS` to `ALIGNFIRST_ASSISTANT_HARNESS` wherever it is set.
-6. Delete `~/.alignfirst/aligndev.store.sqlite`. The model memory is now `~/.alignfirst/assistant.store.sqlite`, which refills on demand.
+6. Delete `~/.alignfirst/aligndev.store.sqlite`. The model memory is now in `~/.alignfirst/assistant.store.sqlite`, and refills on demand.
 7. Rename each `_aligndev/` directory of the work files to `_sessions/` once no run is active in it: at the root of the work files and in each ticket directory. When both exist, move the files of `_aligndev/` into `_sessions/`. The CLI reads both names meanwhile.
 8. In a project pinned on an `alignfirst` older than the merge, raise `cliVersion` and the dev-dependency together; see `{{CMD}} setup guide pin`.
 

@@ -90,7 +90,7 @@ AlignFirst stores the work files of a ticket, such as specifications, plans and 
 
 Autonomous software development. You say what you want; the assistant drives the coding agents and brings you the decisions. See the [product page](https://alignfirst.paroi.tech/assistant) for an overview.
 
-The `assistant`, `code`, `feedback`, `project` and `watch` commands of the CLI serve the assistant: it runs them for you. The store of the CLI, `~/.alignfirst/assistant.store.sqlite`, needs Node.js 22.13 or later, or Bun. It keeps the model lists, the quota readings and the feedback.
+The `assistant`, `code`, `feedback`, `project` and `watch` commands of the CLI serve the assistant: it runs them for you. The store of the CLI, `~/.alignfirst/assistant.store.sqlite`, needs Node.js 22.13 or later, or Bun. It keeps the model lists, the quota readings, the feedback and the state of the dispatchers.
 
 ### In a Coding Agent
 

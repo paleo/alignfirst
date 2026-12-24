@@ -101,11 +101,6 @@ A delegated agent gets its own identity from its own harness session, since the 
 
 The script runs left no watch and no activity record behind. A `question` run passed on 2026-12-12 on `pi` 1.10.0, before the scenario changed to questions left in the report: its current version has no live run.
 
-The dispatcher supervisor has no live run: its evidence is `test/e2e/dispatcher.test.ts`, on a fake harness.
+The dispatcher has no live run. The evidence of its supervisor is `test/e2e/dispatcher.test.ts`, on a fake harness.
 
-No run proves:
-
-- an assistant on Grok Build, an `agy` assistant in its sandboxed mode, or an `agy` resume;
-- the tracker scope, which stands until the user stops it, and the epic scope;
-- an `Outcome: failed`, or a ticket left out;
-- an approval or a review verdict, and the rule that ties a requested merge to the commit the decider saw.
+No live run covers an assistant on Grok Build, an `agy` assistant in its sandboxed mode, or an `agy` resume.

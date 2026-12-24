@@ -5,12 +5,13 @@ import { errorMessage } from "./errors.js";
 import { optionalRepositoryId } from "./git.js";
 import { readInstall, storeOf } from "./install/store.js";
 import {
-  ASSISTANT_SKILL,
   callerInvocation,
+  COMMAND_SKILLS,
   findInstalledSkill,
   type InstalledSkill,
   MANAGED_SKILLS,
-  PROTOCOL_SKILLS,
+  missingCommandSkills,
+  OPTIONAL_SKILLS,
   resolveSkillRoots,
   SKILLS_UPDATE_ARGS,
   skillsCommand,
@@ -28,13 +29,9 @@ import {
   unmanagedReason,
 } from "./skills/management.js";
 import { isSkillCurrent, isSkillLinked } from "./skills/operations.js";
+import { shippedSkillVersion } from "./skills/shipped.js";
 
 const PASEO_SKILL = "paseo-alignfirst-workspace";
-/** Reported without a judgement outside the management of AlignFirst. */
-const OPTIONAL_ROOT_SKILLS = [ASSISTANT_SKILL, PASEO_SKILL];
-const PROTOCOL_SKILL_NAMES: readonly string[] = PROTOCOL_SKILLS;
-/** The managed skills that nothing expects, in the order of the report. */
-const OTHER_SKILLS = ["alignfirst", ...OPTIONAL_ROOT_SKILLS];
 
 export interface InspectionLine {
   level: "ok" | "info" | "warn" | "error";
@@ -102,33 +99,22 @@ function describeUnmanaged(
 }
 
 /**
- * The canonical folders and the links, which AlignFirst manages. Without a protocol skill, such as
+ * The canonical folders and the links, which AlignFirst manages. Without a command skill, such as
  * after an upgrade from a release that did not manage them, asks for their install.
  */
 function inspectManagedSkills(ctx: CommandContext): InspectionLine[] {
   const installed = MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name));
-  const protocolsInstalled = installed.some((name) => PROTOCOL_SKILL_NAMES.includes(name));
-  const describe = (name: string) => describeManagedSkill(ctx, name);
-  const protocolLines: InspectionLine[] = protocolsInstalled
-    ? PROTOCOL_SKILL_NAMES.map(describe)
-    : [
-        {
-          level: "warn",
-          text: `no protocol skill installed; install: ${ctx.form} skills install`,
-        },
-      ];
   const directories = installed.length === 0 ? [] : resolveClaudeDirectories(ctx);
   return [
-    ...OTHER_SKILLS.map(describe),
-    ...protocolLines,
+    ...OPTIONAL_SKILLS.map((name) => describeManagedSkill(ctx, name)),
+    ...describeManagedCommandSkills(ctx, installed),
     ...directories.map((directory) => describeClaudeDirectory(ctx, directory, installed)),
   ];
 }
 
-/** A protocol skill is described only once one of them is installed: it is then expected. */
 function describeManagedSkill(ctx: CommandContext, name: string): InspectionLine {
   const installed = findInstalledSkill([canonicalSkillsRoot(ctx.home)], name);
-  if (installed === undefined) return describeAbsentSkill(ctx, name);
+  if (installed === undefined) return { level: "info", text: `${name} none` };
   const version = installed.version ?? "unknown";
   if (isSkillCurrent(ctx.home, name))
     return { level: "ok", text: `${name} ${version} (${installed.root})` };
@@ -138,9 +124,20 @@ function describeManagedSkill(ctx: CommandContext, name: string): InspectionLine
   };
 }
 
-function describeAbsentSkill(ctx: CommandContext, name: string): InspectionLine {
-  if (!PROTOCOL_SKILL_NAMES.includes(name)) return { level: "info", text: `${name} none` };
-  return { level: "warn", text: `${name} missing; install: ${ctx.form} skills install` };
+function describeManagedCommandSkills(
+  ctx: CommandContext,
+  installed: readonly string[],
+): InspectionLine[] {
+  const install = `install: ${ctx.form} skills install`;
+  const commands = COMMAND_SKILLS.filter((name) => installed.includes(name));
+  if (commands.length === 0)
+    return [{ level: "warn", text: `no command skill installed; ${install}` }];
+  return [
+    ...commands.map((name) => describeManagedSkill(ctx, name)),
+    ...missingCommandSkills(installed).map(
+      (name): InspectionLine => ({ level: "warn", text: `${name} missing; ${install}` }),
+    ),
+  ];
 }
 
 function describeClaudeDirectory(
@@ -172,37 +169,35 @@ function inspectSkillRoots(
     alignfirst === undefined
       ? { level: "info", text: "alignfirst none" }
       : describeInstalledSkill("alignfirst", alignfirst, update);
-  const optional = OPTIONAL_ROOT_SKILLS.map((name) => ({
-    name,
-    installed: findInstalledSkill(roots, name),
-  }));
-  const optionalLines = optional.map(({ name, installed }) =>
-    describeOptionalSkill(name, installed),
-  );
-  const protocols = PROTOCOL_SKILLS.map((name) => ({
-    name,
-    installed: findInstalledSkill(roots, name),
-  }));
-  const install = hasInstall
-    ? []
-    : inspectSkillsInstall(ctx, [
-        alignfirst,
-        // The Paseo skill calls no command of the CLI.
-        ...optional.filter(({ name }) => name !== PASEO_SKILL).map(({ installed }) => installed),
-        ...protocols.map(({ installed }) => installed),
-      ]);
-  if (protocols.every(({ installed }) => installed === undefined))
-    return [
-      alignfirstLine,
-      ...optionalLines,
-      { level: "ok", text: "no protocol skill installed" },
-      ...install,
-    ];
+  const commands = COMMAND_SKILLS.flatMap((name) => {
+    const installed = findInstalledSkill(roots, name);
+    return installed === undefined ? [] : [{ name, installed }];
+  });
+  // The Paseo skill calls no command of the CLI.
+  const callers = [alignfirst, ...commands.map(({ installed }) => installed)];
   return [
     alignfirstLine,
-    ...optionalLines,
-    ...protocols.map((protocol) => describeProtocolSkill(protocol, update)),
-    ...install,
+    describeOptionalSkill(PASEO_SKILL, findInstalledSkill(roots, PASEO_SKILL)),
+    ...describeCommandSkills(commands, update),
+    ...(hasInstall ? [] : inspectSkillsInstall(ctx, callers)),
+  ];
+}
+
+interface CommandSkill {
+  name: string;
+  installed: InstalledSkill;
+}
+
+function describeCommandSkills(
+  commands: readonly CommandSkill[],
+  update?: string,
+): InspectionLine[] {
+  if (commands.length === 0) return [{ level: "ok", text: "no command skill installed" }];
+  return [
+    ...commands.map(({ name, installed }) => describeInstalledSkill(name, installed, update)),
+    ...missingCommandSkills(commands.map(({ name }) => name)).map(
+      (name): InspectionLine => ({ level: "warn", text: `${name} missing` }),
+    ),
   ];
 }
 
@@ -229,19 +224,7 @@ function describeOptionalSkill(
   return { level: "info", text: `${name} ${installed.version ?? "unknown"} (${installed.root})` };
 }
 
-interface ProtocolSkill {
-  name: string;
-  installed: InstalledSkill | undefined;
-}
-
-function describeProtocolSkill(
-  { name, installed }: ProtocolSkill,
-  update?: string,
-): InspectionLine {
-  if (installed === undefined) return { level: "warn", text: `${name} missing` };
-  return describeInstalledSkill(name, installed, update);
-}
-
+/** A skill is judged against its own shipped source: the majors of two skills are unrelated. */
 function describeInstalledSkill(
   name: string,
   installed: InstalledSkill,
@@ -249,10 +232,11 @@ function describeInstalledSkill(
 ): InspectionLine {
   const version = installed.version ?? "unknown";
   const major = majorOf(installed.version);
-  if (major === undefined || major < 5)
+  const shippedMajor = majorOf(shippedSkillVersion(name));
+  if (shippedMajor !== undefined && (major === undefined || major < shippedMajor))
     return {
       level: "warn",
-      text: `${name} ${version} predates v5${update === undefined ? "" : `; update: ${update}`}`,
+      text: `${name} ${version} predates v${shippedMajor}${update === undefined ? "" : `; update: ${update}`}`,
     };
   return { level: "ok", text: `${name} ${version} (${installed.root})` };
 }
