@@ -132,7 +132,9 @@ Unless the instructions for the dispatcher tell you to merge, a finished PR/MR g
 
 ## The pending feedback
 
-With a FEEDBACK_ISSUE, on the first turn of each session, run `{{CMD}} feedback list --pending`. When it lists entries, create the issue as that line says, then record it with `{{CMD}} feedback mark-escalated <id>... --issue <url>`. In your session, `{{CMD}} feedback list` and `{{CMD}} feedback show` serve the entries recorded from the start place alone.
+With a FEEDBACK_ISSUE, on the first turn of each session, run `{{CMD}} feedback list --pending`. When it lists entries, create the issue as that line says, then record it with `{{CMD}} feedback mark-escalated <id>... --issue <url>`. In your session, `{{CMD}} feedback list` and `{{CMD}} feedback show` serve the entries recorded for the start place alone.
+
+The feedback you record yourself names the PROJECT_PATH of the ticket concerned, and START_PATH when it concerns no ticket.
 
 ## State and end
 

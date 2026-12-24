@@ -7,6 +7,9 @@ import { openStoreDatabase, storePath } from "../../src/store/database.js";
 import { makeTempDir, runMain } from "../helpers.js";
 import { makeRepository, useProjectFixtures } from "../project/fixtures.js";
 
+// A path outside any repository: the report has no project.
+const NO_PROJECT = ["--project", "."];
+
 let home: string;
 
 useProjectFixtures();
@@ -30,7 +33,7 @@ async function succeed(...args: string[]): Promise<string> {
 }
 
 async function add(title: string): Promise<void> {
-  await succeed("add", "--about", "alignfirst", "--title", title, "--message", "Details.");
+  await succeed("add", ...NO_PROJECT, "--about", "alignfirst", "--title", title, "-m", "Details.");
 }
 
 async function list(): Promise<object[]> {
@@ -58,7 +61,7 @@ describe("feedback", () => {
   it("counts a report on a dismissed entry, which stays dismissed", async () => {
     await add("Odd");
     await succeed("dismiss", "1", "--reason", "By design");
-    await succeed("add", "--same-as", "1", "--ticket", "AB-1");
+    await succeed("add", ...NO_PROJECT, "--same-as", "1", "--ticket", "AB-1");
     expect(await list()).toMatchObject([
       { id: 1, title: "Odd", state: "dismissed", resolution: "By design", reports: 2 },
     ]);
@@ -70,7 +73,7 @@ describe("feedback", () => {
     await add("Reported again");
     await succeed("mark-escalated", "1", "3", "--issue", "https://example.com/1");
     ageReports(91);
-    await succeed("add", "--same-as", "3");
+    await succeed("add", ...NO_PROJECT, "--same-as", "3");
     expect(await list()).toMatchObject([
       { title: "Pending", reports: 1 },
       { title: "Reported again", reports: 2 },
@@ -89,10 +92,13 @@ describe("feedback", () => {
   });
 
   it.each([
-    ["both forms", ["--same-as", "1", "--title", "Odd"]],
-    ["an unknown --about", ["--about", "team", "--title", "Odd", "-m", "Details."]],
-    ["a blank title", ["--about", "other", "--title", " ", "-m", "Details."]],
-    ["no message", ["--about", "other", "--title", "Odd"]],
+    ["both forms", [...NO_PROJECT, "--same-as", "1", "--title", "Odd"]],
+    ["an unknown --about", [...NO_PROJECT, "--about", "team", "--title", "Odd", "-m", "Details."]],
+    ["a blank title", [...NO_PROJECT, "--about", "other", "--title", " ", "-m", "Details."]],
+    ["no message", [...NO_PROJECT, "--about", "other", "--title", "Odd"]],
+    ["no project", ["--about", "other", "--title", "Odd", "-m", "Details."]],
+    ["no project for a known entry", ["--same-as", "1"]],
+    ["a project that does not exist", ["--project", "missing", "--same-as", "1"]],
   ])("refuses to add with %s", async (_label, args) => {
     await add("Known");
     expect((await run("add", ...args)).code).toBe(1);
@@ -120,17 +126,19 @@ describe("feedback in a dispatcher session", () => {
     await record(other, "Joined");
     await record(start, "Shared");
     await record(home, "Outside a repository");
-    await runFrom(start, ["add", "--same-as", "3"]);
-    await runFrom(other, ["add", "--same-as", "4", "--ticket", "OT-9"]);
+    await runFrom(start, ["add", "--project", start, "--same-as", "3"]);
+    await runFrom(start, ["add", "--project", other, "--same-as", "4", "--ticket", "OT-9"]);
   });
 
   function runFrom(cwd: string, args: string[], env?: NodeJS.ProcessEnv) {
     return runMain(["feedback", ...args], { cwd, home, env });
   }
 
-  async function record(cwd: string, title: string): Promise<void> {
-    const args = ["add", "--about", "project", "--title", title, "-m", `Body of ${title}.`];
-    expect((await runFrom(cwd, args)).code).toBe(0);
+  // Every report is recorded from the start place, as by the assistants that a dispatcher starts.
+  async function record(project: string, title: string): Promise<void> {
+    const entry = ["--about", "project", "--title", title, "-m", `Body of ${title}.`];
+    const result = await runFrom(start, ["add", "--project", project, ...entry]);
+    expect(result.code, result.stderr).toBe(0);
   }
 
   async function titles(cwd: string, env?: NodeJS.ProcessEnv): Promise<string[]> {
@@ -138,12 +146,12 @@ describe("feedback in a dispatcher session", () => {
     return JSON.parse(stdout).map(({ title }: { title: string }) => title);
   }
 
-  it("lists only the entries first reported from its start place, wherever it calls from", async () => {
+  it("lists only the entries first reported for its start place, wherever it calls from", async () => {
     expect(await titles(other, dispatcher)).toEqual(["Own", "Shared"]);
     expect(await titles(start)).toHaveLength(5);
   });
 
-  it("shows no entry first reported from another project", async () => {
+  it("shows no entry first reported for another project", async () => {
     for (const id of ["2", "3"]) {
       const result = await runFrom(start, ["show", id], dispatcher);
       expect(result.code).toBe(1);

@@ -162,7 +162,7 @@ The assistants record what surprised them in AlignFirst, in a project's setup or
 
 `{{CMD}} doctor` prints the number of pending entries, and `{{CMD}} feedback list` the entries. Once an issue exists, `{{CMD}} feedback mark-escalated <id> --issue <url>` records it. The user closes an entry that will not be fixed with `{{CMD}} feedback dismiss <id> --reason "..."`.
 
-An entry belongs to the project of its first report, which wrote its title and message. A dispatcher session reads the entries of its start place alone, so the issue it creates carries no text recorded in another project. A dispatcher that covers several projects leaves the feedback recorded from the others pending.
+Each report names its project with `--project <path>`, since a session may work on another project than the one it runs in. An entry belongs to the project of its first report, which wrote its title and message. A dispatcher session reads the entries of its start place alone, so the issue it creates carries no text recorded for another project. A dispatcher that covers several projects leaves the feedback of the others pending.
 
 ### Accounts of watched platforms
 

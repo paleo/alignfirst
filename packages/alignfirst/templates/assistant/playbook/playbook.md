@@ -100,7 +100,7 @@ To install, configure or upgrade AlignFirst tooling in a project, have the agent
 
 ## Feedback
 
-Record as feedback what surprises you in AlignFirst, in the project's setup or on the machine. Read `{{CMD}} feedback list` first: `{{CMD}} feedback add --same-as <id>` reports a known entry, `{{CMD}} feedback add` a new one. `{{CMD}} feedback --help` gives the options.
+Record as feedback what surprises you in AlignFirst, in the project's setup or on the machine. Read `{{CMD}} feedback list` first: `{{CMD}} feedback add --same-as <id>` reports a known entry, `{{CMD}} feedback add` a new one. Both require `--project <path>`: the PROJECT_PATH of the work that met the surprise, whatever your working directory. `{{CMD}} feedback --help` gives the options.
 
 ## Who "the user" is depends on where the instruction lives
 
