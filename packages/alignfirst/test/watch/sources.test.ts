@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeTempDir, runMain } from "../helpers.js";
 import { installFakeCli, type Responses } from "./fake-cli.js";
 
-// Fixtures shaped as the outputs of gh 2.106.1, glab 1.133.0, the GitLab REST API and Linearis
-// 2026.8.0, checked against the real CLIs.
+// Fixtures shaped as the outputs of gh 2.106.1, glab 1.133.0, the GitLab REST and GraphQL APIs and
+// Linearis 2026.8.0, checked against the real CLIs.
 
 const GH_ISSUE = "issue view 12 --json state,stateReason,title,body,labels,assignees,comments";
 const GH_PR =
@@ -16,6 +16,16 @@ const GH_LIST = "issue list --label bug --json number,title --limit 101";
 const GL_MR = "api projects/:fullpath/merge_requests/5";
 const GL_ISSUE = "api projects/group%2Fproject/issues/3";
 const NOTES = "/notes?sort=desc&per_page=100";
+const GL_THREADS = "api graphql -f query -f path=group/project -f iid=3";
+const GL_ISSUE_3 = {
+  iid: 3,
+  state: "opened",
+  title: "Crash",
+  description: null,
+  labels: [],
+  assignees: [],
+  references: { full: "group/project#3" },
+};
 const GL_JOBS = "api projects/:fullpath/pipelines/90/jobs?per_page=100";
 const GL_LIST = "issue list --assignee @me --output json --per-page 100";
 const GL_GROUP_LIST = "issue list --group group --output json --per-page 100";
@@ -126,9 +136,11 @@ describe("source mapping", () => {
     ]);
   });
 
+  // GraphQL gives no answer here: the REST notes go on.
   it("maps a GitLab merge request through a named launcher", async () => {
     const mr = {
       iid: 5,
+      references: { full: "group/project!5" },
       state: "opened",
       draft: true,
       sha: "aaa111",
@@ -192,6 +204,44 @@ describe("source mapping", () => {
       event("gitlab-issue-3", "state", "closed"),
       event("gitlab-issue-3", "labels", "bug"),
     ]);
+  });
+
+  it("names the thread of a GitLab reply", async () => {
+    const root = glNote(8, "bob", "2026-12-02T11:00:00Z", "d1");
+    const events = await addThenNext(
+      "glab",
+      { [GL_ISSUE]: GL_ISSUE_3, [GL_THREADS]: glNotes(root) },
+      {
+        [GL_ISSUE]: GL_ISSUE_3,
+        [GL_THREADS]: glNotes(
+          root,
+          glNote(9, "cid", "2026-12-02T12:00:00Z", "d1", 8),
+          { ...glNote(10, "ann", "2026-12-02T13:00:00Z", "d2"), system: true },
+          glNote(11, "dan", "2026-12-02T14:00:00Z", "d3"),
+        ),
+      },
+      ["gitlab", "issue", "3", "--repo", "group/project"],
+    );
+    expect(events).toEqual([
+      event("gitlab-issue-3", "reply", "by cid in thread d1"),
+      event("gitlab-issue-3", "comment", "by dan"),
+    ]);
+  });
+
+  it("keeps the comment cursor that an earlier release stored for a GitLab watch", async () => {
+    const seen = glNote(8, "bob", "2026-12-02T11:00:00Z", "d1");
+    const events = await addThenNext(
+      "glab",
+      { [GL_ISSUE]: GL_ISSUE_3, [GL_THREADS]: glNotes(seen) },
+      {
+        [GL_ISSUE]: GL_ISSUE_3,
+        [GL_THREADS]: glNotes(seen, glNote(9, "cid", "2026-12-02T11:00:01Z", "d2")),
+      },
+      ["gitlab", "issue", "3", "--repo", "group/project"],
+      // The time and the ID of the REST notes.
+      () => storeCursor("gitlab-issue-3", "2026-12-02T11:00:00.660Z", ["8"]),
+    );
+    expect(events).toEqual([event("gitlab-issue-3", "comment", "by cid")]);
   });
 
   it("maps a GitLab issue list", async () => {
@@ -338,11 +388,13 @@ async function addThenNext(
   before: Responses,
   after: Responses,
   addArgs: string[],
+  afterAdd?: () => void,
 ): Promise<unknown> {
   const fake = installFakeCli(base, cli, before);
   const options = { cwd: base, home, env: { PATH: fake.path } };
   const added = await runMain(["watch", "add", "--owner", "o", ...addArgs], options);
   expect(added).toMatchObject({ code: 0, stderr: "" });
+  afterAdd?.();
   fake.respond(after);
   const next = await runMain(["watch", "next", "--owner", "o", "--json"], options);
   expect(next).toMatchObject({ code: 0, stderr: "" });
@@ -351,6 +403,33 @@ async function addThenNext(
 
 function event(watch: string, type: string, summaryPart: string) {
   return { watch, type, summary: expect.stringContaining(summaryPart), at: expect.any(String) };
+}
+
+// Replaces the comment cursor in the stored record of a watch.
+function storeCursor(watch: string, lastCommentAt: string, lastCommentIds: string[]): void {
+  const file = join(home, ".alignfirst", "watches", "o", `${watch}.json`);
+  const record = JSON.parse(readFileSync(file, "utf8"));
+  record.snapshot = { ...record.snapshot, lastCommentAt, lastCommentIds };
+  writeFileSync(file, JSON.stringify(record));
+}
+
+// The answer of the GitLab GraphQL API to the notes query.
+function glNotes(...nodes: object[]) {
+  return { data: { project: { noteable: { notes: { nodes } } } } };
+}
+
+// A note with the first note of its discussion: itself, unless it replies to `root`.
+function glNote(id: number, author: string, createdAt: string, discussion: string, root = id) {
+  return {
+    id: `gid://gitlab/DiscussionNote/${id}`,
+    system: false,
+    createdAt,
+    author: { username: author },
+    discussion: {
+      id: `gid://gitlab/Discussion/${discussion}`,
+      notes: { nodes: [{ id: `gid://gitlab/DiscussionNote/${root}` }] },
+    },
+  };
 }
 
 // An entry of `glab issue list --output json`, reduced to what the list reads.

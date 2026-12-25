@@ -26,7 +26,7 @@ export interface Comment {
   // ISO time, compared as text.
   at: string;
   author: string;
-  // The ID of the root comment that a reply belongs to, where the source reads threads.
+  // The ID of the thread that a reply belongs to, as the platform takes it to answer there.
   thread?: string;
 }
 

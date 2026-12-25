@@ -44,6 +44,14 @@ Any failure of the CLI, of its output or of the judge is a failed poll, which ke
 
 A platform CLI runs from the directory where `watch add` ran, with the environment of the process that polls. That process may have another active account than the session that added the watch. `--cli` therefore takes a launcher that pins the account or the workspace. The record holds the launcher's name, never a token.
 
+### Threads
+
+A comment that answers in a thread carries the ID of that thread, and yields `reply` in place of `comment`. The ID is the one that the platform takes to answer there: the root comment on Linear, the discussion on GitLab. A GitHub issue has no thread.
+
+The GitLab REST notes name no thread. The source reads the newest hundred notes through one GraphQL call, `glab api graphql`, which gives each note with the first note of its discussion. The call takes the project path from the `references` of the issue or the merge request, so it runs after that reading. It needs GitLab 12.7 or later.
+
+When the call fails, or without `references`, the source reads the REST notes as before, and a reply yields `comment`. Both readings give the IDs of the REST API and zero the milliseconds, which GraphQL lacks. A comment therefore keeps its place across the two, and after a cursor that an earlier release stored.
+
 ## The Judge
 
 A command watch added with `--judge` reports a changed output only when a one-shot coding agent finds that the change meets the condition. The judge runs only when the output differs from the snapshot, so each change costs one run.

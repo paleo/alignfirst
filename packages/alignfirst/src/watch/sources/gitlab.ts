@@ -42,15 +42,61 @@ const REVIEW_VERDICTS = ["requested_changes", "reviewed"];
 
 const positiveInteger = integerBetween(1, Number.MAX_SAFE_INTEGER);
 const user = object<GlUser>({ username: string }, ignoreOtherKeys);
+const references = object<GlReferences>({ full: string }, ignoreOtherKeys);
 const notesShape = arrayOf(
   object<GlNote>(
     { id: positiveInteger, system: boolean, created_at: string, author: user },
     ignoreOtherKeys,
   ),
 );
+const threadedNote = object<GlThreadedNote>(
+  {
+    id: string,
+    system: boolean,
+    createdAt: string,
+    author: nullable(user),
+    discussion: nullable(
+      object<GlDiscussion>(
+        {
+          id: string,
+          notes: object(
+            { nodes: arrayOf(object({ id: string }, ignoreOtherKeys)) },
+            ignoreOtherKeys,
+          ),
+        },
+        ignoreOtherKeys,
+      ),
+    ),
+  },
+  ignoreOtherKeys,
+);
+const threadedNotesShape = object<GlThreadedNotes>(
+  {
+    data: object(
+      {
+        project: object(
+          {
+            noteable: object(
+              { notes: object({ nodes: arrayOf(threadedNote) }, ignoreOtherKeys) },
+              ignoreOtherKeys,
+            ),
+          },
+          ignoreOtherKeys,
+        ),
+      },
+      ignoreOtherKeys,
+    ),
+  },
+  ignoreOtherKeys,
+);
 
 interface GlUser {
   username: string;
+}
+
+// `full` is `group/project#12` for an issue, `group/project!5` for a merge request.
+interface GlReferences {
+  full: string;
 }
 
 interface GlNote {
@@ -58,6 +104,24 @@ interface GlNote {
   system: boolean;
   created_at: string;
   author: GlUser;
+}
+
+interface GlThreadedNotes {
+  data: { project: { noteable: { notes: { nodes: GlThreadedNote[] } } } };
+}
+
+interface GlThreadedNote {
+  id: string;
+  system: boolean;
+  createdAt: string;
+  author: GlUser | null;
+  discussion: GlDiscussion | null;
+}
+
+interface GlDiscussion {
+  id: string;
+  // Its first note.
+  notes: { nodes: { id: string }[] };
 }
 
 export function readGitLab(
@@ -82,10 +146,6 @@ interface GlListEntry {
   references: GlReferences;
 }
 
-interface GlReferences {
-  full: string;
-}
-
 // The full reference, `group/project#12`, identifies an issue across the projects of a group.
 async function readList(
   cli: string,
@@ -98,15 +158,7 @@ async function readList(
     ["issue", "list", ...args, "--output", "json", "--per-page", String(LIST_LIMIT)],
     dir,
     context,
-    arrayOf(
-      object<GlListEntry>(
-        {
-          title: string,
-          references: object<GlReferences>({ full: string }, ignoreOtherKeys),
-        },
-        ignoreOtherKeys,
-      ),
-    ),
+    arrayOf(object<GlListEntry>({ title: string, references }, ignoreOtherKeys)),
   );
   // A full page may hide more entries.
   if (entries.length >= LIST_LIMIT) throw fullListError();
@@ -129,27 +181,26 @@ interface GlIssue {
   description: string | null;
   labels: string[];
   assignees: GlUser[];
+  references?: GlReferences;
 }
 
 async function readIssue(target: ItemTarget, api: ApiTarget): Promise<IssueReading> {
   const path = `projects/${api.project}/issues/${target.id}`;
-  const [issue, notes] = await Promise.all([
-    readApi(
-      api,
-      path,
-      object<GlIssue>(
-        {
-          state: string,
-          title: string,
-          description: nullable(string),
-          labels: arrayOf(string),
-          assignees: arrayOf(user),
-        },
-        ignoreOtherKeys,
-      ),
+  const issue = await readApi(
+    api,
+    path,
+    object<GlIssue>(
+      {
+        state: string,
+        title: string,
+        description: nullable(string),
+        labels: arrayOf(string),
+        assignees: arrayOf(user),
+        references: optional(references),
+      },
+      ignoreOtherKeys,
     ),
-    readNotes(api, path),
-  ]);
+  );
   return {
     kind: "issue",
     state: issue.state === "opened" ? "open" : issue.state,
@@ -157,7 +208,7 @@ async function readIssue(target: ItemTarget, api: ApiTarget): Promise<IssueReadi
     description: issue.description ?? "",
     labels: issue.labels,
     assignees: issue.assignees.map((assignee) => assignee.username),
-    comments: notes,
+    comments: await readNotes(api, path, "issue", issue.references),
   };
 }
 
@@ -165,12 +216,89 @@ function readApi<T>(api: ApiTarget, path: string, check: Check<T>): Promise<T> {
   return runJsonCli(api.cli, ["api", path], api.dir, api.context, check);
 }
 
-// The newest hundred notes. A system note records an action, not a comment.
-async function readNotes(api: ApiTarget, path: string): Promise<Comment[]> {
+// The newest hundred notes. A system note records an action, not a comment. GraphQL alone names
+// the thread of a note: when it gives no answer, the REST notes go on without threads. GitLab
+// gives no references before 12.7.
+async function readNotes(
+  api: ApiTarget,
+  path: string,
+  field: "issue" | "mergeRequest",
+  references: GlReferences | undefined,
+): Promise<Comment[]> {
+  if (references !== undefined) {
+    try {
+      return await readThreadedNotes(api, field, references);
+    } catch (error) {
+      if (api.context.signal?.aborted === true) throw error;
+    }
+  }
   const notes = await readApi(api, `${path}/notes?sort=desc&per_page=100`, notesShape);
   return notes
     .filter((note) => !note.system)
-    .map((note) => ({ id: String(note.id), at: note.created_at, author: note.author.username }));
+    .map((note) => ({
+      id: String(note.id),
+      at: wholeSecond(note.created_at),
+      author: note.author.username,
+    }));
+}
+
+async function readThreadedNotes(
+  api: ApiTarget,
+  field: string,
+  { full }: GlReferences,
+): Promise<Comment[]> {
+  const separator = Math.max(full.lastIndexOf("#"), full.lastIndexOf("!"));
+  const variables = [`path=${full.slice(0, separator)}`, `iid=${full.slice(separator + 1)}`];
+  const { data } = await runJsonCli(
+    api.cli,
+    ["api", "graphql", "-f", `query=${notesQuery(field)}`, ...variables.flatMap((v) => ["-f", v])],
+    api.dir,
+    api.context,
+    threadedNotesShape,
+  );
+  return data.project.noteable.notes.nodes
+    .filter((note) => !note.system)
+    .map((note) => ({
+      id: lastSegment(note.id),
+      at: wholeSecond(note.createdAt),
+      author: note.author?.username ?? "unknown",
+      thread: threadOf(note),
+    }));
+}
+
+// Each note comes with the first note of its discussion.
+function notesQuery(field: string): string {
+  return `query($path: ID!, $iid: String!) {
+  project(fullPath: $path) {
+    noteable: ${field}(iid: $iid) {
+      notes(last: 100) {
+        nodes {
+          id system createdAt author { username }
+          discussion { id notes(first: 1) { nodes { id } } }
+        }
+      }
+    }
+  }
+}`;
+}
+
+// The discussion of a reply, under the ID that the API answers in it with. Undefined for the first
+// note of a discussion.
+function threadOf({ id, discussion }: GlThreadedNote): string | undefined {
+  const root = discussion?.notes.nodes[0];
+  if (!discussion || !root || root.id === id) return;
+  return lastSegment(discussion.id);
+}
+
+// `4260018344` of `gid://gitlab/DiscussionNote/4260018344`: the ID that the REST API gives.
+function lastSegment(globalId: string): string {
+  return globalId.slice(globalId.lastIndexOf("/") + 1);
+}
+
+// GraphQL gives no milliseconds. Both readings zero them: a comment keeps its time from one to the
+// other, and sorts with a stored cursor that holds the milliseconds of the REST API.
+function wholeSecond(time: string): string {
+  return time.replace(/^(.{19})(\.\d+)?/, "$1.000");
 }
 
 interface GlMergeRequest {
@@ -180,6 +308,7 @@ interface GlMergeRequest {
   has_conflicts: boolean;
   detailed_merge_status?: string;
   head_pipeline: { id: number; status: string } | null;
+  references?: GlReferences;
 }
 
 interface GlApprovals {
@@ -198,7 +327,7 @@ interface GlJob {
 
 async function readMergeRequest(target: ItemTarget, api: ApiTarget): Promise<PullRequestReading> {
   const path = `projects/${api.project}/merge_requests/${target.id}`;
-  const [mr, notes, approvals, reviewers] = await Promise.all([
+  const [mr, approvals, reviewers] = await Promise.all([
     readApi(
       api,
       path,
@@ -210,11 +339,11 @@ async function readMergeRequest(target: ItemTarget, api: ApiTarget): Promise<Pul
           has_conflicts: boolean,
           detailed_merge_status: optional(string),
           head_pipeline: nullable(object({ id: positiveInteger, status: string }, ignoreOtherKeys)),
+          references: optional(references),
         },
         ignoreOtherKeys,
       ),
     ),
-    readNotes(api, path),
     readApi(
       api,
       `${path}/approvals`,
@@ -229,6 +358,10 @@ async function readMergeRequest(target: ItemTarget, api: ApiTarget): Promise<Pul
       arrayOf(object<GlReviewer>({ user, state: string }, ignoreOtherKeys)),
     ),
   ]);
+  const [checks, comments] = await Promise.all([
+    readChecks(api, mr.head_pipeline?.id),
+    readNotes(api, path, "mergeRequest", mr.references),
+  ]);
   return {
     kind: "pullRequest",
     state: mergeRequestState(mr),
@@ -236,9 +369,9 @@ async function readMergeRequest(target: ItemTarget, api: ApiTarget): Promise<Pul
     conflict: UNSETTLED_MERGE_STATUSES.includes(mr.detailed_merge_status ?? "")
       ? undefined
       : mr.has_conflicts,
-    checks: await readChecks(api, mr.head_pipeline?.id),
+    checks,
     reviews: reviewsOf(approvals, reviewers),
-    comments: notes,
+    comments,
   };
 }
 
