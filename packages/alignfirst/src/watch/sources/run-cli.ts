@@ -14,6 +14,8 @@ export interface PollContext {
   env: NodeJS.ProcessEnv;
   // Aborted when `watch next` exits or reaches its deadline.
   signal?: AbortSignal;
+  // 60 s by default.
+  timeoutMs?: number;
 }
 
 // Runs a platform CLI from the watch's directory and returns its standard output. A failure throws
@@ -25,7 +27,7 @@ export function runCli(
   dir: string,
   context: PollContext,
 ): Promise<string> {
-  const { signal } = context;
+  const { signal, timeoutMs = TIMEOUT_MS } = context;
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, {
       cwd: dir,
@@ -40,8 +42,8 @@ export function runCli(
     };
     const onAbort = () => stop(signal?.reason);
     const timer = setTimeout(
-      () => stop(new Error(`${file} did not finish within 60 s.`)),
-      TIMEOUT_MS,
+      () => stop(new Error(`${file} did not finish within ${timeoutMs / 1000} s.`)),
+      timeoutMs,
     );
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted === true) onAbort();

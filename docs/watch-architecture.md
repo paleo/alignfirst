@@ -48,9 +48,9 @@ A platform CLI runs from the directory where `watch add` ran, with the environme
 
 A comment that answers in a thread carries the ID of that thread, and yields `reply` in place of `comment`. The ID is the one that the platform takes to answer there: the root comment on Linear, the discussion on GitLab. A GitHub issue has no thread.
 
-The GitLab REST notes name no thread. The source reads the newest hundred notes through one GraphQL call, `glab api graphql`, which gives each note with the first note of its discussion. The call takes the project path from the `references` of the issue or the merge request, so it runs after that reading. It needs GitLab 12.7 or later.
+The GitLab REST notes name no thread. When a poll reads new notes, compared with the snapshot, the source asks for their discussions in one GraphQL call, `glab api graphql`, by note ID. A note that is not the first of its discussion is a reply. The query needs GitLab 15.9 or later, and gitlab.com refuses it for more than about 40 notes.
 
-When the call fails, or without `references`, the source reads the REST notes as before, and a reply yields `comment`. Both readings give the IDs of the REST API and zero the milliseconds, which GraphQL lacks. A comment therefore keeps its place across the two, and after a cursor that an earlier release stored.
+REST stays the only source of the notes, their IDs and their times. The GraphQL call runs after every REST call of the poll, for 5 seconds at most. When it fails or does not name a note, or when the deadline of `watch next` cuts it, the poll still succeeds and the reply yields `comment`.
 
 ## The Judge
 
@@ -91,7 +91,7 @@ Events stay pending until the output has accepted them. A call killed between th
 
 The dispatcher supervisor holds the same lock and runs the same rounds, for as long as it lives. Its delivery differs: `takePendingEvents` passes the events to the assistant store, then clears them. They wait there for the next turn.
 
-The `--timeout` deadline and a termination signal abort the running polls alike. They kill a source's process group and a judge's agent. An aborted poll writes nothing.
+The `--timeout` deadline and a termination signal abort the running polls alike. They kill a source's process group and a judge's agent. A poll whose reading they cut writes nothing.
 
 ## Records
 

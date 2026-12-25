@@ -197,7 +197,8 @@ async function poll(
   signal: AbortSignal,
 ): Promise<PollOutcome | undefined> {
   try {
-    const reading = await readSource(record.source, record.dir, { env: ctx.env, signal });
+    const context = { env: ctx.env, signal };
+    const reading = await readSource(record.source, record.dir, context, record.snapshot);
     return { ...(await compare(ctx, record, reading, signal)), failures: 0 };
   } catch (error) {
     if (signal.aborted) return;
