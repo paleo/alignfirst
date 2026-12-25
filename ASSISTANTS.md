@@ -20,8 +20,8 @@ Setup installs dependencies and builds through the recipe's finalize steps. Run 
 
 ## Conventions
 
-- _Ticket ID_: numeric.
-- _Branch naming_: `<ticket-id>/<1-3-words>` (e.g. `123/my-feature`).
+- _Ticket ID_: a Linear issue ID, such as `PAR-12`.
+- _Branch naming_: `<ticket-id>/<1-3-words>` (e.g. `PAR-12/my-feature`).
 - _Commit messages_: conventional commits, e.g. `feat: add new feature`. Do not mention the ticket ID.
 - _Default branch_: `main`.
 
