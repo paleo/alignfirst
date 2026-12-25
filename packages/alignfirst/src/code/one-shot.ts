@@ -13,7 +13,7 @@ import {
   resolveModels,
 } from "./models.js";
 import { modelDiscoveryContext, nativeContext } from "./native-context.js";
-import { type RunConfig, runAgent } from "./run-agent.js";
+import { type RunConfig, type RunResult, runAgent } from "./run-agent.js";
 
 const DISCARDED_OUTPUT: Output = { write: () => {} };
 
@@ -22,8 +22,11 @@ export interface OneShotRequest {
   cwd: string;
   prompt: string;
   profile: OneShotProfile;
-  // Aborting stops the run, which then throws.
+  // Aborting stops the run, which then fails.
   signal?: AbortSignal;
+  // The caller handles the termination signals of its process, and aborts `signal` on them.
+  // Absent: the run handles them, and exits the process.
+  callerHandlesSignals?: boolean;
 }
 
 export interface OneShotProfile {
@@ -40,6 +43,16 @@ export interface LabeledChoice extends ProfileChoice {
 // Runs one prompt with the fewest tools the profile's harness allows, without a session file or an
 // activity record. Returns the agent's final response. Throws when the run fails.
 export async function runOneShot(ctx: CommandContext, request: OneShotRequest): Promise<string> {
+  const result = await runOneShotAgent(ctx, request);
+  if (result.status === "failed") throw new Error(result.result);
+  return result.result;
+}
+
+// As `runOneShot`, for a caller that reads why the run failed.
+export async function runOneShotAgent(
+  ctx: CommandContext,
+  request: OneShotRequest,
+): Promise<RunResult> {
   const { code, model } = request.profile;
   const memory = createMemory(ctx.home);
   try {
@@ -55,12 +68,11 @@ export async function runOneShot(ctx: CommandContext, request: OneShotRequest): 
       skipPermissions: false,
       restrictTools: true,
       signal: request.signal,
+      callerHandlesSignals: request.callerHandlesSignals,
       additionalDirectories: [],
       env: code.childEnv,
     };
-    const result = await runAgent(config, createAgentAdapter(code.harness), DISCARDED_OUTPUT);
-    if (result.status === "failed") throw new Error(result.result);
-    return result.result;
+    return await runAgent(config, createAgentAdapter(code.harness), DISCARDED_OUTPUT);
   } finally {
     memory.close();
   }

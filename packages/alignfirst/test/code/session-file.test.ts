@@ -77,6 +77,7 @@ function makeFrontmatter(overrides?: Partial<SessionFrontmatter>): SessionFrontm
     startedAt: "2026-07-01T09:15:03.000Z",
     endedAt: null,
     exitReason: null,
+    limitResetsAt: null,
     contextTokens: null,
     contextCompacted: false,
     contextTokensError: null,

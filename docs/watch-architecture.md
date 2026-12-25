@@ -8,7 +8,7 @@ read_when:
 
 # Watch Architecture
 
-A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. The watches of a dispatcher are polled by [its supervisor](assistant-runs.md#the-dispatcher-supervisor) instead. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
+A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. The watches of a dispatcher are polled by [its supervisor](dispatcher-supervisor.md) instead. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
 
 ## Source Structure
 
@@ -50,13 +50,13 @@ A comment that answers in a thread carries the ID of that thread, and yields `re
 
 The GitLab REST notes name no thread. When a poll reads new notes, compared with the snapshot, the source asks for their discussions in one GraphQL call, `glab api graphql`, by note ID. A note that is not the first of its discussion is a reply. The query needs GitLab 15.9 or later, and gitlab.com refuses it for more than about 40 notes.
 
-REST stays the only source of the notes, their IDs and their times. The GraphQL call runs after every REST call of the poll, for 5 seconds at most. When it fails or does not name a note, or when the deadline of `watch next` cuts it, the poll still succeeds and the reply yields `comment`.
+REST stays the only source of the notes, their IDs and their times. The GraphQL call runs after every REST call of the poll, for 5 seconds at most. When it fails or does not name a note, or when the deadline of `watch next` or the end of the dispatcher supervisor cuts it, the poll still succeeds and the reply yields `comment`.
 
 ## The Judge
 
 A command watch added with `--judge` reports a changed output only when a one-shot coding agent finds that the change meets the condition. The judge runs only when the output differs from the snapshot, so each change costs one run.
 
-The prompt carries untrusted command output. `runOneShot` therefore runs the agent with `RunConfig.restrictTools`: as few tools as each harness reliably allows. It also turns `skipPermissions` off and passes no extra directory, whatever the profile sets for a normal launch. Each adapter of `src/code/` sets its own flags. What remains:
+The prompt carries untrusted command output. `runOneShot` therefore runs the agent with `RunConfig.restrictTools`: as few tools as each harness reliably allows. It also turns `skipPermissions` off and passes no extra directory, whatever the profile sets for a normal launch. The judge runs in the process of `watch next` or of the dispatcher supervisor, which handles its own termination signals and aborts the run: `callerHandlesSignals` keeps the engine from handling them and exiting the process. Each adapter of `src/code/` sets its own flags. What remains:
 
 | Harness | What remains |
 | --- | --- |

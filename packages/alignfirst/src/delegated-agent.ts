@@ -3,7 +3,7 @@ import { ASSISTANT_ID_VARIABLE, DELEGATED_AGENT_VARIABLE } from "./assistant/har
 import { dispatcherSessionId } from "./caller-identity.js";
 import { CliError, toCliError } from "./cli-error.js";
 
-const DISPATCHER_READ_COMMANDS = ["status", "stats"];
+const DISPATCHER_READ_COMMANDS = ["status", "stats", "logs"];
 // They act on a dispatcher that runs already, so an OpenClaw session may use them.
 const DISPATCHER_CONTROL_COMMANDS = ["stop", "send"];
 
@@ -56,8 +56,8 @@ function isTicketAssistant(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
- * Refuses the `dispatcher` group to an assistant on a ticket. A dispatcher session gets `status` and
- * `stats` only, and OpenClaw every command but those that start a dispatcher. A command that this
+ * Refuses the `dispatcher` group to an assistant on a ticket. A dispatcher session gets the read
+ * commands only, and OpenClaw every command but those that start a dispatcher. A command that this
  * guard does not name follows `run`. `assertNotDelegatedAgent` guards the delegated agents.
  */
 export function assertMayUseDispatcher(
@@ -76,7 +76,7 @@ export function assertMayUseDispatcher(
   if (dispatcherSessionId(env) !== undefined) {
     throw new CliError(
       `Error: this session is a dispatcher: \`alignfirst dispatcher ${subcommand}\` is reserved for ` +
-        "the user. A dispatcher session gets `status` and `stats`.",
+        "the user. A dispatcher session gets `status`, `stats` and `logs`.",
     );
   }
   if (DISPATCHER_CONTROL_COMMANDS.includes(subcommand)) return;

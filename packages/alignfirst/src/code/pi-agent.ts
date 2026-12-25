@@ -6,6 +6,7 @@ import type {
   AgentProtocolState,
   RunConfig,
 } from "./run-agent.js";
+import { limitUntil, type UsageLimit } from "./usage-limit.js";
 
 // An agent's cap. An assistant has none: it may wait on its background runs for hours.
 const WAKE_TURNS = 10;
@@ -16,6 +17,15 @@ const WRAP_UP_PROMPT =
   "state of the task.";
 const SESSION_ID = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/i;
 const MISSING_USAGE = "Pi's latest assistant message did not report valid context usage.";
+// The errors of a ChatGPT limit, read in the source of Pi 1.11.0: no refused run was observed. Pi
+// gives no code beside the text. The first two come from Sign in with ChatGPT, the others from the
+// Codex login.
+const CHATGPT_LIMIT =
+  /\bsubscription_sharing_usage_limit_exceeded\b|\breached their Subscription Sharing usage limit\b|^Codex error: The usage limit has been reached$/;
+// Without the minutes, the same sentence also stands for a short rate limit, or for a plan without
+// Codex: each probe would be refused, and the wait would last 35 days.
+const CHATGPT_LIMIT_WITH_RESET =
+  /^You have hit your ChatGPT usage limit\b.* Try again in ~(\d+) min\.$/;
 const STOP_REASONS = new Set([
   "pending",
   "stop",
@@ -264,11 +274,21 @@ function captureMessage(event: Record<string, unknown>, state: PiState): string 
   if (!state.protocolFailed) {
     state.failure = typeof message.errorMessage === "string" ? message.errorMessage : undefined;
   }
+  state.usageLimit =
+    message.stopReason === "error" && typeof message.errorMessage === "string"
+      ? findChatGptLimit(message.errorMessage)
+      : undefined;
   state.authEvidence =
     (message.stopReason === "error" || message.stopReason === "aborted") &&
     typeof message.errorMessage === "string" &&
     isPiAuthenticationError(message.errorMessage);
   return state.result ?? (state.failure === undefined ? undefined : `[error] ${state.failure}`);
+}
+
+function findChatGptLimit(error: string): UsageLimit | undefined {
+  const minutes = CHATGPT_LIMIT_WITH_RESET.exec(error)?.[1];
+  if (minutes !== undefined) return limitUntil(Date.now() + Number(minutes) * 60_000);
+  return CHATGPT_LIMIT.test(error) ? {} : undefined;
 }
 
 function captureUsage(usage: unknown, state: PiState): void {
@@ -342,6 +362,7 @@ function assessPiState(state: PiState): AgentAssessment {
         ? undefined
         : piFailure(state),
     authEvidence: state.authEvidence,
+    usageLimit: state.usageLimit,
     contextTokens: state.contextTokens,
     contextCompacted: state.contextCompacted,
     contextTokensError: state.contextTokensError,

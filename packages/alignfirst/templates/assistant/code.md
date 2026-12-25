@@ -136,6 +136,8 @@ An `exitReason` of `auth_required` (`{{CMD}} code new/resume` exits `2`) means t
 
 An `exitReason` of `wake_cap` means that the run succeeded but used all its wake turns: the agent's background jobs still held work after its final turn, and those still running were stopped. Read the report, and continue with `{{CMD}} code resume` when it shows unfinished work.
 
+An `exitReason` of `usage_limit` means that a usage limit of the agent's account refused the run. The Result block quotes the limit, and `{{CMD}} code quota` shows when it resets. The agent keeps its session: after the reset, continue with `{{CMD}} code resume`, in a message that says its background commands stopped with the run.
+
 Verify the result before reporting it: for a run that changed code, run `{{GUIDE}} change-wrap-up` and follow it. Do not reconstruct what happened: no re-running the agent, no fetch or merge, no `git` archaeology to double-check its account. The session file is authoritative for that.
 
 The report relays the agent's claim and what you verified. Report a failed run or a failing check plainly, and propose the next step. A fix is new work, in a new run; never retry silently. Keep session files, directories and records in place: they are the durable audit trail. When a session turns bad, start a new one.

@@ -2,20 +2,23 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { CliError } from "../cli-error.js";
 import { readMachineId } from "../code/machine-id.js";
-import { listSessionRecords, type SessionRecord } from "../code/session-file.js";
+import {
+  listSessionRecords,
+  type ReconciledSession,
+  type SessionRecord,
+} from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { isProcessGone, isSameProcess } from "../process-probe.js";
 import { resolveProjectLayout } from "../project-layout.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import { CHILD_STOP_GRACE_MS, readChildSession } from "./children.js";
 import {
-  endRun,
   endSession,
   findOpenSession,
   listRunsInPhase,
   type RunRow,
+  type SessionRow,
 } from "./dispatcher-store.js";
-import { describeRunEnd } from "./turn-message.js";
 
 const KILL_GRACE_MS = 2_000;
 const PROBE_MS = 100;
@@ -29,22 +32,26 @@ export interface CrashedDispatcher {
   owner: string;
 }
 
+/** Ends a run from its record, which is undefined when the run left none. */
+type SettleRun = (run: RunRow, record: ReconciledSession | undefined) => void;
+
 /**
  * Closes what a supervisor that crashed left open: its session and its runs. Its children may have
- * outlived it, so they are stopped first. Each run ends with its event, as after a stop.
+ * outlived it, so they are stopped first. `settle` then ends each run. Returns the session that it
+ * closed.
  */
-export async function repairCrash(crashed: CrashedDispatcher): Promise<void> {
-  const { ctx, startPath, database, dispatcherId } = crashed;
+export async function repairCrash(
+  crashed: CrashedDispatcher,
+  settle: SettleRun,
+): Promise<SessionRow | undefined> {
+  const { ctx, database, dispatcherId } = crashed;
   const session = findOpenSession(database, dispatcherId);
   const runs = listRunsInPhase(database, dispatcherId, "running");
   if (session === undefined && runs.length === 0) return;
   await stopSurvivors(listSurvivors(crashed, runs));
-  for (const run of runs) {
-    const record = readRunSession(ctx, run);
-    const end = { form: ctx.form, startPath, run, session: record, stopped: true };
-    endRun(database, dispatcherId, run.id, describeRunEnd(end));
-  }
+  for (const run of runs) settle(run, readRunSession(ctx, run));
   if (session !== undefined) endSession(database, session.id, "stopped");
+  return session;
 }
 
 function readRunSession({ home }: CommandContext, { sessionFile }: RunRow) {

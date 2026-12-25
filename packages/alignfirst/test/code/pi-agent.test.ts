@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPiAdapter } from "../../src/code/pi-agent.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
@@ -17,6 +17,9 @@ const BASE: RunConfig = {
 };
 const STATE = identity("session-1");
 const USAGE = { input: 100, output: 20, cacheRead: 300, cacheWrite: 40 };
+const CHATGPT_SHARING_LIMIT =
+  "The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try " +
+  "again after their usage limit resets or use an API key instead.";
 
 function identity(sessionId: string) {
   return {
@@ -65,6 +68,30 @@ function fixture(config: RunConfig = BASE) {
   };
   return { adapter, state, drive, emit, message, settle, assess, input };
 }
+
+// What Pi 1.11.0 sends in RPC mode when a provider refuses a request, captured from the installed Pi
+// against a local stub.
+function refusal(errorMessage: string) {
+  const message = {
+    role: "assistant",
+    content: [],
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 },
+  };
+  const refused = { ...message, stopReason: "error", errorMessage };
+  return [
+    { type: "agent_start" },
+    { type: "turn_start" },
+    { type: "message_start", message: { ...message, stopReason: "pending" } },
+    { type: "message_end", message: refused },
+    { type: "turn_end", message: refused, toolResults: [] },
+    { type: "agent_end", messages: [refused], willRetry: false },
+    { type: "agent_settled", aborted: false },
+  ];
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("pi adapter", () => {
   it("builds new and exact resume argv without permission, trust or directory flags", () => {
@@ -383,6 +410,44 @@ describe("pi adapter", () => {
     f.settle();
     expect(f.assess()).toMatchObject({ succeeded: false, authEvidence: true });
     expect(f.adapter.isAuthenticationError(errorMessage)).toBe(true);
+  });
+
+  // An unrecognized limit ends a dispatcher after its three retries.
+  it.each([
+    ["the code", `subscription_sharing_usage_limit_exceeded: ${CHATGPT_SHARING_LIMIT}\nCheck it.`],
+    ["the sentence alone", CHATGPT_SHARING_LIMIT],
+    ["the Codex login", "Codex error: The usage limit has been reached"],
+  ])("recognizes a ChatGPT limit by %s", (_name, errorMessage) => {
+    const f = fixture();
+    for (const event of [STATE, ...refusal(errorMessage)]) f.emit(event);
+    expect(f.assess()).toMatchObject({ succeeded: false, usageLimit: {} });
+  });
+
+  it("gives the reset of a ChatGPT limit that Pi announces in minutes", () => {
+    vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") });
+    const f = fixture();
+    const errorMessage = "You have hit your ChatGPT usage limit (pro plan). Try again in ~90 min.";
+    for (const event of [STATE, ...refusal(errorMessage)]) f.emit(event);
+    expect(f.assess().usageLimit).toEqual({ resetsAt: new Date("2026-01-01T01:30:00Z") });
+  });
+
+  // A false limit that every probe confirms holds the work for 35 days.
+  it.each([
+    ["any other 429 of the Codex login", "You have hit your ChatGPT usage limit."],
+    ["an account without credit", 'OpenAI API error (429): {"code":"insufficient_quota"}'],
+    ["a short rate limit", '429 {"type":"error","error":{"type":"rate_limit_error"}}'],
+  ])("takes %s for a plain failure", (_name, errorMessage) => {
+    const f = fixture();
+    for (const event of [STATE, ...refusal(errorMessage)]) f.emit(event);
+    expect(f.assess()).toMatchObject({ succeeded: false, error: errorMessage });
+    expect(f.assess().usageLimit).toBeUndefined();
+  });
+
+  it("forgets a limit once a later request fails for another reason", () => {
+    const f = fixture();
+    for (const event of [STATE, ...refusal(CHATGPT_SHARING_LIMIT)]) f.emit(event);
+    for (const event of refusal("fetch failed")) f.emit(event);
+    expect(f.assess().usageLimit).toBeUndefined();
   });
 
   it.each(["Run /login if needed", "Tool said: No API key found for example."])(

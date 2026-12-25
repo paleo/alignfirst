@@ -1,11 +1,17 @@
 import { expect, it } from "vitest";
 
-import type { ReconciledSession, SessionFrontmatter } from "../../src/code/session-file.js";
+import {
+  formatResults,
+  type ReconciledSession,
+  type SessionFrontmatter,
+} from "../../src/code/session-file.js";
 import type { RunRow } from "../../src/dispatcher/dispatcher-store.js";
 import {
+  describeFailure,
   describeRunEnd,
   readOutcome,
   type RunEndInput,
+  takeUpRun,
 } from "../../src/dispatcher/turn-message.js";
 
 const REPORT = "Outcome: done\n\nThe PR is open.";
@@ -17,7 +23,9 @@ const RUN: RunRow = {
   resumed: false,
   prompt: "go",
   profile: undefined,
+  resolvedProfile: undefined,
   model: undefined,
+  resolvedModel: undefined,
   effort: undefined,
   meta: undefined,
   phase: "running",
@@ -75,6 +83,67 @@ it.each<[string, Partial<RunEndInput>, string, string]>([
   expect(end.event).toContain(fact);
 });
 
+// The resume of a conversation that does not exist fails, and a run that starts again loses its work.
+it.each<[string, Partial<RunRow>, Partial<SessionFrontmatter>, string | undefined, boolean]>([
+  ["resumes the session of a run that worked", {}, { contextTokens: 9 }, "s-7", false],
+  ["starts again a run refused before any response", {}, {}, undefined, true],
+  [
+    "resumes again, with its message, a resumed run refused before any response",
+    { resumed: true, assistantSessionId: "s-6" },
+    {},
+    "s-6",
+    true,
+  ],
+  [
+    "resumes the session of a run whose harness measures no context",
+    {},
+    { contextTokensError: "No figure." },
+    "s-7",
+    false,
+  ],
+])("after a usage limit, %s", (_name, run, frontmatter, resume, keepsItsMessage) => {
+  const refused = session("failed", "usage_limit");
+  const next = takeUpRun(
+    "alignfirst",
+    { ...RUN, ...run },
+    { ...refused, frontmatter: { ...refused.frontmatter, ...frontmatter } },
+  );
+  expect(next.assistantSessionId).toBe(resume);
+  expect(next.prompt === RUN.prompt).toBe(keepsItsMessage);
+});
+
+// Provider output may hold a credential, and the dispatcher writes on a board.
+it.each([
+  [
+    "Claude Code",
+    'claude profile "c" (HOME: inherited environment): You\'ve hit your Fable limit · resets Dec 17, 2am (Europe/Paris). Switch to another model.',
+    "exit reason error: You've hit your Fable limit · resets Dec 17, 2am (Europe/Paris)",
+  ],
+  [
+    "Codex",
+    "You’ve hit your usage limit. Visit https://example.com/?key=SECRET",
+    "exit reason error: You’ve hit your usage limit",
+  ],
+  [
+    "Grok Build",
+    "You hit your weekly limit. Purchase credits: https://example.com/?key=SECRET",
+    "exit reason error: You hit your weekly limit",
+  ],
+  [
+    "Antigravity",
+    "You've reached your quota limit. Resets SECRET.",
+    "exit reason error: You've reached your quota limit",
+  ],
+  ["another error", "Incorrect API key provided: SECRET", "exit reason error"],
+  [
+    "an earlier response",
+    formatResults(["You've hit your usage limit"], "SECRET"),
+    "exit reason error",
+  ],
+])("tells of a failure only its usage limit: %s", (_name, result, expected) => {
+  expect(describeFailure(session("failed", "error", result))).toBe(expected);
+});
+
 function session(
   status: SessionFrontmatter["status"],
   exitReason: string,
@@ -105,6 +174,7 @@ function session(
       cwd: null,
       startedAt: "",
       endedAt: null,
+      limitResetsAt: null,
       contextTokens: null,
       contextCompacted: false,
       contextTokensError: null,

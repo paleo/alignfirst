@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { runCli } from "@alignfirst/docmap/node-version";
 
-// A reader that closes early raises EPIPE on the process's streams. Unhandled, it would crash the
-// CLI: a command that must know reads the failure from its write.
+// A reader that closes early raises EPIPE on the process's streams, and a closed terminal EIO.
+// Unhandled, they would crash the CLI: a command that must know reads the failure from its write.
 for (const stream of [process.stdout, process.stderr]) {
   stream.on("error", (error) => {
-    if (error.code !== "EPIPE") throw error;
+    if (error.code !== "EPIPE" && !(error.code === "EIO" && stream.isTTY)) throw error;
   });
 }
 

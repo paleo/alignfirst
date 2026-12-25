@@ -1,6 +1,7 @@
 import { asString, isRecord, parseEventLine, renderMessageContent } from "./message-stream.js";
 import { captureNativeSession, isCompacted } from "./run-agent.js";
 import type { AgentAdapter, AgentProtocolState, RunConfig } from "./run-agent.js";
+import { limitUntil } from "./usage-limit.js";
 
 // After the agent's turn, `claude -p` waits for its background work, but stops it after 10 minutes
 // of idle waiting by default. `0` waits until the work ends.
@@ -27,9 +28,11 @@ export function buildClaudeArgs(config: RunConfig): string[] {
     args.push("--permission-mode", "auto");
   }
   // `--tools` is variadic: an option must follow it. `disableAllHooks` there stops the hooks of the
-  // user, the project and the plugins, and keeps the login and provider settings.
+  // user, the project and the plugins, and keeps the login and provider settings. Nothing resumes a
+  // run without tools, so it keeps no native session.
   if (config.restrictTools === true) {
     args.push("--tools", "", "--strict-mcp-config", "--settings", WITHOUT_HOOKS);
+    args.push("--no-session-persistence");
   }
   // `--add-dir` is variadic: only options may follow it. The prompt goes through stdin.
   for (const dir of config.additionalDirectories) args.push("--add-dir", dir);
@@ -62,6 +65,9 @@ export function interpretClaudeLine(line: string, state: AgentProtocolState): st
       return renderMessageContent(event);
     case "user":
       return renderMessageContent(event);
+    case "rate_limit_event":
+      captureRateLimit(event.rate_limit_info, state);
+      return;
     case "result":
       state.protocolComplete = true;
       state.protocolFailed = event.is_error === true;
@@ -92,9 +98,22 @@ export function assessClaudeState(state: AgentProtocolState) {
         ? "Claude reported no native session identity in the selected native configuration."
         : undefined),
     authEvidence: state.authEvidence,
+    usageLimit: state.usageLimit,
     contextTokens: state.contextTokens,
     contextCompacted: isCompacted(state),
   };
+}
+
+// Claude Code reports the state of the account's limits after each request, with `resetsAt` in
+// epoch seconds. The newest event stands: a later request may pass, such as that of another model.
+// The `rejected` form comes from a refused run.
+function captureRateLimit(info: unknown, state: AgentProtocolState): void {
+  if (!isRecord(info) || info.status !== "rejected") {
+    state.usageLimit = undefined;
+    return;
+  }
+  const { resetsAt } = info;
+  state.usageLimit = typeof resetsAt === "number" ? limitUntil(resetsAt * 1000) : {};
 }
 
 // Background turns each close with a result. Keep superseded responses; empty turns erase none.

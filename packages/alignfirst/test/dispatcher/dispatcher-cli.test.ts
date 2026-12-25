@@ -13,6 +13,7 @@ import {
   openSession,
   recordTurn,
 } from "../../src/dispatcher/dispatcher-store.js";
+import { appendToLog, sessionLogPath } from "../../src/dispatcher/session-log.js";
 import { isProcessGone } from "../../src/process-probe.js";
 import { openStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
@@ -114,6 +115,11 @@ describe("assistant new in a dispatcher session", () => {
       { ticket: "7", resumed: false, ...options },
       { ticket: "8", resumed: true, profile: null, model: null, effort: null, meta: null },
     ]);
+    // A usage limit holds the resume too: it runs on the profile that its session recorded.
+    expect(await storedRuns()).toMatchObject([
+      { resolvedProfile: "test" },
+      { resolvedProfile: "test" },
+    ]);
   });
 
   // The built-in profile of the harness accepts `opus`; the profile of the session does not.
@@ -188,6 +194,33 @@ describe("dispatcher", () => {
       "Follow-up",
       "Last word",
     ]);
+  });
+
+  // A dispatcher reads there what happened to an earlier session of its loop.
+  it("gives a dispatcher session the latest lines of its log, and those of an earlier one", async () => {
+    const log = (session: number, lines: string[]) =>
+      appendToLog(sessionLogPath(home, { id: session, dispatcherId }), `${lines.join("\n")}\n`);
+    const [earlier, current] = await useStore((database) => {
+      const first = openSession(database, dispatcherId, undefined);
+      endSession(database, first, "stopped");
+      return [first, openSession(database, dispatcherId, undefined)];
+    });
+    log(earlier, ["earlier-1"]);
+    log(current, ["current-1", "current-2", "current-3"]);
+    const latest = await run(["dispatcher", "logs", "--lines", "2"], dispatcherEnv());
+    expect(latest.stdout).toMatch(/\n\ncurrent-2\ncurrent-3\n$/);
+    const other = await run(["dispatcher", "logs", "--session", `${earlier}`], dispatcherEnv());
+    expect(other.stdout).toMatch(/\n\nearlier-1\n$/);
+  });
+
+  it("refuses the log of a session of another dispatcher", async () => {
+    const other = makeRepository(base, "other");
+    const session = await useStore((database) =>
+      openSession(database, ensureDispatcher(database, other).id, undefined),
+    );
+    const result = await run(["dispatcher", "logs", "--session", `${session}`]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(`no session ${session}`);
   });
 
   it("reads the dispatcher of its session, wherever a dispatcher session runs", async () => {

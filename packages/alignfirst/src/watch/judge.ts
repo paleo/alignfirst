@@ -45,7 +45,10 @@ export async function judgeChange(
     const fresh = { ...ctx, settings: undefined, assistantSettings: undefined };
     const profile = resolveJudgeProfile(fresh, request.dir, request.choice);
     const prompt = buildJudgePrompt(request);
-    response = await runOneShot(fresh, { cwd: request.dir, prompt, profile, signal });
+    // The judge runs in the process of `watch next` or of the dispatcher supervisor, which ends
+    // by itself: a run that handled the signals would exit before the supervisor has closed.
+    const stop = { signal, callerHandlesSignals: true };
+    response = await runOneShot(fresh, { cwd: request.dir, prompt, profile, ...stop });
   } catch (error) {
     throw new Error(`the judge failed: ${firstLine(errorMessage(error))}`);
   }

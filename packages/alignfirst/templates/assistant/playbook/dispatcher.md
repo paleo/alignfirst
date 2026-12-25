@@ -54,7 +54,7 @@ Two commands queue a run and return at once. Run them from START_PATH, whatever 
 - `{{CMD}} assistant new --ticket <TICKET_ID> --message-file <path>` starts the assistant of a ticket.
 - `{{CMD}} assistant resume <sessionId> --message-file <path>` continues it with a new message.
 
-The event that ends a run names the ticket, the outcome, the session ID and the command that reads the result. In that result, the report starts at the last `Outcome:` line.
+The event that ends a run names the ticket, the outcome, the exit reason of a run that failed, the session ID and the command that reads the result. In that result, the report starts at the last `Outcome:` line.
 
 The message that starts an assistant:
 
@@ -63,6 +63,12 @@ Carry ticket {TICKET_ID} ({TICKET_URL}) of the project at {PROJECT_PATH} to an o
 ```
 
 Add nothing about a spec or a way to work: the assistant decides how to carry the ticket, and leaves its questions in its report.
+
+The message that resumes an assistant whose run was cut short:
+
+```text
+Your run was cut short by a stop. The agent runs and the background tasks you had launched may have stopped with it, and no completion will wake you. Read each pending agent run with `{{CMD}} code status`, resume those that stopped, launch again the waits you still need, then go on.
+```
 
 When a run is refused for the work files, by the command or in its event, follow `{{GUIDE}} work-files-setup` with START_PATH as PROJECT_PATH, then queue the run again.
 
@@ -94,8 +100,9 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 
 - **The outcome `done`** — the report gives the PR/MR: go to "Merge gate".
 - **The outcome `waiting`** — the report holds the questions: go to "Questions".
-- **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, or start the assistant again when it names none.
-- **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic: for `auth_required`, the login instructions without the agent's own error; otherwise the reason that the report or the event gives, with the session file if any.
+- **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.
+- **A usage limit** — the supervisor waits it out, without an event. It holds the refused run and starts it again once the limit is lifted. Leave a run that `{{CMD}} dispatcher status` shows as held. An event that gives a usage limit as the reason of a failure means that the supervisor no longer waits for it: handle it as any other failure.
+- **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
 - **A decider's answer** — resume the assistant that asked, with the answer verbatim. The answer to a question of your own lets its ticket go on.
 - **A decider's review or comment on a ticket in human review** — a request to merge goes to "Merge gate". For any other request, resume the assistant with the PR/MR and the URL of the review or comment. A bare approval asks for nothing.
 - **A merged PR/MR** — remove the ticket's watches, follow `{{GUIDE}} workspace-cleanup` with the ticket's PROJECT_PATH, then close the ticket if it is still open.
@@ -139,6 +146,8 @@ The feedback you record yourself names the PROJECT_PATH of the ticket concerned,
 ## State and end
 
 `{{CMD}} dispatcher status`, the tracker and `{{CMD}} watch list` hold the state of the loop. The first gives the tickets with their assistants, the queue, the request and the later messages of the user. A session that continues a loop reads its scope there. The board keeps what the earlier sessions asked.
+
+When something is unexpected, `{{CMD}} dispatcher logs` helps you understand what happened: the starts and the stops, the turns, the runs, the events, the failures and the waits of your session. `{{CMD}} dispatcher stats` gives the number of each earlier session, and `{{CMD}} dispatcher logs --session <id>` shows its log.
 
 A list or an epic ends when every ticket is merged, closed, left out or failed. When only blocked tickets remain, leave them out. Then remove your watches and end the turn with a report that opens with `Outcome: done` and goes ticket by ticket. The tracker scope stands until the user stops it.
 

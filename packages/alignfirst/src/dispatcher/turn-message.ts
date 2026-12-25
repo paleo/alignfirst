@@ -1,10 +1,18 @@
 import { quoteShell } from "../code/login.js";
-import type { ReconciledSession } from "../code/session-file.js";
+import {
+  readLastResult,
+  type ReconciledSession,
+  type SessionCompletion,
+  type SessionFrontmatter,
+} from "../code/session-file.js";
+import { quoteUsageLimit } from "../code/usage-limit.js";
 import { displayPath } from "../format.js";
 import {
+  type AttemptResult,
   type EventRow,
   REPORTED_OUTCOMES,
   type ReportedOutcome,
+  type RequeuedRun,
   type RunEnd,
   type RunRow,
 } from "./dispatcher-store.js";
@@ -16,15 +24,30 @@ export interface TurnMessageInput {
   form: string;
   /** The first turn of a session that continues a loop. */
   continued: boolean;
+  /** How the previous attempt at the turn ended, when it did not succeed. */
+  previous: AttemptResult | undefined;
   pending: EventRow[];
 }
 
-export function composeTurnMessage({ form, continued, pending }: TurnMessageInput): string {
+export function composeTurnMessage({
+  form,
+  continued,
+  previous,
+  pending,
+}: TurnMessageInput): string {
   const opening =
     `This session continues a loop that an earlier session began. \`${form} dispatcher status\` ` +
     "gives its state and the messages it received.";
+  const failure =
+    previous === "refused"
+      ? "A usage limit refused the previous attempt at this turn."
+      : "The previous attempt at this turn failed.";
+  const notice =
+    `${failure} That attempt may have handled some of the events below: check ` +
+    `\`${form} dispatcher status\` and the board before you repeat an action.`;
   return [
     ...(continued ? [opening] : []),
+    ...(previous === undefined ? [] : [notice]),
     ...pending.map(({ id, kind, body }) => `## Event ${id} (${kind})\n\n${body}`),
   ].join("\n\n");
 }
@@ -94,7 +117,7 @@ function refusedRun({ run, stderr }: RunEndInput): RunEnd {
 }
 
 function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSession): RunEnd {
-  const { status, exitReason, sessionId } = session.frontmatter;
+  const { status, sessionId } = session.frontmatter;
   const succeeded = status === "succeeded";
   const outcome = (succeeded ? readOutcome(session.result) : undefined) ?? "failed";
   const file = quoteArgument(displayPath(startPath, session.path));
@@ -102,10 +125,69 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
     outcome,
     assistantSessionId: sessionId ?? undefined,
     event: [
-      `${nameRun(run)} ended with the outcome ${outcome}.`,
-      ...(succeeded ? [] : [`Exit reason: ${exitReason ?? "unknown"}`]),
+      // The supervisor prints the first line alone.
+      `${nameRun(run)} ended with the outcome ${outcome}${succeeded ? "" : `, ${describeFailure(session)}`}.`,
       `Session: ${sessionId ?? "none"}`,
       `Read its report: \`${form} assistant status ${file} --result\``,
+    ].join("\n"),
+  };
+}
+
+/**
+ * How a run that a usage limit refused starts again. A run refused before any response of the model
+ * did nothing, and its native conversation may not exist: it starts again unchanged. Any other run
+ * resumes its session.
+ */
+export function takeUpRun(
+  form: string,
+  run: RunRow,
+  { frontmatter }: ReconciledSession,
+): RequeuedRun {
+  const { sessionId } = frontmatter;
+  if (sessionId === null || hasMeasuredNoResponse(frontmatter)) return run;
+  return { assistantSessionId: sessionId, prompt: composeResumeMessage(form) };
+}
+
+// A harness that measures the context of each response has measured none. One that gives a reason
+// tells nothing, and its run may have worked.
+function hasMeasuredNoResponse({ contextTokens, contextTokensError }: SessionFrontmatter): boolean {
+  return contextTokens === null && contextTokensError === null;
+}
+
+// The agent runs and the background tasks of the assistant ended with its harness.
+function composeResumeMessage(form: string): string {
+  return (
+    "A usage limit cut your run short. The agent runs and the background tasks you had launched " +
+    "may have stopped with it, and no completion will wake you. Read each pending agent run with " +
+    `\`${form} code status\`, resume those that stopped, launch again the waits you still need, ` +
+    "then go on."
+  );
+}
+
+/**
+ * The exit reason of a failed run, with the usage limit that stopped it, if any. Any other error
+ * stays in the session file: it may be raw provider output or stderr, which may hold a credential.
+ */
+export function describeFailure({ frontmatter, result }: SessionCompletion): string {
+  const limit = result === undefined ? undefined : quoteUsageLimit(readLastResult(result));
+  return describeExit(frontmatter.exitReason, limit);
+}
+
+/** `limit` is the sentence of a usage limit, as `quoteUsageLimit` gives it. */
+export function describeExit(exitReason: string | null, limit: string | undefined): string {
+  const reason = `exit reason ${exitReason ?? "unknown"}`;
+  return limit === undefined ? reason : `${reason}: ${limit}`;
+}
+
+/** The end of a held run whose usage limit outlasted the probes. `reason`: of the last attempt. */
+export function describeAbandonedRun(run: RunRow, reason: string): RunEnd {
+  return {
+    outcome: "failed",
+    assistantSessionId: undefined,
+    event: [
+      `${nameRun(run)} ended with the outcome failed: the wait for its usage limit was given up.`,
+      `Last attempt: ${reason}`,
+      `Session: ${run.assistantSessionId ?? "none"}`,
     ].join("\n"),
   };
 }

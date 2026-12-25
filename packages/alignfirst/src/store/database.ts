@@ -78,6 +78,31 @@ const MIGRATIONS: readonly string[] = [
     ticket      TEXT,
     created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   );`,
+  `CREATE TABLE dispatcher_wait (
+    id              INTEGER PRIMARY KEY,
+    dispatcher_id   TEXT NOT NULL REFERENCES dispatcher (id),
+    cause           TEXT NOT NULL,
+    reason          TEXT NOT NULL,
+    profile         TEXT,
+    model           TEXT,
+    resets_at       TIMESTAMP,
+    next_attempt_at TIMESTAMP,
+    end_reason      TEXT,
+    started_at      TIMESTAMP NOT NULL,
+    ended_at        TIMESTAMP
+  );
+
+  CREATE TABLE dispatcher_attempt (
+    id           INTEGER PRIMARY KEY,
+    wait_id      INTEGER NOT NULL REFERENCES dispatcher_wait (id),
+    kind         TEXT NOT NULL,
+    result       TEXT NOT NULL,
+    reason       TEXT,
+    attempted_at TIMESTAMP NOT NULL
+  );
+
+  ALTER TABLE dispatcher_run ADD COLUMN resolved_profile TEXT;
+  ALTER TABLE dispatcher_run ADD COLUMN resolved_model TEXT;`,
 ];
 const BUSY_TIMEOUT_MS = 5000;
 // The UTC text of SQLite's `CURRENT_TIMESTAMP`.
@@ -167,6 +192,11 @@ export function inTransaction<T>(database: SqliteDatabase, body: () => T): T {
     }
     throw error;
   }
+}
+
+// The UTC text of SQLite for a date, to the second.
+export function formatStoreTimestamp(date: Date): string {
+  return date.toISOString().slice(0, 19).replace("T", " ");
 }
 
 // The date of SQLite's UTC text; undefined for any other value.

@@ -17,6 +17,7 @@ import {
   type CompletionUpdate,
   formatResults,
 } from "./session-file.js";
+import { quoteUsageLimit, type UsageLimit } from "./usage-limit.js";
 
 // Exceeds a Pi child's shutdown: its extensions give their jobs five seconds, then reap them.
 const TERMINATION_GRACE_MS = 10_000;
@@ -58,6 +59,9 @@ export interface RunConfig {
   restrictTools?: boolean;
   // Aborting kills the agent's process group; the run then fails.
   signal?: AbortSignal;
+  // The caller handles the termination signals of its process, and stops the run through `signal`.
+  // Absent: the run handles them, and exits the process once it has sealed its session.
+  callerHandlesSignals?: boolean;
   // Writable directories besides the working directory, e.g. the project's companion.
   additionalDirectories: readonly string[];
   // Finalized by profile resolution; discovery, state and spawn share this exact object.
@@ -74,10 +78,15 @@ export interface AuthenticationFailure {
 
 export interface RunResult {
   status: "succeeded" | "failed";
+  exitReason: RunExitReason;
+  // The reset that the harness announced for the usage limit of an `exitReason: usage_limit`.
+  limitResetsAt: string | null;
   authRequired: boolean;
   sessionId: string | null;
   result: string;
 }
+
+export type RunExitReason = Exclude<CompletionUpdate["exitReason"], "terminated">;
 
 export interface AgentProtocolState {
   sessionId?: string;
@@ -90,6 +99,8 @@ export interface AgentProtocolState {
   protocolComplete: boolean;
   protocolFailed: boolean;
   authEvidence: boolean;
+  // The adapter recognized that a usage limit refuses the account.
+  usageLimit?: UsageLimit;
   // Context-window occupancy reported by the newest model response seen so far. Each adapter
   // overwrites it, so the last write is the run's final context size.
   contextTokens?: number;
@@ -113,6 +124,7 @@ export interface AgentAssessment {
   result?: string;
   error?: string;
   authEvidence: boolean;
+  usageLimit?: UsageLimit;
   contextTokens?: number;
   contextCompacted?: boolean;
   contextTokensError?: string;
@@ -182,17 +194,20 @@ export async function runAgent(
     : selectResult(config, adapter, state, assessment, outcome, failed);
   // Durable identity belongs to the requested conversation, even when native validation fails.
   const sessionId = config.resume ?? assessment.sessionId ?? null;
+  const usageLimit = failed && !authRequired ? findUsageLimit(assessment, outcome) : undefined;
+  const failure = authRequired
+    ? "auth_required"
+    : usageLimit === undefined
+      ? "error"
+      : "usage_limit";
+  const exitReason = failed ? failure : assessment.wakeCapped === true ? "wake_cap" : "completed";
+  const limitResetsAt = usageLimit?.resetsAt?.toISOString() ?? null;
   if (config.sessionFilePath !== undefined) {
     applyCompletion(config.sessionFilePath, {
       status: failed ? "failed" : "succeeded",
       endedAt: new Date().toISOString(),
-      exitReason: authRequired
-        ? "auth_required"
-        : failed
-          ? "error"
-          : assessment.wakeCapped === true
-            ? "wake_cap"
-            : "completed",
+      exitReason,
+      limitResetsAt,
       sessionId,
       result: formatResults(state.earlierResults, result),
       contextTokens: assessment.contextTokens ?? null,
@@ -202,6 +217,8 @@ export async function runAgent(
   }
   return {
     status: failed ? "failed" : "succeeded",
+    exitReason,
+    limitResetsAt,
     authRequired,
     sessionId,
     result,
@@ -219,6 +236,17 @@ function spawnDirectChild(
 interface ProcessOutcome {
   exitCode: number | null;
   stderr: string;
+}
+
+// The evidence of the adapter, else the wording of the error. As for an authentication failure, it
+// matters only when the run failed: a refused subagent does not fail its run.
+function findUsageLimit(
+  assessment: AgentAssessment,
+  outcome: ProcessOutcome,
+): UsageLimit | undefined {
+  if (assessment.usageLimit !== undefined) return assessment.usageLimit;
+  const error = assessment.error ?? nonblank(outcome.stderr);
+  return error !== undefined && quoteUsageLimit(error) !== undefined ? {} : undefined;
 }
 
 function authenticationResult(config: RunConfig, detail: string | undefined): string {
@@ -260,7 +288,7 @@ function spawnAgent(
     detached: DETACH_AGENT,
   });
   const agent = controlAgent(child);
-  const guard = guardChildLifecycle(child, agent, config.sessionFilePath, state);
+  const guard = guardChildLifecycle(child, agent, config, state);
   const drive = adapter.drive?.(config, state);
   let buffer = "";
   let stderr = "";
@@ -414,9 +442,10 @@ interface TerminationGuard {
 function guardChildLifecycle(
   child: ChildProcess,
   agent: AgentControl,
-  sessionFilePath: string | undefined,
+  { sessionFilePath, callerHandlesSignals }: RunConfig,
   state: AgentProtocolState,
 ): TerminationGuard {
+  const signals = callerHandlesSignals === true ? [] : TERMINATION_SIGNALS;
   // Set by the first signal.
   let sealAndExit: (() => void) | undefined;
   const onSignal = (signal: NodeJS.Signals) => {
@@ -438,10 +467,10 @@ function guardChildLifecycle(
     setTimeout(sealAndExit, TERMINATION_GRACE_MS);
   };
   const release = () => {
-    for (const signal of TERMINATION_SIGNALS) process.off(signal, onSignal);
+    for (const signal of signals) process.off(signal, onSignal);
     process.off("exit", agent.killGroup);
   };
-  for (const signal of TERMINATION_SIGNALS) process.on(signal, onSignal);
+  for (const signal of signals) process.on(signal, onSignal);
   // Covers an exit that bypasses the signal handler.
   process.on("exit", agent.killGroup);
   return { isTerminating: () => sealAndExit !== undefined, release };

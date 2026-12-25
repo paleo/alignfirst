@@ -43,6 +43,7 @@ import {
 import { showModels } from "./models-cli.js";
 import { renderAuthenticationFailure, renderLoginInstructions } from "./login.js";
 import { describeNativeStorage, modelDiscoveryContext, nativeContext } from "./native-context.js";
+import { runOneShotAgent } from "./one-shot.js";
 import { buildPrompt, PROTOCOLS } from "./prompt.js";
 import { type QuotaReader, readQuota } from "./quota.js";
 import { showQuota } from "./quota-cli.js";
@@ -61,6 +62,7 @@ import {
   type SessionRecord,
   sessionDirsOf,
 } from "./session-file.js";
+import { quoteUsageLimit } from "./usage-limit.js";
 
 // Distinct from 1 (ordinary run failure) so a script can branch on an auth failure that needs an
 // operator re-login rather than a retry.
@@ -107,6 +109,10 @@ const CONTEXT_COMPANION_ITEMS: readonly ItemName[] = [
 ];
 
 const ASSISTANT_MESSAGE_ERROR = "Error: --message or --message-file is required.";
+const PROBE_PROMPT = "hey";
+// A probe that hangs would hold the wait for a usage limit.
+const PROBE_TIMEOUT_MS = 5 * 60_000;
+const PRIVATE_DIRECTORY_MODE = 0o700;
 const TICKET_PATH_ERROR =
   "Error: --ticket must be a single path segment " +
   "(letters, digits, '.', '-', '_'); no path separators or '..'.";
@@ -182,7 +188,11 @@ export interface QueuedRunRequest {
   resume?: string;
   message: string;
   profile?: string;
+  /** The profile that the run gets, given or not. Absent for the built-in one of the harness. */
+  resolvedProfile?: string;
   model?: string;
+  /** The model that the run gets, given or not. Absent for the default one of the harness. */
+  resolvedModel?: string;
   effort?: string;
   meta?: string;
 }
@@ -427,12 +437,33 @@ export interface FirstTurn {
   message: string;
 }
 
-/** The checks of the first turn of a dispatcher session that can run before anything is stored. */
-export function checkTurnLaunch(ctx: CommandContext, turn: FirstTurn): void {
+/** The profile and the model that a run gets. A usage limit refuses the two together. */
+export interface RunTarget {
+  /** Undefined for the built-in profile of the harness. */
+  profile: string | undefined;
+  /** Undefined for the default model of the harness. */
+  model: string | undefined;
+}
+
+/**
+ * The checks of the first turn of a dispatcher session that can run before anything is stored.
+ * Returns what the turns of the session run on.
+ */
+export function checkTurnLaunch(ctx: CommandContext, turn: FirstTurn): RunTarget {
   const { startPath, ...options } = turn;
+  const args = { ...options, noTicket: false };
   // A dispatcher has no ID before its first run, and the checks of a new session judge none.
   const supervised: SupervisedLaunch = { dispatcherId: "unassigned", turn: true };
-  prepareLaunch(assistantContextAt(ctx, startPath), { ...options, noTicket: false }, supervised);
+  const { code } = prepareLaunch(assistantContextAt(ctx, startPath), args, supervised);
+  return targetOf(args, code, undefined);
+}
+
+function targetOf(
+  args: SessionArgs,
+  code: CodeConfig,
+  previous: SessionRecord | undefined,
+): RunTarget {
+  return { profile: code.profile ?? undefined, model: selectModel(args, code, previous) };
 }
 
 // The checks resolve the project of `cwd`, whatever the project that `ctx` has read.
@@ -445,6 +476,48 @@ function assistantContextAt(ctx: CommandContext, cwd: string): RoleContext {
     configSelection: undefined,
     projectConfig: undefined,
   };
+}
+
+/** What a probe found: the exit reason of its run, and the usage limit that refused it, if any. */
+export interface LimitProbe {
+  exitReason: string;
+  /** The sentence of the usage limit, and nothing else of the error. */
+  limit?: string;
+  /** The reset that the harness announced, as an ISO date. */
+  limitResetsAt?: string;
+}
+
+/**
+ * Probes what a usage limit refused. One prompt goes to the same harness, profile and model, from
+ * a private directory without a project: the run has no tool, no role in its prompt and no
+ * session file.
+ */
+export async function probeLimit(ctx: CommandContext, target: RunTarget): Promise<LimitProbe> {
+  const args = { ...target, noTicket: false, message: PROBE_PROMPT };
+  const { code } = prepareLaunch({ ...ctx, role: "assistant" }, args);
+  const result = await runOneShotAgent(ctx, {
+    cwd: probeDirectory(ctx.home),
+    prompt: PROBE_PROMPT,
+    profile: { code, model: target.model },
+    signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+  });
+  const { exitReason, limitResetsAt } = result;
+  if (result.authRequired) {
+    ctx.stderr.write(`${renderAuthenticationFailure(code, ctx.cwd).instructions}\n`);
+  }
+  return {
+    exitReason,
+    limit: quoteUsageLimit(result.result),
+    limitResetsAt: limitResetsAt ?? undefined,
+  };
+}
+
+// A harness applies the project settings of its directory, which may redirect its requests with
+// the login of the account. Another local user could write them in a shared temporary directory.
+function probeDirectory(home: string): string {
+  const dir = join(home, ".alignfirst", "probe");
+  mkdirSync(dir, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+  return dir;
 }
 
 /** The dispatcher session that queues a run. */
@@ -469,12 +542,23 @@ export function checkQueuedRun(
   loadMessage(args, ctx.cwd);
   const { resume, message, profile, model, effort, meta } = args;
   if (message === undefined) throw new Error(ASSISTANT_MESSAGE_ERROR);
-  const { resumed } = prepareLaunch(assistantContextAt(ctx, place.startPath), {
+  const { code, resumed } = prepareLaunch(assistantContextAt(ctx, place.startPath), {
     ...args,
     profile: profile ?? (resume === undefined ? place.profile : undefined),
   });
   const ticket = queuedTicket(args, resumed?.previous);
-  return { ticket, resume, message, profile, model, effort, meta };
+  const target = targetOf(args, code, resumed?.previous);
+  return {
+    ticket,
+    resume,
+    message,
+    profile,
+    resolvedProfile: target.profile,
+    model,
+    resolvedModel: target.model,
+    effort,
+    meta,
+  };
 }
 
 function queuedTicket(args: SessionArgs, previous: SessionRecord | undefined): string {
@@ -1135,10 +1219,15 @@ async function runRecordedSession(run: RecordedRun): Promise<number> {
     return EXIT_AUTH_REQUIRED;
   }
   if (result.status === "succeeded") return 0;
+  // A usage limit tells nothing of the conversation.
+  const hint =
+    args.resume === undefined || result.exitReason === "usage_limit"
+      ? ""
+      : " Check that the native conversation exists in this configuration; select the correct --profile or start a new session. No account fallback was attempted.";
   writeFailureDiagnostic(
     ctx,
     completedPath,
-    `${nativeContext(code)}: ${failureDiagnostic(agent, result.result)}${args.resume === undefined ? "" : " Check that the native conversation exists in this configuration; select the correct --profile or start a new session. No account fallback was attempted."}`,
+    `${nativeContext(code)}: ${failureDiagnostic(agent, result.result)}${hint}`,
   );
   return 1;
 }
@@ -1433,6 +1522,7 @@ function buildFrontmatter(input: FrontmatterInput): SessionFrontmatter {
     startedAt: now.toISOString(),
     endedAt: null,
     exitReason: null,
+    limitResetsAt: null,
     contextTokens: null,
     contextCompacted: false,
     contextTokensError: null,

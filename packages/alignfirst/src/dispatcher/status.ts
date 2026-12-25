@@ -1,25 +1,37 @@
 import { currentSessionPath } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
+import { formatLocalTimestamp } from "../format.js";
 import { liveLockHolder } from "../pid-lock.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import {
   addEvent,
+  type AttemptKind,
+  type AttemptResult,
   type EndReason,
   type EventKind,
   type EventRow,
   findLastSession,
+  hastenWait,
   listDeliveredMessages,
   listLatestLoopRuns,
+  listOpenWaits,
   listPendingEvents,
   listRunsInPhase,
   type RunOutcome,
   type RunPhase,
   type RunRow,
   type SessionRow,
+  type WaitCause,
+  type WaitWithAttempts,
 } from "./dispatcher-store.js";
+import { findSessionLog } from "./session-log.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
+import { describeHold, describeWait, isHeldBack, runTarget, type WaitState } from "./turn-wait.js";
+
+/** The attempts of a wait that the text of the status lists. */
+const SHOWN_ATTEMPTS = 5;
 
 /** The document of `dispatcher status --json`. Each date is an ISO text there. */
 export interface DispatcherStatus {
@@ -29,6 +41,8 @@ export interface DispatcherStatus {
   supervisorPid: number | null;
   /** The open session, else the last one; null before the first turn. */
   session: SessionStatus | null;
+  /** The open waits: the retry of a failed turn, and one for each usage limit. */
+  waits: WaitStatus[];
   /** The latest run of each ticket of the loop. */
   tickets: RunStatus[];
   queuedRuns: RunStatus[];
@@ -48,13 +62,42 @@ export interface SessionStatus {
   endReason: EndReason | null;
   startedAt: Date;
   endedAt: Date | null;
+  /** The path of its log; null without one. */
+  log: string | null;
+}
+
+/** A wait as the supervisor recorded it. */
+export interface WaitStatus {
+  cause: WaitCause;
+  /** The failure that opened the wait. */
+  reason: string;
+  /** What a usage limit refuses. Null for the built-in profile, and for the retry of a turn. */
+  profile: string | null;
+  /** Null for the default model, and for the retry of a turn. */
+  model: string | null;
+  startedAt: Date;
+  /** The reset of the usage limit that the harness last announced. */
+  resetsAt: Date | null;
+  /** Null when none is planned: an attempt runs, or no supervisor runs. */
+  nextAttemptAt: Date | null;
+  /** Oldest first. */
+  attempts: AttemptStatus[];
+}
+
+export interface AttemptStatus {
+  kind: AttemptKind;
+  result: AttemptResult;
+  /** Null for an attempt that passed. */
+  reason: string | null;
+  attemptedAt: Date;
 }
 
 export interface RunStatus {
   id: number;
   ticket: string;
-  /** The session of the assistant; null for a new assistant until its run ends. */
+  /** The session of the assistant; null for a new assistant until its run ends or is held. */
   sessionId: string | null;
+  /** The dispatcher queued a resume. */
   resumed: boolean;
   /** The run options as given, null when absent. */
   profile: string | null;
@@ -62,6 +105,11 @@ export interface RunStatus {
   effort: string | null;
   meta: string | null;
   phase: RunPhase;
+  /** Queued, and held until the usage limit of its profile and model is lifted. */
+  held: boolean;
+  /** What the run gets, given or not; null for the built-in profile and the default model. */
+  resolvedProfile: string | null;
+  resolvedModel: string | null;
   outcome: RunOutcome | null;
   sessionFile: string | null;
 }
@@ -75,20 +123,29 @@ export interface EventStatus {
 
 export async function showStatus(ctx: CommandContext, json: boolean): Promise<void> {
   const status = await withStoreDatabase(ctx.home, (database) => readStatus(ctx, database));
-  ctx.stdout.write(json ? `${JSON.stringify(status, undefined, 2)}\n` : renderStatus(status));
+  ctx.stdout.write(
+    json ? `${JSON.stringify(status, undefined, 2)}\n` : renderStatus(status, ctx.form),
+  );
 }
 
 function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherStatus {
   const { id, startPath } = requireDispatcher(ctx, database);
   const session = findLastSession(database, id);
+  const pid = supervisorPid(ctx, id);
+  const waits = listOpenWaits(database, id).flatMap((wait) =>
+    pid === undefined ? withoutSupervisor(wait) : wait,
+  );
+  const toStatus = (run: RunRow) =>
+    toRunStatus(run, run.phase === "queued" && isHeldBack(waits, runTarget(run)));
   return {
     id,
     startPath,
-    supervisorPid: supervisorPid(ctx, id) ?? null,
-    session: session === undefined ? null : toSessionStatus(session),
-    tickets: listLatestLoopRuns(database, id).map(toRunStatus),
-    queuedRuns: listRunsInPhase(database, id, "queued").map(toRunStatus),
-    runningRuns: listRunsInPhase(database, id, "running").map(toRunStatus),
+    supervisorPid: pid ?? null,
+    session: session === undefined ? null : toSessionStatus(ctx, session),
+    waits: waits.map(toWaitStatus),
+    tickets: listLatestLoopRuns(database, id).map(toStatus),
+    queuedRuns: listRunsInPhase(database, id, "queued").map(toStatus),
+    runningRuns: listRunsInPhase(database, id, "running").map(toStatus),
     pendingEvents: listPendingEvents(database, id).map(toEventStatus),
     messages: listDeliveredMessages(database, id).map(toEventStatus),
   };
@@ -98,7 +155,30 @@ function supervisorPid(ctx: CommandContext, dispatcherId: string): number | unde
   return liveLockHolder(dispatcherLockPath(ctx.home, dispatcherId))?.pid;
 }
 
-function toSessionStatus(session: SessionRow): SessionStatus {
+// A supervisor that was killed left its waits as they were. The retries of a turn ended with it.
+function withoutSupervisor(wait: WaitWithAttempts): WaitWithAttempts[] {
+  return wait.cause === "failed_turn" ? [] : [{ ...wait, nextAttemptAt: undefined }];
+}
+
+function toWaitStatus(wait: WaitWithAttempts): WaitStatus {
+  return {
+    cause: wait.cause,
+    reason: wait.reason,
+    profile: wait.profile ?? null,
+    model: wait.model ?? null,
+    startedAt: wait.startedAt,
+    resetsAt: wait.resetsAt ?? null,
+    nextAttemptAt: wait.nextAttemptAt ?? null,
+    attempts: wait.attempts.map(({ kind, result, reason, attemptedAt }) => ({
+      kind,
+      result,
+      reason: reason ?? null,
+      attemptedAt,
+    })),
+  };
+}
+
+function toSessionStatus({ home }: CommandContext, session: SessionRow): SessionStatus {
   return {
     id: session.id,
     sessionId: session.sessionId ?? null,
@@ -108,10 +188,11 @@ function toSessionStatus(session: SessionRow): SessionStatus {
     endReason: session.endReason ?? null,
     startedAt: session.startedAt,
     endedAt: session.endedAt ?? null,
+    log: findSessionLog(home, session) ?? null,
   };
 }
 
-function toRunStatus(run: RunRow): RunStatus {
+function toRunStatus(run: RunRow, held: boolean): RunStatus {
   return {
     id: run.id,
     ticket: run.ticket,
@@ -122,6 +203,9 @@ function toRunStatus(run: RunRow): RunStatus {
     effort: run.effort ?? null,
     meta: run.meta ?? null,
     phase: run.phase,
+    held,
+    resolvedProfile: run.resolvedProfile ?? null,
+    resolvedModel: run.resolvedModel ?? null,
     outcome: run.outcome ?? null,
     sessionFile: run.sessionFile === undefined ? null : currentSessionPath(run.sessionFile),
   };
@@ -131,14 +215,17 @@ function toEventStatus({ id, kind, body, createdAt }: EventRow): EventStatus {
   return { id, kind, body, createdAt };
 }
 
-function renderStatus(status: DispatcherStatus): string {
+function renderStatus(status: DispatcherStatus, form: string): string {
   const { id, startPath, supervisorPid: pid, session, messages } = status;
+  const unplanned = pid === null ? `at the next \`${form} dispatcher run\`` : "due";
   const lines = [
     `Dispatcher ${id} of ${startPath}`,
     pid === null ? "Supervisor: not running" : `Supervisor: running, pid ${pid}`,
     `Session: ${session === null ? "none" : describeSession(session)}`,
+    `Log: ${session?.log ?? "none"}`,
+    ...status.waits.flatMap((wait) => renderWait(wait, unplanned)),
     ...section("Tickets", status.tickets.map(describeTicket)),
-    ...section("Queued runs", status.queuedRuns.map(describeRun)),
+    ...section("Queued runs", status.queuedRuns.map(describeQueuedRun)),
     ...section("Running runs", status.runningRuns.map(describeRun)),
     ...section("Pending events", status.pendingEvents.map(describeEvent)),
     `Messages received in this loop:${messages.length === 0 ? " none" : ""}`,
@@ -161,8 +248,44 @@ function describeSession(session: SessionStatus): string {
   ].join(", ");
 }
 
+function renderWait(wait: WaitStatus, unplanned: string): string[] {
+  const { reason, attempts } = wait;
+  const shown = attempts.slice(-SHOWN_ATTEMPTS);
+  const title =
+    shown.length < attempts.length
+      ? `Attempts of the wait, the last ${shown.length} of ${attempts.length}`
+      : "Attempts of the wait";
+  return [
+    `Wait: ${describeWait(toWaitState(wait), unplanned)}, after ${reason}`,
+    ...section(title, shown.map(describeAttempt)),
+  ];
+}
+
+function toWaitState(wait: WaitStatus): WaitState {
+  return {
+    ...wait,
+    profile: wait.profile ?? undefined,
+    model: wait.model ?? undefined,
+    resetsAt: wait.resetsAt ?? undefined,
+    nextAttemptAt: wait.nextAttemptAt ?? undefined,
+  };
+}
+
+function describeAttempt({ kind, result, reason, attemptedAt }: AttemptStatus): string {
+  const outcome = `${formatLocalTimestamp(attemptedAt, "second")} ${kind} ${result}`;
+  return reason === null ? outcome : `${outcome}, ${reason}`;
+}
+
 function describeTicket(run: RunStatus): string {
   return `${run.ticket}: ${run.outcome ?? run.phase}, ${describeSessionOf(run)}`;
+}
+
+function describeQueuedRun(run: RunStatus): string {
+  const target = {
+    profile: run.resolvedProfile ?? undefined,
+    model: run.resolvedModel ?? undefined,
+  };
+  return run.held ? `${describeRun(run)}, ${describeHold(target)}` : describeRun(run);
 }
 
 function describeRun(run: RunStatus): string {
@@ -201,6 +324,9 @@ export async function sendMessage(ctx: CommandContext, message: string): Promise
       ctx.stdout.write(
         `No supervisor runs: the message waits for the next \`${ctx.form} dispatcher run\`.\n`,
       );
+      return;
     }
+    // The message may tell that the cause of a wait is repaired.
+    hastenWait(database, id, new Date(Date.now()));
   });
 }
