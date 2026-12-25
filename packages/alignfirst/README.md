@@ -133,9 +133,9 @@ It claims a ticket before its assistant starts, and moves it to review once the 
 
 Start it in the project with `alignfirst dispatcher run --message "<your request>"`, which supervises it in the foreground. Without a message, its scope is the tracker. In a terminal, outside any coding agent, add `--profile <name>`: the profile of `~/.alignfirst/settings.json` that the dispatcher runs on. The dispatcher and its assistants run on any coding agent but Codex. The project needs a `dispatcher` section in its `alignfirst.json`: see `alignfirst setup guide assistant-project`.
 
-The run ends when its scope is done, or when you stop it with `alignfirst dispatcher stop`. The next `dispatcher run` continues a stopped one. Meanwhile, `alignfirst dispatcher status` shows its tickets and its assistants, and `alignfirst dispatcher send` gives it a message.
+While it runs, `alignfirst dispatcher status` shows its tickets and its assistants, and `alignfirst dispatcher send` gives it a message. The run retries a failed turn, and waits out a usage limit: the dispatcher and its assistants restart by themselves once the limit is lifted.
 
-It retries a failed turn, and waits out a usage limit: the dispatcher and its assistants restart by themselves once the limit is lifted. A closed terminal stops it, even under `nohup`, so a long run belongs in a service, such as a systemd unit with `--profile`, or in `tmux`.
+The run ends when its scope is done, or when you stop it with `alignfirst dispatcher stop`. A closed terminal stops it too, even under `nohup`, so a long run belongs in a service, such as a systemd unit with `--profile`, or in `tmux`. The next `dispatcher run` continues a stopped one.
 
 ## Set up a project (with your agent)
 
