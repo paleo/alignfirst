@@ -99,7 +99,7 @@ export interface AgentProtocolState {
   protocolComplete: boolean;
   protocolFailed: boolean;
   authEvidence: boolean;
-  // The harness reported, as data, that a usage limit refuses the account.
+  // The adapter recognized that a usage limit refuses the account.
   usageLimit?: UsageLimit;
   // Context-window occupancy reported by the newest model response seen so far. Each adapter
   // overwrites it, so the last write is the run's final context size.

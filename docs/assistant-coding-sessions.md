@@ -58,7 +58,7 @@ The CLI creates a missing companion before the spawn ([Companion Directories](co
 Some variables of the caller pass through on purpose:
 
 - `TRACEPARENT` and `TRACESTATE` nest the child's trace under the assistant's tool call that launched it.
-- Host-app identity variables, such as Paseo's `PASEO_AGENT_ID`, `PASEO_WORKSPACE_ID` and `PASEO_AGENT_CWD`, stay because the child gets no identity in the host app: it acts there as the assistant's hands. Under Paseo, `paseo run` from the child runs in the assistant's workspace, `paseo send` is signed as the assistant, and `schedule --target self` reaches the assistant, which outlives the child.
+- Host-app identity variables, such as Paseo's `PASEO_AGENT_ID`, `PASEO_WORKSPACE_ID` and `PASEO_AGENT_CWD`, stay because the child gets no identity in the host app: it acts there as the assistant's hands. Under Paseo, `paseo run` from the child runs in the assistant's workspace, and `paseo send` is signed as the assistant. `schedule --target self` reaches the assistant, which outlives the child.
 - `OPENCLAW_SHELL` stays, because OpenClaw's own CLI relies on it. An agent launched from OpenClaw inherits it, so the resolution of the assistant's harness detects a coding agent first.
 
 ## The Session File
@@ -105,19 +105,24 @@ The text gives the login command of the profile, which reproduces what selects t
 
 ## Usage Limit
 
-A failed run that a usage limit of the account refused seals with `exitReason: usage_limit`, and exits with code `1` like any other failure. The dispatcher supervisor [waits it out](dispatcher-waits.md#usage-limit). Either of two pieces of evidence gives it (`findUsageLimit`, `code/run-agent.ts`):
+A failed run that a usage limit of the account refused seals with `exitReason: usage_limit`, and exits with code `1` like any other failure. The dispatcher supervisor [waits it out](dispatcher-waits.md#usage-limit). `findUsageLimit` (`code/run-agent.ts`) reads the evidence:
 
 | Evidence | Harness | Verified by |
 | --- | --- | --- |
-| A `rate_limit_event` of the stream with the status `rejected`. Its `resetsAt` becomes `limitResetsAt` in the record. | Claude Code | One refused run of Claude Code 2.1.358, at its 5-hour limit: the event had the status `rejected`, and the record got the exit reason and the reset. |
-| The wording of the error, "You've hit your … limit" (`code/usage-limit.ts`) | Any | Refused runs of Claude Code. The wordings of Codex 0.180.0, Grok Build 2.0.25 and Antigravity 1.6.4 were read in their binaries, and none was seen in a refused run. Pi relays the error of its provider, which no wording covers. |
+| A `rate_limit_event` with the status `rejected` | Claude Code | One run refused at the 5-hour limit of Claude Code 2.1.358. |
+| The error of a ChatGPT limit, with either login (`code/pi-agent.ts`) | Pi | The source of Pi 1.11.0, and a run of it against a local stub. No real refusal was observed. |
+| The wording "You've hit your … limit" (`code/usage-limit.ts`) | Any | Refused runs of Claude Code. The binaries alone for Codex 0.180.0, Grok Build 2.0.25 and Antigravity 1.6.4. The source alone for Pi, whose limit of a ChatGPT workspace has this wording. |
 
-A limit that neither evidence gives ends as a plain `error`. The same wording matches a spend cap, which has no reset: the supervisor then waits until someone raises the cap. Only the event gives the reset time as data.
+Any other limit ends as a plain `error`. The wording also matches a spend cap, which has no reset: the supervisor then waits until someone raises the cap.
 
-Two cases of Claude Code were read in its binary and are not verified:
+The event gives the reset time. Pi gives it only for its Codex login over the `sse` transport, which is not the default.
 
-- **Extra usage.** The event carries `isUsingOverage`, which the adapter ignores. If its status stays `rejected` while requests pass on extra usage, any failure of such a run seals as `usage_limit`. The dispatcher supervisor [doubts](dispatcher-waits.md#doubted-limit) a limit that keeps coming back.
-- **Two wordings.** "You're out of extra usage" and "Usage limit reached" escape the pattern.
+Pi keeps the text of a refusal, without its code. The adapter leaves out the ambiguous ones, such as the `rate_limit_error` of Anthropic.
+
+Two cases of Claude Code remain open:
+
+- **Extra usage.** The adapter ignores the field `isUsingOverage` of the event. If the status stays `rejected` while requests pass on that usage, any failure seals as `usage_limit`, until the supervisor [doubts](dispatcher-waits.md#doubted-limit) it.
+- **Two wordings.** "You're out of extra usage" and "Usage limit reached" escape the pattern. Public reports of Pi users show that the Anthropic API sends the first. The second was read in the binary.
 
 ## Coding Agents
 
