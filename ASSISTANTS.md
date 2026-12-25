@@ -18,13 +18,6 @@ npx -y alignfirst workspace setup
 
 Setup installs dependencies and builds through the recipe's finalize steps. Run `npx -y alignfirst workspace --guide` for lifecycle procedures. Use `workspace remove` to clean up and delete a linked worktree while preserving its branch; `workspace teardown` cleans up while keeping the worktree.
 
-## Conventions
-
-- _Ticket ID_: numeric.
-- _Branch naming_: `<ticket-id>/<1-3-words>` (e.g. `123/my-feature`).
-- _Commit messages_: conventional commits, e.g. `feat: add new feature`. Do not mention the ticket ID.
-- _Default branch_: `main`.
-
 ## Everyday commands
 
 Run the complete `npm run build` from the repository root before checks. Integration tests, including filtered files, use those artifacts and never rebuild. Their preflight checks required files only; rebuild after source changes.
