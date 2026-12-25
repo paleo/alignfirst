@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { makeTempDir, runMain } from "../helpers.js";
-import { installFakeCli, type Responses } from "./fake-cli.js";
+import { installFakeCli, type Responses, STALLED } from "./fake-cli.js";
 
-// Fixtures shaped as the outputs of gh 2.106.1, glab 1.133.0, the GitLab REST API and Linearis
-// 2026.8.0, checked against the real CLIs.
+// Fixtures shaped as the outputs of gh 2.106.1, glab 1.133.0, the GitLab REST and GraphQL APIs and
+// Linearis 2026.8.0, checked against the real CLIs.
 
 const GH_ISSUE = "issue view 12 --json state,stateReason,title,body,labels,assignees,comments";
 const GH_PR =
@@ -16,6 +16,15 @@ const GH_LIST = "issue list --label bug --json number,title --limit 101";
 const GL_MR = "api projects/:fullpath/merge_requests/5";
 const GL_ISSUE = "api projects/group%2Fproject/issues/3";
 const NOTES = "/notes?sort=desc&per_page=100";
+const GL_THREADS = "api graphql -f query";
+const GL_ISSUE_3 = {
+  iid: 3,
+  state: "opened",
+  title: "Crash",
+  description: null,
+  labels: [],
+  assignees: [],
+};
 const GL_JOBS = "api projects/:fullpath/pipelines/90/jobs?per_page=100";
 const GL_LIST = "issue list --assignee @me --output json --per-page 100";
 const GL_GROUP_LIST = "issue list --group group --output json --per-page 100";
@@ -194,6 +203,59 @@ describe("source mapping", () => {
     ]);
   });
 
+  it("names the thread of a GitLab reply written in the second of the last comment", async () => {
+    const root = glNote(8, "2026-12-02T11:00:00.660Z", "bob");
+    const events = await addThenNext(
+      "glab",
+      { [GL_ISSUE]: GL_ISSUE_3, [`${GL_ISSUE}${NOTES}`]: [root] },
+      {
+        [GL_ISSUE]: GL_ISSUE_3,
+        [`${GL_ISSUE}${NOTES}`]: [
+          glNote(11, "2026-12-02T14:00:00.000Z", "eve"),
+          glNote(10, "2026-12-02T13:00:00.000Z", "dan"),
+          glNote(9, "2026-12-02T11:00:00.900Z", "cid"),
+          root,
+        ],
+        // GraphQL does not find the note 11.
+        [GL_THREADS]: { data: { n9: glThread("d1", 8), n10: glThread("d2", 10), n11: null } },
+      },
+      ["gitlab", "issue", "3", "--repo", "group/project"],
+    );
+    expect(events).toEqual([
+      event("gitlab-issue-3", "reply", "by cid in thread d1"),
+      event("gitlab-issue-3", "comment", "by dan"),
+      event("gitlab-issue-3", "comment", "by eve"),
+    ]);
+  });
+
+  it.each([
+    ["fails", {}],
+    ["stalls until the deadline", { [GL_THREADS]: STALLED }],
+  ])("reports a GitLab reply once, as a comment, when GraphQL %s", async (_, noThreads) => {
+    const root = glNote(8, "2026-12-02T11:00:00.660Z", "bob");
+    const reply = glNote(9, "2026-12-02T12:00:00.500Z", "cid");
+    const before = { [GL_ISSUE]: GL_ISSUE_3, [`${GL_ISSUE}${NOTES}`]: [root] };
+    const fake = installFakeCli(base, "glab", before);
+    const options = { cwd: base, home, env: { PATH: fake.path } };
+    const add = ["gitlab", "issue", "3", "--repo", "group/project"];
+    const next = ["watch", "next", "--owner", "o", "--json", "--timeout", "2s"];
+    expect((await runMain(["watch", "add", "--owner", "o", ...add], options)).code).toBe(0);
+
+    fake.respond({ ...before, [`${GL_ISSUE}${NOTES}`]: [reply, root], ...noThreads });
+    const first = await runMain(next, options);
+    expect(JSON.parse(first.stdout)).toEqual([event("gitlab-issue-3", "comment", "by cid")]);
+
+    fake.respond({
+      ...before,
+      [`${GL_ISSUE}${NOTES}`]: [glNote(10, "2026-12-02T13:00:00.000Z", "dan"), reply, root],
+      [GL_THREADS]: { data: { n10: glThread("d1", 8) } },
+    });
+    const second = await runMain(next, options);
+    expect(JSON.parse(second.stdout)).toEqual([
+      event("gitlab-issue-3", "reply", "by dan in thread d1"),
+    ]);
+  });
+
   it("maps a GitLab issue list", async () => {
     const events = await addThenNext(
       "glab",
@@ -351,6 +413,20 @@ async function addThenNext(
 
 function event(watch: string, type: string, summaryPart: string) {
   return { watch, type, summary: expect.stringContaining(summaryPart), at: expect.any(String) };
+}
+
+function glNote(id: number, createdAt: string, username: string) {
+  return { id, system: false, created_at: createdAt, author: { username } };
+}
+
+// What GraphQL gives for a note of the discussion that starts with the note `root`.
+function glThread(discussion: string, root: number) {
+  return {
+    discussion: {
+      id: `gid://gitlab/Discussion/${discussion}`,
+      notes: { nodes: [{ id: `gid://gitlab/DiscussionNote/${root}` }] },
+    },
+  };
 }
 
 // An entry of `glab issue list --output json`, reduced to what the list reads.

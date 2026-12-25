@@ -1,4 +1,4 @@
-import type { Reading } from "../events.js";
+import type { Reading, Snapshot } from "../events.js";
 import type { WatchSource } from "../watch-store.js";
 import { GITHUB_RESERVED_FLAGS, readGitHub } from "./github.js";
 import { GITLAB_RESERVED_FLAGS, readGitLab } from "./gitlab.js";
@@ -13,17 +13,19 @@ export const RESERVED_FILTER_FLAGS = {
   linear: LINEAR_RESERVED_FLAGS,
 };
 
-// Polls the source once, from `dir`. A failed poll throws.
+// Polls the source once, from `dir`. A failed poll throws. `previous` is the snapshot of the last
+// poll, absent at the first one.
 export async function readSource(
   source: WatchSource,
   dir: string,
   context: PollContext,
+  previous?: Snapshot,
 ): Promise<Reading> {
   switch (source.kind) {
     case "github":
       return readGitHub(source, dir, context);
     case "gitlab":
-      return readGitLab(source, dir, context);
+      return readGitLab(source, dir, context, previous);
     case "linear":
       return readLinear(source, dir, context);
     case "command":
