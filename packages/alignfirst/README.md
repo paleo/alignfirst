@@ -11,10 +11,10 @@ Supported systems: Linux and macOS, and Windows through WSL.
 1. Install the CLI and the [agent skill commands](#agent-skill-commands):
 
    ```sh
-   npx -y alignfirst install --with-skills
+   npx -y alignfirst install --with-command-skills
    ```
 
-   Or install with Bun: `bunx --bun alignfirst install --with-skills`.
+   Or install with Bun: `bunx --bun alignfirst install --with-command-skills`.
 
 2. Restart your coding agent, then ask it in your project:
 
@@ -43,15 +43,15 @@ A pin covers the AlignFirst Assistant too: it runs through the same CLI.
 
 ## Agent skill commands
 
-Eleven agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity and Grok Build. They call the installed CLI, and `alignfirst install --with-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
+Ten agent skill stubs expose the CLI as commands in Claude Code, Codex, Pi, Antigravity and Grok Build. They call the installed CLI, and `alignfirst install --with-command-skills` installs them globally, in `~/.agents/skills/` with a link in each Claude directory. To manage them:
 
 ```sh
-alignfirst skills install                  # install the eleven commands, and update the installed skills
+alignfirst skills install                  # install the ten commands, and update the installed skills
 alignfirst skills update                   # update the installed skills, offline
 alignfirst skills remove --skill <name>    # or --all
 ```
 
-To add an optional skill, name it: `alignfirst skills install --skill alignfirst`. Add `--commands` to install the eleven commands in the same call.
+To add an optional skill, name it: `alignfirst skills install --skill alignfirst`. Add `--commands` to install the ten commands in the same call.
 
 ### The `npx` variant
 
@@ -63,8 +63,7 @@ npx skills add https://github.com/paleo/alignfirst/tree/main/skills-variants/npx
   --yes --agent universal --agent claude-code \
   --global --skill alspec --skill alplan --skill al --skill almerge \
   --skill alreview --skill aldescription --skill alcatchup \
-  --skill alcatchupaad --skill alcatchupspec --skill alassistant \
-  --skill aldispatcher
+  --skill alcatchupaad --skill alcatchupspec --skill alassistant
 ```
 
 ## Protocols
@@ -91,7 +90,7 @@ AlignFirst stores the work files of a ticket, such as specifications, plans and 
 
 Autonomous software development. You say what you want; the assistant drives the coding agents and brings you the decisions. See the [product page](https://alignfirst.paroi.tech/assistant) for an overview.
 
-The `assistant`, `code`, `project` and `watch` commands of the CLI serve the assistant: it runs them, you never do. The model memory of `code models` needs Node.js 22.13 or later, or Bun.
+The `assistant`, `code`, `feedback`, `project` and `watch` commands of the CLI serve the assistant: it runs them for you. The assistant store, `~/.alignfirst/assistant.store.sqlite`, keeps the model lists, the quota readings, the feedback and the state of the dispatchers. It needs Node.js 22.13 or later, or Bun.
 
 ### In a Coding Agent
 
@@ -100,8 +99,6 @@ A Claude Code, Codex, Pi, Antigravity or Grok Build session becomes the assistan
 > Run `alignfirst setup guide coding-agent-assistant` and prepare this project for the AlignFirst Assistant.
 
 Invoke `/alassistant` in Claude Code, Antigravity or Grok Build, `$alassistant` in Codex, or `/skill:alassistant` in Pi.
-
-To have several tickets worked on at once, invoke `aldispatcher` the same way and name the tickets: the session becomes a dispatcher.
 
 ### As an OpenClaw Bot
 
@@ -128,7 +125,17 @@ A session started on a ticket branch works on that ticket in place. Started on `
 
 The assistant waits on a ticket, a pull request or its CI through a watch, which wakes it when something changes.
 
-In a coding agent, a session can also act as a dispatcher. Ask it to dispatch a list of tickets, the children of an epic or the ready tickets of the tracker: it starts one assistant per ticket, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation. The dispatcher asks you on the ticket board, requests a spec for a ticket that leaves a decision open, and can dispatch tickets of several projects from the repository where it starts.
+### The Dispatcher
+
+A dispatcher works and communicates through a tracker, such as Linear, GitHub issues or GitLab issues. It delegates the tickets to assistants. The dispatcher is a special, non-interactive assistant, started by the `alignfirst` CLI.
+
+In your project, ask your agent:
+
+```text
+Run `alignfirst setup guide`. Help me configure a dispatcher, and explain how I can run it.
+```
+
+Then, in the project, `alignfirst dispatcher run` starts it, `alignfirst dispatcher status` shows its state, `alignfirst dispatcher send` gives it a message and `alignfirst dispatcher stop` stops it.
 
 ## Set up a project (with your agent)
 
@@ -185,11 +192,17 @@ alignfirst doctor
 - `watch` — Wait for a change on an issue, an issue list, a PR/MR or the output of a command.
 - `assistant guide` — Print the AlignFirst Assistant's entry guide, or the guide of a topic.
 - `assistant context` — Print the project conventions, the workspace guidance and the project's assistant instructions.
-- `assistant new` — Start a non-interactive assistant: nobody answers during its run, and its final message is its report. `--dispatcher` starts it as a dispatcher.
+- `assistant new` — Start a non-interactive assistant: nobody answers during its run, and its final message is its report.
 - `assistant resume` — Continue a non-interactive assistant with a new message.
 - `assistant status` — Read the durable record of an assistant run.
 - `assistant tree` — Show the running assistants that a session started, with their agents, watches and approximate memory.
+- `dispatcher run` — Supervise the dispatcher of the project: it hands tickets to assistants and tracks them. A next run continues an interrupted one.
+- `dispatcher stop` — Stop the dispatcher with its assistants.
+- `dispatcher status` — Show the dispatcher's session, tickets, assistants and pending events.
+- `dispatcher send` — Send a message to the dispatcher.
+- `dispatcher stats` — Print the tickets, the turns and the resumes of each dispatcher session.
 - `code` — Start, resume and track the coding-agent sessions the assistant delegates to; report quotas and models.
+- `feedback` — Record what surprised the assistants in AlignFirst, a project's setup or the machine, and list, escalate or dismiss it.
 - `project` — List the host's projects and report their status, issues and ports.
 
 Run `alignfirst --help` for command usage or `alignfirst guide` to choose a protocol. `alignfirst guide <protocol>` prints the selected protocol followed by the ticket directory and work file rules. Add `--protocol-only` when those rules are already in context.

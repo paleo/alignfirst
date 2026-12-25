@@ -1,6 +1,6 @@
 # AlignFirst Protocols
 
-When the user names AlignFirst with one of these protocols, or uses a protocol alias, run `{{CMD}} guide <protocol>` and follow it. Do not reload a guide already in context. Each guide includes the ticket directory and work file rules; use `--protocol-only` when those rules are already in context.
+When the user names AlignFirst with one of these protocols, or uses a protocol alias, run `{{CMD}} guide <protocol>` and follow it. Do not reload a guide already in context. Run each guide command alone, whichever section names it: the output of a chained command may be truncated. Each guide includes the ticket directory and work file rules; use `--protocol-only` when those rules are already in context.
 
 Protocols and aliases:
 

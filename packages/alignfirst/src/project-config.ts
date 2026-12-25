@@ -14,6 +14,7 @@ import type {
   ProjectConfigFile,
   ResolvedProjectConfig,
 } from "./project-config-types.js";
+import { dropSpecGate } from "./spec-gate-setting.js";
 
 export const PROJECT_CONFIG_FAMILY = "alignfirst";
 const projectSchema: object = JSON.parse(
@@ -33,7 +34,8 @@ export function readProjectConfig(path: string): ProjectConfigFile {
 }
 
 export function validateProjectConfig(input: unknown, label: string): ProjectConfig {
-  const value = normalizeConfiguredGuideName(input, label);
+  // compat(spec-gate): remove in v1
+  const value = dropSpecGate(normalizeConfiguredGuideName(input, label), label);
   try {
     validateConfigSchema<ProjectConfig>(value, projectSchema, label);
   } catch (error) {

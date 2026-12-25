@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
 import { type ActivityRecord, listActivity } from "../activity.js";
-import { resolveCallerIdentity } from "../caller-identity.js";
+import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
 import type { CommandContext } from "../context.js";
 import { listWatches } from "../watch/watch-store.js";
 
@@ -116,16 +116,12 @@ export function buildAssistantTrees(input: TreeInput): TreeRoot[] {
 function topLevelOwners(activity: ActivityRecord[]): (string | null)[] {
   const assistants = new Set(
     activity.flatMap(({ kind, assistantId }) =>
-      kind === "assistant" && assistantId !== null ? [assistantKey(assistantId)] : [],
+      kind === "assistant" && assistantId !== null ? [assistantIdentityKey(assistantId)] : [],
     ),
   );
   const owners = new Set(activity.map(({ owner }) => owner));
   const named = [...owners].filter((owner) => owner !== null && !assistants.has(owner)).sort();
   return owners.has(null) ? [...named, null] : named;
-}
-
-function assistantKey(assistantId: string): string {
-  return `assistant:${assistantId}`;
 }
 
 interface Owned {
@@ -156,7 +152,7 @@ function childAssistants(
   for (const record of input.activity) {
     if (record.kind !== "assistant" || record.owner !== owner || record.assistantId === null)
       continue;
-    const key = assistantKey(record.assistantId);
+    const key = assistantIdentityKey(record.assistantId);
     if (visited.has(key)) continue;
     visited.add(key);
     nodes.push({

@@ -5,12 +5,12 @@ import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage, isNodeError } from "../errors.js";
 import { isPlainObject } from "../json-shape.js";
-import { MANAGED_SKILLS } from "../skills.js";
+import { MANAGED_SKILLS, RETIRED_SKILLS } from "../skills.js";
 
 /** The global lock of `npx skills`. AlignFirst reads it, and never writes it. */
 export interface NpxSkillsLock {
   path: string;
-  /** The keys of its `skills` object that name a managed skill, whatever their source. */
+  /** The keys of its `skills` object that name a managed or a retired skill, whatever their source. */
   managedEntries: string[];
 }
 
@@ -20,7 +20,9 @@ export function readNpxSkillsLock(ctx: Pick<CommandContext, "home" | "env">): Np
   if (!isPlainObject(skills)) return { path, managedEntries: [] };
   return {
     path,
-    managedEntries: Object.keys(skills).filter((name) => MANAGED_SKILLS.includes(name)),
+    managedEntries: Object.keys(skills).filter(
+      (name) => MANAGED_SKILLS.includes(name) || RETIRED_SKILLS.includes(name),
+    ),
   };
 }
 

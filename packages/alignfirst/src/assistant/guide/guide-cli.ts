@@ -9,13 +9,17 @@ import {
 } from "../harness.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../harness-variables.js";
 import { CliError } from "../../cli-error.js";
-import { enabledCodingProfiles, resolveCodeConfig } from "../../code/code-config.js";
+import {
+  assistantProfileName,
+  enabledCodingProfiles,
+  resolveCodeConfig,
+} from "../../code/code-config.js";
 import { resolveEfforts } from "../../code/efforts.js";
 import { resolveModels } from "../../code/models.js";
 import { readConfigReport } from "../../commands/config.js";
 import type { CommandContext } from "../../context.js";
 import { PROTOCOLS } from "../../protocols.js";
-import { assistantSettingsOf, requireProjectRoot } from "../../settings.js";
+import { assertSettingValid, assistantSettingsOf, requireProjectRoot } from "../../settings.js";
 import { renderCodeGuide } from "./code-guide.js";
 import { renderGlobalInstructions } from "./global-instructions.js";
 import {
@@ -46,7 +50,8 @@ interface GuideArgs {
   help: boolean;
 }
 
-// The settings are read only by the renders that need them.
+// The settings are read only by the renders that need them: the entry guide, for the assistant's
+// profile, `code`, and those that name the projects root.
 export function runAssistantGuide(ctx: CommandContext, args: string[]): number {
   const guideArgs = parseGuideArgs(args);
   if (guideArgs.help) {
@@ -112,8 +117,7 @@ Playbook topics, by context:
   thread (openclaw, --channel slack|discord): ${PLAYBOOK_TOPICS.thread.join(", ")}
   app (openclaw, --channel app): ${PLAYBOOK_TOPICS.app.join(", ")}
   codingAgent: ${PLAYBOOK_TOPICS.codingAgent.join(", ")}
-  codingAgent, every session except a non-interactive assistant started without --dispatcher:
-    ${DISPATCHER_TOPIC}
+  codingAgent, for a dispatcher session or a caller outside any harness: ${DISPATCHER_TOPIC}
 `;
 }
 
@@ -135,7 +139,7 @@ function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: Command
   };
   if (topic === "project") return renderGuideTemplate("project.md", active, ctx.form);
   if (topic === undefined) {
-    if (channel === undefined) return renderEntryGuide(active, ctx);
+    if (channel === undefined) return renderEntryGuide(active, harness, ctx);
     return renderPlaybookTemplate(PLAYBOOK, active, ctx);
   }
   if (topic === "code") return renderCodeTopic(withCodeSurface(active), ctx, args.profile);
@@ -162,12 +166,17 @@ function assertChannelUse({ topic, channel }: GuideArgs, platform: Platform): vo
   }
 }
 
-// `ENTRY_TOPIC` is the entry topic of a non-interactive run, chosen from its role.
-function renderEntryGuide(active: ActiveBlocks, ctx: CommandContext): string {
+// `ENTRY_TOPIC` is the entry topic of a codingAgent session, chosen from its role.
+function renderEntryGuide(
+  active: ActiveBlocks,
+  harness: Harness | undefined,
+  ctx: CommandContext,
+): string {
   const entryGuide = renderPlaybookTemplate(PLAYBOOK_ENTRY, active, ctx, {
     ENTRY_TOPIC: active.dispatcher === true ? DISPATCHER_TOPIC : "working-session",
   });
-  const global = renderGlobalInstructions(ctx.home, active.platform);
+  const profile = assistantProfileName(assistantSettingsOf(ctx), harness, ctx.env);
+  const global = renderGlobalInstructions(ctx.home, active.platform, profile);
   return global === undefined ? entryGuide : `${entryGuide}\n\n${global}`;
 }
 
@@ -179,13 +188,14 @@ function withCodeSurface(active: ActiveBlocks): ActiveBlocks {
 
 function renderCodeTopic(active: ActiveBlocks, ctx: CommandContext, profile?: string): string {
   const settings = assistantSettingsOf(ctx);
+  assertSettingValid(settings, "code.quotaCheck");
   const report = readConfigReport(ctx);
   const code = resolveCodeConfig(settings, ctx.env, {
     project: report.assistant,
     explicit: profile,
   });
   return renderCodeGuide({
-    active,
+    active: { ...active, quotaCheck: settings.code.quotaCheck === true },
     form: ctx.form,
     harness: code.harness,
     models: resolveModels(code),

@@ -18,7 +18,8 @@ import {
   PiStartupDialogError,
   resolveModels,
 } from "../../src/code/models.js";
-import { createMemory, type Memory, memoryPath } from "../../src/memory/memory.js";
+import { storePath } from "../../src/store/database.js";
+import { createMemory, type Memory } from "../../src/store/memory.js";
 
 const CONTEXT = { cwd: "/project", env: { PATH: "/bin" } };
 const CODEX_PATTERN = "gpt-{latest}-sol";
@@ -432,7 +433,7 @@ printf '%s' '${GROK_MODELS}'
   }
 
   async function setAllUpdatedAt(updatedAt: string): Promise<void> {
-    const database = new DatabaseSync(memoryPath(home));
+    const database = new DatabaseSync(storePath(home));
     database.prepare("UPDATE store SET updated_at = ?").run(updatedAt);
     database.close();
   }

@@ -8,7 +8,7 @@ read_when:
 
 # Watch Architecture
 
-A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
+A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. The watches of a dispatcher are polled by [its supervisor](assistant-runs.md#the-dispatcher-supervisor) instead. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
 
 ## Source Structure
 
@@ -17,7 +17,7 @@ Paths are relative to `packages/alignfirst`.
 | Path | Responsibility |
 | --- | --- |
 | `src/watch/watch-cli.ts` | The `watch` group: arguments, owner, `add`, `list`, `remove`, `--guide`. |
-| `src/watch/watch-next.ts` | The `watch next` loop. |
+| `src/watch/watch-next.ts` | The `watch next` loop, and the round it shares with the dispatcher supervisor. |
 | `src/watch/watch-store.ts` | The records, and the lock path of `watch next`. |
 | `src/watch/events.ts` | The readings, the snapshots, and their comparison into events. |
 | `src/watch/judge.ts` | The judge of a command watch: its profile, its prompt, its verdict. |
@@ -42,7 +42,15 @@ A snapshot holds what the next comparison needs, never the full content of an is
 
 Any failure of the CLI, of its output or of the judge is a failed poll, which keeps the snapshot.
 
-A platform CLI runs from the directory where `watch add` ran, with the environment of `watch next`. The session that polls may have another active account than the one that added the watch. `--cli` therefore takes a launcher that pins the account or the workspace. The record holds the launcher's name, never a token.
+A platform CLI runs from the directory where `watch add` ran, with the environment of the process that polls. That process may have another active account than the session that added the watch. `--cli` therefore takes a launcher that pins the account or the workspace. The record holds the launcher's name, never a token.
+
+### Threads
+
+A comment that answers in a thread carries the ID of that thread, and yields `reply` in place of `comment`. The ID is the one that the platform takes to answer there: the root comment on Linear, the discussion on GitLab. A GitHub issue has no thread.
+
+The GitLab REST notes name no thread. When a poll reads new notes, compared with the snapshot, the source asks for their discussions in one GraphQL call, `glab api graphql`, by note ID. A note that is not the first of its discussion is a reply. The query needs GitLab 15.9 or later, and gitlab.com refuses it for more than about 40 notes.
+
+REST stays the only source of the notes, their IDs and their times. The GraphQL call runs after every REST call of the poll, for 5 seconds at most. When it fails or does not name a note, or when the deadline of `watch next` cuts it, the poll still succeeds and the reply yields `comment`.
 
 ## The Judge
 
@@ -81,7 +89,9 @@ flowchart TD
 
 Events stay pending until the output has accepted them. A call killed between the two writes, or whose output fails, leaves them in the records. The next call prints them in its first round.
 
-The `--timeout` deadline and a termination signal abort the running polls alike. They kill a source's process group and a judge's agent. An aborted poll writes nothing.
+The dispatcher supervisor holds the same lock and runs the same rounds, for as long as it lives. Its delivery differs: `takePendingEvents` passes the events to the assistant store, then clears them. They wait there for the next turn.
+
+The `--timeout` deadline and a termination signal abort the running polls alike. They kill a source's process group and a judge's agent. A poll whose reading they cut writes nothing.
 
 ## Records
 

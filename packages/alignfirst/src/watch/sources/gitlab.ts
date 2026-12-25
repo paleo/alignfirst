@@ -5,6 +5,7 @@ import {
   integerBetween,
   object,
   optional,
+  record,
   string,
 } from "../../json-shape.js";
 import type {
@@ -15,7 +16,9 @@ import type {
   PullRequestReading,
   PullRequestState,
   Review,
+  Snapshot,
 } from "../events.js";
+import { newComments } from "../events.js";
 import type { GitLabSource, ItemTarget } from "../watch-store.js";
 import { fullListError, ignoreOtherKeys, LIST_LIMIT, nullable } from "./platform-output.js";
 import { type PollContext, runJsonCli } from "./run-cli.js";
@@ -34,6 +37,7 @@ export const GITLAB_RESERVED_FLAGS = [
   "-R",
 ];
 
+const THREADS_TIMEOUT_MS = 5_000;
 // The platform computes the mergeability meanwhile.
 const UNSETTLED_MERGE_STATUSES = ["checking", "unchecked", "preparing"];
 const PASSED_JOB_STATUSES = ["success", "skipped", "manual"];
@@ -48,6 +52,11 @@ const notesShape = arrayOf(
     ignoreOtherKeys,
   ),
 );
+// A note that GraphQL does not find is null. A discussion comes with its first note.
+const threadedNote = object({
+  discussion: object({ id: string, notes: object({ nodes: arrayOf(object({ id: string })) }) }),
+});
+const threadsShape = object({ data: record(nullable(threadedNote)) }, ignoreOtherKeys);
 
 interface GlUser {
   username: string;
@@ -60,10 +69,11 @@ interface GlNote {
   author: GlUser;
 }
 
-export function readGitLab(
+export async function readGitLab(
   source: GitLabSource,
   dir: string,
   context: PollContext,
+  previous: Snapshot | undefined,
 ): Promise<IssueReading | PullRequestReading | ListReading> {
   const { target } = source;
   if (target.type === "issues") {
@@ -73,8 +83,16 @@ export function readGitLab(
   // `glab api` replaces `:fullpath` with the project of the directory's repository.
   const project = source.repo === undefined ? ":fullpath" : encodeURIComponent(source.repo);
   const api = { cli: source.cli, project, dir, context };
-  if (target.type === "mr") return readMergeRequest(target, api);
-  return readIssue(target, api);
+  const reading = await (target.type === "mr"
+    ? readMergeRequest(target, api)
+    : readIssue(target, api));
+  if (previous === undefined || !("lastCommentAt" in previous)) return reading;
+  // Last, so that GraphQL holds back no REST call.
+  const ids = newComments(reading.comments, previous).map((comment) => comment.id);
+  if (ids.length === 0) return reading;
+  const threads = await readThreads(api, ids);
+  const comments = reading.comments.map((item) => ({ ...item, thread: threads.get(item.id) }));
+  return { ...reading, comments };
 }
 
 interface GlListEntry {
@@ -277,4 +295,33 @@ function reviewsOf(approvals: GlApprovals, reviewers: GlReviewer[]): Review[] {
   }
   for (const approval of approvals.approved_by) verdicts.set(approval.user.username, "approved");
   return [...verdicts].map(([author, verdict]) => ({ author, verdict }));
+}
+
+// The discussion of each note that is a reply: the REST notes do not name it. Without an answer in
+// time, or when the poll is aborted meanwhile, the replies stay comments.
+async function readThreads(api: ApiTarget, noteIds: string[]): Promise<Map<string, string>> {
+  const threads = new Map<string, string>();
+  const fields = "discussion { id notes(first: 1) { nodes { id } } }";
+  const notes = noteIds.map((id) => `n${id}: note(id: "gid://gitlab/Note/${id}") { ${fields} }`);
+  try {
+    const { data } = await runJsonCli(
+      api.cli,
+      ["api", "graphql", "-f", `query={ ${notes.join(" ")} }`],
+      api.dir,
+      { ...api.context, timeoutMs: THREADS_TIMEOUT_MS },
+      threadsShape,
+    );
+    for (const id of noteIds) {
+      const discussion = data[`n${id}`]?.discussion;
+      const root = discussion?.notes.nodes[0];
+      if (!discussion || !root || lastSegment(root.id) === id) continue;
+      threads.set(id, lastSegment(discussion.id));
+    }
+  } catch {}
+  return threads;
+}
+
+// The REST ID in a global ID: `42` in `gid://gitlab/DiscussionNote/42`.
+function lastSegment(globalId: string): string {
+  return globalId.slice(globalId.lastIndexOf("/") + 1);
 }

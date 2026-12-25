@@ -76,10 +76,10 @@ export function servedPlaybookTopics(active: ActiveBlocks): readonly string[] {
   return servesDispatcherTopic(active) ? [...topics, DISPATCHER_TOPIC] : topics;
 }
 
-// Every codingAgent session, except a non-interactive assistant started without `--dispatcher`.
+// A dispatcher session, and a person or a script outside any harness who reads what it follows.
 function servesDispatcherTopic(active: ActiveBlocks): boolean {
   if (active.platform !== "codingAgent") return false;
-  return active.nonInteractive !== true || active.dispatcher === true;
+  return active.dispatcher === true || active.outsideHarness === true;
 }
 
 export function guideContextOf(active: ActiveBlocks): GuideContext {

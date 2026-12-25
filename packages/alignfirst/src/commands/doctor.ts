@@ -7,6 +7,7 @@ import { inspectPiJobs } from "../code/pi-jobs-check.js";
 import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
+import { countPendingFeedback } from "../feedback/feedback-store.js";
 import {
   describeLegacyRuntime,
   detectLegacyRuntime,
@@ -32,6 +33,7 @@ import {
   readableLayout,
   renderItemLocation,
 } from "../project-layout.js";
+import { storePath, withStoreDatabase } from "../store/database.js";
 import {
   type InspectionLine as DoctorLine,
   inspectGlobalSkills,
@@ -44,33 +46,38 @@ import {
   inspectInstructions,
 } from "../setup/instruction-status.js";
 
-export function runDoctor(ctx: CommandContext, args: string[]): number {
+export async function runDoctor(ctx: CommandContext, args: string[]): Promise<number> {
   const usage = `Usage: ${ctx.form} doctor\n`;
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
-  writeMachineChecks(ctx);
+  await writeMachineChecks(ctx);
   ctx.stdout.write("\n");
-  writeProjectChecks(ctx);
+  await writeProjectChecks(ctx);
   return 0;
 }
 
-function writeMachineChecks(ctx: CommandContext): void {
+async function writeMachineChecks(ctx: CommandContext): Promise<void> {
   ctx.stdout.write("# Machine\n");
-  writeSection(ctx, "CLI", () => inspectCli(ctx));
-  writeSection(ctx, "CLI version", () => inspectCliPins(ctx));
-  writeSection(ctx, "Settings", () => inspectSettings(ctx));
-  writeSection(ctx, "Companion registry", () => inspectCompanionRegistry(ctx));
-  writeSection(ctx, "Docmap", () => [
+  await writeSection(ctx, "CLI", () => inspectCli(ctx));
+  await writeSection(ctx, "CLI version", () => inspectCliPins(ctx));
+  await writeSection(ctx, "Settings", () => inspectSettings(ctx));
+  await writeSection(ctx, "Companion registry", () => inspectCompanionRegistry(ctx));
+  await writeSection(ctx, "Docmap", () => [
     { level: "ok", text: `embedded docmap ${readDocmapVersion()}` },
   ]);
-  writeSection(ctx, "Skills", () => inspectGlobalSkills(ctx));
-  writeSection(ctx, "Pi", () => inspectPiJobs(ctx));
-  writeSection(ctx, "Legacy names", () => inspectLegacyNames(ctx));
+  await writeSection(ctx, "Skills", () => inspectGlobalSkills(ctx));
+  await writeSection(ctx, "Pi", () => inspectPiJobs(ctx));
+  await writeSection(ctx, "Feedback", () => inspectFeedback(ctx));
+  await writeSection(ctx, "Legacy names", () => inspectLegacyNames(ctx));
 }
 
-function writeSection(ctx: CommandContext, section: string, inspect: () => DoctorLine[]): void {
+async function writeSection(
+  ctx: CommandContext,
+  section: string,
+  inspect: () => DoctorLine[] | Promise<DoctorLine[]>,
+): Promise<void> {
   let lines: DoctorLine[];
   try {
-    lines = inspect();
+    lines = await inspect();
   } catch (error) {
     lines = [{ level: "error", text: firstLine(errorMessage(error)) }];
   }
@@ -141,6 +148,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+async function inspectFeedback(ctx: CommandContext): Promise<DoctorLine[]> {
+  if (!existsSync(storePath(ctx.home))) return [];
+  const pending = await withStoreDatabase(ctx.home, countPendingFeedback);
+  if (pending === 0) return [];
+  return [{ level: "ok", text: `${pending} pending; list: ${ctx.form} feedback list` }];
+}
+
 // compat(aligndev): remove in v1
 function inspectLegacyNames(ctx: CommandContext): DoctorLine[] {
   return detectLegacyNames(ctx).map(
@@ -152,26 +166,26 @@ function inspectLegacyNames(ctx: CommandContext): DoctorLine[] {
 }
 
 /** Outside a Git repository, the `Git` section stands for every project check. */
-function writeProjectChecks(ctx: CommandContext): void {
+async function writeProjectChecks(ctx: CommandContext): Promise<void> {
   ctx.stdout.write("# Project\n");
   const missing = inspectMissingRepository(ctx, "project checks");
   if (missing !== undefined) {
-    writeSection(ctx, "Git", () => [missing]);
+    await writeSection(ctx, "Git", () => [missing]);
     return;
   }
-  writeSection(ctx, "Git", () => inspectGit(ctx));
-  writeSection(ctx, "alignfirst", () => inspectProjectConfig(ctx));
-  writeSection(ctx, "Workspace", () => inspectWorkspace(ctx));
-  writeSection(ctx, "Companion", () => inspectProjectCompanion(ctx));
-  writeSection(ctx, "Assistant", () => [
+  await writeSection(ctx, "Git", () => inspectGit(ctx));
+  await writeSection(ctx, "alignfirst", () => inspectProjectConfig(ctx));
+  await writeSection(ctx, "Workspace", () => inspectWorkspace(ctx));
+  await writeSection(ctx, "Companion", () => inspectProjectCompanion(ctx));
+  await writeSection(ctx, "Assistant", () => [
     {
       level: "ok",
       text: `profile ${layoutOf(ctx).assistant?.profile ?? "none"}`,
     },
   ]);
-  writeSection(ctx, "Instructions", () => inspectInstructionFiles(ctx));
-  writeSection(ctx, "Work files", () => inspectPlans(ctx));
-  writeSection(ctx, "Docmap", () => [
+  await writeSection(ctx, "Instructions", () => inspectInstructionFiles(ctx));
+  await writeSection(ctx, "Work files", () => inspectPlans(ctx));
+  await writeSection(ctx, "Docmap", () => [
     { level: "ok", text: `docs/ ${layoutOf(ctx).locations.docs.exists ? "present" : "none"}` },
   ]);
 }

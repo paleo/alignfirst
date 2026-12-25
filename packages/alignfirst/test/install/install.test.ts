@@ -20,7 +20,7 @@ import type { Input } from "../../src/context.js";
 import * as packageManager from "../../src/install/package-manager.js";
 import { releaseBin, releaseCli, type Store, storeOf } from "../../src/install/store.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
-import { DEFAULT_SKILLS } from "../../src/skills.js";
+import { COMMAND_SKILLS } from "../../src/skills.js";
 import {
   makeTempDir,
   NPX_ENV,
@@ -111,22 +111,22 @@ describe("install skills step", () => {
     { mode: "linked", flags: [], prompts: ["> Run `alignfirst setup guide`. What can I set up?"] },
     { mode: "unlinked", flags: ["--no-link"], prompts: [] },
   ])(
-    "installs the default skills and shows the setup prompt only when linked ($mode)",
+    "installs the command skills and shows the setup prompt only when linked ($mode)",
     async ({ flags, prompts }) => {
       writeStubRelease(packageVersion);
-      const result = await runMain(["install", "--with-skills", ...flags], {
+      const result = await runMain(["install", "--with-command-skills", ...flags], {
         cwd: home,
         home,
         env: { ...NPX_ENV, PATH: join(home, ".local", "bin") },
       });
       expect(result.code, result.stderr).toBe(0);
-      expect(installedSkills()).toEqual([...DEFAULT_SKILLS].sort());
+      expect(installedSkills()).toEqual([...COMMAND_SKILLS].sort());
       const guideLines = result.stdout.split("\n").filter((line) => line.includes("setup guide`"));
       expect(guideLines).toEqual(prompts);
     },
   );
 
-  it("adds no skill and leaves an installed one unchanged without --with-skills", async () => {
+  it("adds no skill and leaves an installed one unchanged without --with-command-skills", async () => {
     writeStubRelease(packageVersion);
     const skill = join(home, ".agents", "skills", "alspec");
     mkdirSync(skill, { recursive: true });
@@ -138,13 +138,33 @@ describe("install skills step", () => {
   });
 
   it.each([
+    { installed: "no skill", names: [], suggestions: 1 },
+    { installed: "alassistant alone", names: ["alassistant"], suggestions: 0 },
+  ])("gives $suggestions skill install command with $installed", async ({ names, suggestions }) => {
+    writeStubRelease(packageVersion);
+    for (const name of names) {
+      const skill = join(home, ".agents", "skills", name);
+      mkdirSync(skill, { recursive: true });
+      writeFileSync(join(skill, "SKILL.md"), "installed\n");
+    }
+    const result = await install(["--no-link"]);
+    expect(result.code, result.stderr).toBe(0);
+    const lines = result.stdout.split("\n");
+    expect(lines.filter((line) => line.includes("skills install"))).toHaveLength(suggestions);
+  });
+
+  it.each([
     { mode: "plain install", flags: [], installOptions: "--skill alignfirst" },
     {
-      mode: "--with-skills",
-      flags: ["--with-skills"],
+      mode: "--with-command-skills",
+      flags: ["--with-command-skills"],
       installOptions: "--commands --skill alignfirst",
     },
-    { mode: "--with-skills under an older pin", flags: ["--with-skills"], pin: "0.30.0" },
+    {
+      mode: "--with-command-skills under an older pin",
+      flags: ["--with-command-skills"],
+      pin: "0.30.0",
+    },
   ])(
     "leaves the conflict untouched and advises migration unless another release is pinned on $mode",
     async ({ flags, installOptions, pin }) => {
@@ -190,7 +210,7 @@ describe("an older release under a newer default release", () => {
 
   it.each([
     { args: ["install", "--no-link"], code: 0 },
-    { args: ["install", "--no-link", "--with-skills"], code: 0 },
+    { args: ["install", "--no-link", "--with-command-skills"], code: 0 },
     { args: ["skills", "install"], code: 1 },
     { args: ["skills", "update"], code: 0 },
   ])("leaves the skills of the default release alone on $args", async ({ args, code }) => {
@@ -364,7 +384,7 @@ describe("uninstall", () => {
 
   it("removes the managed skills and keeps a foreign one", async () => {
     writeStubRelease(packageVersion);
-    expect((await install(["--no-link", "--with-skills"])).code).toBe(0);
+    expect((await install(["--no-link", "--with-command-skills"])).code).toBe(0);
     const foreign = join(home, ".agents", "skills", "foreign");
     mkdirSync(foreign);
     writeFileSync(join(foreign, "SKILL.md"), "foreign\n");
@@ -378,7 +398,7 @@ describe("uninstall", () => {
     async () => {
       writeStubRelease(packageVersion);
       mkdirSync(join(home, ".claude"));
-      expect((await install(["--no-link", "--with-skills"])).code).toBe(0);
+      expect((await install(["--no-link", "--with-command-skills"])).code).toBe(0);
       const claudeSkills = join(home, ".claude", "skills");
       chmodSync(claudeSkills, 0o555);
       try {
@@ -403,11 +423,11 @@ describe("uninstall", () => {
 
   it("keeps every skill when manageSkills is false", async () => {
     writeStubRelease(packageVersion);
-    expect((await install(["--no-link", "--with-skills"])).code).toBe(0);
+    expect((await install(["--no-link", "--with-command-skills"])).code).toBe(0);
     writeSettings(home, { manageSkills: false });
     const result = await runMain(["uninstall"], { cwd: home, home, env: {} });
     expect(result.code, result.stderr).toBe(0);
-    expect(installedSkills()).toEqual([...DEFAULT_SKILLS].sort());
+    expect(installedSkills()).toEqual([...COMMAND_SKILLS].sort());
   });
 });
 

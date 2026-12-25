@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { errorMessage, isNodeError } from "../errors.js";
 
-const SQLITE_RUNTIME_HINT = "The model memory needs Node.js 22.13 or later, or Bun.";
+const SQLITE_RUNTIME_HINT = "The assistant store needs Node.js 22.13 or later, or Bun.";
 
 // One import per process, so that concurrent opens share one warning filter.
 let nodeSqlite: Promise<typeof DatabaseSync> | undefined;
@@ -12,8 +12,22 @@ let nodeSqlite: Promise<typeof DatabaseSync> | undefined;
 export interface SqliteDatabase {
   exec(sql: string): void;
   // undefined when no row matches.
-  get(sql: string, ...params: string[]): Record<string, unknown> | undefined;
+  get(sql: string, ...params: SqlValue[]): Record<string, unknown> | undefined;
+  all(sql: string, ...params: SqlValue[]): Record<string, unknown>[];
+  run(sql: string, ...params: SqlValue[]): SqliteRunResult;
   close(): void;
+}
+
+export type SqlValue = string | number | null;
+
+export interface SqliteRunResult {
+  changes: number;
+  lastInsertRowid: number;
+}
+
+interface NativeRunResult {
+  changes: number | bigint;
+  lastInsertRowid: number | bigint;
 }
 
 export function openSqlite(path: string): Promise<SqliteDatabase> {
@@ -27,6 +41,8 @@ async function openNodeSqlite(path: string): Promise<SqliteDatabase> {
   return {
     exec: (sql) => database.exec(sql),
     get: (sql, ...params) => database.prepare(sql).get(...params),
+    all: (sql, ...params) => database.prepare(sql).all(...params),
+    run: (sql, ...params) => toRunResult(database.prepare(sql).run(...params)),
     close: () => database.close(),
   };
 }
@@ -60,6 +76,11 @@ function isSqliteWarning(warning: string | Error, type: unknown): boolean {
   return type === "ExperimentalWarning" && message.startsWith("SQLite");
 }
 
+// Both runtimes type the figures as `number | bigint`.
+function toRunResult(result: NativeRunResult): SqliteRunResult {
+  return { changes: Number(result.changes), lastInsertRowid: Number(result.lastInsertRowid) };
+}
+
 async function openBunSqlite(path: string): Promise<SqliteDatabase> {
   // A dynamic import: `bun:sqlite` exists only under Bun.
   const { Database } = await import("bun:sqlite");
@@ -67,6 +88,8 @@ async function openBunSqlite(path: string): Promise<SqliteDatabase> {
   return {
     exec: (sql) => database.exec(sql),
     get: (sql, ...params) => database.prepare(sql).get(...params) ?? undefined,
+    all: (sql, ...params) => database.prepare(sql).all(...params),
+    run: (sql, ...params) => toRunResult(database.prepare(sql).run(...params)),
     close: () => database.close(),
   };
 }

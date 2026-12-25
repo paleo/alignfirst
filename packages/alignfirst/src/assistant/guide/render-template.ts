@@ -1,4 +1,4 @@
-import type { Platform } from "../harness.js";
+import { isOutsideHarness, type Platform } from "../harness.js";
 import { ASSISTANT_ID_VARIABLE, DISPATCHER_VARIABLE } from "../harness-variables.js";
 import { CODING_AGENTS, type CodingAgent } from "../../code/coding-agent.js";
 import { renderCommandForm } from "../../command-form.js";
@@ -21,6 +21,7 @@ const SURFACE_BLOCKS = {
 // under codingAgent; `interactive` unless `nonInteractive` holds.
 const OC_THREAD = "ocThread";
 const CONVERSATION = "conversation";
+const QUOTA_CHECK = "quotaCheck";
 const SESSION_BLOCKS = ["interactive", "nonInteractive"] as const;
 
 const MARKER = /^\{\{([#/])([A-Za-z]+)\}\}$/;
@@ -30,10 +31,12 @@ export type Surface = (typeof SURFACES)[number];
 
 // codingAgent only.
 export interface SessionFacts {
-  // Started by `assistant new`: nobody answers during the run.
+  // Started by `assistant new` or by the dispatcher supervisor: nobody answers during the run.
   nonInteractive?: boolean;
-  // A non-interactive run started with `--dispatcher`.
+  // A turn of a dispatcher, a non-interactive run too. No block depends on it.
   dispatcher?: boolean;
+  // No harness runs the caller, and the caller is no assistant. No block depends on it.
+  outsideHarness?: boolean;
 }
 
 export interface ActiveBlocks extends SessionFacts {
@@ -41,6 +44,8 @@ export interface ActiveBlocks extends SessionFacts {
   surface?: Surface; // openclaw only
   // codingAgent only. Absent when the harness is unrecognized: every harness block then holds.
   harness?: CodingAgent;
+  // The setting `code.quotaCheck`, for the delegation guide.
+  quotaCheck?: boolean;
 }
 
 interface OpenBlock {
@@ -54,13 +59,13 @@ type BlockName =
   | CodingAgent
   | typeof OC_THREAD
   | typeof CONVERSATION
+  | typeof QUOTA_CHECK
   | SessionBlock;
 type PlatformBlock = keyof typeof PLATFORM_BLOCKS;
 type SurfaceBlock = keyof typeof SURFACE_BLOCKS;
 type SessionBlock = (typeof SESSION_BLOCKS)[number];
 
-// An assistant that `assistant new` started carries its assistant ID, and the dispatcher variable
-// when started with `--dispatcher`. Nothing tells the role of an interactive session.
+// A non-interactive assistant carries its assistant ID, and a dispatcher the dispatcher variable too.
 export function sessionFactsOf(env: NodeJS.ProcessEnv, platform: Platform): SessionFacts {
   if (platform !== "codingAgent") return {};
   const assistantId = env[ASSISTANT_ID_VARIABLE];
@@ -68,6 +73,7 @@ export function sessionFactsOf(env: NodeJS.ProcessEnv, platform: Platform): Sess
   return {
     nonInteractive,
     dispatcher: nonInteractive && env[DISPATCHER_VARIABLE] === "1",
+    outsideHarness: !nonInteractive && isOutsideHarness(env),
   };
 }
 
@@ -115,9 +121,9 @@ export function renderTemplate(
 // A block is `{{#<name>}}` … `{{/<name>}}`, each marker alone on its line, and names a fact. A
 // platform block sits at the top level. A surface block and `ocThread` never sit inside a
 // `codingAgent` block. A harness block sits inside a `codingAgent` block, never inside another
-// harness block. `conversation`, `interactive` and `nonInteractive` sit anywhere. A line is kept
-// when every block around it holds. The runs of empty lines that removed blocks leave collapse to
-// one.
+// harness block. `conversation`, `quotaCheck`, `interactive` and `nonInteractive` sit anywhere. A
+// line is kept when every block around it holds. The runs of empty lines that removed blocks leave
+// collapse to one.
 export function renderBlocks(text: string, active: ActiveBlocks, templateName: string): string {
   const kept: string[] = [];
   const open: OpenBlock[] = [];
@@ -142,6 +148,7 @@ export function renderBlocks(text: string, active: ActiveBlocks, templateName: s
 function isActive(name: BlockName, active: ActiveBlocks): boolean {
   if (name === OC_THREAD) return active.surface === "slack" || active.surface === "discord";
   if (name === CONVERSATION) return active.surface === "app" || active.platform === "codingAgent";
+  if (name === QUOTA_CHECK) return active.quotaCheck === true;
   if (name === "interactive") return active.nonInteractive !== true;
   if (name === "nonInteractive") return active.nonInteractive === true;
   if (isCodingAgent(name)) return active.harness === undefined || active.harness === name;
@@ -180,7 +187,7 @@ function openBlock(
     }
     return { name, line };
   }
-  if (name === CONVERSATION || isSessionBlock(name)) return { name, line };
+  if (name === CONVERSATION || name === QUOTA_CHECK || isSessionBlock(name)) return { name, line };
   throw blockError(templateName, line, `unknown block "${name}"`);
 }
 
@@ -199,6 +206,7 @@ function isBlockName(name: string): name is BlockName {
     isCodingAgent(name) ||
     name === OC_THREAD ||
     name === CONVERSATION ||
+    name === QUOTA_CHECK ||
     isSessionBlock(name)
   );
 }

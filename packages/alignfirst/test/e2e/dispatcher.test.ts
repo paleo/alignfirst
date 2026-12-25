@@ -1,0 +1,304 @@
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { isProcessGone } from "../../src/process-probe.js";
+import { installFakeAgent, printJsonLines, quote } from "../code/stand-ins.js";
+import { writeConfig } from "../helpers.js";
+
+const ALIGNFIRST_BIN = fileURLToPath(new URL("../../bin/alignfirst.mjs", import.meta.url));
+const TEST_TIMEOUT_MS = 90_000;
+const WAIT_MS = 30_000;
+const REQUEST = "Dispatch ticket 7.";
+const DONE_REPORT = "Outcome: done\n\nThe pull request is open.";
+const FINAL_REPORT = "Outcome: done\n\nTicket 7 is merged.";
+
+let base: string;
+let project: string;
+let env: NodeJS.ProcessEnv;
+let supervisors: ChildProcess[];
+/** The output of the supervisors, for the diagnosis of a failure. */
+let log: string;
+
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), "alignfirst-dispatcher-e2e-"));
+  project = join(base, "project");
+  supervisors = [];
+  log = "";
+  mkdirSync(join(project, ".plans"), { recursive: true });
+  execFileSync("git", ["init", "--quiet", project]);
+  writeFileSync(
+    join(project, "alignfirst.json"),
+    JSON.stringify({ schemaVersion: 1, dispatcher: {} }),
+  );
+  const home = join(base, "home");
+  writeConfig(home, { code: { harness: "claude" } });
+  // A fresh environment: no harness marker and no role variable.
+  env = { HOME: home, PATH: process.env.PATH };
+});
+
+afterEach(async () => {
+  for (const supervisor of supervisors) {
+    supervisor.kill("SIGTERM");
+    await exitOf(supervisor);
+  }
+  // Outlives a supervisor that a failed test killed.
+  if (existsSync(assistantPidFile()) && isAlive(readAssistantPid())) {
+    process.kill(readAssistantPid(), "SIGKILL");
+  }
+  rmSync(base, { recursive: true, force: true });
+});
+
+describe("dispatcher run", () => {
+  it(
+    "runs the assistants that its dispatcher queues, until the dispatcher is done",
+    async () => {
+      installFakeClaude({
+        dispatcher: queueThenFinish("--meta run-7"),
+        assistant: printReport("assistant-1", DONE_REPORT),
+      });
+
+      const supervisor = startSupervisor(["--message", REQUEST]);
+      expect(await exitOf(supervisor), log).toBe(0);
+
+      expect(log).toContain(FINAL_REPORT);
+      const turnFile = /session file: (\S+)\n/.exec(log)?.[1];
+      expect(run(["assistant", "status", turnFile ?? ""])).toContain("sessionId: dispatcher-1\n");
+      const { id } = readStatus();
+      const byKey = run(["assistant", "status", "--meta", "run-7"]);
+      expect(byKey).toContain(`owner: assistant:${id}\n`);
+      expect(prompt(1)).toContain(REQUEST);
+      expect(prompt(2)).toContain("ticket 7");
+      const report = /assistant status (\S+) --result/.exec(prompt(2))?.[1];
+      expect(run(["assistant", "status", report ?? "", "--result"])).toContain(DONE_REPORT);
+      expect(JSON.parse(run(["dispatcher", "stats", "--json"]))).toMatchObject([
+        { turns: 2, endReason: "done", entireTickets: ["7"], startedAssistants: ["assistant-1"] },
+      ]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "continues after a stop in a fresh session, which gets the interrupted run",
+    async () => {
+      const { supervisor, assistantPid } = await startLongAssistant();
+      run(["dispatcher", "stop"]);
+      expect(await exitOf(supervisor)).toBe(143);
+      expect(isAlive(assistantPid)).toBe(false);
+      expect(readStatus()).toMatchObject({
+        supervisorPid: null,
+        session: { endReason: "stopped" },
+        tickets: [
+          { ticket: "7", phase: "ended", outcome: "interrupted", sessionId: "assistant-1" },
+        ],
+        runningRuns: [],
+        pendingEvents: [{ kind: "assistant" }],
+      });
+      await continueLoop();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // The children outlive a supervisor that is killed: a second dispatcher would work beside them.
+  it(
+    "stops the assistant that outlived a crash, and continues as after a stop",
+    async () => {
+      const { supervisor, assistantPid } = await startLongAssistant();
+      supervisor.kill("SIGKILL");
+      await exitOf(supervisor);
+      expect(isAlive(assistantPid)).toBe(true);
+      await continueLoop();
+      expect(isAlive(assistantPid)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "opens a fresh session after a turn that compacted its context",
+    async () => {
+      const usage = (tokens: number) =>
+        printJsonLines({
+          type: "assistant",
+          message: { content: [], usage: { input_tokens: tokens } },
+        });
+      installFakeClaude({
+        dispatcher: `if [ "$turn" = 1 ]; then ${usage(1000)}; ${usage(10)}; fi
+${queueThenFinish("")}`,
+        assistant: printReport("assistant-1", DONE_REPORT),
+      });
+      expect(await exitOf(startSupervisor(["--message", REQUEST])), log).toBe(0);
+      expect(JSON.parse(run(["dispatcher", "stats", "--json"]))).toMatchObject([
+        { turns: 1, endReason: "context" },
+        { turns: 1, endReason: "done" },
+      ]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // An expired login, for example: the user repairs it, then repeats the command.
+  it(
+    "delivers once a request repeated after a first turn that failed",
+    async () => {
+      installFakeClaude({
+        dispatcher: `[ "$turn" = 1 ] && exit 1
+${printReport("dispatcher-1", FINAL_REPORT)}`,
+        assistant: "exit 1",
+      });
+      expect(await exitOf(startSupervisor(["--message", REQUEST]))).toBe(1);
+      expect(await exitOf(startSupervisor(["--message", REQUEST])), log).toBe(0);
+      expect(readStatus().messages.map(({ body }) => body)).toEqual([REQUEST]);
+      expect(prompt(2)).not.toContain("dispatcher status");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // A second message would contradict the request, by saying that none was given.
+  it(
+    "takes a message sent after the end of a loop as the request of the next one",
+    async () => {
+      installFakeClaude({
+        dispatcher: printReport("dispatcher-1", DONE_REPORT),
+        assistant: "exit 1",
+      });
+      expect(await exitOf(startSupervisor([])), log).toBe(0);
+      run(["dispatcher", "send", "--message", REQUEST]);
+      expect(await exitOf(startSupervisor([])), log).toBe(0);
+      const { messages } = readStatus();
+      expect(messages.map(({ body }) => body)).toEqual([REQUEST]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+/** A supervisor whose first turn has ended, and whose assistant runs until it is stopped. */
+async function startLongAssistant() {
+  installFakeClaude({
+    dispatcher: queueThenFinish(""),
+    assistant: `${printJsonLines({ type: "system", subtype: "init", session_id: "assistant-1" })}
+echo $$ > ${quote(assistantPidFile())}
+exec sleep 300`,
+  });
+  const supervisor = startSupervisor(["--message", REQUEST]);
+  await waitUntil(() => {
+    if (!existsSync(assistantPidFile())) return false;
+    const { session, runningRuns } = readStatus();
+    return session?.turns === 1 && runningRuns.length === 1;
+  }, "the first turn has ended and the assistant runs");
+  return { supervisor, assistantPid: readAssistantPid() };
+}
+
+function assistantPidFile(): string {
+  return join(base, "assistant-pid");
+}
+
+function readAssistantPid(): number {
+  return Number(readFileSync(assistantPidFile(), "utf8"));
+}
+
+/** The next `dispatcher run`: its fresh session gets the interrupted run, not the request. */
+async function continueLoop(): Promise<void> {
+  expect(await exitOf(startSupervisor([])), log).toBe(0);
+  expect(prompt(2)).toContain("dispatcher status");
+  expect(prompt(2)).toContain("assistant-1");
+  expect(prompt(2)).not.toContain(REQUEST);
+  expect(readStatus()).toMatchObject({
+    session: { turns: 1, endReason: "done" },
+    messages: [{ body: REQUEST }],
+  });
+}
+
+function isAlive(pid: number): boolean {
+  return !isProcessGone(pid, null);
+}
+
+function printReport(sessionId: string, result: string): string {
+  return printJsonLines({ type: "result", result, session_id: sessionId });
+}
+
+// The first turn queues an assistant; the second one ends the loop.
+function queueThenFinish(options: string): string {
+  const cli = `${quote(process.execPath)} ${quote(ALIGNFIRST_BIN)}`;
+  return `if [ "$turn" = 1 ]; then
+  ${cli} assistant new --ticket 7 --message go ${options} >&2 || exit 1
+  ${printReport("dispatcher-1", "One assistant queued.")}
+else
+  ${printReport("dispatcher-1", FINAL_REPORT)}
+fi`;
+}
+
+/** A `claude` that answers by its role. It keeps the prompt of each turn of the dispatcher. */
+function installFakeClaude(roles: { dispatcher: string; assistant: string }): void {
+  const promptFile = join(base, "bin", "claude-prompt.txt");
+  const fake = installFakeAgent(
+    base,
+    "claude",
+    `if [ "$ALIGNFIRST_DISPATCHER" = 1 ]; then
+turn=1
+while [ -e ${quote(base)}/turn-$turn.txt ]; do turn=$((turn + 1)); done
+cp ${quote(promptFile)} ${quote(base)}/turn-$turn.txt
+${roles.dispatcher}
+else
+${roles.assistant}
+fi`,
+  );
+  env = { ...env, PATH: fake.path };
+}
+
+function prompt(turn: number): string {
+  return readFileSync(join(base, `turn-${turn}.txt`), "utf8");
+}
+
+function startSupervisor(args: string[]): ChildProcess {
+  const supervisor = spawn(
+    process.execPath,
+    [ALIGNFIRST_BIN, "dispatcher", "run", "--profile", "test", ...args],
+    { cwd: project, env, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  for (const stream of [supervisor.stdout, supervisor.stderr])
+    stream?.on("data", (chunk) => {
+      log += chunk;
+    });
+  supervisors.push(supervisor);
+  return supervisor;
+}
+
+function exitOf(child: ChildProcess): Promise<number | null> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(child.exitCode);
+  return new Promise((resolve) => {
+    child.once("exit", resolve);
+  });
+}
+
+function run(args: string[]): string {
+  const result = spawnSync(process.execPath, [ALIGNFIRST_BIN, ...args], {
+    cwd: project,
+    env,
+    encoding: "utf8",
+    timeout: WAIT_MS,
+  });
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout;
+}
+
+interface Status {
+  id: string;
+  session: { turns: number } | null;
+  runningRuns: object[];
+  messages: { body: string }[];
+}
+
+function readStatus(): Status {
+  return JSON.parse(run(["dispatcher", "status", "--json"]));
+}
+
+async function waitUntil(isTrue: () => boolean, state: string): Promise<void> {
+  const deadline = Date.now() + WAIT_MS;
+  while (!isTrue()) {
+    if (Date.now() > deadline) throw new Error(`Timed out before: ${state}.`);
+    await sleep(100);
+  }
+}

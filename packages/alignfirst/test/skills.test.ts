@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { DEFAULT_SKILLS, MANAGED_SKILLS, OPTIONAL_SKILLS } from "../src/skills.js";
+import { COMMAND_SKILLS, MANAGED_SKILLS, OPTIONAL_SKILLS } from "../src/skills.js";
 import { renderShippedSkill } from "../src/skills/shipped.js";
 import { makeTempDir, runMain, writeInstall, writeSettings } from "./helpers.js";
 
@@ -31,7 +31,6 @@ const COMMAND_SET = [
   "alreview",
   "aldescription",
   "alassistant",
-  "aldispatcher",
 ].sort();
 
 const dirs: string[] = [];
@@ -49,7 +48,7 @@ describe("shipped skills", () => {
 });
 
 describe("skills install", () => {
-  it("installs the default set and links it into every Claude directory", async () => {
+  it("installs the command skills and links it into every Claude directory", async () => {
     const home = installedHome();
     const envDir = makeDir(home, "claude-env");
     const profileDir = makeDir(home, "claude-profile");
@@ -61,7 +60,7 @@ describe("skills install", () => {
 
     expect((await skills(home, ["install"], env)).code).toBe(0);
     expect(installedSkills(home)).toEqual(COMMAND_SET);
-    for (const name of DEFAULT_SKILLS) {
+    for (const name of COMMAND_SKILLS) {
       expect(readFileSync(skillFile(home, name), "utf8")).toBe(committedSkill(name));
       for (const directory of [join(home, ".claude"), envDir, profileDir])
         expect(isLinked(directory, home, name)).toBe(true);
@@ -136,7 +135,7 @@ describe("skills install", () => {
 
     expect((await skills(home, ["install"])).code).toBe(0);
     expect((await skills(home, ["install"])).code).toBe(0);
-    for (const name of DEFAULT_SKILLS)
+    for (const name of COMMAND_SKILLS)
       expect(readFileSync(skillFile(home, name), "utf8")).toBe(committedSkill(name));
   });
 
@@ -168,7 +167,7 @@ describe("skills install", () => {
       chmodSync(claudeSkills, 0o555);
       try {
         expect((await skills(home, ["install"])).code).toBe(1);
-        expect(installedSkills(home)).toEqual([...DEFAULT_SKILLS].sort());
+        expect(installedSkills(home)).toEqual([...COMMAND_SKILLS].sort());
       } finally {
         chmodSync(claudeSkills, 0o755);
       }
@@ -301,8 +300,35 @@ describe("skills update", () => {
     expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe(committedSkill("alspec"));
   });
 
+  it("warns about no missing skill when alassistant is installed alone", async () => {
+    const home = installedHome();
+    writeOutdatedSkill(home, "alassistant");
+
+    const result = await skills(home, ["update"]);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(installedSkills(home)).toEqual(["alassistant"]);
+  });
+
+  it("removes a retired skill and its link", async () => {
+    const home = installedHome();
+    writeOutdatedSkill(home, "alspec");
+    writeOutdatedSkill(home, "aldispatcher");
+    const claudeSkills = join(home, ".claude", "skills");
+    mkdirSync(claudeSkills, { recursive: true });
+    symlinkSync(
+      join(home, ".agents", "skills", "aldispatcher"),
+      join(claudeSkills, "aldispatcher"),
+    );
+
+    expect((await skills(home, ["update"])).code).toBe(0);
+    expect(readdirSync(join(home, ".agents", "skills"))).toEqual(["alspec"]);
+    expect(readdirSync(claudeSkills)).toEqual(["alspec"]);
+  });
+
   it.each([
     ["conflict", (home: string) => writeLock(home, lockWith("alspec"))],
+    ["retired-only conflict", (home: string) => writeLock(home, lockWith("aldispatcher"))],
     ["disabled", (home: string) => writeSettings(home, { manageSkills: false })],
     [
       "default release of another version",
@@ -312,10 +338,12 @@ describe("skills update", () => {
   ])("changes nothing in the %s state", async (_state, prepare) => {
     const home = installedHome();
     writeOutdatedSkill(home, "alspec");
+    writeOutdatedSkill(home, "aldispatcher");
     prepare(home);
 
     expect((await skills(home, ["update"])).code).toBe(0);
     expect(readFileSync(skillFile(home, "alspec"), "utf8")).toBe("outdated\n");
+    expect(installedSkills(home)).toContain("aldispatcher");
   });
 
   it("fails on a malformed npx skills lock and changes nothing", async () => {

@@ -175,6 +175,7 @@ function inspectWorkspace(ctx: CommandContext, root: string): string[] {
     const runtime = layout.storage.runtimeDirName;
     facts.push(`${runtime} ${ignoreState(root, runtime)}`);
   }
+  // compat(local-share): remove in v1
   if (existsSync(join(root, ".local"))) facts.push(`.local ${ignoreState(root, ".local")}`);
   return [facts.join("; ")];
 }

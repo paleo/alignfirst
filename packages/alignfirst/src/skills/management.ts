@@ -6,7 +6,7 @@ import { readDefaultVersion, readInstall, storeOf } from "../install/store.js";
 import { invalidSettingsFile, settingsFilePath, settingsOf } from "../settings.js";
 import {
   callerInvocation,
-  DEFAULT_SKILLS,
+  COMMAND_SKILLS,
   OPTIONAL_SKILLS,
   SKILLS_SOURCE,
   skillsCommand,
@@ -102,7 +102,7 @@ function migrationCommands(
 function renderInstall(names: readonly string[]): string {
   const args = ["skills", "install"];
   const optional = OPTIONAL_SKILLS.filter((name) => names.includes(name));
-  if (optional.length > 0 && names.some((name) => DEFAULT_SKILLS.includes(name)))
+  if (optional.length > 0 && names.some((name) => COMMAND_SKILLS.includes(name)))
     args.push("--commands");
   for (const name of optional) args.push("--skill", name);
   return renderCommand(createCommand("alignfirst"), args);

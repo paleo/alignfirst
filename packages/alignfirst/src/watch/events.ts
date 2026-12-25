@@ -26,6 +26,8 @@ export interface Comment {
   // ISO time, compared as text.
   at: string;
   author: string;
+  // The ID of the thread that a reply belongs to, as the platform takes it to answer there.
+  thread?: string;
 }
 
 export interface PullRequestReading {
@@ -165,18 +167,26 @@ function setEvents(type: string, previous: string[], current: string[]): EventDr
   return parts.length > 0 ? [{ type, summary: parts.join("; ") }] : [];
 }
 
-// A comment is new after the cursor's time, or at that time under an ID the cursor lacks.
 function commentEvents(comments: Comment[], previous: CommentCursor): EventDraft[] {
-  const { lastCommentAt, lastCommentIds } = previous;
-  return comments
-    .filter(
-      (comment) =>
-        lastCommentAt === null ||
-        comment.at > lastCommentAt ||
-        (comment.at === lastCommentAt && !lastCommentIds.includes(comment.id)),
-    )
+  return newComments(comments, previous)
     .sort((a, b) => a.at.localeCompare(b.at))
-    .map((comment) => ({ type: "comment", summary: `by ${comment.author}` }));
+    .map(commentEvent);
+}
+
+// A comment is new after the cursor's time, or at that time under an ID the cursor lacks.
+export function newComments(comments: Comment[], previous: CommentCursor): Comment[] {
+  const { lastCommentAt, lastCommentIds } = previous;
+  return comments.filter(
+    (comment) =>
+      lastCommentAt === null ||
+      comment.at > lastCommentAt ||
+      (comment.at === lastCommentAt && !lastCommentIds.includes(comment.id)),
+  );
+}
+
+function commentEvent({ author, thread }: Comment): EventDraft {
+  if (thread === undefined) return { type: "comment", summary: `by ${author}` };
+  return { type: "reply", summary: `by ${author} in thread ${thread}` };
 }
 
 function commentCursor(comments: Comment[], previous: CommentCursor | undefined): CommentCursor {

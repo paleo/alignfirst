@@ -57,9 +57,11 @@ import {
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
 import type { CodeConfig } from "../../src/code/code-config.js";
+import type { QuotaReader } from "../../src/code/quota.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
 import { listActivity } from "../../src/activity.js";
-import { createMemory, type Memory, memoryPath } from "../../src/memory/memory.js";
+import { storePath } from "../../src/store/database.js";
+import { createMemory, type Memory } from "../../src/store/memory.js";
 import { makeSink, writeConfig, writeRegistry, writeSettings } from "../helpers.js";
 import {
   addInitialCommit,
@@ -186,7 +188,8 @@ describe("parseCodeArgs", () => {
   it.each<[string[], object]>([
     [["--help"], { kind: "help" }],
     [["-h"], { kind: "help" }],
-    [["quota"], { kind: "quota" }],
+    [["quota"], { kind: "quota", refresh: false }],
+    [["quota", "--profile", "p", "--refresh"], { kind: "quota", profile: "p", refresh: true }],
     [["models"], { kind: "models", refresh: false }],
     [["models", "--profile", "p", "--refresh"], { kind: "models", profile: "p", refresh: true }],
     [
@@ -547,6 +550,34 @@ describe("status", () => {
 });
 
 describe("quota", () => {
+  async function runQuota(
+    home: string,
+    tokens: string[],
+    quotaReader: QuotaReader,
+    env: NodeJS.ProcessEnv = {},
+  ) {
+    const stdout = makeSink();
+    const code = await main({
+      argv: ["node", "alignfirst", "code", "quota", ...tokens],
+      env,
+      home,
+      stdout,
+      quotaReader,
+    });
+    return { code, stdout: stdout.text() };
+  }
+
+  function ageReadings(home: string, minutes: number): void {
+    const database = new DatabaseSync(storePath(home));
+    try {
+      database
+        .prepare("UPDATE store SET updated_at = datetime('now', ?)")
+        .run(`-${minutes} minutes`);
+    } finally {
+      database.close();
+    }
+  }
+
   it("reads the quota without a plans directory or model discovery", async () => {
     const stdout = makeSink();
     const modelResolver = vi.fn(async () => {
@@ -574,21 +605,80 @@ describe("quota", () => {
     expect(modelResolver).not.toHaveBeenCalled();
   });
 
-  it("reports quota failures", async () => {
-    const stderr = makeSink();
-    const quotaReader = async () => {
-      throw new Error("limits unavailable");
-    };
-    expect(
-      await main({
-        argv: ["node", "alignfirst", "code", "quota"],
-        env: {},
-        home: makeHome({ code: { harness: "codex" } }),
-        stderr,
-        quotaReader,
-      }),
-    ).toBe(1);
-    expect(stderr.text()).toContain("limits unavailable");
+  it("reads again after 15 minutes or on --refresh, and prints the stored reading before", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    const reader = vi.fn<QuotaReader>().mockResolvedValue("reading 3");
+    reader.mockResolvedValueOnce("reading 1").mockResolvedValueOnce("reading 2");
+
+    expect((await runQuota(home, [], reader)).stdout).toContain("reading 1");
+    ageReadings(home, 14);
+    expect((await runQuota(home, [], reader)).stdout).toContain("reading 1");
+    expect(reader).toHaveBeenCalledOnce();
+
+    ageReadings(home, 16);
+    expect((await runQuota(home, [], reader)).stdout).toContain("reading 2");
+    expect((await runQuota(home, ["--refresh"], reader)).stdout).toContain("reading 3");
+  });
+
+  it("reads again when the quota source of the profile changes", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    const reader: QuotaReader = async (source) => `limits of ${source}`;
+    await runQuota(home, [], reader);
+    writeConfig(home, { code: { harness: "claude", quota: { source: "codex" } } });
+    expect((await runQuota(home, [], reader)).stdout).toContain("limits of codex");
+  });
+
+  it("reads again under another native directory, which holds another account", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    const reader: QuotaReader = async (_source, { env }) => `limits of ${env.CLAUDE_CONFIG_DIR}`;
+    for (const directory of ["/first", "/second"]) {
+      const { stdout } = await runQuota(home, [], reader, { CLAUDE_CONFIG_DIR: directory });
+      expect(stdout).toContain(`limits of ${directory}`);
+    }
+  });
+
+  it("remembers a failed reading, which fails each call that prints it", async () => {
+    const home = makeHome({ code: { harness: "codex" } });
+    const reader = vi.fn<QuotaReader>().mockRejectedValue(new Error("limits unavailable"));
+    for (let call = 0; call < 2; ++call) {
+      const { code, stdout } = await runQuota(home, [], reader);
+      expect(code).toBe(1);
+      expect(stdout).toContain("limits unavailable");
+    }
+    expect(reader).toHaveBeenCalledOnce();
+  });
+
+  it("reads natively at each call when the store cannot be used", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    writeFileSync(storePath(home), "not a database\n".repeat(200));
+    const reader = vi.fn<QuotaReader>().mockResolvedValue("current limits");
+    for (let call = 0; call < 2; ++call) {
+      const { code, stdout } = await runQuota(home, [], reader);
+      expect(code).toBe(0);
+      expect(stdout).toContain("current limits");
+    }
+    expect(reader).toHaveBeenCalledTimes(2);
+  });
+
+  it("covers every enabled profile that has a quota source", async () => {
+    const home = makeHome();
+    writeSettings(home, {
+      code: {
+        profiles: {
+          work: { harness: "claude" },
+          local: { harness: "pi", quota: { source: "grok" } },
+          off: { harness: "codex", disabled: true },
+          silent: { harness: "codex", quota: { source: "none" } },
+          bare: { harness: "pi" },
+        },
+      },
+    });
+    const reader = vi.fn<QuotaReader>(async (source) => `limits of ${source}`);
+    const { code, stdout } = await runQuota(home, [], reader);
+    expect(code).toBe(0);
+    expect(reader.mock.calls.map(([source]) => source).toSorted()).toEqual(["claude", "grok"]);
+    expect(stdout.indexOf("limits of claude")).toBeGreaterThan(-1);
+    expect(stdout.indexOf("limits of grok")).toBeGreaterThan(stdout.indexOf("limits of claude"));
   });
 });
 
@@ -693,8 +783,8 @@ describe("models", () => {
     [
       "fails at the first read",
       (home) => {
-        mkdirSync(dirname(memoryPath(home)), { recursive: true });
-        const database = new DatabaseSync(memoryPath(home));
+        mkdirSync(dirname(storePath(home)), { recursive: true });
+        const database = new DatabaseSync(storePath(home));
         database.exec("PRAGMA user_version = 1");
         database.close();
         return createMemory(home);
@@ -1045,6 +1135,20 @@ describe("launches", () => {
     });
     expect(result.code, result.stderr).toBe(0);
     expect(dirname(newest().path)).toBe(join(plans, "7", "_sessions"));
+  });
+
+  it("finds a resumed run by the --meta key of its session", async () => {
+    const run = (tokens: string[], answer: string) => {
+      const fake = installFakeClaude(
+        base,
+        printJsonLines({ type: "result", session_id: "session-1", result: answer }),
+      );
+      return launch(tokens, { env: { PATH: fake.path } });
+    };
+    expect((await run(["new", "-m", "go", "--meta", "k"], "first answer")).code).toBe(0);
+    expect((await run(["resume", "session-1", "-m", "more"], "second answer")).code).toBe(0);
+    const status = await launch(["status", "--meta", "k", "--result"]);
+    expect(status.stdout).toContain("second answer");
   });
 
   describe("an ignored profile", () => {
@@ -1413,7 +1517,6 @@ describe("assistant runs", () => {
     project = join(base, "project");
     plans = join(project, ".plans");
     mkdirSync(plans, { recursive: true });
-    writeProjectConfig({ dispatcher: { specRequest: "Ask.", specReady: "Answered." } });
     writeConfig(home, { code: { harness: "claude" } });
     const bin = join(base, "bin");
     // The fake records the role variables it receives and the live registry while it runs.
@@ -1425,11 +1528,6 @@ cat "$HOME"/.alignfirst/activity/*.json > ${quote(join(bin, "activity.json"))}
 ${CLAUDE_RESULT}`,
     );
   });
-
-  function writeProjectConfig(sections: object): void {
-    const config = { schemaVersion: 1, ...sections };
-    writeFileSync(join(project, "alignfirst.json"), JSON.stringify(config));
-  }
 
   async function run(
     group: "assistant" | "code",
@@ -1471,7 +1569,7 @@ ${CLAUDE_RESULT}`,
 
   const REFUSED: [string, NodeJS.ProcessEnv][] = [
     ["a delegated agent", { ALIGNFIRST_DELEGATED_AGENT: "1" }],
-    ["an assistant started without --dispatcher", { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" }],
+    ["an assistant on a ticket", { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" }],
     ["an OpenClaw assistant", { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" }],
   ];
 
@@ -1491,47 +1589,7 @@ ${CLAUDE_RESULT}`,
   it.each(REFUSED.slice(1))("prints the help of assistant new to %s", async (_caller, env) => {
     const result = await run("assistant", ["new", "--help"], env);
     expect(result.code, result.stderr).toBe(0);
-    expect(result.stdout).toContain("--dispatcher");
-  });
-
-  it("lets a non-interactive dispatcher start an assistant, as its owner", async () => {
-    await startAssistant([], { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" });
-    expect(newest().frontmatter.owner).toBe("assistant:a1b2c3d4");
-  });
-
-  // A dispatcher carries no ticket, so combining both flags must fail before opening a ticket dir.
-  it("refuses assistant new with both --dispatcher and --ticket", async () => {
-    const result = await run("assistant", ["new", "--dispatcher", "--ticket", "7", "-m", "go"]);
-    expect(result.code).toBe(1);
-    expect(records()).toHaveLength(0);
-    expect(existsSync(join(plans, "7"))).toBe(false);
-  });
-
-  // A late check would leave a session behind for a dispatcher that has no settings to read.
-  it("refuses assistant new --dispatcher without a dispatcher section", async () => {
-    writeProjectConfig({});
-    const result = await run("assistant", ["new", "--dispatcher", "-m", "go"]);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain("no dispatcher section");
-    expect(records()).toHaveLength(0);
-  });
-
-  // The dispatcher guide reads the settings of the main worktree: a section on a branch starts none.
-  it("checks the dispatcher section of the main worktree from a linked worktree", async () => {
-    writeProjectConfig({});
-    execGit(project, "init", "--quiet");
-    addInitialCommit(project);
-    const linked = join(base, "linked");
-    addWorktree(project, linked, "task");
-    const branchConfig = {
-      schemaVersion: 1,
-      dispatcher: { specRequest: "Ask.", specReady: "Done." },
-    };
-    writeFileSync(join(linked, "alignfirst.json"), JSON.stringify(branchConfig));
-    const result = await run("assistant", ["new", "--dispatcher", "-m", "go"], {}, linked);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain("no dispatcher section");
-    expect(records()).toHaveLength(0);
+    expect(result.stdout).toContain("assistant new");
   });
 
   it.each(REFUSED)("keeps status and tree available to %s", async (_caller, env) => {
@@ -1581,20 +1639,38 @@ ${CLAUDE_RESULT}`,
     expect(records()).toHaveLength(2);
   });
 
+  // Its supervisor alone runs a dispatcher: a second process would act under the same identity.
+  it("refuses to resume a dispatcher session", async () => {
+    writeInitialSessionFile(
+      join(plans, "_sessions", "20260829-120000.assistant.md"),
+      statusFrontmatter({
+        sessionId: "dispatcher-session",
+        protocol: null,
+        role: "assistant",
+        assistantId: "1a2b3c4d",
+        dispatcher: true,
+      }),
+    );
+    const result = await run("assistant", ["resume", "dispatcher-session", "-m", "more"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("alignfirst dispatcher run");
+    expect(records()).toHaveLength(1);
+  });
+
   // A new identity would orphan the assistant's watches.
-  it("resumes with the recorded identity and role, under the current caller", async () => {
-    const started = await startAssistant(["--dispatcher"]);
+  it("resumes with the recorded identity, under the current caller", async () => {
+    const started = await startAssistant();
     const { assistantId } = started.frontmatter;
     expect(assistantId).toMatch(/^[0-9a-f]{8}$/);
     const resumed = await run("assistant", ["resume", "session-1", "-m", "more"], {
       CLAUDE_CODE_SESSION_ID: "other-caller",
     });
     expect(resumed.code, resumed.stderr).toBe(0);
-    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=1\ndelegated=\n`);
+    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=\ndelegated=\n`);
     expect(newest().frontmatter).toMatchObject({
       role: "assistant",
       assistantId,
-      dispatcher: true,
+      dispatcher: false,
       owner: "claude:other-caller",
     });
   });

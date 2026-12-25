@@ -13,7 +13,7 @@ The `alignfirst` package ships its skills, and the CLI installs them and keeps t
 
 ## Managed and Outside Skills
 
-The CLI manages two sets (`DEFAULT_SKILLS` and `OPTIONAL_SKILLS` in `packages/alignfirst/src/skills.ts`). A bare `alignfirst skills install` selects the default set. An optional skill is installed only when named. Once installed, every managed skill is updated alike.
+The CLI manages two sets: `COMMAND_SKILLS` and `OPTIONAL_SKILLS` in `packages/alignfirst/src/skills.ts`. The command skills are those that only a human invokes: the nine protocol skills and `alassistant`. A bare `alignfirst skills install` installs them together, and `alassistant` alone is a complete setup. An optional skill is installed only when named. Once installed, every managed skill is updated alike. A write of the skills removes the installed skills of `RETIRED_SKILLS`, which the release no longer ships.
 
 `alignfirst-openclaw-setup` stays outside, on `npx skills`. It is hand-written, in `skills/` only. Its assets weigh more than all the templates of the package, and every stored release would carry them. Its freshness gate compares the installed version with `main`, which a skill tied to an npm release cannot follow. See "The OpenClaw Skill" in [setup-guide.md](setup-guide.md).
 
@@ -63,7 +63,7 @@ A mutation runs under the store lock. AlignFirst records nothing: the disk is th
 
 ### Release
 
-The skills follow the release of a global `alignfirst` call: the machine pin `cliVersion`, else the default release. A project pin never applies. Another running release leaves the skills alone (`otherReleaseReason` in `management.ts`): `skills install` fails, while `skills update` and `install --with-skills` skip. This guards against an older `update` child that runs after a newer release became the default. It also guards against an `install` that keeps a newer default release.
+The skills follow the release of a global `alignfirst` call: the machine pin `cliVersion`, else the default release. A project pin never applies. Another running release leaves the skills alone (`otherReleaseReason` in `management.ts`): `skills install` fails, while `skills update` and `install --with-command-skills` skip. This guards against an older `update` child that runs after a newer release became the default. It also guards against an `install` that keeps a newer default release.
 
 ### Locations
 
@@ -80,16 +80,16 @@ The standalone Antigravity IDE reads `~/.gemini/config/skills/`. The CLI writes 
 | State | Condition | Effect |
 | --- | --- | --- |
 | `disabled` | `manageSkills` is `false` in `~/.alignfirst/settings.json` | `skills install` and `skills remove` fail; the other flows skip the skills |
-| `conflict` | The `npx skills` lock holds an entry of a managed skill | `skills install` and `skills remove` fail; the other flows leave the skills untouched |
+| `conflict` | The `npx skills` lock holds an entry of a managed or retired skill | `skills install` and `skills remove` fail; the other flows leave the skills untouched |
 | `managed` | Otherwise | Every flow applies |
 
 An invalid `manageSkills`, or an unreadable or malformed lock, never counts as `managed`: the `skills` commands fail, the lifecycle steps skip, and `doctor` warns. Only a missing lock counts as absent.
 
-In the `managed` state, while no command skill is installed, `skills update` and `doctor` warn with the command to install them. A plain `install` gives it as a next step. This catches a CLI installed without `--with-skills`.
+In the `managed` state, while no command skill is installed, `skills update` and `doctor` warn with the command to install them. A plain `install` gives it as a next step. This catches a CLI installed without `--with-command-skills`. Once one of the nine is installed, `doctor` reports each missing command skill (`missingCommandSkills` in `skills.ts`).
 
 ### Handover from `npx skills`
 
-AlignFirst reads the `npx skills` lock and never writes it. An entry whose key names a managed skill is a conflict, whatever its source. `describeConflict` (`management.ts`) writes the migration diagnostic. `doctor`, `setup status`, `install`, `skills update`, and the errors of `skills install` and `skills remove` print it. The [updater](cli-installation.md#updater) relays it from the incoming release.
+AlignFirst reads the `npx skills` lock and never writes it. An entry whose key names a managed or retired skill is a conflict, whatever its source. `describeConflict` (`management.ts`) writes the migration diagnostic. `doctor`, `setup status`, `install`, `skills update`, and the errors of `skills install` and `skills remove` print it. The [updater](cli-installation.md#updater) relays it from the incoming release.
 
 The diagnostic lists the conflicting entries and gives two commands: `npx skills remove` of the source `paleo/alignfirst`, then the `alignfirst skills install` of the same skills. The removal targets the source, so it also removes `alignfirst-openclaw-setup`. A managed name installed from another repository stays, and so does its conflict. When the reinstall would fail after the removal, the diagnostic gives the reason and its fix instead.
 
@@ -104,4 +104,4 @@ metadata:
   repository: https://github.com/paleo/alignfirst
 ```
 
-`version` is set by hand in the source. In the `managed` state, `doctor` compares each installed skill with the shipped text (`isSkillCurrent` in `operations.ts`). Without a CLI install, or in another state, it warns about a command skill or `alignfirst` below major 5 (`describeInstalledSkill` in `packages/alignfirst/src/inspection.ts`). A major bump of the sources moves that threshold too. Keep this shape: `findInstalledSkill` (`skills.ts`) reads it line by line.
+`version` is set by hand in the source. In the `managed` state, `doctor` compares each installed skill with the shipped text (`isSkillCurrent` in `operations.ts`). Otherwise, it warns about a command skill or `alignfirst` below the major of its own source (`describeInstalledSkill` in `packages/alignfirst/src/inspection.ts`). Keep this shape: `findInstalledSkill` (`skills.ts`) reads it line by line.

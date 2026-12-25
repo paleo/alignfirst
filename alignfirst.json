@@ -17,7 +17,7 @@
     }
   },
   "workspace": {
-    "sharedDirs": ["openclaw-assistant-tests/artifacts"],
+    "sharedDirs": [".local", "openclaw-assistant-tests/artifacts"],
     "gitignoredFiles": [
       {
         "path": ".vscode/settings.json",

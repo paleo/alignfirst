@@ -18,7 +18,7 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 - `--name <name>` names the watch. The default derives from the source, such as `github-pr-17`. Command watches are named `command`, `command-2` and so on.
 - `--interval <duration>` sets the time between polls, such as `30s`, `5m` or `1h`. The minimum is `10s`; the default is `1m`, or `5m` with `--judge`.
 - A list watch passes everything after `--` to the list command, so the options of `watch add` come before `--`. The watch sets the output, limit, page and repository flags itself. A list holds at most 100 issues.
-- `--cli <executable>` replaces the platform's CLI (`gh`, `glab` or `linearis`) at every poll. When your user's or your project's instructions name a launcher for the platform or the project, pass it with `--cli`: it selects the account or the workspace.
+- `--cli <executable>` replaces the platform's CLI (`gh`, `glab` or `linearis`) at every poll, to select the account or the workspace. Pass the launcher that the `# Tracker` section of `{{CMD}} assistant context` names, or the one that your user's or your project's instructions name.
 - A command watch reports a change of its standard output. A nonzero exit is a failed poll.
 - `--judge "<condition>"` makes a command watch report a change only when it meets the condition, with a one-line summary.
 - The judge costs one coding-agent run per change. It decides from the previous and the new output.
@@ -38,13 +38,15 @@ One line per event: `[<watch>] <type>: <summary>`.
 
 | Watched | Event types |
 | --- | --- |
-| An issue | `state`, `edited` (title or description), `labels`, `assignees`, `comment` (one per comment, with its author) |
-| A PR/MR | `state` (merged, closed, reopened, draft, ready), `commits` (new head), `review` (author and verdict), `comment`, `checks` (all settled, or a first failure, with counts), `mergeability` |
+| An issue | `state`, `edited` (title or description), `labels`, `assignees`, `comment` (one per comment, with its author), `reply` (a comment in a thread, with its author and its thread ID) |
+| A PR/MR | `state` (merged, closed, reopened, draft, ready), `commits` (new head), `review` (author and verdict), `comment`, `reply`, `checks` (all settled, or a first failure, with counts), `mergeability` |
 | An issue list | `entered`, `left` |
 | A command | `changed`, with an excerpt of the added and removed lines, or the judge's summary |
 | Any watch | `failing`, after 5 consecutive failed polls |
 
 An event names what changed, without the content: read the details with the platform CLI. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.
+
+A thread ID is the one that the platform takes to answer in the thread: the root comment on Linear, the discussion on GitLab. On Linear, the usual listing of the CLI shows the root comments only: read the replies of a thread by its ID. On a GitHub PR, a comment on the diff comes as a `review` event, and `gh pr view --comments` hides it: read it with `gh api repos/{owner}/{repo}/pulls/<number>/comments`.
 
 ## Waiting
 

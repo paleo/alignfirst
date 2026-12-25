@@ -1,6 +1,10 @@
 import { resolve } from "node:path";
 
-import { type AssistantHarness, resolveAssistantHarness } from "../assistant/harness.js";
+import {
+  type AssistantHarness,
+  type Harness,
+  resolveAssistantHarness,
+} from "../assistant/harness.js";
 import {
   ASSISTANT_ID_VARIABLE,
   DELEGATED_AGENT_VARIABLE,
@@ -11,6 +15,7 @@ import {
   type AssistantSettings,
   assertSectionValid,
   assertSettingValid,
+  ignoredPartOf,
   profileProperty,
 } from "../settings.js";
 import type { CodingProfile, OpenclawProfile, Profile, QuotaSettings } from "./code-settings.js";
@@ -168,6 +173,18 @@ export function enabledCodingProfiles(settings: AssistantSettings): NamedProfile
   return enabledProfiles(settings).filter(isCodingProfile);
 }
 
+/** The profile named by `profile`, else every enabled coding profile, else the built-in one. */
+export function coveredProfiles(
+  settings: AssistantSettings,
+  env: NodeJS.ProcessEnv,
+  profile: string | undefined,
+): CodeConfig[] {
+  if (profile !== undefined) return [resolveCodeConfig(settings, env, { explicit: profile })];
+  const named = enabledCodingProfiles(settings);
+  if (named.length === 0) return [resolveCodeConfig(settings, env)];
+  return named.map(({ name }) => resolveCodeConfig(settings, env, { explicit: name }));
+}
+
 function isCodingProfile(entry: NamedProfile): entry is NamedProfile<CodingProfile> {
   return entry.profile.harness !== "openclaw";
 }
@@ -322,15 +339,30 @@ function automaticProfile(
   return target === undefined ? own : namedProfile(settings, target, defaultAgentOrigin(own.name));
 }
 
-// The enabled profile of the assistant's harness whose configDir matches the session's native
-// directory. An exact match (null for an unset variable, a path for the same directory) wins;
-// profiles with an omitted configDir match any session and apply only without an exact match.
-// A harness without a directory variable has only such profiles.
 function codingAssistantProfile(
   settings: AssistantSettings,
   env: NodeJS.ProcessEnv,
   harness: CodingAgent,
 ): NamedProfile<CodingProfile> | undefined {
+  const candidates = codingAssistantCandidates(settings, env, harness);
+  if (candidates.length < 2) return candidates[0];
+  throw invalidConfig(
+    settings.path,
+    `several profiles describe this ${harness} session: ${quotedNames(candidates)}; ` +
+      "select --profile, a project registry profile, or set default: true on one of them",
+  );
+}
+
+// The enabled profiles of the assistant's harness whose configDir matches the session's native
+// directory. An exact match (null for an unset variable, a path for the same directory) wins;
+// profiles with an omitted configDir match any session and apply only without an exact match.
+// A harness without a directory variable has only such profiles. Among several, `default: true`
+// wins.
+function codingAssistantCandidates(
+  settings: AssistantSettings,
+  env: NodeJS.ProcessEnv,
+  harness: CodingAgent,
+): NamedProfile<CodingProfile>[] {
   const own = enabledCodingProfiles(settings).filter(({ profile }) => profile.harness === harness);
   const variable = CONFIG_DIRECTORY_VARIABLES[harness];
   const value = variable === undefined ? undefined : env[variable];
@@ -338,14 +370,8 @@ function codingAssistantProfile(
   const exact = own.filter(({ profile }) => matchesDirectory(profile.configDir, directory));
   const candidates =
     exact.length > 0 ? exact : own.filter(({ profile }) => profile.configDir === undefined);
-  if (candidates.length < 2) return candidates[0];
-  const preferred = candidates.find(({ profile }) => profile.default === true);
-  if (preferred !== undefined) return preferred;
-  throw invalidConfig(
-    settings.path,
-    `several profiles describe this ${harness} session: ${quotedNames(candidates)}; ` +
-      "select --profile, a project registry profile, or set default: true on one of them",
-  );
+  const preferred = candidates.filter(({ profile }) => profile.default === true);
+  return preferred.length > 0 ? preferred : candidates;
 }
 
 function matchesDirectory(
@@ -355,6 +381,21 @@ function matchesDirectory(
   if (configDir === undefined) return false;
   if (configDir === null) return directory === undefined;
   return directory !== undefined && resolve(configDir) === resolve(directory);
+}
+
+/** The name of the assistant's own profile; none when no profile, or several, describe the session. */
+export function assistantProfileName(
+  settings: AssistantSettings,
+  harness: Harness | undefined,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  // An ignored profile could be the one that describes the session.
+  if (harness === undefined || ignoredPartOf(settings, "code.profiles") !== undefined) return;
+  const candidates =
+    harness === "openclaw"
+      ? enabledProfiles(settings).filter(isOpenclawProfile)
+      : codingAssistantCandidates(settings, env, harness);
+  return candidates.length === 1 ? candidates[0].name : undefined;
 }
 
 function fallbackProfile(

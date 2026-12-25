@@ -6,7 +6,7 @@ export const LEGACY_ASSISTANT_HARNESS_VARIABLE = "ALIGNDEV_ASSISTANT_HARNESS";
 export const DELEGATED_AGENT_VARIABLE = "ALIGNFIRST_DELEGATED_AGENT";
 // Set in the environment of an assistant that `assistant new` started: its caller identity.
 export const ASSISTANT_ID_VARIABLE = "ALIGNFIRST_ASSISTANT_ID";
-// Set to `1` in the environment of an assistant started with `--dispatcher`.
+// Set to `1` in the environment of a turn of `dispatcher run`.
 export const DISPATCHER_VARIABLE = "ALIGNFIRST_DISPATCHER";
 // The variables that give a child its role. The required layer of the child environment alone
 // sets them.

@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 
 import { type ActiveBlocks, renderTemplate } from "../assistant/guide/render-template.js";
 import { platformOf, resolveAssistantHarness } from "../assistant/harness.js";
-import { resolveCallerIdentity } from "../caller-identity.js";
+import { dispatcherSessionId, resolveCallerIdentity } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
@@ -107,8 +107,9 @@ Every command takes --owner <key>. A watch belongs to its owner, by default the 
 ALIGNFIRST_ASSISTANT_ID for a non-interactive assistant, else the session ID of the detected
 coding agent. Without an identity, --owner is required.
 
-watch next polls the owner's watches until a poll yields events, prints them and exits. Read
-\`${form} watch --guide\` before using watches.
+watch next polls the owner's watches until a poll yields events, prints them and exits. It is
+refused in a dispatcher session: \`${form} dispatcher run\` polls, and the events open a later turn.
+Read \`${form} watch --guide\` before using watches.
 `;
 }
 
@@ -527,6 +528,12 @@ async function nextCommand(ctx: CommandContext, args: string[]): Promise<number>
   if (values.help) {
     ctx.stdout.write(usage);
     return 0;
+  }
+  if (dispatcherSessionId(ctx.env) !== undefined) {
+    throw new CliError(
+      `Error: \`watch next\` is refused in a dispatcher session: \`${ctx.form} dispatcher run\` polls ` +
+        "its watches. End your turn: their events open a later one.",
+    );
   }
   return runWatchNext(ctx, {
     owner: resolveOwner(ctx, values.owner),

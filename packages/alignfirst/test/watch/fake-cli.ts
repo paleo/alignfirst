@@ -1,8 +1,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The output of one call, keyed by its arguments joined with spaces. A missing key exits 1.
+// The output of one call, keyed by its arguments joined with spaces, a GraphQL query reduced to
+// `query`. A missing key exits 1, and `STALLED` never ends.
 export type Responses = Record<string, unknown>;
+
+export const STALLED = "stalled";
 
 export interface FakeCli {
   // PATH with the fake first.
@@ -20,12 +23,13 @@ export function installFakeCli(base: string, name: string, responses: Responses)
     join(bin, name),
     `#!${process.execPath}
 const responses = JSON.parse(require("node:fs").readFileSync(${JSON.stringify(responsesFile)}, "utf8"));
-const key = process.argv.slice(2).join(" ");
+const key = process.argv.slice(2).map((arg) => arg.startsWith("query=") ? "query" : arg).join(" ");
 if (!Object.hasOwn(responses, key)) {
   process.stderr.write("unexpected arguments: " + key + "\\n");
   process.exit(1);
 }
-process.stdout.write(JSON.stringify(responses[key]));
+if (responses[key] === "${STALLED}") setInterval(() => {}, 1000);
+else process.stdout.write(JSON.stringify(responses[key]));
 `,
     { mode: 0o755 },
   );

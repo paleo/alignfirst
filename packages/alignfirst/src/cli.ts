@@ -13,7 +13,6 @@ import { runAssistant } from "./assistant/assistant-cli.js";
 import { CliError } from "./cli-error.js";
 import { assertPinnedVersion } from "./cli-pin.js";
 import { runCode } from "./code/code-cli.js";
-import { runAssistantContext } from "./commands/assistant-context.js";
 import { runCompanion } from "./commands/companion.js";
 import { runConfig } from "./commands/config.js";
 import { runContext } from "./commands/context.js";
@@ -31,7 +30,13 @@ import { runTicket } from "./commands/ticket.js";
 import { runUninstall } from "./commands/uninstall.js";
 import { runUpdate } from "./commands/update.js";
 import type { CommandContext, MainOptions } from "./context.js";
-import { assertMayStartAssistant, assertNotDelegatedAgent } from "./delegated-agent.js";
+import {
+  assertMayStartAssistant,
+  assertMayUseDispatcher,
+  assertNotDelegatedAgent,
+} from "./delegated-agent.js";
+import { runDispatcher } from "./dispatcher/dispatcher-cli.js";
+import { runFeedback } from "./feedback/feedback-cli.js";
 import { runResolvedRelease, STORE_COMMANDS } from "./install/release-resolution.js";
 import { readPackageVersion } from "./package-version.js";
 import { runProject } from "./project/project-cli.js";
@@ -44,14 +49,15 @@ import { runWatch } from "./watch/watch-cli.js";
 // `skills` commands check the release they run themselves.
 const PIN_EXEMPT_COMMANDS = ["config", "doctor", "setup", "skills", ...STORE_COMMANDS];
 
-// Read-only, they diagnose an invalid settings file, or watch the running agents and assistants
-// during its repair; any other command refuses to run on it. The help of every command is exempt
-// too.
+// Read-only, they diagnose an invalid settings file, or watch the running agents, assistants and
+// dispatcher during its repair. `dispatcher stop` reads no settings either. Any other command
+// refuses to run on it. The help of every command is exempt too.
 const SETTINGS_EXEMPT_COMMANDS = ["config", "doctor"];
 const SETTINGS_EXEMPT_SUBCOMMANDS = new Map<string, (string | undefined)[]>([
   ["setup", [undefined, "guide", "status"]],
   ["code", ["status"]],
   ["assistant", ["status", "tree"]],
+  ["dispatcher", ["status", "stop"]],
 ]);
 
 // Workspace and dev subcommands prepare a worktree before its dependencies are installed, or stop
@@ -74,14 +80,16 @@ const LAZY_CONFIG_COMMANDS = [
   "dev",
   "assistant",
   "code",
+  "dispatcher",
+  "feedback",
   "project",
   "watch",
   "skills",
   ...STORE_COMMANDS,
 ];
 
-// The workspace kernel launches its internal children with the respawn argument.
-const RESPAWN_COMMANDS = ["workspace", "dev"];
+// The workspace kernel and the dispatcher supervisor launch their children with the respawn argument.
+const RESPAWN_COMMANDS = ["workspace", "dev", "dispatcher"];
 
 /** The package root of the running release. */
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -147,7 +155,10 @@ export async function main(options?: MainOptions): Promise<number> {
       return 0;
     }
     assertNotDelegatedAgent(env, command, args);
-    if (!isHelpRequest(args)) assertMayStartAssistant(env, command, args);
+    if (!isHelpRequest(args)) {
+      assertMayStartAssistant(env, command, args);
+      assertMayUseDispatcher(env, command, args);
+    }
     if (!isSettingsExempt(command, args)) assertSettingsFilesValid(ctx);
     // A respawn runs in the parent's release, which passed its own pin check.
     if (!respawned && !isPinExempt(command, args)) assertPinnedVersion(ctx);
@@ -208,7 +219,9 @@ Assistant:
   ${ctx.form} assistant guide [--channel <surface>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
   ${ctx.form} assistant new | resume | status | tree [<options>]
+  ${ctx.form} dispatcher <command> [<options>]
   ${ctx.form} code <command> [<options>]
+  ${ctx.form} feedback <command> [<options>]
   ${ctx.form} project <command> [<options>]
 
 Setup:
@@ -221,7 +234,7 @@ Setup:
   ${ctx.form} doctor
 
 Install:
-  ${ctx.runnerForm} install [<version>] [--no-link] [--with-skills] [--skip-signature-check]
+  ${ctx.runnerForm} install [<version>] [--no-link] [--with-command-skills] [--skip-signature-check]
   ${ctx.form} update [--skip-signature-check]
   ${ctx.form} uninstall
   ${ctx.form} skills install [--commands] [--skill <name>]...
@@ -257,15 +270,19 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
       return runAssistant(ctx, args);
     case "code":
       return runCode(ctx, args);
+    case "dispatcher":
+      return runDispatcher(ctx, args);
+    case "feedback":
+      return runFeedback(ctx, args);
     case "project":
       return runProject(ctx, args);
     case "watch":
       return runWatch(ctx, args);
     case "assistant-instructions":
-      return runAssistantContext(ctx, args);
+      return runAssistant(ctx, ["context", ...args]);
     case "developer-instructions":
       console.warn("Warning: developer-instructions is deprecated; use assistant context instead.");
-      return runAssistantContext(ctx, args);
+      return runAssistant(ctx, ["context", ...args]);
     case "companion":
       return runCompanion(ctx, args);
     case "config":

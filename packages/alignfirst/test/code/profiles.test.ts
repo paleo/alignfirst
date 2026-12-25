@@ -259,33 +259,33 @@ describe("independent quota configuration", () => {
   });
 
   it.each([undefined, { source: "none" }])(
-    "spawns nothing for unsupported/disabled quota %j",
+    "fails for a named profile with unsupported/disabled quota %j",
     async (quota) => {
       makeLaunchFixture();
       settings({ profiles: { a: { harness: "pi", quota } } });
       const reader = vi.fn(async () => "must not run");
-      const result = await launch(["quota"], undefined, reader);
+      const result = await launch(["quota", "--profile", "a"], undefined, reader);
       expect(result.code).toBe(1);
       expect(reader).not.toHaveBeenCalled();
       expect(result.modelResolver).not.toHaveBeenCalled();
     },
   );
 
-  it("uses new-session project/explicit precedence rather than a recorded run's profile", async () => {
+  it("reads every profile in its own store, whatever the project selects", async () => {
     makeLaunchFixture();
-    expect((await launch(["new", "-m", "go"])).code).toBe(0);
-    settings({ fallbackProfile: "b" });
-    const reader = vi.fn(async () => "limits");
-    expect((await launch(["quota"], undefined, reader)).code).toBe(0);
     projectProfile = "a";
+    const reader = vi.fn<QuotaReader>(async () => "limits");
     expect((await launch(["quota"], undefined, reader)).code).toBe(0);
-    expect((await launch(["quota", "--profile", "b"], undefined, reader)).code).toBe(0);
-    for (const [index, nativeHome] of [nativeB, nativeA, nativeB].entries()) {
-      expect(reader).toHaveBeenNthCalledWith(index + 1, "claude", {
-        cwd: project,
-        env: expect.objectContaining({ CLAUDE_CONFIG_DIR: nativeHome }),
-      });
-    }
+    const stores = reader.mock.calls.map(([, context]) => context.env.CLAUDE_CONFIG_DIR);
+    expect(stores.toSorted()).toEqual([nativeA, nativeB].toSorted());
+
+    reader.mockClear();
+    const refresh = ["quota", "--profile", "b", "--refresh"];
+    expect((await launch(refresh, undefined, reader)).code).toBe(0);
+    expect(reader).toHaveBeenCalledExactlyOnceWith("claude", {
+      cwd: project,
+      env: expect.objectContaining({ CLAUDE_CONFIG_DIR: nativeB }),
+    });
   });
 });
 

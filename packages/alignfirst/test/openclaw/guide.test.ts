@@ -2,7 +2,7 @@ import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { writeConfig } from "../helpers.js";
+import { writeConfig, writeSettings } from "../helpers.js";
 import {
   type Fixture,
   makeFixture,
@@ -111,6 +111,25 @@ describe("OpenClaw global assistant instructions", () => {
     expect(result.stdout).not.toContain(path);
     expect(result.stdout).not.toContain("<assistant-instructions");
   });
+
+  it("prints the file of the openclaw profile in place of ASSISTANTS.md", async () => {
+    const fixture = makeFixture();
+    writeSettings(fixture.home, {
+      project: { root: "~/projects" },
+      code: {
+        profiles: {
+          claw: { harness: "openclaw", defaultAgentProfile: "work" },
+          work: { harness: "claude" },
+        },
+      },
+    });
+    writeGlobalInstructions(fixture, "Shared rules.\n");
+    writeGlobalInstructions(fixture, "Claw rules.\n", "ASSISTANTS.claw.md");
+    const result = await runGuide(fixture, [], { env: OPENCLAW_ENV });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("Claw rules.");
+    expect(result.stdout).not.toContain("Shared rules.");
+  });
 });
 
 function runGuide(
@@ -121,8 +140,8 @@ function runGuide(
   return runAlignfirst(fixture, ["assistant", "guide", ...args], overrides);
 }
 
-function writeGlobalInstructions(fixture: Fixture, text: string): string {
-  const path = join(fixture.home, ".alignfirst", "ASSISTANTS.md");
+function writeGlobalInstructions(fixture: Fixture, text: string, file = "ASSISTANTS.md"): string {
+  const path = join(fixture.home, ".alignfirst", file);
   mkdirSync(join(fixture.home, ".alignfirst"), { recursive: true });
   writeFileSync(path, text);
   return path;

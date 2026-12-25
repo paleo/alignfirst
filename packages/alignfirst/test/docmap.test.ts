@@ -91,6 +91,24 @@ describe("docmap command", () => {
     expect((await runMain(args, { cwd: project })).code).toBe(1);
   });
 
+  it("applies the record directories of alignfirst.json to the ratchet", async () => {
+    const root = temp();
+    configureGit(root);
+    const project = join(root, "project");
+    initRepository(project);
+    git(project, "branch", "base");
+    mkdirSync(join(project, "docs", "adr"), { recursive: true });
+    // Each history word is one point: a score of 2.
+    const content = "# New\n\nFormerly this. Previously that.\n";
+    writeFileSync(join(project, "docs", "adr", "new.md"), content);
+    writeFileSync(
+      join(project, "alignfirst.json"),
+      JSON.stringify({ schemaVersion: 1, docmap: { scoreThreshold: 1, recordDirs: ["adr"] } }),
+    );
+    const result = await runMain(["docmap", "--check", "--base", "base"], { cwd: project });
+    expect(result.code).toBe(0);
+  });
+
   it.each([
     ["threshold", "# Heavy\n\nFormerly this.\n"],
     ["ceiling", `# Long\n\n\`\`\`\n${"x".repeat(30_000)}\n\`\`\`\n`],

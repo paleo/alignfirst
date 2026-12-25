@@ -338,10 +338,10 @@ describe("session file lifecycle", () => {
     },
   );
 
-  it.each(["EPERM"])("leaves a run untouched when probing its pid fails with %s", (_code) => {
+  it("leaves the run of a live process that it may not signal untouched", () => {
     writeInitialSessionFile(
       sessionFilePath,
-      makeFrontmatter({ pid: process.pid, pidStartTime: "different-start" }),
+      makeFrontmatter({ pid: process.pid, pidStartTime: readPidStartTime(process.pid) }),
     );
     const before = readFileSync(sessionFilePath, "utf8");
     vi.spyOn(process, "kill").mockImplementation(() => {

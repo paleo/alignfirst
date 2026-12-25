@@ -2,20 +2,20 @@
 
 ## Step 1 — The ticket
 
-A change needs TICKET_ID. A ticket is created on the user's decision only, in the tracker or as a side ticket: a ticket outside the tracker. A project's or deployment's instructions define whether you have access to the tracker. A ticket you create there gets a very short description in the user's language.
+A change needs TICKET_ID. A ticket is created on the user's decision only, in the tracker or outside it, as a side ticket. Project or deployment instructions say whether you have access to the tracker. A `# Tracker` section of `{{CMD}} assistant context` gives its launcher and statuses. A ticket you create there gets a very short description in the user's language.
 
 **An explicit no-ticket request** — the user says there is no ticket or asks for a side ticket:
 
 1. Run `{{CMD}} sync`.
-2. Run `{{CMD}} ticket --side` from PROJECT_PATH. It creates the ticket directory, and TICKET_ID is the `side-N` it reports.
-3. Capture the request in Step 2, even a short one. The capture records the explicit no-ticket choice.
+2. Run `{{CMD}} ticket --side` from PROJECT_PATH. It creates the ticket directory and reports TICKET_ID, a `side-N`.
+3. Capture the request in Step 2, even a short one: the capture records the no-ticket choice.
 
 You own this reservation and the capture; the agent receives TICKET_ID.
 
-**A known ticket** — with access to the tracker, inspect the ticket before workspace setup. If its state is To do or equivalent and it is unassigned or assigned to your account, assign it to your account and move it to In progress or equivalent when that state exists. A follow-up keeps its TICKET_ID, after its PR/MR is merged too.
+**A known ticket** — with access to the tracker, inspect the ticket before workspace setup. If it is in To do or equivalent, and unassigned or yours, assign it to your account and move it to In progress or equivalent, if that state exists. A follow-up keeps its TICKET_ID, after its PR/MR is merged too.
 
-**No ticket** — apply the `Work without a ticket:` line that `{{CMD}} assistant context` printed for the project. A side ticket is reserved as above. The user's words win over the line, in an answer too: an ID is a known ticket, "create one" or a yes creates the ticket in the tracker, "without a ticket" is the explicit no-ticket request.
-Once TICKET_ID is established, complete the known-ticket preflight of Step 3 in your working-session guide.
+**No ticket** — apply the `Work without a ticket:` line that `{{CMD}} assistant context` printed for the project. A side ticket is reserved as above. The user's words win over the line, in an answer too: an ID is a known ticket, "create one" or a yes creates it in the tracker, "without a ticket" is the explicit no-ticket request.
+Once TICKET_ID is known, complete the known-ticket preflight of Step 3 in your working-session guide.
 
 ## Step 2 — Request capture
 

@@ -44,7 +44,7 @@ export async function runWatchNext(ctx: CommandContext, options: NextOptions): P
   if (listWatches(ctx.home, owner).length === 0) {
     throw new CliError(`Error: ${owner} has no watch. Add one with \`${ctx.form} watch add\`.`);
   }
-  const lock = lockOwner(ctx.home, owner);
+  const lock = lockWatchOwner(ctx.home, owner);
   const activity = openActivity(ctx.home, {
     kind: "watch",
     owner,
@@ -68,7 +68,8 @@ export async function runWatchNext(ctx: CommandContext, options: NextOptions): P
   }
 }
 
-function lockOwner(home: string, owner: string): PidLock {
+/** The lock of the process that polls the watches of an owner. */
+export function lockWatchOwner(home: string, owner: string): PidLock {
   const lock = acquirePidLock(prepareOwnerLock(home, owner));
   if (lock.kind === "acquired") return lock;
   throw new CliError(
@@ -99,15 +100,10 @@ async function pollUntilEvents(
   const deadline = startDeadline(options.timeoutMs, signal);
   try {
     for (let round = 0; ; ++round) {
-      const records = listWatches(ctx.home, options.owner);
-      if (records.length === 0) break;
-      const now = Date.now();
-      const due = records.filter((record) => round === 0 || dueTime(record) <= now);
-      await Promise.all(due.map((record) => pollRecord(ctx, record, deadline.signal)));
-      // Read again: a watch removed or replaced during its poll is printed as the disk holds it.
-      const current = listWatches(ctx.home, options.owner);
-      if (await printPending(ctx, current, options.json)) return;
-      const wake = nextWake(current, deadline.at);
+      const scope = { all: round === 0, signal: deadline.signal };
+      if ((await pollWatches(ctx, options.owner, scope)) === 0) break;
+      if (await printPending(ctx, options)) return;
+      const wake = nextWake(listWatches(ctx.home, options.owner), deadline.at);
       if (wake === undefined) break;
       await sleep(Math.max(0, wake - Date.now()), undefined, { signal });
     }
@@ -140,6 +136,28 @@ function startDeadline(timeoutMs: number | undefined, signal: AbortSignal): Dead
     signal: AbortSignal.any([signal, controller.signal]),
     clear: () => clearTimeout(timer),
   };
+}
+
+export interface PollRound {
+  /** Every watch, else each one whose interval has passed. */
+  all: boolean;
+  signal: AbortSignal;
+}
+
+/**
+ * Polls the watches of an owner once, and leaves the new events in their records. Returns the number
+ * of watches.
+ */
+export async function pollWatches(
+  ctx: CommandContext,
+  owner: string,
+  { all, signal }: PollRound,
+): Promise<number> {
+  const records = listWatches(ctx.home, owner);
+  const now = Date.now();
+  const due = records.filter((record) => all || dueTime(record) <= now);
+  await Promise.all(due.map((record) => pollRecord(ctx, record, signal)));
+  return records.length;
 }
 
 function dueTime(record: WatchRecord): number {
@@ -179,7 +197,8 @@ async function poll(
   signal: AbortSignal,
 ): Promise<PollOutcome | undefined> {
   try {
-    const reading = await readSource(record.source, record.dir, { env: ctx.env, signal });
+    const context = { env: ctx.env, signal };
+    const reading = await readSource(record.source, record.dir, context, record.snapshot);
     return { ...(await compare(ctx, record, reading, signal)), failures: 0 };
   } catch (error) {
     if (signal.aborted) return;
@@ -214,25 +233,45 @@ function toEvent(record: WatchRecord, event: EventDraft, at: string): WatchEvent
   return { watch: record.name, type: event.type, summary: event.summary, at };
 }
 
-// Prints the pending events, then clears them once the write has succeeded. Returns whether it
-// printed any.
-async function printPending(
-  ctx: CommandContext,
-  records: WatchRecord[],
-  json: boolean,
+// Returns whether it printed any event.
+function printPending(ctx: CommandContext, { owner, json }: NextOptions): Promise<boolean> {
+  return takePendingEvents(ctx.home, owner, (events, watches) =>
+    writeOrFail(
+      ctx,
+      json
+        ? `${JSON.stringify(events, undefined, 2)}\n`
+        : `${events.map((event) => `${formatWatchEvent(event)}\n`).join("")}${formatReminder(ctx, watches)}`,
+    ),
+  );
+}
+
+/**
+ * Passes the pending events of an owner to `accept`, with the number of its watches, and clears them
+ * once it has returned. Returns whether there was any. It reads the records again: a watch removed
+ * or replaced during its poll counts as the disk holds it.
+ */
+export async function takePendingEvents(
+  home: string,
+  owner: string,
+  accept: (events: WatchEvent[], watches: number) => void | Promise<void>,
 ): Promise<boolean> {
+  const records = listWatches(home, owner);
   const events = records.flatMap((record) => record.pending);
   if (events.length === 0) return false;
-  await writeOrFail(
-    ctx,
-    json
-      ? `${JSON.stringify(events, undefined, 2)}\n`
-      : events.map((event) => `[${event.watch}] ${event.type}: ${event.summary}\n`).join(""),
-  );
+  await accept(events, records.length);
   for (const record of records) {
-    if (record.pending.length > 0) updateWatch(ctx.home, { ...record, pending: [] });
+    if (record.pending.length > 0) updateWatch(home, { ...record, pending: [] });
   }
   return true;
+}
+
+export function formatWatchEvent({ watch, type, summary }: WatchEvent): string {
+  return `[${watch}] ${type}: ${summary}`;
+}
+
+function formatReminder(ctx: CommandContext, watches: number): string {
+  const remaining = watches === 1 ? "1 watch remains" : `${watches} watches remain`;
+  return `${remaining}. Polling resumes with the next \`${ctx.form} watch next\`.\n`;
 }
 
 // A closed reader fails the call, before the events are cleared.

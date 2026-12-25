@@ -1,13 +1,14 @@
 import { resolveAssistantHarness } from "./assistant/harness.js";
-import {
-  ASSISTANT_ID_VARIABLE,
-  DELEGATED_AGENT_VARIABLE,
-  DISPATCHER_VARIABLE,
-} from "./assistant/harness-variables.js";
+import { ASSISTANT_ID_VARIABLE, DELEGATED_AGENT_VARIABLE } from "./assistant/harness-variables.js";
+import { dispatcherSessionId } from "./caller-identity.js";
 import { CliError, toCliError } from "./cli-error.js";
 
+const DISPATCHER_READ_COMMANDS = ["status", "stats"];
+// They act on a dispatcher that runs already, so an OpenClaw session may use them.
+const DISPATCHER_CONTROL_COMMANDS = ["stop", "send"];
+
 /**
- * Refuses the assistant's commands, `code`, `assistant guide`, `assistant new` and
+ * Refuses the assistant's commands, `code`, `feedback`, `dispatcher`, `assistant guide`, `assistant new` and
  * `assistant resume`, to a delegated coding agent.
  */
 export function assertNotDelegatedAgent(
@@ -24,31 +25,64 @@ export function assertNotDelegatedAgent(
 }
 
 function reservedCommand(command: string, args: string[]): string | undefined {
-  if (command === "code") return "code";
+  if (["code", "feedback", "dispatcher"].includes(command)) return command;
   if (command === "assistant" && ["guide", "new", "resume"].includes(args[0]))
     return `assistant ${args[0]}`;
   return;
 }
 
-/**
- * Refuses `assistant new` and `assistant resume` to an assistant started without `--dispatcher`,
- * and under OpenClaw.
- */
+/** Refuses `assistant new` and `assistant resume` to an assistant on a ticket, and under OpenClaw. */
 export function assertMayStartAssistant(
   env: NodeJS.ProcessEnv,
   command: string,
   args: string[],
 ): void {
   if (command !== "assistant" || !["new", "resume"].includes(args[0])) return;
-  const assistantId = env[ASSISTANT_ID_VARIABLE];
-  if (assistantId !== undefined && assistantId !== "" && env[DISPATCHER_VARIABLE] !== "1") {
+  if (isTicketAssistant(env)) {
     throw new CliError(
-      "Error: this session is an assistant started without --dispatcher: only a dispatcher starts assistants.",
+      "Error: this session is an assistant on a ticket: only a dispatcher starts assistants.",
     );
   }
   if (callerHarness(env) === "openclaw") {
     throw new CliError(
       `Error: \`alignfirst assistant ${args[0]}\` is unavailable under OpenClaw. Delegate the work with \`alignfirst code\`.`,
+    );
+  }
+}
+
+function isTicketAssistant(env: NodeJS.ProcessEnv): boolean {
+  const assistantId = env[ASSISTANT_ID_VARIABLE];
+  return assistantId !== undefined && assistantId !== "" && dispatcherSessionId(env) === undefined;
+}
+
+/**
+ * Refuses the `dispatcher` group to an assistant on a ticket. A dispatcher session gets `status` and
+ * `stats` only, and OpenClaw every command but those that start a dispatcher. A command that this
+ * guard does not name follows `run`. `assertNotDelegatedAgent` guards the delegated agents.
+ */
+export function assertMayUseDispatcher(
+  env: NodeJS.ProcessEnv,
+  command: string,
+  args: string[],
+): void {
+  const subcommand = args[0];
+  if (command !== "dispatcher" || subcommand === undefined) return;
+  if (isTicketAssistant(env)) {
+    throw new CliError(
+      "Error: this session is an assistant on a ticket: it has no access to `alignfirst dispatcher`.",
+    );
+  }
+  if (DISPATCHER_READ_COMMANDS.includes(subcommand)) return;
+  if (dispatcherSessionId(env) !== undefined) {
+    throw new CliError(
+      `Error: this session is a dispatcher: \`alignfirst dispatcher ${subcommand}\` is reserved for ` +
+        "the user. A dispatcher session gets `status` and `stats`.",
+    );
+  }
+  if (DISPATCHER_CONTROL_COMMANDS.includes(subcommand)) return;
+  if (callerHarness(env) === "openclaw") {
+    throw new CliError(
+      `Error: \`alignfirst dispatcher ${subcommand}\` is unavailable under OpenClaw. Delegate the work with \`alignfirst code\`.`,
     );
   }
 }

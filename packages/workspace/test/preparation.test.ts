@@ -446,6 +446,7 @@ describe("shared links and file destinations", () => {
     fx.config = { ...fx.config, sharedDirs: [".shared"] };
     const target = targetPath(fx);
     await runKernel(fx, ["setup", "-c", "topic", "--path", target]);
+    expect(fx.output.filter((line) => line.includes("workspace.sharedDirs"))).toHaveLength(1);
     expect(realpathSync(join(target, ".local"))).toBe(local);
     expect(realpathSync(join(target, ".shared"))).toBe(join(fx.repo, ".shared"));
     const replacement = join(fx.root, "replacement");
@@ -454,6 +455,17 @@ describe("shared links and file destinations", () => {
     symlinkSync(replacement, join(fx.repo, ".local"));
     expect(realpathSync(join(target, ".local"))).toBe(replacement);
     expect(await runKernel(fx, ["setup", "--path", target])).toMatchObject({ status: "ready" });
+  });
+
+  it("applies the rules of a shared directory to a listed .local", async () => {
+    const fx = createKernelFixture();
+    fx.config = { ...fx.config, sharedDirs: [".local"] };
+    const target = targetPath(fx);
+    expect(await runKernel(fx, ["setup", "-c", "topic", "--path", target])).toMatchObject({
+      status: "ready",
+    });
+    expect(realpathSync(join(target, ".local"))).toBe(join(fx.repo, ".local"));
+    expect(fx.output.filter((line) => line.includes("workspace.sharedDirs"))).toEqual([]);
   });
 
   it("accepts an equivalent external link without replacing its spelling and repairs exclusions idempotently", async () => {

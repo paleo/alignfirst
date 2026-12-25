@@ -14,6 +14,7 @@ import {
   strayRegistryKeys,
 } from "../src/project-layout.js";
 import { findInstalledSkill, resolveSkillRoots } from "../src/skills.js";
+import { shippedSkillVersion } from "../src/skills/shipped.js";
 import {
   configureGit,
   initRepository,
@@ -96,6 +97,19 @@ describe("doctor command", () => {
     mkdirSync(join(cwd, entry), { recursive: true });
     const result = await runMain(["doctor"], { cwd, env: { PATH: "" }, home: cwd });
     expect(lineOf(result.stdout, "upgrade-data-dir")).toMatch(/^\[warn\] Workspace: /);
+  });
+
+  it("reports the number of pending feedback entries, when there is one", async () => {
+    const home = temp();
+    const entry = ["--about", "machine", "--title", "Odd", "-m", "Details."];
+    const add = ["feedback", "add", "--project", home, ...entry];
+    expect((await runMain(add, { cwd: home, home })).code).toBe(0);
+    const pending = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(lineOf(pending.stdout, "] Feedback:")).toMatch(/^\[ok\] Feedback: 1\b/);
+
+    expect((await runMain(["feedback", "dismiss", "1"], { cwd: home, home })).code).toBe(0);
+    const none = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(lineOf(none.stdout, "] Feedback:")).toBeUndefined();
   });
 
   it("accepts a missing assistant guide in a companion placement", async () => {
@@ -253,21 +267,14 @@ describe("doctor command", () => {
     expect(levelOf(result.stdout, blocking)).toBe("error");
   });
 
-  it.each(["alassistant", "aldispatcher"])(
-    "reports the %s skill at info level without expecting it",
-    async (skill) => {
-      const home = temp();
-      const root = join(home, ".agents", "skills");
-      installSkill(root, "alspec", "4.0.0");
-      const absent = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-      expect(levelOf(absent.stdout, `Skills: ${skill}`)).toBe("info");
-
-      installSkill(root, skill, "1.0.1");
-      const present = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
-      expect(levelOf(present.stdout, `${skill} 1.0.1`)).toBe("info");
-      expect(present.stdout).toContain(root);
-    },
-  );
+  it("judges alassistant against its own shipped version", async () => {
+    const home = temp();
+    const version = shippedSkillVersion("alassistant");
+    if (version === undefined) throw new Error("the shipped alassistant has no version");
+    installSkill(join(home, ".agents", "skills"), "alassistant", version);
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(result.stdout, "Skills: alassistant")).toBe("ok");
+  });
 });
 
 describe("doctor managed skills", () => {
@@ -297,6 +304,24 @@ describe("doctor managed skills", () => {
     const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
     expect(levelOf(result.stdout, "no command skill")).toBe("warn");
     expect(lineOf(result.stdout, "no command skill")).toContain("skills install");
+  });
+
+  it("accepts alassistant alone", async () => {
+    const home = temp();
+    writeInstall(home);
+    await installManagedSkill(home, "alassistant");
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(result.stdout, "Skills: alassistant")).toBe("ok");
+    const warnings = result.stdout.split("\n").filter((line) => /^\[warn\] Skills: /.test(line));
+    expect(warnings).toEqual([]);
+  });
+
+  it("reports alassistant missing beside a protocol command", async () => {
+    const home = temp();
+    writeInstall(home);
+    await installManagedSkill(home, "alspec");
+    const result = await runMain(["doctor"], { cwd: home, env: { PATH: "" }, home });
+    expect(levelOf(result.stdout, "Skills: alassistant")).toBe("warn");
   });
 
   it.each([
@@ -335,7 +360,7 @@ describe("doctor managed skills", () => {
   );
 });
 
-/** A CLI install with the default skills, linked into `~/.claude`. */
+/** A CLI install with the command skills, linked into `~/.claude`. */
 async function homeWithManagedSkills(): Promise<string> {
   const home = temp();
   writeInstall(home);
@@ -343,6 +368,12 @@ async function homeWithManagedSkills(): Promise<string> {
   const install = await runMain(["skills", "install"], { cwd: home, env: {}, home });
   expect(install.code, install.stderr).toBe(0);
   return home;
+}
+
+async function installManagedSkill(home: string, name: string): Promise<void> {
+  const args = ["skills", "install", "--skill", name];
+  const install = await runMain(args, { cwd: home, env: {}, home });
+  expect(install.code, install.stderr).toBe(0);
 }
 
 describe("doctor legacy names", () => {

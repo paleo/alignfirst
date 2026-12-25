@@ -40,11 +40,55 @@
       "deprecated": true,
       "description": "Deprecated alias for assistantInstructionsFile, which takes precedence. Rename the guide to ASSISTANTS.md and remove this property."
     },
-    "dispatcher": {
-      "description": "Settings of a dispatcher started in this project: an AlignFirst Assistant that hands tickets to other assistants and tracks them. They apply to every ticket it dispatches, whatever the project of the ticket. Without this section, no dispatcher starts here. Policies, such as when a ticket is ready, stay in ASSISTANTS.md.",
+    "tracker": {
+      "description": "The tracker that holds the tickets of this project. `alignfirst assistant context` prints it for every assistant.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["specRequest", "specReady"],
+      "required": ["platform"],
+      "properties": {
+        "platform": {
+          "description": "The platform: `github`, `gitlab`, `linear`, or any other name.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "cli": {
+          "description": "The launcher that replaces the platform's CLI, such as one that pins an account.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "scope": {
+          "description": "Where the tickets live on the platform, and what a reader must know before its first command.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "statuses": {
+          "description": "The names that stand for the three statuses the guides use.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "todo": {
+              "description": "The status that stands for To do.",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "inProgress": {
+              "description": "The status that stands for In progress.",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "review": {
+              "description": "The status that stands for review.",
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        }
+      }
+    },
+    "dispatcher": {
+      "description": "Settings of a dispatcher started in this project: an AlignFirst Assistant that hands tickets to other assistants and tracks them. They apply to every ticket it dispatches, whatever the project of the ticket. Without this section, no dispatcher starts here.",
+      "type": "object",
+      "additionalProperties": false,
       "properties": {
         "questionChannel": {
           "description": "How the dispatcher asks the user a question, such as \"Ask in a comment on the ticket. Tag the ticket writer.\" Without this property, the dispatcher asks in a comment on the ticket.",
@@ -56,15 +100,46 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "specRequest": {
-          "description": "What the dispatcher does on a ticket to request a spec from the user, such as \"Add the label `NEED_SPEC`.\"",
+        "readyTicket": {
+          "description": "When a ticket is ready to dispatch, such as \"In the status Todo, with the label `ready`.\" Without this property, the default applies.",
           "type": "string",
           "pattern": "\\S"
         },
-        "specReady": {
-          "description": "The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one, such as \"The label `NEED_SPEC` is removed.\"",
+        "deciders": {
+          "description": "The people whose comments and reviews count as the user's. Without this property, the default applies: write access to the tracker, or to the repository of a pull or merge request.",
           "type": "string",
           "pattern": "\\S"
+        },
+        "signature": {
+          "description": "The text that ends every comment of the dispatcher. A comment that carries it is never a decision.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "questionTicket": {
+          "description": "Where the dispatcher opens its question ticket, and who gets it.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "feedbackIssue": {
+          "description": "Where the dispatcher creates the issue of the pending feedback of its start place. Without this property, it escalates nothing.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "orangeFlags": {
+          "description": "The criteria of the start place, added to the default orange flags. They apply to every ticket, whatever its project. A finished pull or merge request that raises an orange flag goes to human review.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "instructions": {
+          "description": "Any other instruction for the dispatcher.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
         },
         "maxParallelAssistants": {
           "description": "The largest number of assistants the dispatcher runs at the same time. Without this property, the number has no limit.",
@@ -74,6 +149,21 @@
         "autoMerge": {
           "description": "True lets the dispatcher merge a finished pull or merge request that raises no orange flag, such as a new dependency or a schema change. Default: false, which sends every finished pull or merge request to human review.",
           "type": "boolean"
+        },
+        "maxContextTokens": {
+          "description": "Above this context size, in tokens, the next turn of the dispatcher starts a fresh session. Default: 200000.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "specRequest": {
+          "deprecated": true,
+          "description": "Deprecated and ignored: the dispatcher has no spec gate. Remove this property.",
+          "type": "string"
+        },
+        "specReady": {
+          "deprecated": true,
+          "description": "Deprecated and ignored: the dispatcher has no spec gate. Remove this property.",
+          "type": "string"
         }
       }
     },
@@ -97,6 +187,13 @@
           "description": "The score above which a document fails `alignfirst docmap --check --base <ref>` when it scores higher than at the merge base. Without this property, the threshold is 20.",
           "type": "integer",
           "minimum": 0
+        },
+        "recordDirs": {
+          "description": "The directories of records, relative to the docs root. A record is not scored. Without this property, the directories are `decisions` and `reports`. An empty list means no record.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
         }
       }
     },

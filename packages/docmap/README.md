@@ -105,6 +105,9 @@ docmap --report docs/dir-a/doc-1.md
 # Set the score threshold of --report and --check --base (default: 20)
 docmap --report --threshold 30
 
+# Name a directory of records, which have no score; repeatable (default: decisions, reports)
+docmap --report --record-dir adr
+
 # Use a custom docs root instead of docs/
 docmap --root path/to/docs
 ```

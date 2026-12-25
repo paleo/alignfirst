@@ -1,6 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 
-import type { Memory } from "../memory/memory.js";
+import type { Memory } from "../store/memory.js";
 import type { CodingAgent } from "./coding-agent.js";
 import { resolveEfforts } from "./efforts.js";
 import {

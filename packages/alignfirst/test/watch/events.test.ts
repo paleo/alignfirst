@@ -86,6 +86,20 @@ describe("event rules", () => {
       ],
     ],
     [
+      "a reply, with its thread",
+      [
+        ISSUE,
+        {
+          ...ISSUE,
+          comments: [
+            ...ISSUE.comments,
+            { id: "c2", at: "2026-01-02T10:00:00Z", author: "bob", thread: "c1" },
+          ],
+        },
+      ],
+      [{ type: "reply", summary: expect.stringMatching(/bob.*c1/) }],
+    ],
+    [
       "a new comment in the same second as the newest one seen, listed first",
       [ISSUE, { ...ISSUE, comments: [{ ...SAME_SECOND, author: "bob" }, ...ISSUE.comments] }],
       [{ type: "comment", summary: expect.stringContaining("bob") }],

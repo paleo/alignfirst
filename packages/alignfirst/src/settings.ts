@@ -233,10 +233,18 @@ export function assertSettingValid(settings: LoadedSettings, property: string): 
 
 /** Throws the diagnostic of any ignored part inside `property`, or of a section that holds it. */
 export function assertSectionValid(settings: LoadedSettings, property: string): void {
-  const part = settings.ignored.find(
+  const part = ignoredPartOf(settings, property);
+  if (part !== undefined) throw new CliError(`Error: ${part.diagnostic}`);
+}
+
+/** The first ignored part inside `property`, or the ignored section that holds it. */
+export function ignoredPartOf(
+  settings: LoadedSettings,
+  property: string,
+): IgnoredSetting | undefined {
+  return settings.ignored.find(
     (ignored) => isWithin(property, ignored.property) || isWithin(ignored.property, property),
   );
-  if (part !== undefined) throw new CliError(`Error: ${part.diagnostic}`);
 }
 
 /** The property of the profile `name`, for `assertSettingValid`. */
@@ -477,9 +485,11 @@ function readCode(load: FileLoad, raw: unknown): CodeSettings | undefined {
     nonblankString,
     section.fallbackProfile,
   );
+  const quotaCheck = readValue(load, "code.quotaCheck", boolean, section.quotaCheck);
   const profiles = readProfiles(load, section.profiles);
   return {
     ...(fallbackProfile === undefined ? {} : { fallbackProfile }),
+    ...(quotaCheck === undefined ? {} : { quotaCheck }),
     ...(profiles === undefined ? {} : { profiles }),
   };
 }

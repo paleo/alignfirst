@@ -1,7 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { entryName, GLOBAL_REALM, type Memory, type MemoryRow } from "../memory/memory.js";
+import { entryName, GLOBAL_REALM, type Memory, type MemoryRow } from "../store/memory.js";
 import type { CodingAgent } from "./coding-agent.js";
 import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
 

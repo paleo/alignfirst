@@ -94,15 +94,17 @@ describe("assistant commands", () => {
 describe("delegated coding agent", () => {
   const DELEGATED = { ALIGNFIRST_DELEGATED_AGENT: "1" };
 
-  it.each([[["code", "status", "--help"]], [["code", "quota"]], [["assistant", "guide"]]])(
-    "refuses %j",
-    async (args) => {
-      const result = await runMain(args, { cwd: temp(), env: DELEGATED });
-      expect(result.code).toBe(1);
-      expect(result.stdout).toBe("");
-      expect(result.stderr).toContain("reserved for the assistant");
-    },
-  );
+  it.each([
+    [["code", "status", "--help"]],
+    [["code", "quota"]],
+    [["feedback", "list"]],
+    [["assistant", "guide"]],
+  ])("refuses %j", async (args) => {
+    const result = await runMain(args, { cwd: temp(), env: DELEGATED });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("reserved for the assistant");
+  });
 
   it.each([[["assistant", "context"]], [["project", "list"]], [["guide", "spec"]]])(
     "allows %j",

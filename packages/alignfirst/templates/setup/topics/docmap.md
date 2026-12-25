@@ -12,7 +12,7 @@ Use this form when the project already uses the AlignFirst CLI. It adds no proje
 
 Validate the documentation in CI with `{{RUNNER_CMD}} docmap --check --base <ref>`, where `<ref>` names the default branch of the project, such as `origin/main`. The checkout needs the history of that branch. `--base` needs the docs inside the Git repository of the project; for companion docs outside it, use `{{RUNNER_CMD}} docmap --check`.
 
-The optional `docmap.scoreThreshold` setting of `alignfirst.json` sets the score threshold, for `{{CMD}} docmap` only: the standalone package takes `--threshold`.
+Two optional settings of `alignfirst.json` apply to `{{CMD}} docmap` only. `docmap.scoreThreshold` sets the score threshold, and `docmap.recordDirs` names the record directories. The standalone package takes `--threshold` and `--record-dir`. `{{CMD}} docmap --guide` explains the records.
 
 ## Through `@alignfirst/docmap`
 

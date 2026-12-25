@@ -33,6 +33,8 @@ export interface CheckRequest {
   targets: string[];
   referenceRoot: ReferenceRoot;
   threshold: number;
+  /** The directories of records, relative to the docs root. */
+  recordDirs: string[];
   ticketIdPattern: string | undefined;
   /** Leaves the dead links unreported. */
   skipLinkCheck: boolean;
@@ -62,6 +64,8 @@ interface InspectedDocument {
 interface Inspection {
   errors: CheckIssue[];
   documents: InspectedDocument[];
+  /** The display paths of the records. */
+  records: string[];
   tree: Tree;
 }
 
@@ -139,6 +143,7 @@ export function reportDocs(request: CheckRequest): string[] {
     ...renderReport(documents, {
       threshold: request.threshold,
       detailed,
+      records: inspection.records,
       rewriteProcedureCommand: request.rewriteProcedureCommand,
     }),
   ];
@@ -168,6 +173,7 @@ function inspectDocs(request: CheckRequest): Inspection {
   const inspection: Inspection = {
     errors: [],
     documents: [],
+    records: [],
     tree: openDiskTree(request.referenceRoot),
   };
   const seen = new Set<string>();
@@ -187,7 +193,8 @@ function inspectDocs(request: CheckRequest): Inspection {
       ...(request.skipLinkCheck ? [] : deadLinkErrors(path, document, inspection.tree)),
     ];
     for (const message of errors) inspection.errors.push({ path: shown, message });
-    inspection.documents.push({ displayPath: shown, path, document });
+    if (isRecord(rel, request.recordDirs)) inspection.records.push(shown);
+    else inspection.documents.push({ displayPath: shown, path, document });
   };
 
   const inspectDirectoryName = (rel: string) => {
@@ -229,6 +236,10 @@ function inspectDocs(request: CheckRequest): Inspection {
     else inspectFile(target);
   }
   return inspection;
+}
+
+function isRecord(rel: string, recordDirs: string[]): boolean {
+  return recordDirs.some((dir) => rel.startsWith(`${dir}/`));
 }
 
 function treePath(root: string, absolutePath: string): string {

@@ -92,11 +92,15 @@ Your session's working directory never moves. When a guide names another directo
 
 Project bootstrap (creation and repository onboarding) and operational work, such as a workspace cleanup or a base-branch refresh, use no AlignFirst protocol. Operational work has no ticket context and captures no request. A ticket ID may still identify the workspaces involved.
 
-Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`. This list is closed: `alassistant` and `aldispatcher` are the skills that start this playbook, never protocols.
+Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code --protocol` value: `alspec` → `spec`, `alplan` → `plan`, `al` or AAD → `aad`, `almerge` → `merge`, `alreview` → `review`, `aldescription` → `description`. `alcatchup` means `--catchup`; `alcatchupaad` and `alcatchupspec` mean `--catchup` with `aad` or `spec`. This list is closed: `alassistant` is the skill that starts this playbook, never a protocol.
 
 ## AlignFirst tooling
 
 To install, configure or upgrade AlignFirst tooling in a project, have the agent run `{{CMD}} setup guide` and follow it, without a protocol.
+
+## Feedback
+
+Record as feedback what surprises you in AlignFirst, in the project's setup or on the machine. Read `{{CMD}} feedback list` first: `{{CMD}} feedback add --same-as <id>` reports a known entry, `{{CMD}} feedback add` a new one. Both require `--project <path>`: the PROJECT_PATH of the work that met the surprise, whatever your working directory. `{{CMD}} feedback --help` gives the options.
 
 ## Who "the user" is depends on where the instruction lives
 

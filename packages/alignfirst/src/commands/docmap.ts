@@ -26,6 +26,7 @@ export function runDocmap(
     commands: { base: `${ctx.form} docmap`, withArgs: `${ctx.form} docmap` },
     showRootCommandInShortHelp: presentation?.showRootCommandInShortHelp,
     scoreThreshold: config?.docmap?.scoreThreshold,
+    recordDirs: config?.docmap?.recordDirs,
     ticketIdPattern: config?.conventions?.ticketIdPattern,
     rewriteProcedureCommand: `${ctx.form} setup guide docmap-rewrite-docs`,
   });

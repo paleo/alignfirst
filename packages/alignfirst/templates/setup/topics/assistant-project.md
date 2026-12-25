@@ -20,7 +20,7 @@ It is titled `# Assistant Guide`. It contains the confirmed daily development co
 
 Local installation goes in the README, with public URLs when services exist. Tool-specific lifecycle hooks stay in the tool's configuration.
 
-The guide is optional. Run `{{CMD}} assistant-instructions` from the selected worktree to read it. The command prints the project guidance, the assistant settings and the dispatcher settings, then the guide in an `<assistant-instructions scope="project">` block that carries its absolute path. A missing or blank guide leaves the guidance alone. A guide path that a symbolic link leads out of its root makes the command fail, even before the file exists.
+The guide is optional. Run `{{CMD}} assistant context` from the selected worktree to read it. The command prints the project guidance, the assistant settings, the tracker if configured, the dispatcher settings for a dispatcher, then the guide in an `<assistant-instructions scope="project">` block that carries its absolute path. A missing or blank guide leaves the guidance alone. A guide path that a symbolic link leads out of its root makes the command fail, even before the file exists.
 
 The deprecated `assistantInstructionsFile` property of `alignfirst.json` names a guide under another name. To remove it, follow "Rename the Assistant Guide" in `{{CMD}} setup guide upgrade`.
 
@@ -52,69 +52,87 @@ The section rejects unknown properties. `{{CMD}} assistant context` prints the i
 Work without a ticket: create the ticket in the tracker. Without access to the tracker, ask the user for the ticket ID.
 ```
 
+## Tracker
+
+The `tracker` section of `alignfirst.json` gives every assistant what it needs to claim, watch or create a ticket.
+
+```json
+"tracker": {
+  "platform": "linear",
+  "cli": "linear-acme",
+  "scope": "The team `ACME`.",
+  "statuses": { "todo": "Backlog", "inProgress": "Doing", "review": "In Review" }
+}
+```
+
+| Property | Meaning |
+| --- | --- |
+| `platform` | Required: `github`, `gitlab`, `linear`, or any other name |
+| `cli` | The launcher that replaces the platform's CLI, such as one that pins an account |
+| `scope` | Where the tickets live on the platform, and what a reader must know before its first command |
+| `statuses` | The names that stand for To do (`todo`), In progress (`inProgress`) and review (`review`) |
+
+Every string is non-blank, and unknown properties are rejected. `{{CMD}} assistant context` prints the section, if any, to every assistant, under `# Tracker`.
+
 ## Dispatcher Settings
 
-A dispatcher hands tickets to assistants, each on a ticket of its own, and tracks them. It is configured in its start place: the project where it starts, whatever the project of a ticket. The `dispatcher` section of the start place's `alignfirst.json` holds its settings, and the start place's assistant guide holds its policies. A dispatcher reads both in the main worktree of the start place. The project of a ticket keeps only its Git and ticket conventions: branches, commits, ticket ID pattern, merge method, CI.
+A dispatcher hands tickets to assistants, each on a ticket of its own, and tracks them. It is configured in its start place: the project where `{{CMD}} dispatcher run` starts it, whatever the project of a ticket. The `dispatcher` section of the start place's `alignfirst.json` holds all its settings and policies. A dispatcher reads it in the main worktree. The project of a ticket keeps only its Git and ticket conventions: branches, commits, ticket ID pattern, merge method, CI.
 
 ```json
 "dispatcher": {
   "questionChannel": "Ask in a comment on the ticket. Tag the ticket writer.",
   "ticketProject": "The Linear project of a ticket names its repository.",
-  "specRequest": "Add the label `NEED_SPEC`.",
-  "specReady": "The label `NEED_SPEC` is removed.",
-  "maxParallelAssistants": 2,
-  "autoMerge": false
+  "signature": "— The dispatcher",
+  "orangeFlags": ["A change of the billing."],
+  "instructions": ["Write your comments in French."],
+  "maxParallelAssistants": 2
 }
 ```
 
-| Property | Type | Required | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `dispatcher` | object | no | none | Settings of a dispatcher started in this project. Without it, no dispatcher starts here. |
-| `dispatcher.specRequest` | non-blank string | yes | — | What the dispatcher does on a ticket to request a spec. |
-| `dispatcher.specReady` | non-blank string | yes | — | The condition, readable on the ticket, that tells that the spec is ready or that the ticket may go without one. |
-| `dispatcher.questionChannel` | non-blank string | no | none | How the dispatcher asks the user a question. Without it, the dispatcher comments on the ticket. |
-| `dispatcher.ticketProject` | non-blank string | no | none | How to find the project of a ticket. Without it, every ticket belongs to the start place. |
-| `dispatcher.maxParallelAssistants` | integer ≥ 1 | no | no limit | The most assistants running at the same time. |
-| `dispatcher.autoMerge` | boolean | no | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag. |
+No property is required: an empty section lets a dispatcher start. Without the section, none starts. Every string and item is non-blank, and unknown properties are rejected.
 
-The section rejects unknown properties.
+| Property | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `questionChannel` | string | a comment on the ticket | How the dispatcher asks the user a question |
+| `ticketProject` | string | the start place | How to find the project of a ticket |
+| `readyTicket` | string | To do, unassigned, in the current cycle or sprint, not blocked | When a ticket is ready |
+| `deciders` | string | write access to the tracker, or to the repository of a PR/MR | The people whose comments and reviews count as the user's |
+| `signature` | string | none | The text that ends every comment of the dispatcher. A comment that carries it is never a decision |
+| `questionTicket` | string | the tracker of the start place | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |
+| `feedbackIssue` | string | no escalation | Where the dispatcher creates the issue of the pending feedback of its start place |
+| `orangeFlags` | list of strings | none | Criteria that send a PR/MR to human review, for every ticket, whatever its project. They add to the defaults: a complexity increase, a non-trivial change of the database schema or of a public API or interface |
+| `instructions` | list of strings | none | Any other instruction for the dispatcher |
+| `maxParallelAssistants` | integer ≥ 1 | no limit | The most assistants running at the same time |
+| `autoMerge` | boolean | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag |
+| `maxContextTokens` | integer ≥ 1 | `200000` | The context size above which the next turn starts a fresh session |
 
 Each ticket in progress runs its own assistant and coding agents on the machine. When writing the section, recommend that the user set `maxParallelAssistants`, and write `2` when the user gives no value.
 
-The dispatcher requests a spec for a ticket that leaves a decision open, then dispatches the ticket once `specReady` holds. The sample above gates by label. A gate by status:
+Nobody answers a non-interactive assistant during its run. It leaves its questions in its report. The dispatcher asks them on the ticket board, as `questionChannel` says.
 
-```json
-"specRequest": "Move the ticket to the status `Needs spec`.",
-"specReady": "The ticket is back in the status `Todo`."
-```
-
-A non-interactive assistant is started by `{{CMD}} assistant new`, and nobody answers during its run. It leaves its questions in its report. The dispatcher asks them on the ticket board: as `dispatcher.questionChannel` says, or in a comment on the ticket without it.
-
-`{{CMD}} assistant context` prints the settings in a section that only a dispatcher uses:
+`{{CMD}} assistant context` prints the section to a dispatcher session and to a caller outside any harness:
 
 ```text
 # Dispatcher Settings
 
 QUESTION_CHANNEL: Ask in a comment on the ticket. Tag the ticket writer.
 TICKET_PROJECT: The Linear project of a ticket names its repository.
-SPEC_REQUEST: Add the label `NEED_SPEC`.
-SPEC_READY: The label `NEED_SPEC` is removed.
+READY_TICKET: none.
+DECIDERS: none.
+SIGNATURE: — The dispatcher
+QUESTION_TICKET: none.
+FEEDBACK_ISSUE: none.
+
+Orange flags of the start place:
+
+- A change of the billing.
 
 Instructions for the dispatcher:
 
 - Run at most 2 assistants in parallel.
 - Do not merge a PR/MR yourself, unless the user asks you to.
+- Write your comments in French.
 ```
-
-The line of a missing `questionChannel` or `ticketProject` reads `none.`. Without `maxParallelAssistants`, the first instruction is absent. With `autoMerge: true`, the second reads `Merge a finished PR/MR yourself when it raises no orange flag.` Without a `dispatcher` section, the settings section holds one line, `Dispatcher: not configured. You can't dispatch tickets.`, and `{{CMD}} assistant new --dispatcher` fails.
-
-Policies stay prose in the assistant guide of the start place:
-
-- **Ready ticket** — when it differs from the default: To do, unassigned, in the current cycle or sprint, not blocked, and not waiting for its spec.
-- **Tracker** — the statuses that stand for To do, In progress and code review, and the launcher of the tracker's CLI.
-- **Deciders** — the people whose comments and reviews the dispatcher takes as the user's, when they differ from the default: write access to the tracker, or to the repository of a PR/MR.
-- **Question ticket** — the assignee of the ticket that the dispatcher opens for a question no ticket can carry.
-- **Orange flags** — the start place's criteria, added to the defaults: a complexity increase, a non-trivial change of the database schema, a non-trivial change of a public API or interface. They apply to every ticket, whatever its project.
 
 ## Boundaries
 

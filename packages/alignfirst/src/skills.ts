@@ -11,7 +11,10 @@ import { fileURLToPath } from "node:url";
 
 import type { CommandContext } from "./context.js";
 
-export const COMMAND_SKILLS = [
+export const ASSISTANT_SKILL = "alassistant";
+
+/** Only a human invokes them: their sources carry `disable-model-invocation: true`. */
+export const COMMAND_SKILLS: readonly string[] = [
   "alspec",
   "alplan",
   "al",
@@ -21,20 +24,14 @@ export const COMMAND_SKILLS = [
   "almerge",
   "alreview",
   "aldescription",
-] as const;
-
-export const ASSISTANT_SKILL = "alassistant";
-export const DISPATCHER_SKILL = "aldispatcher";
-
-export const DEFAULT_SKILLS: readonly string[] = [
-  ...COMMAND_SKILLS,
   ASSISTANT_SKILL,
-  DISPATCHER_SKILL,
 ];
 /** Installed only when named; once installed, updated like the others. */
 export const OPTIONAL_SKILLS: readonly string[] = ["alignfirst", "paseo-alignfirst-workspace"];
 /** Installed by AlignFirst; `alignfirst-openclaw-setup` stays outside. */
-export const MANAGED_SKILLS: readonly string[] = [...DEFAULT_SKILLS, ...OPTIONAL_SKILLS];
+export const MANAGED_SKILLS: readonly string[] = [...COMMAND_SKILLS, ...OPTIONAL_SKILLS];
+/** No longer shipped: a write of the skills removes an installed one. */
+export const RETIRED_SKILLS: readonly string[] = ["aldispatcher"];
 
 export const SKILLS_SOURCE = "paleo/alignfirst";
 export const SKILLS_UPDATE_ARGS: readonly string[] = [
@@ -53,6 +50,16 @@ export interface InstalledSkill {
   version: string | undefined;
   /** The `SKILL.md` names no package runner: it calls the installed CLI. */
   runnerFree: boolean;
+}
+
+/**
+ * The command skills an installation lacks. They are installed together, and `alassistant` alone
+ * is a complete setup. Without any command skill, none is missing: the callers say so apart.
+ */
+export function missingCommandSkills(installed: readonly string[]): string[] {
+  const commands = COMMAND_SKILLS.filter((name) => installed.includes(name));
+  if (commands.every((name) => name === ASSISTANT_SKILL)) return [];
+  return COMMAND_SKILLS.filter((name) => !installed.includes(name));
 }
 
 export function resolveSkillRoots(ctx: CommandContext): string[] {
@@ -96,7 +103,7 @@ export function findInstalledSkill(
   return;
 }
 
-function readSkillVersion(content: string): string | undefined {
+export function readSkillVersion(content: string): string | undefined {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1];
   if (frontmatter === undefined) return;
   const metadata = /^metadata:\s*\r?\n((?:^[ \t]+.*(?:\r?\n|$))*)/m.exec(frontmatter)?.[1];

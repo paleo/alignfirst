@@ -8,12 +8,12 @@ read_when:
 
 # AlignFirst Assistant Architecture
 
-The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, and `project` inventories the host's projects.
+The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, `dispatcher` supervises a dispatcher, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
 
 Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and two others hold what they leave out:
 
 - [Coding Sessions](assistant-coding-sessions.md) — the engine of `alignfirst code`: the launch, the child environment, the session file, the adapters, the models.
-- [Assistant Runs](assistant-runs.md) — non-interactive assistants and dispatchers on that engine, the role of a session, the caller identity and the live registry.
+- [Assistant Runs](assistant-runs.md) — non-interactive assistants on that engine, the dispatcher supervisor, the role of a session, the caller identity and the live registry.
 
 ## Vocabulary
 
@@ -25,17 +25,19 @@ The code, the help, the guides and the docs give each notion one name.
 | agent | A coding agent that `alignfirst code` runs for an assistant. |
 | harness | The program that runs an assistant or an agent: Claude Code, Codex, Pi, Antigravity, Grok Build or OpenClaw. |
 | headless | Said of a harness that runs without its user interface, such as `codex exec`. A fact about the harness, never about the assistant. |
-| dispatcher | A kind of assistant. It hands the tickets of one or several projects to assistants, each on a ticket of its own, and tracks them. It carries no ticket and holds no authority on the work. |
-| start place | The project where the session of a dispatcher started. Every dispatcher setting comes from it. The guides name its path START_PATH. |
+| dispatcher | A kind of non-interactive assistant. It hands the tickets of one or several projects to assistants, each on a ticket of its own, and tracks them. It carries no ticket and holds no authority on the work. |
+| supervisor | The process of `alignfirst dispatcher run`. It has no model: it waits for the dispatcher, runs its assistants and polls its watches. |
+| turn | One run of a dispatcher on the events that are pending. |
+| start place | The project where `alignfirst dispatcher run` starts. Its main worktree identifies the dispatcher and gives every dispatcher setting. The guides name the path of that worktree START_PATH. |
 | user | The person who decides on the work of an assistant. |
 | decider | A person whose comment or review a dispatcher takes as the user's. |
 | interactive | Said of an assistant the user talks to in its conversation. |
-| non-interactive | Said of an assistant started by `alignfirst assistant new`: nobody answers during its run. |
+| non-interactive | Said of an assistant started by `alignfirst assistant new` or by the supervisor: nobody answers during its run. |
 | question channel | How a dispatcher asks the user. A non-interactive assistant has none: it leaves its questions in its report. |
 | owner | The caller of the CLI that a run or a watch belongs to. |
 | entry guide | The page `alignfirst assistant guide` prints without a topic. |
 
-The pairs are independent: a dispatcher is interactive or non-interactive, as any assistant. The relation to a dispatcher is said with a verb or a possessive, as in "the assistants it started".
+The relation to a dispatcher is said with a verb or a possessive, as in "the assistants it started".
 
 ## Source Structure
 
@@ -47,13 +49,16 @@ Paths are relative to `packages/alignfirst`.
 | `src/assistant/guide/` | `alignfirst assistant guide`: the topics of each context (`topics.ts`), the renderer (`render-template.ts`) and the global section of the entry guide. |
 | `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation, and the guide platform derived from it. |
 | `src/assistant/harness-variables.ts` | The names of the harness and role variables. |
-| `src/commands/assistant-context.ts` | `alignfirst assistant context`, with the assistant and dispatcher settings sections. |
+| `src/commands/assistant-context.ts` | `alignfirst assistant context`, with its sections rendered from `alignfirst.json`. |
 | `src/assistant/assistant-settings.ts`, `src/assistant/dispatcher-settings.ts` | The `assistant` and `dispatcher` sections of `alignfirst.json`. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`. |
 | `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. See [Coding Sessions](assistant-coding-sessions.md). |
-| `src/delegated-agent.ts` | The guards that refuse a command to a delegated agent or to an assistant that may not start assistants. |
+| `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. See [The Dispatcher Supervisor](assistant-runs.md#the-dispatcher-supervisor). |
+| `src/delegated-agent.ts` | The guards that refuse a command to a session by its role. |
 | `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. See [Assistant Runs](assistant-runs.md). |
 | `src/settings.ts` | `~/.alignfirst/settings.json`. |
+| `src/store/` | The SQLite store of the OS account. See [The Assistant Store](#the-assistant-store). |
+| `src/feedback/` | `alignfirst feedback`. |
 | `src/project/` | `alignfirst project`. |
 | `src/legacy-names.ts` | The detector of the former names. |
 | `templates/assistant/` | The entry guide, the playbook and its topics (`playbook/`), and the guides `code.md` and `project.md`. |
@@ -71,6 +76,8 @@ The assistant commands call the rest of the package in-process: the configuratio
 | Harness | The assistant's harness, under `codingAgent`. Absent when unrecognized: every harness block then holds. |
 | `interactive` or `nonInteractive` | `ALIGNFIRST_ASSISTANT_ID`, under `codingAgent`. Always `interactive` under `openclaw`. |
 | Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `dispatcher` topic and picks the entry topic. |
+| Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `dispatcher` topic. |
+| `quotaCheck` | `code.quotaCheck` in the machine settings, for the `code` guide only. |
 
 `resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). The CLI keeps no record of a session's role: [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.
 
@@ -82,7 +89,7 @@ The entry guide and `assistant guide project` are the only `openclaw` renders wi
 
 The assistant settings section prints one line, `Work without a ticket: <instruction>`, whose instruction follows the mode of `assistant.newTicket` (`resolveAssistantSettings`). Step 1 of the `change` guide cites the line by its label, so the label is fixed. `alignfirst context` and `alignfirst conventions` leave the section out. The setup topic `assistant-project` gives the modes.
 
-Every assistant meets the dispatcher settings section, and only a dispatcher uses it, from its start place. Without a `dispatcher` section in the configuration, the section holds one line that says so. The setup instructions stay where a dispatcher is started: the refusal of `assistant new --dispatcher`, and the dispatcher guide, which stops a dispatcher whose section is not configured.
+Only a dispatcher acts on the dispatcher settings, so only its session gets their section, from its start place. A caller outside any harness, such as a terminal, gets it too (`readsDispatcherSettings`). Without a `dispatcher` section in the configuration, both get one line that says so, and `dispatcher run` refuses to start.
 
 ## Delegated Agents
 
@@ -95,6 +102,28 @@ Delegated agents run the test suites. Every test helper and script that spawns t
 `src/settings.ts` loads `~/.alignfirst/settings.json` for the whole CLI. The setup topic `settings` (`templates/setup/topics/settings.md`) is the reference of its keys and its validation.
 
 The checks of the `code` section sit at two levels. A load checks each property and each profile alone, and ignores an invalid one with a warning (`codingProfileProblem`, `src/code/code-settings.ts`). A selection checks what needs every profile or the resolved harness (`resolveCodeConfig`, `src/code/code-config.ts`). A command that needs an ignored value fails.
+
+## The Assistant Store
+
+`<home>/.alignfirst/assistant.store.sqlite` is one SQLite file for the invocations of the OS account. `store/sqlite.ts` is the only module that knows the two runtimes: `node:sqlite` under Node.js, `bun:sqlite` under Bun. Node.js has `node:sqlite` without a flag from 22.13, while the package's `engines` is `>=22.11.0`: a command that needs the store fails below that version.
+
+`store/database.ts` opens the file and brings it to the current schema. A schema change is a new step at the end of `MIGRATIONS`. An older CLI refuses a file of a later schema and leaves it untouched.
+
+A command reaches the store in one of two ways:
+
+| Access | Used by | When the store cannot be used |
+| --- | --- | --- |
+| Lenient, `Memory` (`store/memory.ts`) | The model lists, the quota readings | It stays unavailable for the invocation: reads find nothing, writes do nothing. Only `alignfirst code models` reports it. |
+| Required, `openStoreDatabase` | The feedback, the dispatcher commands | The command fails with the reason. |
+
+`Memory` keeps rebuildable values in the table `store`, keyed by `realm` and `entry`, with a JSON `payload`. These conventions bind a new attribute:
+
+- `realm` is `global` for a row of the OS account. A project row would take `project:{project-path}`.
+- `entry` is written as a Redis key: `type:id` pairs, then the attribute, such as `harness:{harness}:profile:{profile}:models`.
+- The payload's shape belongs to the attribute.
+- A migration may delete the rows of a rebuildable attribute, such as the model lists, instead of converting them.
+
+The feedback and the dispatchers have tables of their own.
 
 ## Workspaces
 

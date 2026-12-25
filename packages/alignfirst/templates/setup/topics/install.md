@@ -12,9 +12,9 @@ With the user's approval, as for any global installation, run:
 {{RUNNER_CMD}} install
 ```
 
-It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. With `--with-skills`, it then installs the default skills of the running release and updates the installed ones; see `{{CMD}} setup guide skills`. Without it, it changes no skill, and its next steps give `alignfirst skills install` while no command skill is installed. It prints the installed version, the launcher path, the recorded runtime and the report of the skills. When another `alignfirst`, or none, comes first on `PATH`, its next step gives the `PATH` line.
+It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. With `--with-command-skills`, it then installs the command skills of the running release and updates the installed ones; see `{{CMD}} setup guide skills`. Without it, it changes no skill, and its next steps give `alignfirst skills install` while no command skill is installed. It prints the installed version, the launcher path, the recorded runtime and the report of the skills. When another `alignfirst`, or none, comes first on `PATH`, its next step gives the `PATH` line.
 
-A repeated `install` repairs the install: it records the runtime again, rewrites the launcher and the link, and, with `--with-skills`, updates the skills.
+A repeated `install` repairs the install: it records the runtime again, rewrites the launcher and the link, and, with `--with-command-skills`, updates the skills.
 
 A successful install that links the launcher ends with this prompt, after any `PATH` and skill next steps. `--no-link` and `install <version>` omit it.
 

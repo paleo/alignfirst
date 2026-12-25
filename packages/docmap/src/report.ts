@@ -28,16 +28,19 @@ export interface ReportOptions {
   threshold: number;
   /** Lists every penalty instead of the dead references only. */
   detailed: boolean;
+  /** The display paths of the records. */
+  records: string[];
   /** The command that prints the procedure to rewrite the documents. */
   rewriteProcedureCommand: string | undefined;
 }
 
 /**
- * One line per document by decreasing score, then the penalties, the ceiling and the count. The
- * report of the whole documentation ends with the advice for its documents above the threshold or
- * the ceiling.
+ * One line per document by decreasing score, one per record, then the penalties, the ceiling and
+ * the count. The report of the whole documentation ends with the advice for its documents above the
+ * threshold or the ceiling.
  */
 export function renderReport(documents: ReportedDocument[], options: ReportOptions): string[] {
+  const records = options.records.toSorted((a, b) => a.localeCompare(b));
   const ranked = documents.toSorted(
     (a, b) => b.scored.score - a.scored.score || a.displayPath.localeCompare(b.displayPath),
   );
@@ -53,10 +56,15 @@ export function renderReport(documents: ReportedDocument[], options: ReportOptio
   return [
     "score  words  document",
     ...ranked.map(formatScoreRow),
+    ...records.map(formatRecordRow),
     ...section(penaltyLines),
     ...section(ceilingLines),
     "",
-    countLine(documents, options.threshold),
+    countLine(
+      documents,
+      options.threshold,
+      records.length > 0 ? [`${countOf(records.length, "record")} not scored`] : [],
+    ),
     ...rewriteAdvice(documents, options),
   ];
 }
@@ -77,6 +85,10 @@ function formatScoreRow(doc: ReportedDocument): string {
   const columns = [String(score).padStart(5), String(words).padStart(5), doc.displayPath];
   if (skipSizeCheck) columns.push("(skip_size_check)");
   return [...columns, describeKinds(doc.scored.penalties)].join("  ").trimEnd();
+}
+
+function formatRecordRow(path: string): string {
+  return ["-".padStart(5), "-".padStart(5), path, "(record)"].join("  ");
 }
 
 function describeKinds(penalties: Penalty[]): string {
@@ -123,7 +135,7 @@ export function renderRatchet(
   const worseCount = new Set([...worse, ...grown].map(({ document }) => document)).size;
   return [
     ...lines,
-    countLine(documents, threshold, worseCount),
+    countLine(documents, threshold, [`${worseCount} got worse`]),
     ...(worse.length > 0 ? [RULES_HINT] : []),
     ...(sizeRose || grown.length > 0 ? [SIZE_HINT] : []),
   ];
@@ -193,16 +205,24 @@ function formatPenalties(doc: ReportedDocument, penalties: Penalty[]): string[] 
     );
 }
 
-function countLine(documents: ReportedDocument[], threshold: number, worse?: number): string {
+function countLine(
+  documents: ReportedDocument[],
+  threshold: number,
+  extraCounts: string[],
+): string {
   const heavy = documents.filter((doc) => isAboveThreshold(doc.scored, threshold)).length;
   const long = documents.filter((doc) => isAboveCeiling(doc.scored)).length;
   const counts = [
-    `${documents.length} documents checked`,
+    `${countOf(documents.length, "document")} checked`,
     `${heavy} above the threshold of ${threshold}`,
     `${long} above the ceiling of ${formatCount(CEILING_CHARACTERS)} characters`,
-    ...(worse === undefined ? [] : [`${worse} got worse`]),
+    ...extraCounts,
   ];
   return `${counts.join(", ")}.`;
+}
+
+function countOf(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 function formatCount(count: number): string {

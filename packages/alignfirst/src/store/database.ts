@@ -1,0 +1,177 @@
+// The store of the OS account: one SQLite file for every `alignfirst` process.
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { errorMessage } from "../errors.js";
+import { openSqlite, type SqliteDatabase } from "./sqlite.js";
+
+// Step `n` brings `user_version` from `n` to `n + 1`. No table or column name is a keyword of
+// SQLite. `STRICT` would reject the type name `TIMESTAMP`.
+const MIGRATIONS: readonly string[] = [
+  `CREATE TABLE store (
+    realm      TEXT NOT NULL,
+    entry      TEXT NOT NULL,
+    payload    TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (realm, entry)
+  )`,
+  `CREATE TABLE dispatcher (
+    id         TEXT PRIMARY KEY,
+    start_path TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE dispatcher_session (
+    id             INTEGER PRIMARY KEY,
+    dispatcher_id  TEXT NOT NULL REFERENCES dispatcher (id),
+    session_id     TEXT,
+    profile        TEXT,
+    turns          INTEGER NOT NULL DEFAULT 0,
+    context_tokens INTEGER,
+    end_reason     TEXT,
+    started_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ended_at       TIMESTAMP
+  );
+
+  CREATE TABLE dispatcher_run (
+    id                    INTEGER PRIMARY KEY,
+    dispatcher_session_id INTEGER NOT NULL REFERENCES dispatcher_session (id),
+    ticket                TEXT NOT NULL,
+    assistant_session_id  TEXT,
+    resumed               INTEGER NOT NULL,
+    prompt                TEXT NOT NULL,
+    profile               TEXT,
+    model                 TEXT,
+    effort                TEXT,
+    meta                  TEXT,
+    phase                 TEXT NOT NULL,
+    outcome               TEXT,
+    session_file          TEXT,
+    requested_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    started_at            TIMESTAMP,
+    ended_at              TIMESTAMP
+  );
+
+  CREATE TABLE dispatcher_event (
+    id                    INTEGER PRIMARY KEY,
+    dispatcher_id         TEXT NOT NULL REFERENCES dispatcher (id),
+    kind                  TEXT NOT NULL,
+    body                  TEXT NOT NULL,
+    dispatcher_session_id INTEGER REFERENCES dispatcher_session (id),
+    created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE feedback (
+    id         INTEGER PRIMARY KEY,
+    about      TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    state      TEXT NOT NULL DEFAULT 'pending',
+    resolution TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE feedback_report (
+    id          INTEGER PRIMARY KEY,
+    feedback_id INTEGER NOT NULL REFERENCES feedback (id) ON DELETE CASCADE,
+    project     TEXT,
+    ticket      TEXT,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );`,
+];
+const BUSY_TIMEOUT_MS = 5000;
+// The UTC text of SQLite's `CURRENT_TIMESTAMP`.
+const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+// Rejects with the file and the reason when the store cannot be used.
+export async function openStoreDatabase(home: string): Promise<SqliteDatabase> {
+  const path = storePath(home);
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    return prepareDatabase(await openSqlite(path));
+  } catch (error) {
+    throw new Error(`The assistant store ${path} cannot be used: ${errorMessage(error)}`, {
+      cause: error,
+    });
+  }
+}
+
+/** Runs `action` on the store, then closes it. */
+export async function withStoreDatabase<T>(
+  home: string,
+  action: (database: SqliteDatabase) => T | Promise<T>,
+): Promise<T> {
+  const database = await openStoreDatabase(home);
+  try {
+    return await action(database);
+  } finally {
+    database.close();
+  }
+}
+
+// <home>/.alignfirst/assistant.store.sqlite
+export function storePath(home: string): string {
+  return join(home, ".alignfirst", "assistant.store.sqlite");
+}
+
+// Closes the connection when it cannot be prepared.
+function prepareDatabase(database: SqliteDatabase): SqliteDatabase {
+  try {
+    database.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+    // Off by default under Bun, and without effect inside a transaction.
+    database.exec("PRAGMA foreign_keys = ON");
+    migrate(database);
+    return database;
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
+
+// Each step reads the version again in its transaction, so two instances cannot apply it twice.
+function migrate(database: SqliteDatabase): void {
+  for (;;) {
+    const version = readVersion(database);
+    if (version > MIGRATIONS.length) {
+      throw new Error(
+        `the file has schema version ${version}; this alignfirst knows up to ${MIGRATIONS.length}`,
+      );
+    }
+    if (version === MIGRATIONS.length) return;
+    inTransaction(database, () => {
+      if (readVersion(database) !== version) return;
+      database.exec(MIGRATIONS[version]);
+      database.exec(`PRAGMA user_version = ${version + 1}`);
+    });
+  }
+}
+
+function readVersion(database: SqliteDatabase): number {
+  const version = database.get("PRAGMA user_version")?.user_version;
+  if (typeof version !== "number") throw new Error("the file has no readable schema version");
+  return version;
+}
+
+// It does not nest.
+export function inTransaction<T>(database: SqliteDatabase, body: () => T): T {
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const result = body();
+    database.exec("COMMIT");
+    return result;
+  } catch (error) {
+    try {
+      database.exec("ROLLBACK");
+    } catch {
+      // SQLite may have rolled back already.
+    }
+    throw error;
+  }
+}
+
+// The date of SQLite's UTC text; undefined for any other value.
+export function parseStoreTimestamp(value: unknown): Date | undefined {
+  if (typeof value !== "string" || !TIMESTAMP_PATTERN.test(value)) return;
+  const time = new Date(`${value.replace(" ", "T")}Z`);
+  return Number.isNaN(time.getTime()) ? undefined : time;
+}

@@ -33,6 +33,9 @@ import {
 import { assertDirectoryPath } from "./registry-ownership.js";
 import type { WorktreeContext } from "./worktree.js";
 
+const IMPLICIT_LOCAL_SHARE_WARNING =
+  "Warning: The share of .local is implicit and ends with AlignFirst 1.0. List .local in workspace.sharedDirs to keep it.";
+
 export interface Preparation {
   apply: () => Promise<void>;
 }
@@ -53,6 +56,7 @@ export async function validateMainBaseline(
   const source = { cwd: ctx.mainWorktree, env };
   if (protection.plans.in === "project") assertIgnored(source, ".plans");
   validateRuntimeStorage(source, storage);
+  // compat(local-share): remove in v1
   const local = join(ctx.mainWorktree, ".local");
   if (
     pathExists(local) &&
@@ -144,12 +148,17 @@ export async function planPreparation(
   const createSources: string[] = [];
   if (!ctx.isMainWorktree && protection.plans.in === "project")
     links.push({ path: join(ctx.currentWorktree, ".plans"), source: protection.plans.path });
+  // compat(local-share): remove in v1
+  const sharesLocalImplicitly = !sharedDirs.some(
+    (name) => resolve(ctx.mainWorktree, name) === join(ctx.mainWorktree, ".local"),
+  );
   const names = new Set(sharedDirs);
-  names.add(".local");
+  if (sharesLocalImplicitly) names.add(".local");
   for (const name of names) {
+    const implicit = sharesLocalImplicitly && name === ".local";
     const main = resolve(ctx.mainWorktree, name);
     if (
-      name !== ".local" &&
+      !implicit &&
       (name === "" ||
         !isInside(ctx.mainWorktree, main) ||
         main === ctx.mainWorktree ||
@@ -163,20 +172,20 @@ export async function planPreparation(
         `Shared directory overlaps mandatory plans/runtime storage: ${name}`,
       );
     if (targetTracks(target, targetCommit, name)) {
-      if (name !== ".local") throw new WorkspaceError(`Shared directory is tracked: ${name}`);
+      if (!implicit) throw new WorkspaceError(`Shared directory is tracked: ${name}`);
       diagnostic(
         "Warning: Target branch tracks .local; it remains branch-local and is not shared.",
       );
       continue;
     }
     if (targetTracks(source, mainCommit, name)) {
-      if (name !== ".local")
+      if (!implicit)
         throw new WorkspaceError(`Shared source contains project-tracked content: ${main}`);
       diagnostic("Warning: Main .local contains tracked content; it is not shared.");
       continue;
     }
     if (!pathExists(main)) {
-      if (name === ".local") continue;
+      if (implicit) continue;
       createSources.push(main);
       if (!ctx.isMainWorktree)
         links.push({ path: resolve(ctx.currentWorktree, name), source: main });
@@ -189,14 +198,16 @@ export async function planPreparation(
     )
       throw new WorkspaceError(`Shared directory overlaps runtime storage: ${main}`);
     if (isProjectTrackedDirectory(source, main, repo.commonDir)) {
-      if (name !== ".local")
+      if (!implicit)
         throw new WorkspaceError(`Shared source contains project-tracked content: ${main}`);
       diagnostic("Warning: Main .local contains tracked content; it is not shared.");
       continue;
     }
     if (!statSync(main).isDirectory())
       throw new WorkspaceError(`Source is not a usable directory: ${main}`);
-    if (!ctx.isMainWorktree) links.push({ path: resolve(ctx.currentWorktree, name), source: main });
+    if (ctx.isMainWorktree) continue;
+    if (implicit) diagnostic(IMPLICIT_LOCAL_SHARE_WARNING);
+    links.push({ path: resolve(ctx.currentWorktree, name), source: main });
   }
   if (
     pathExists(mainRegistry) &&

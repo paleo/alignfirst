@@ -32,10 +32,6 @@ A clone whose main worktree, or companion directory, still holds `.local-wt/work
 
 Preserve and repair conflicting or redirected registry state before retrying.
 
-### Shared `.local`
-
-Setup shares main's untracked `.local/` by default; `workspace.sharedDirs` does not list it. A tracked `.local` stays branch-local. When `.local/` exists, the report shows whether Git ignores it through a rule that also matches a symlink, such as `.local`. Before adding that rule, verify that `git ls-files -- .local` is empty, and report any tracked or staged conflict. Never create `.local`.
-
 ## Configuration
 
 The recipe lives in the `workspace` and `devServer` sections of the selected configuration file; the format is in `{{CMD}} setup guide configuration`. A recipe selected from the project is branch-local. A companion can supply the complete document, with preparation, services, ports and cleanup. Commands still default to the target checkout as cwd. Helpers beside the configuration use `${{ configurationDir }}` in argv.
