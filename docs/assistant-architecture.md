@@ -10,7 +10,7 @@ read_when:
 
 The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, `dispatcher` supervises a dispatcher, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
 
-Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and two others hold what they leave out:
+Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and the following ones hold what they leave out:
 
 - [Coding Sessions](assistant-coding-sessions.md) — the engine of `alignfirst code`: the launch, the child environment, the session file, the adapters, the models.
 - [Assistant Runs](assistant-runs.md) — non-interactive assistants on that engine, the role of a session, the caller identity and the live registry.
