@@ -127,15 +127,15 @@ The assistant waits on a ticket, a pull request or its CI through a watch, which
 
 ### The Dispatcher
 
-A dispatcher works on several tickets at once: a list, the children of an epic or the ready tickets of the tracker. It hands each ticket to an assistant of its own, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation. The dispatcher asks you on the ticket board, and can dispatch tickets of several projects from the repository where it starts.
+A dispatcher works and communicates through a tracker, such as Linear, GitHub issues or GitLab issues. It delegates the tickets to assistants. The dispatcher is a special, non-interactive assistant, started by the `alignfirst` CLI.
 
-It claims a ticket before its assistant starts, and moves it to review once the pull request is ready. By default, it merges only on your request.
+In your project, ask your agent:
 
-Start it in the project with `alignfirst dispatcher run --message "<your request>"`, which supervises it in the foreground. Without a message, its scope is the tracker. In a terminal, outside any coding agent, add `--profile <name>`: the profile of `~/.alignfirst/settings.json` that the dispatcher runs on. The dispatcher and its assistants run on any coding agent but Codex. The project needs a `dispatcher` section in its `alignfirst.json`: see `alignfirst setup guide assistant-project`.
+```text
+Run `alignfirst setup guide`. Help me configure a dispatcher, and explain how I can run it.
+```
 
-While it runs, `alignfirst dispatcher status` shows its tickets and its assistants, and `alignfirst dispatcher send` gives it a message. The run retries a failed turn, and waits out a usage limit: the dispatcher and its assistants restart by themselves once the limit is lifted.
-
-The run ends when its scope is done, or when you stop it with `alignfirst dispatcher stop`. A closed terminal stops it too, even under `nohup`, so a long run belongs in a service, such as a systemd unit with `--profile`, or in `tmux`. The next `dispatcher run` continues a stopped one.
+Then, in the project, `alignfirst dispatcher run` starts it, `alignfirst dispatcher status` shows its state, `alignfirst dispatcher logs` prints its log, `alignfirst dispatcher send` gives it a message and `alignfirst dispatcher stop` stops it.
 
 ## Set up a project (with your agent)
 
