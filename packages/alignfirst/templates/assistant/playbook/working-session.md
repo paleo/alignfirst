@@ -238,10 +238,19 @@ Delegate reasoning too, whether for the user or your own next step. Ask the agen
 
 Feel free to do the rest yourself (except coding) when it's more practical.
 
-A wait on something external, such as a CI run, a deployment or a review, never blocks the session. Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back. On a ticket, a ticket list or a PR/MR, that task is a watch: run `{{CMD}} watch --guide` and follow it. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
+{{#interactive}}
+A wait on something external, such as a CI run, a deployment or a review, never blocks the session.
+{{/interactive}}
+{{#nonInteractive}}
+A wait on a machine, such as a CI run or a deployment, never blocks the session.
+{{/nonInteractive}}
+Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back. On a ticket, a ticket list or a PR/MR, that task is a watch: run `{{CMD}} watch --guide` and follow it. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
 {{#interactive}}
 You may check the wait on a later turn instead.
 {{/interactive}}
+{{#nonInteractive}}
+Never wait for a person: their review or answer comes back through whoever started you.
+{{/nonInteractive}}
 {{#oc}}
 Every `{{CMD}} watch` command takes `--owner <KEY>`, with this session's key. `watch next` chains the completion wake as a coding run does in `{{GUIDE}} code`.
 {{/oc}}
