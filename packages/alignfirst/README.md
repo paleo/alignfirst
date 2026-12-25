@@ -125,9 +125,15 @@ A session started on a ticket branch works on that ticket in place. Started on `
 
 The assistant waits on a ticket, a pull request or its CI through a watch, which wakes it when something changes.
 
+### The Dispatcher
+
 A dispatcher works on several tickets at once: a list, the children of an epic or the ready tickets of the tracker. It hands each ticket to an assistant of its own, tracks them, and relays your answers and reviews. Each assistant carries its ticket to a pull request without you in its conversation. The dispatcher asks you on the ticket board, and can dispatch tickets of several projects from the repository where it starts.
 
-Start it in the project with `alignfirst dispatcher run --message "<your request>"`, which supervises it in the foreground. Without a message, its scope is the tracker. In a terminal, outside any coding agent, add `--profile <name>`: the profile of `~/.alignfirst/settings.json` that the dispatcher runs on. The project needs a `dispatcher` section in its `alignfirst.json`: see `alignfirst setup guide assistant-project`.
+It claims a ticket before its assistant starts, and moves it to review once the pull request is ready. By default, it merges only on your request.
+
+Start it in the project with `alignfirst dispatcher run --message "<your request>"`, which supervises it in the foreground. Without a message, its scope is the tracker. In a terminal, outside any coding agent, add `--profile <name>`: the profile of `~/.alignfirst/settings.json` that the dispatcher runs on. The dispatcher and its assistants run on any coding agent but Codex. The project needs a `dispatcher` section in its `alignfirst.json`: see `alignfirst setup guide assistant-project`.
+
+The run ends when its scope is done, or when you stop it with `alignfirst dispatcher stop`. The next `dispatcher run` continues a stopped one. Meanwhile, `alignfirst dispatcher status` shows its tickets and its assistants, and `alignfirst dispatcher send` gives it a message.
 
 ## Set up a project (with your agent)
 
