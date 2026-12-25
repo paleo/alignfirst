@@ -231,7 +231,7 @@ Start the assistant's harness in the project's repository and invoke `/alassista
 
 A session can also work on other projects, and its starting directory need not be a Git repository. The user's request, the starting directory's instructions or the global ones give each project's path. The assistant stays in its starting directory and runs each command in the project's directory. There it writes work files, Git state and workspaces, never the codebase. The harness must allow a directory that holds the projects and their workspaces, typically their common parent, with `--add-dir` in Claude Code or Codex.
 
-A dispatcher hands several tickets to assistants. Start it in the project with `{{CMD}} dispatcher run`, which supervises it in the foreground. In a terminal, outside any coding agent, the command needs `--profile <name>`. `{{CMD}} dispatcher stop`, `status` and `send` control it. `{{CMD}} setup guide assistant-project` gives the `dispatcher` section it needs.
+A dispatcher hands several tickets to assistants. Start it in the project with `{{CMD}} dispatcher run`, which supervises it in the foreground. In a terminal, outside any coding agent, the command needs `--profile <name>`. So does a Codex session: a dispatcher runs on any harness but `codex`. `{{CMD}} dispatcher stop`, `status` and `send` control it. `{{CMD}} setup guide assistant-project` gives the `dispatcher` section it needs.
 
 ## Permissions
 
