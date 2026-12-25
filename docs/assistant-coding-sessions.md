@@ -121,7 +121,7 @@ Pi keeps the text of a refusal, without its code. The adapter leaves out the amb
 
 Two cases of Claude Code remain open:
 
-- **Extra usage.** The adapter ignores the field `isUsingOverage` of the event. If the status stays `rejected` while requests pass on that usage, any failure seals as `usage_limit`, until the supervisor [doubts](dispatcher-waits.md#doubted-limit) it.
+- **Extra usage.** The adapter ignores the field `isUsingOverage` of the event. If the status stays `rejected` while requests pass on that usage, any failure seals as `usage_limit`. The supervisor then waits it out as a [false limit](dispatcher-waits.md#false-limit).
 - **Two wordings.** "You're out of extra usage" and "Usage limit reached" escape the pattern. Public reports of Pi users show that the Anthropic API sends the first. The second was read in the binary.
 
 ## Coding Agents

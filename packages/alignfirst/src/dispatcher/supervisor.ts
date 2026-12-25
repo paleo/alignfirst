@@ -48,7 +48,6 @@ import {
   listOpenWaits,
   listPendingEvents,
   listRunsInPhase,
-  listWaitsSince,
   openSession,
   openWait,
   planAttempt,
@@ -85,12 +84,8 @@ import {
   describeHold,
   describeTarget,
   describeWait,
-  DOUBT_PERIOD_MS,
   findWait,
-  isBlocking,
-  isDoubtful,
   isHeldBack,
-  isLifted,
   isRetried,
   isSameTarget,
   nextAttempt,
@@ -423,31 +418,12 @@ function settleRun(
   { session, stderr, stopped }: Pick<RunEndInput, "session" | "stderr" | "stopped">,
 ): void {
   const { ctx, startPath, database, dispatcherId } = supervisor;
-  if (session !== undefined && isWaitedOut(supervisor, session, runTarget(run))) {
+  if (session?.frontmatter.exitReason === "usage_limit") {
     requeueRefusedRun(supervisor, run, session);
     return;
   }
   const end = describeRunEnd({ form: ctx.form, startPath, run, session, stderr, stopped });
   endRun(database, dispatcherId, run.id, end);
-  if (session !== undefined && !stopped) confirmLift(supervisor, runTarget(run), "run");
-}
-
-/** Whether a usage limit ended the session, and the supervisor waits it out. */
-function isWaitedOut(
-  supervisor: Supervisor,
-  { frontmatter }: ReconciledSession,
-  target: RunTarget,
-): boolean {
-  if (frontmatter.exitReason !== "usage_limit") return false;
-  const { database, dispatcherId } = supervisor;
-  const since = new Date(Date.now() - DOUBT_PERIOD_MS);
-  if (!isDoubtful(listWaitsSince(database, dispatcherId, since), target)) return true;
-  print(
-    supervisor,
-    `usage limit of ${describeTarget(target)} doubted, since the last probes met none: ` +
-      "the refusal counts as a plain failure",
-  );
-  return false;
 }
 
 /** The wait of its profile and model holds the run, so no event tells the dispatcher. */
@@ -472,10 +448,7 @@ interface Failure {
   resetsAt?: Date;
 }
 
-/**
- * Records a failure in the wait that covers it, opened when none does, and plans what follows. A
- * refusal behind a probe that passed is a new limit, with a wait and a schedule of its own.
- */
+/** Records a failure in the wait that covers it, opened when none does, and plans what follows. */
 function recordFailure(
   supervisor: Supervisor,
   cause: WaitCause,
@@ -488,12 +461,8 @@ function recordFailure(
   const at = new Date(now);
   const waitId = inTransaction(database, () => {
     const open = findWait(listOpenWaits(database, dispatcherId), cause, target);
-    const lifted = open !== undefined && isLifted(open);
-    if (lifted) endWait(database, open.id, "passed", at);
     const id =
-      open === undefined || lifted
-        ? openWait(database, dispatcherId, { cause, reason, ...target, startedAt: at })
-        : open.id;
+      open?.id ?? openWait(database, dispatcherId, { cause, reason, ...target, startedAt: at });
     recordAttempt(database, id, { kind, result, reason, attemptedAt: at });
     return id;
   });
@@ -542,24 +511,6 @@ function parseReset(limitResetsAt: string | null | undefined): Date | undefined 
   if (limitResetsAt == null) return;
   const resetsAt = Date.parse(limitResetsAt);
   return Number.isNaN(resetsAt) ? undefined : new Date(resetsAt);
-}
-
-/**
- * Ends the wait that a probe found lifted, once a turn or a run on its profile and model was not
- * refused.
- */
-function confirmLift(supervisor: Supervisor, target: RunTarget, kind: AttemptKind): void {
-  const { database, dispatcherId } = supervisor;
-  const wait = findWait(listOpenWaits(database, dispatcherId), "usage_limit", target);
-  if (wait !== undefined && isLifted(wait)) passWait(supervisor, wait, kind);
-}
-
-function passWait({ database }: Supervisor, wait: WaitWithAttempts, kind: AttemptKind): void {
-  const now = new Date(Date.now());
-  inTransaction(database, () => {
-    recordAttempt(database, wait.id, { kind, result: "passed", attemptedAt: now });
-    endWait(database, wait.id, "passed", now);
-  });
 }
 
 /**
@@ -618,7 +569,7 @@ async function pollRound(supervisor: Supervisor, all: boolean): Promise<void> {
 function startDueProbes(supervisor: Supervisor): void {
   const { ctx, startPath, database, dispatcherId, probing } = supervisor;
   for (const wait of listOpenWaits(database, dispatcherId)) {
-    if (!isBlocking(wait) || probing.has(wait.id) || !isDue(wait)) continue;
+    if (wait.cause !== "usage_limit" || probing.has(wait.id) || !isDue(wait)) continue;
     startAttempt(database, wait.id);
     probing.add(wait.id);
     const child = spawnProbe(ctx, startPath, wait);
@@ -637,17 +588,13 @@ function finishProbe(supervisor: Supervisor, wait: WaitWithAttempts, end: ChildE
   supervisor.probing.delete(wait.id);
   if (supervisor.end !== undefined) return;
   const probe = readProbe(end);
-  const now = Date.now();
   const target = describeTarget(wait);
   if (probe?.exitReason === "completed") {
-    recordAttempt(database, wait.id, {
-      kind: "probe",
-      result: "passed",
-      attemptedAt: new Date(now),
-    });
+    passWait(supervisor, wait, "probe");
     print(supervisor, `probe of ${target} passed: its usage limit is lifted`);
     return;
   }
+  const now = Date.now();
   const result = probe?.exitReason === "usage_limit" ? "refused" : "failed";
   const reason =
     probe === undefined ? describeLostProbe(end) : describeExit(probe.exitReason, probe.limit);
@@ -655,6 +602,14 @@ function finishProbe(supervisor: Supervisor, wait: WaitWithAttempts, end: ChildE
   if (probe !== undefined) ctx.stderr.write(end.stderr);
   recordAttempt(database, wait.id, { kind: "probe", result, reason, attemptedAt: new Date(now) });
   planNextAttempt(supervisor, wait.id, parseReset(probe?.limitResetsAt), now);
+}
+
+function passWait({ database }: Supervisor, wait: WaitWithAttempts, kind: AttemptKind): void {
+  const now = new Date(Date.now());
+  inTransaction(database, () => {
+    recordAttempt(database, wait.id, { kind, result: "passed", attemptedAt: now });
+    endWait(database, wait.id, "passed", now);
+  });
 }
 
 // A probe that the CLI refused to launch, such as one on a profile that the settings no longer
@@ -793,7 +748,7 @@ function finishTurn(
   }
   const { sessionId, contextTokens, contextCompacted } = record.frontmatter;
   supervisor.contextCompacted = contextCompacted;
-  passTurnWaits(supervisor);
+  passRetry(supervisor);
   const measured = { contextTokens: contextTokens ?? undefined };
   recordTurn(supervisor.database, session.id, {
     ...measured,
@@ -810,11 +765,10 @@ function finishTurn(
   if (outcome === "failed") requestEnd(supervisor, { reason: "failed", exitCode: 1, report });
 }
 
-function passTurnWaits(supervisor: Supervisor): void {
-  const { database, dispatcherId, turnTarget } = supervisor;
+function passRetry(supervisor: Supervisor): void {
+  const { database, dispatcherId } = supervisor;
   const retry = findWait(listOpenWaits(database, dispatcherId), "failed_turn");
   if (retry !== undefined) passWait(supervisor, retry, "turn");
-  confirmLift(supervisor, turnTarget, "turn");
 }
 
 function failTurn(
@@ -834,13 +788,12 @@ function failTurn(
     return;
   }
   supervisor.contextCompacted = record.frontmatter.contextCompacted;
-  if (isWaitedOut(supervisor, record, turnTarget)) {
+  if (exitReason === "usage_limit") {
     const resetsAt = parseReset(record.frontmatter.limitResetsAt);
     const refusal: Failure = { kind: "turn", result: "refused", reason, resetsAt };
     recordFailure(supervisor, "usage_limit", turnTarget, refusal);
     return;
   }
-  confirmLift(supervisor, turnTarget, "turn");
   recordFailure(supervisor, "failed_turn", undefined, { kind: "turn", result: "failed", reason });
 }
 

@@ -399,28 +399,6 @@ ${printReport("probe", "Hey.")}`,
     TEST_TIMEOUT_MS,
   );
 
-  // The refused turn may have acted, and the user may restart on an account without a limit.
-  it(
-    "tells the turn of a restart on another profile that the previous attempt was refused",
-    async () => {
-      installOtherProfile();
-      installFakeClaude({
-        dispatcher: `if [ "$turn" = 1 ]; then ${printRefusal()}; exit 1; fi
-${printReport("dispatcher-1", FINAL_REPORT)}`,
-        probe: `${printRefusal()}; exit 1`,
-        assistant: "exit 1",
-      });
-      const stopped = startSupervisor(["--message", REQUEST]);
-      await waitForPlannedProbes(1);
-      stopped.kill("SIGTERM");
-      await exitOf(stopped);
-
-      expect(await exitOf(startSupervisor(["--profile", "other"])), log).toBe(0);
-      expect(prompt(2)).toContain("dispatcher status");
-    },
-    TEST_TIMEOUT_MS,
-  );
-
   // The schedule of the first limit would leave 6 hours before the next probe, and nothing after
   // its 35 days.
   it(
@@ -484,29 +462,6 @@ exit 1`,
     TEST_TIMEOUT_MS,
   );
 
-  // Such as a failure wrongly classified as a limit: the probes pass, and the run would start again
-  // for ever.
-  it(
-    "tells its dispatcher of a run that is refused again and again although the probes pass",
-    async () => {
-      installOtherProfile();
-      installFakeClaude({
-        dispatcher: queueThenFinish("--profile other"),
-        assistant: `${printJsonLines(...refusedClaudeStream("assistant-1"))}
-exit 1`,
-      });
-      const supervisor = startSupervisor(["--message", REQUEST]);
-      for (const probe of [1, 2, 3]) {
-        await waitForPlannedProbes(probe);
-        advanceClock(QUARTER_MS);
-      }
-      expect(await exitOf(supervisor), log).toBe(0);
-      expect(prompt(2)).toContain(LIMIT_REASON);
-      expect(readStatus().tickets).toMatchObject([{ ticket: "7", outcome: "failed" }]);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
   // The dispatcher expects no event for a limit: it would leave the run.
   it(
     "takes up a run that a usage limit refused after a crash",
@@ -537,35 +492,6 @@ ${printReport("assistant-1", DONE_REPORT)}`,
       // The event of its end alone.
       expect(prompt(2).split("## Event").length).toBe(2);
       expect(prompt(2)).toContain("outcome done");
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  // Without a successful turn yet, as after a restart during the outage. The next probe of the
-  // schedule would come hours later.
-  it(
-    "retries after a minute a turn that fails behind a lifted limit, and probes again on a refusal",
-    async () => {
-      installFakeClaude({
-        dispatcher: `if [ "$turn" = 2 ]; then ${printError("dispatcher-1", OUTAGE)}; exit 1; fi
-if [ "$turn" != 4 ]; then ${printRefusal()}; exit 1; fi
-${printReport("dispatcher-1", FINAL_REPORT)}`,
-        assistant: "exit 1",
-      });
-      const supervisor = startSupervisor(["--message", REQUEST]);
-      await waitForPlannedProbes(1);
-      advanceClock(QUARTER_MS);
-      await waitForRetry(1);
-      const [retry] = readStatus().waits;
-      expect(retry).toMatchObject({ cause: "failed_turn" });
-      expect(untilNextAttempt(retry)).toBe(MINUTE_MS);
-
-      advanceClock(MINUTE_MS);
-      await waitForPlannedProbes(2);
-      expect(hasStarted(4)).toBe(false);
-      advanceClock(QUARTER_MS);
-      expect(await exitOf(supervisor), log).toBe(0);
-      expect(hasStarted(5)).toBe(false);
     },
     TEST_TIMEOUT_MS,
   );

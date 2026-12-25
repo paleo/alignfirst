@@ -15,10 +15,6 @@ const PROBES: readonly ProbePhase[] = [
 ];
 /** A reset by hand may come before the announced one, which gets a probe of its own. */
 const AFTER_RESET_MS = 2 * MINUTE_MS;
-/** After that many waits in a row without a proof of the limit, the next refusal is doubted. */
-const MAX_UNCONFIRMED_WAITS = 3;
-/** How far back these waits count. */
-export const DOUBT_PERIOD_MS = DAY_MS;
 
 interface ProbePhase {
   every: number;
@@ -26,7 +22,7 @@ interface ProbePhase {
   until: number;
 }
 
-type Attempt = Pick<AttemptRow, "kind" | "result" | "attemptedAt">;
+type Attempt = Pick<AttemptRow, "result">;
 
 /** What tells the state of an open wait. */
 export interface WaitState extends RunTarget {
@@ -96,42 +92,11 @@ function nextScheduled(elapsed: number): number | undefined {
 }
 
 /**
- * Whether a wait holds back the turn and the queued runs on its profile and model: a usage limit
- * refuses them, and no probe has found it lifted.
+ * Whether a usage limit holds back the turn or the queued run on `target`. `waits` are the open
+ * ones: the wait for a usage limit ends when a probe passes.
  */
-export function isBlocking(wait: Pick<WaitState, "cause" | "attempts">): boolean {
-  return wait.cause === "usage_limit" && !isLifted(wait);
-}
-
-/** Whether a probe has found a usage limit lifted. */
-export function isLifted({ cause, attempts }: Pick<WaitState, "cause" | "attempts">): boolean {
-  return cause === "usage_limit" && attempts.at(-1)?.result === "passed";
-}
-
-/** Whether a usage limit holds back what runs on `target`. `waits` are the open ones. */
 export function isHeldBack(waits: WaitState[], target: RunTarget): boolean {
-  const limit = findWait(waits, "usage_limit", target);
-  return limit !== undefined && isBlocking(limit);
-}
-
-/**
- * Whether a new refusal of `target` may be something else than a usage limit, such as a failure
- * wrongly classified: the last refusals came back, and nothing confirmed a limit. `recent` are the
- * waits opened over `DOUBT_PERIOD_MS`, oldest first, ended or not.
- */
-export function isDoubtful(recent: WaitState[], target: RunTarget): boolean {
-  const last = recent
-    .filter((wait) => isWaitOf(wait, "usage_limit", target))
-    .slice(-MAX_UNCONFIRMED_WAITS);
-  return last.length === MAX_UNCONFIRMED_WAITS && last.every(isUnconfirmed);
-}
-
-// A refused probe confirms the limit. So does its announced reset, when the probe passed after it.
-function isUnconfirmed({ attempts, startedAt, resetsAt }: WaitState): boolean {
-  const probes = attempts.filter(({ kind }) => kind === "probe");
-  const passed = probes.find(({ result }) => result === "passed");
-  if (passed === undefined || probes.some(({ result }) => result === "refused")) return false;
-  return resetsAt === undefined || resetsAt < startedAt || resetsAt > passed.attemptedAt;
+  return findWait(waits, "usage_limit", target) !== undefined;
 }
 
 /** The wait of that cause among the open ones: for a usage limit, the one that refuses `target`. */
@@ -181,7 +146,6 @@ export function describeWait(
   if (cause === "failed_turn")
     return `retry ${attempts.length} of ${RETRY_DELAYS_MIN.length} ${next}`;
   const limit = `usage limit of ${describeTarget(wait)} since ${formatLocalTimestamp(wait.startedAt, "second")}`;
-  if (!isBlocking(wait)) return `${limit}, lifted`;
   return [
     limit,
     ...(resetsAt === undefined

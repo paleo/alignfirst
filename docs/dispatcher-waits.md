@@ -23,11 +23,11 @@ These failures get no retry, and end the supervisor:
 
 ## Usage Limit
 
-A usage limit refuses a profile and a model together. A weekly limit of one model leaves the other models of the account, and another profile may be another account. The **pair** of a turn or of an assistant run is the profile and the model that it runs on. A turn or a run that ends with [`exitReason: usage_limit`](assistant-coding-sessions.md#usage-limit) is refused: it opens the wait of its pair, or joins the one that blocks it. Several waits may be open, beside the retries of a failed turn. A limit of the whole account opens one per model in use, each after a refusal of its own.
+A usage limit refuses a profile and a model together. A weekly limit of one model leaves the other models of the account, and another profile may be another account. The **pair** of a turn or of an assistant run is the profile and the model that it runs on. A turn or a run that ends with [`exitReason: usage_limit`](assistant-coding-sessions.md#usage-limit) is refused: it opens the wait of its pair, or joins the open one. Several waits may be open, beside the retries of a failed turn. A limit of the whole account opens one per model in use, each after a refusal of its own.
 
 The pair of a run is stored when it is queued (`resolved_profile`, `resolved_model`). The pair of the turns comes from the options of `dispatcher run`, resolved once at its start.
 
-**Hold.** While a wait blocks its pair, the queued runs on that pair stay in the queue. So does the turn, when the dispatcher runs on that pair. The other runs start, and a dispatcher on another pair keeps its turns.
+**Hold.** While the wait of a pair is open, the queued runs on that pair stay in the queue. So does the turn, when the dispatcher runs on that pair. The other runs start, and a dispatcher on another pair keeps its turns.
 
 **Refused run.** A run that a limit refused returns to the queue under its number, where the wait holds it. No event tells the dispatcher, which would spend a turn on it. The crash repair does the same for a run that was refused after its supervisor was killed. `takeUpRun` (`src/dispatcher/turn-message.ts`) reads in the record of the run how it starts again:
 
@@ -37,7 +37,7 @@ The pair of a run is stored when it is queued (`resolved_profile`, `resolved_mod
 | Its record has no context size, and no reason for it: no response came. | Unchanged, with the same message. The run did nothing, and its native conversation may not exist. |
 | Nothing in its record tells whether a response came. Grok Build never measures the context size, and Pi reports a size of zero for a refused request. | It resumes the session, since the run may have worked. |
 
-**Probe.** A refused turn leaves its message in the native conversation that it resumes. While a wait blocks its pair, the supervisor therefore tests the limit with a probe, `dispatcher __probe`. It sends one short prompt through the [one-shot run](watch-architecture.md#the-judge), on the harness, the profile and the model of the wait. It runs from a private directory under `<home>/.alignfirst/`, where no other user can write the project settings of the harness. It has no role in its prompt and no session file, and Claude Code keeps no native session of it. The supervisor reads no quota: a reading cannot tell that a turn will pass.
+**Probe.** A refused turn leaves its message in the native conversation that it resumes. During a wait, the supervisor therefore tests the limit with a probe, `dispatcher __probe`. It sends one short prompt through the [one-shot run](watch-architecture.md#the-judge), on the harness, the profile and the model of the wait. It runs from a private directory under `<home>/.alignfirst/`, where no other user can write the project settings of the harness. It has no role in its prompt and no session file, and Claude Code keeps no native session of it. The supervisor reads no quota: a reading cannot tell that a turn will pass.
 
 | From the start of the wait | Probe |
 | --- | --- |
@@ -50,12 +50,11 @@ The regular probes never wait for the announced reset: the user may reset a quot
 
 | Event | What follows |
 | --- | --- |
-| A probe passes | The wait no longer blocks its pair: the held runs start, and so does the turn, in the session of the dispatcher. |
+| A probe passes | The wait ends: the held runs start, and so does the turn, in the session of the dispatcher. |
 | A probe is refused | The next probe of the schedule. |
 | A probe fails for another reason | A probe after 1, 5 and 15 minutes, then the schedule again. A probe touches nothing, so a network error or an expired login never ends the supervisor. |
 | A probe cannot start, as on a profile that the settings no longer hold | The same. Its diagnostic comes from the CLI, and goes to the log and to its attempt row. |
-| A turn or a run on the pair ends without a refusal, after a probe that passed | The wait ends. |
-| A turn or a run on the pair is refused after a probe that passed | That is a new limit: the wait ends, and another one opens with a fresh schedule. |
+| A turn or a run on the pair is refused afterwards | That is a new limit: another wait opens, with a fresh schedule. |
 | The turn fails for another reason | The [retries of a failed turn](#failed-turns). |
 
 **Restart.** The wait outlasts the supervisor, which leaves it open without a planned attempt. The next `dispatcher run` therefore probes at once, and keeps the schedule of the wait. It probes the pair of the wait, whatever profile it was started on.
@@ -69,11 +68,9 @@ After the last probe, what follows depends on the pair:
 - **The pair of the turns.** The supervisor ends, since the dispatcher cannot work.
 - **Another pair.** The queued runs on it fail, each with an event that quotes the last attempt. The supervisor goes on.
 
-### Doubted Limit
+### False Limit
 
-A refusal may be no limit at all, such as a failure wrongly classified. Its probes pass, and the run would start again for ever. `isDoubtful` (`src/dispatcher/turn-wait.ts`) therefore reads the last three waits of the pair. When they opened within a day and nothing confirmed a limit, the next refusal counts as a plain failure: a run ends with an event, and a turn gets the [retries of a failed turn](#failed-turns).
-
-Two facts confirm a limit: a refused probe, and an announced reset that came before the probe that passed. Three resets by hand within a day, each before the first probe and before the announced reset, therefore look like a false limit.
+A refusal may be no limit at all, such as a failure wrongly classified. Nothing bounds it. Its probe passes after 15 minutes, the run or the turn starts again, and the same refusal opens the next wait, without an end. Each round costs a probe and a refused launch. `dispatcher status` and the log show the rounds, and no event tells the dispatcher.
 
 ### What Restarts After the Limit
 

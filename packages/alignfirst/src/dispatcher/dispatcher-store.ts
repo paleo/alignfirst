@@ -122,10 +122,7 @@ export interface AttemptRow {
   id: number;
   /** A probe of the usage limit, a turn of the dispatcher, or the run of an assistant. */
   kind: AttemptKind;
-  /**
-   * `refused` by a usage limit, `failed` for any other reason. In a wait for a usage limit,
-   * `passed` tells that the limit refused nothing, whatever the end of the turn or the run.
-   */
+  /** `refused` by a usage limit, `failed` for any other reason. */
   result: AttemptResult;
   /** Undefined for an attempt that passed. */
   reason: string | undefined;
@@ -454,27 +451,10 @@ export function openWait(database: SqliteDatabase, dispatcherId: string, wait: N
 
 /** The open waits, oldest first. */
 export function listOpenWaits(database: SqliteDatabase, dispatcherId: string): WaitWithAttempts[] {
-  return listWaits(database, "ended_at IS NULL", dispatcherId);
-}
-
-/** The waits opened since that date, open or ended, oldest first. */
-export function listWaitsSince(
-  database: SqliteDatabase,
-  dispatcherId: string,
-  since: Date,
-): WaitWithAttempts[] {
-  return listWaits(database, "started_at >= ?", dispatcherId, formatStoreTimestamp(since));
-}
-
-function listWaits(
-  database: SqliteDatabase,
-  condition: string,
-  ...parameters: string[]
-): WaitWithAttempts[] {
   return database
     .all(
-      `SELECT * FROM dispatcher_wait WHERE dispatcher_id = ? AND ${condition} ORDER BY id`,
-      ...parameters,
+      "SELECT * FROM dispatcher_wait WHERE dispatcher_id = ? AND ended_at IS NULL ORDER BY id",
+      dispatcherId,
     )
     .map(toWaitRow)
     .map((wait) => ({ ...wait, attempts: listAttempts(database, wait.id) }));

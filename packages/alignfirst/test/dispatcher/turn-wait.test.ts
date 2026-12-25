@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { AttemptKind, AttemptResult, WaitRow } from "../../src/dispatcher/dispatcher-store.js";
-import {
-  isDoubtful,
-  isHeldBack,
-  isRetried,
-  nextAttempt,
-  type WaitState,
-} from "../../src/dispatcher/turn-wait.js";
+import type { AttemptResult, WaitRow } from "../../src/dispatcher/dispatcher-store.js";
+import { isHeldBack, nextAttempt, type WaitState } from "../../src/dispatcher/turn-wait.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -15,17 +9,6 @@ const DAY = 24 * HOUR;
 /** The start of the wait. */
 const T0 = Date.parse("2026-12-01T10:00:00Z");
 const FAILED = "failed";
-
-describe("a failed turn", () => {
-  it.each<[string, string, boolean]>([
-    // On the first turn too: a service may start the dispatcher during an outage.
-    ["is retried after an error", "error", true],
-    ["ends the supervisor after an expired login", "auth_required", false],
-    ["ends the supervisor when a signal stopped it", "terminated", false],
-  ])("%s", (_name, exitReason, expected) => {
-    expect(isRetried(exitReason)).toBe(expected);
-  });
-});
 
 describe("the retries of a failed turn", () => {
   it.each<[string, number, number | undefined]>([
@@ -93,9 +76,6 @@ describe("a queued run", () => {
   it.each<[string, Partial<WaitState>, AttemptResult[], boolean]>([
     ["is held by a usage limit of its profile and model", {}, ["refused"], true],
     ["is held after a probe that failed", {}, ["refused", "failed"], true],
-    ["starts once a probe has passed", {}, ["refused", "passed"], false],
-    // The limit came back between the probe and the run.
-    ["is held after a refusal behind a probe that passed", {}, ["passed", "refused"], true],
     // A weekly limit of one model leaves the others of the account.
     ["starts under a limit of another model", { model: "small" }, ["refused"], false],
     ["starts under a limit of another profile", { profile: "b" }, ["refused"], false],
@@ -103,52 +83,6 @@ describe("a queued run", () => {
   ])("%s", (_name, wait, attempts, expected) => {
     const open = { ...waitOf("usage_limit"), nextAttemptAt: undefined, ...limit, ...wait };
     expect(isHeldBack([{ ...open, attempts: results(...attempts) }], limit)).toBe(expected);
-  });
-});
-
-// A failure wrongly classified as a limit would otherwise run again and again, in silence.
-describe("a refusal", () => {
-  const limit = { profile: "a", model: "large" };
-  const lifted: AttemptResult[] = ["refused", "passed"];
-  it.each<[string, AttemptResult[][], Partial<WaitState>, boolean]>([
-    ["is doubted once three limits in a row met no probe", [lifted, lifted, lifted], {}, true],
-    ["is believed after two of them", [lifted, lifted], {}, false],
-    // The limit was real.
-    [
-      "is believed when a probe met one of them",
-      [lifted, ["refused", "refused", "passed"], lifted],
-      {},
-      false,
-    ],
-    // Several runs are refused together: they share the open wait.
-    ["is believed while a wait blocks", [lifted, lifted, ["refused"]], {}, false],
-    ["is believed after limits of another model", [lifted, lifted, lifted], { model: "s" }, false],
-  ])("%s", (_name, waits, other, expected) => {
-    const open = { ...waitOf("usage_limit"), nextAttemptAt: undefined, ...limit, ...other };
-    const recent = waits.map(([refusal, ...probes]) => ({
-      ...open,
-      attempts: [...results(refusal), ...attemptsOf("probe", ...probes)],
-    }));
-    expect(isDoubtful(recent, limit)).toBe(expected);
-  });
-
-  // The 5-hour windows of a steady work may all end so: their first probe comes after the reset.
-  it.each<[string, number, number, boolean]>([
-    ["is believed after limits met 5 minutes before their reset", 5, 7, false],
-    ["is believed after limits met 12 minutes before their reset", 12, 14, false],
-    ["is believed after limits met 14 minutes before their reset", 14, 15, false],
-    ["is doubted when the probes passed before the announced reset", 60, 15, true],
-  ])("%s", (_name, resetsAfter, passedAfter, expected) => {
-    const resetsAt = new Date(T0 + resetsAfter * MINUTE);
-    const probedAt = nextProbe(0, resetsAt) ?? new Date(Number.NaN);
-    expect(since(probedAt)).toBe(passedAfter * MINUTE);
-    const wait: WaitState = {
-      ...waitOf("usage_limit", resetsAt),
-      ...limit,
-      nextAttemptAt: undefined,
-      attempts: [...results("refused"), { kind: "probe", result: "passed", attemptedAt: probedAt }],
-    };
-    expect(isDoubtful([wait, wait, wait], limit)).toBe(expected);
   });
 });
 
@@ -165,11 +99,7 @@ function waitOf(
 }
 
 function results(...attempts: AttemptResult[]): WaitState["attempts"] {
-  return attemptsOf("turn", ...attempts);
-}
-
-function attemptsOf(kind: AttemptKind, ...attempts: AttemptResult[]): WaitState["attempts"] {
-  return attempts.map((result) => ({ kind, result, attemptedAt: new Date(T0) }));
+  return attempts.map((result) => ({ result }));
 }
 
 function since(date: Date | undefined, origin = T0): number | undefined {

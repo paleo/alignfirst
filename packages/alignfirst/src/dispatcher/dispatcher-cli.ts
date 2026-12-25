@@ -91,11 +91,10 @@ pair with one short prompt, outside any session:
   - every 6 hours up to 7 days;
   - every week up to 35 days;
   - 2 minutes after the reset that the coding agent announces as data, which Claude Code does.
-A probe that fails for another reason is retried after 1, 5 and 15 minutes. After the last probe,
-run ends when the limit holds the turn. Otherwise, the held assistants end as failed, and the
-dispatcher gets their events. A refusal that keeps coming back while the probes pass counts as a
-plain failure: a turn is retried as above, and an assistant ends as failed. The wait outlasts run:
-the next run starts with a probe.
+A probe that fails for another reason is retried after 1, 5 and 15 minutes. A probe that passes
+ends the wait. After the last probe, run ends when the limit holds the turn. Otherwise, the held
+assistants end as failed, and the dispatcher gets their events. The wait outlasts run: the next run
+starts with a probe.
 
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session with the path of its log, its open waits with
