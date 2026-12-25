@@ -76,7 +76,7 @@ export interface WaitStatus {
   /** Null for the default model, and for the retry of a turn. */
   model: string | null;
   startedAt: Date;
-  /** The reset of the usage limit that the harness last announced as data. */
+  /** The reset of the usage limit that the harness last announced. */
   resetsAt: Date | null;
   /** Null when none is planned: an attempt runs, or no supervisor runs. */
   nextAttemptAt: Date | null;

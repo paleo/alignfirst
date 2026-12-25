@@ -70,7 +70,7 @@ After the last probe, what follows depends on the pair:
 
 ### False Limit
 
-A refusal may be no limit at all, such as a failure wrongly classified. Nothing bounds it. Its probe passes after 15 minutes, the run or the turn starts again, and the same refusal opens the next wait, without an end. Each round costs a probe and a refused launch. `dispatcher status` and the log show the rounds, and no event tells the dispatcher.
+A refusal may be no limit at all, such as a failure wrongly classified. Nothing bounds it. Its probe passes after 15 minutes, the run or the turn starts again, and the same refusal opens the next wait, without an end. Each round costs a probe and one more failed run or turn, and a turn leaves its message in the conversation of the dispatcher each time. `dispatcher status` and the log show the rounds, and no event tells the dispatcher.
 
 ### What Restarts After the Limit
 

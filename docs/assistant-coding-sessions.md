@@ -111,9 +111,9 @@ A failed run that a usage limit of the account refused seals with `exitReason: u
 | --- | --- | --- |
 | A `rate_limit_event` with the status `rejected` | Claude Code | One run refused at the 5-hour limit of Claude Code 2.1.358. |
 | The error of a ChatGPT limit, with either login (`code/pi-agent.ts`) | Pi | The source of Pi 1.11.0, and a run of it against a local stub. No real refusal was observed. |
-| The wording "You've hit your … limit" (`code/usage-limit.ts`) | Any | Refused runs of Claude Code. The binaries alone for Codex 0.180.0, Grok Build 2.0.25 and Antigravity 1.6.4. The source alone for Pi, whose limit of a ChatGPT workspace has this wording. |
+| The wording "You've hit your … limit" (`code/usage-limit.ts`) | Any | Refused runs of Claude Code. The binaries alone for Codex 0.180.0, Grok Build 2.0.25 and Antigravity 1.6.4. The source alone for Pi. |
 
-Any other limit ends as a plain `error`. The wording also matches a spend cap, which has no reset: the supervisor then waits until someone raises the cap.
+Any other limit ends as a plain `error`. The wording also matches a spend cap and, under Pi, the limit that the admin of a ChatGPT workspace sets. Neither resets: the supervisor then waits until someone raises it.
 
 The event gives the reset time. Pi gives it only for its Codex login over the `sse` transport, which is not the default.
 
@@ -122,7 +122,7 @@ Pi keeps the text of a refusal, without its code. The adapter leaves out the amb
 Two cases of Claude Code remain open:
 
 - **Extra usage.** The adapter ignores the field `isUsingOverage` of the event. If the status stays `rejected` while requests pass on that usage, any failure seals as `usage_limit`. The supervisor then waits it out as a [false limit](dispatcher-waits.md#false-limit).
-- **Two wordings.** "You're out of extra usage" and "Usage limit reached" escape the pattern. Public reports of Pi users show that the Anthropic API sends the first. The second was read in the binary.
+- **Two wordings.** "You're out of extra usage" and "Usage limit reached" escape the pattern. The Anthropic API sends the first (Pi issues [#2943](https://github.com/earendil-works/pi/issues/2943) and [#6888](https://github.com/earendil-works/pi/issues/6888)). The second was read in the binary.
 
 ## Coding Agents
 

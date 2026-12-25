@@ -100,7 +100,7 @@ export interface WaitRow {
   profile: string | undefined;
   /** The refused model. Undefined for the default one of the harness, and for `failed_turn`. */
   model: string | undefined;
-  /** The reset of the usage limit that the harness last announced as data. */
+  /** The reset of the usage limit that the harness last announced. */
   resetsAt: Date | undefined;
   /** Undefined when none is planned: an attempt runs, no supervisor runs, or the wait has ended. */
   nextAttemptAt: Date | undefined;

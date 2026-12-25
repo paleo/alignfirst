@@ -483,7 +483,7 @@ export interface LimitProbe {
   exitReason: string;
   /** The sentence of the usage limit, and nothing else of the error. */
   limit?: string;
-  /** The reset that the harness announced as data, as an ISO date. */
+  /** The reset that the harness announced, as an ISO date. */
   limitResetsAt?: string;
 }
 

@@ -496,8 +496,8 @@ ${printReport("assistant-1", DONE_REPORT)}`,
     TEST_TIMEOUT_MS,
   );
 
-  // A limit of the assistants' model or profile leaves the dispatcher its turns: no turn would
-  // tell that the limit is lifted. The resume of a conversation that does not exist fails.
+  // A limit of the assistants' model or profile leaves the dispatcher its turns, so the supervisor
+  // takes up the run itself. The resume of a conversation that does not exist fails.
   it.each([
     { run: "that worked", work: WORK, resumed: true, message: "code status" },
     { run: "refused at its launch", work: "", resumed: false, message: "go" },

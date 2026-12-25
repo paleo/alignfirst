@@ -67,13 +67,17 @@ The dispatcher was run by hand on scratch projects, with its own sessions on Cla
 | `claude` 2.1.358 | 2026-12-24 | `dispatcher stop` during an assistant run, then `dispatcher run`, twice | No process was left. The next session resumed the interrupted assistant session. |
 | `claude` 2.1.358 | 2026-12-24 | `maxContextTokens: 1`, an assistant queued with `--model haiku` | Three sessions. The second found the state of the loop through `dispatcher status`. The assistant was launched with that model. |
 
-A usage limit was simulated by hand on the same day, on the commit `fc86217e`, with a wrapper of `claude` 2.1.358 that refuses the requests of a model while a flag is up. Nine scenarios ran, and each ended with `Outcome: done`:
+A usage limit was simulated by hand on 2026-12-25, on the commit `2f06c270`, with real sessions of `claude` 2.1.358 behind a wrapper that refuses the requests of a model while a flag is up. Each loop ended with `Outcome: done`, without a command and without repeated work:
 
-- **Restart:** a limit on two assistants and their agent runs, a limit on the model of one assistant alone, two limits at once, a run refused at its launch, and a reset by hand during the wait. Each refused session resumed, or started again, without a command and without repeated work.
-- **Probe:** its private directory, a probe that cannot start until the settings are repaired, and a turn that fails right after a probe that passed.
-- **Supervisor:** `dispatcher stop`, then `SIGKILL`, during one wait. The schedule stayed, and each held run started once.
+| Scenario | Result |
+| --- | --- |
+| A limit on two assistants and an agent run | Both runs returned to the queue under their own numbers. After the probe that follows the announced reset, each assistant resumed its session, and one resumed its agent. |
+| A limit on the model of one assistant alone | The other assistant and the turns of the dispatcher went on. The held run resumed after the probe. |
+| A second limit right after an unlock, on an assistant then on a turn | The first wait ended at the probe that passed. The refusal opened a second wait, with a fresh schedule. |
+| `SIGKILL` of the supervisor during a wait | The next `dispatcher run` probed at once and kept the schedule. Each of the two held runs resumed once. |
+| A terminal closed during a wait | The supervisor stopped and left no process. The wait stayed open, and the next `dispatcher run` probed at once. |
 
-Four scenarios ran on the commit `7dcb4517`, with the same wrapper: the full outage again, a second limit right after an unlock, a `SIGKILL` of the supervisor right before a refusal, and a false limit. Each refused run returned to the queue under its own number, and the second limit got a wait and a schedule of its own. The crash repair queued the refused run again without an event. The scenario of the false limit tested a bound that was removed since ([False Limit](dispatcher-waits.md#false-limit)). That commit predates the stop on a closed terminal, and the end of a wait at the probe that passes.
+Earlier commits ran scenarios that this one does not repeat. On `fc86217e`: two limits at once, a run refused at its launch, a reset by hand during the wait, a probe that cannot start until the settings are repaired, and a turn that fails right after a probe that passed. On `7dcb4517`: a `SIGKILL` of the supervisor right before a refusal, after which the crash repair queued the refused run again.
 
 On a fake harness, `test/e2e/dispatcher.test.ts` also covers a crash of the supervisor, a compaction and the [waits](dispatcher-waits.md). One turn met a real limit, the 5-hour one of Claude Code 2.1.358, on the commit `fc86217e`. Refused before any response, it was recorded with `exitReason: usage_limit`, the announced reset and no context size, and it opened the wait of its pair. The test stopped there. No live run shows a restart after a real limit, nor what a harness does with its background tasks when a limit refuses it.
 

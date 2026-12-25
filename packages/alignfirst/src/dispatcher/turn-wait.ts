@@ -105,11 +105,7 @@ export function findWait<T extends WaitState>(
   cause: WaitCause,
   target: Partial<RunTarget> = {},
 ): T | undefined {
-  return waits.find((wait) => isWaitOf(wait, cause, target));
-}
-
-function isWaitOf(wait: WaitState, cause: WaitCause, target: Partial<RunTarget>): boolean {
-  return wait.cause === cause && isSameTarget(wait, target);
+  return waits.find((wait) => wait.cause === cause && isSameTarget(wait, target));
 }
 
 /** Whether both are the same profile and model: a usage limit refuses them together. */

@@ -90,7 +90,7 @@ pair with one short prompt, outside any session:
   - every 15 minutes for 5 hours, from the first refusal;
   - every 6 hours up to 7 days;
   - every week up to 35 days;
-  - 2 minutes after the reset that the coding agent announces as data, which Claude Code does.
+  - 2 minutes after the reset that the coding agent announces, as Claude Code does.
 A probe that fails for another reason is retried after 1, 5 and 15 minutes. A probe that passes
 ends the wait. After the last probe, run ends when the limit holds the turn. Otherwise, the held
 assistants end as failed, and the dispatcher gets their events. The wait outlasts run: the next run

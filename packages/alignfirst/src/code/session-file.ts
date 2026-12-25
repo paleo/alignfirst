@@ -51,7 +51,7 @@ export interface SessionFrontmatter {
   endedAt: string | null;
   exitReason: string | null;
   // The reset that the harness announced for the usage limit of an `exitReason: usage_limit`, as an
-  // ISO text. Null when the harness gave no time as data.
+  // ISO text. Null when the harness announced none.
   limitResetsAt: string | null;
   // Tokens held in the coding agent's context window when the run ended, from its last model
   // response. It measures the conversation, so a resumed session keeps growing across runs; the
