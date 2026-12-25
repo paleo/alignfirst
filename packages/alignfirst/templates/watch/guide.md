@@ -38,13 +38,15 @@ One line per event: `[<watch>] <type>: <summary>`.
 
 | Watched | Event types |
 | --- | --- |
-| An issue | `state`, `edited` (title or description), `labels`, `assignees`, `comment` (one per comment, with its author), `reply` (Linear only, with its author and its thread ID) |
+| An issue | `state`, `edited` (title or description), `labels`, `assignees`, `comment` (one per comment, with its author), `reply` (a comment in a thread, with its author and its thread ID) |
 | A PR/MR | `state` (merged, closed, reopened, draft, ready), `commits` (new head), `review` (author and verdict), `comment`, `checks` (all settled, or a first failure, with counts), `mergeability` |
 | An issue list | `entered`, `left` |
 | A command | `changed`, with an excerpt of the added and removed lines, or the judge's summary |
 | Any watch | `failing`, after 5 consecutive failed polls |
 
-An event names what changed, without the content: read the details with the platform CLI. On Linear, the usual listing of the CLI shows the root threads only: read the replies of a thread by its ID. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.
+An event names what changed, without the content: read the details with the platform CLI. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.
+
+The watch reads the threads of Linear, where the usual listing of the CLI shows the root comments only: read the replies of a thread by its ID. On the other platforms, a reply comes as a `comment`. On a GitHub PR, a comment on the diff comes as a `review` event, and `gh pr view --comments` hides it: read it with `gh api repos/{owner}/{repo}/pulls/<number>/comments`.
 
 ## Waiting
 
