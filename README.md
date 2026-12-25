@@ -69,7 +69,13 @@ The `alignfirst` CLI provides the AlignFirst workflows. See [the CLI README](pac
 
 ## AlignFirst Assistant
 
-The AlignFirst Assistant runs in Claude Code, Codex, Pi, Antigravity, Grok Build or OpenClaw. You talk to the assistant, and it delegates coding to an AI agent through the AlignFirst protocols. It runs through the `alignfirst` CLI. To hand several tickets to assistants, start a dispatcher in the project with `alignfirst dispatcher run`. See [the AlignFirst Assistant](packages/alignfirst/README.md#alignfirst-assistant).
+The AlignFirst Assistant runs in Claude Code, Codex, Pi, Antigravity, Grok Build or OpenClaw. You talk to the assistant, and it delegates coding to an AI agent through the AlignFirst protocols. It runs through the `alignfirst` CLI. See [the AlignFirst Assistant](packages/alignfirst/README.md#alignfirst-assistant).
+
+### Dispatcher
+
+A dispatcher works on several tickets at once: a list, the children of an epic or the ready tickets of your tracker. It claims each ticket and hands it to an assistant of its own, which carries it to a pull request. The assistants work without you: the dispatcher asks you their questions in the tracker, and relays your answers and your reviews to them. By default, every pull request waits for your review.
+
+The project needs a `dispatcher` section in its `alignfirst.json`. Start the dispatcher there with `alignfirst dispatcher run --message "<your request>"`. See [The Dispatcher](packages/alignfirst/README.md#the-dispatcher).
 
 ### AlignFirst Assistant for OpenClaw
 
