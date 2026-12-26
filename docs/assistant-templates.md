@@ -112,6 +112,8 @@ The guide defines the deciders once. A rule that depends on them names "a decide
 
 A dispatcher never reads the working-session guide, yet it reads the playbook, `code`, `workspace-cleanup`, `work-files-setup` and `watch --guide`. Under `codingAgent`, a sentence of these guides that a dispatcher reaches holds for both cores. It states its instruction in full where it can, as item 2 of "After a merge" in `workspace-cleanup` does. Otherwise, the dispatcher guide owns the exception, in one place: "Questions" for asking, "Turns" for the waits and the report, "The watches" for `watch next`.
 
+"Questions" in the dispatcher guide restates the question block of `working-session`, with the letter `D`. An edit of one applies to the other.
+
 ## Placeholders
 
 - Write every command as `{{CMD}} …`. It renders the caller's command form.
