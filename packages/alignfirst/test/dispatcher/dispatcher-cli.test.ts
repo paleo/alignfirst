@@ -11,6 +11,7 @@ import {
   listPendingEvents,
   listRuns,
   openSession,
+  queueRun,
   recordTurn,
 } from "../../src/dispatcher/dispatcher-store.js";
 import { appendToLog, sessionLogPath } from "../../src/dispatcher/session-log.js";
@@ -167,6 +168,27 @@ describe("dispatcher", () => {
       pendingEvents: [{ kind: "message", body: "Skip ticket 7." }],
       messages: [],
     });
+  });
+
+  // The dispatcher guide tells the event of an earlier run by this number, and bounds a comment by
+  // this time.
+  it("gives the last run of each ticket with its number and its queue time", async () => {
+    const last = await useStore((database) => {
+      const dispatcherSessionId = openSession(database, dispatcherId, undefined);
+      queueRun(database, { dispatcherSessionId, ticket: "7", prompt: "go" });
+      const id = queueRun(database, { dispatcherSessionId, ticket: "7", prompt: "go on" });
+      database.run(
+        "UPDATE dispatcher_run SET requested_at = '2026-12-01 10:00:00' WHERE id = ?",
+        id,
+      );
+      return id;
+    });
+    const queuedAt = "2026-12-01T10:00:00.000Z";
+    expect((await readStatus()).tickets).toMatchObject([
+      { id: last, ticket: "7", requestedAt: queuedAt },
+    ]);
+    const text = await run(["dispatcher", "status"]);
+    expect(text.stdout).toContain(`7: run ${last} (queued ${queuedAt})`);
   });
 
   // A fresh session reads its request there, and nowhere else.

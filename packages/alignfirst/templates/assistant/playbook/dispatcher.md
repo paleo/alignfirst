@@ -104,7 +104,9 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 
 ### The events
 
-When a run ends with the outcome `done` or `waiting`, read its ticket before anything below: its status, then its comments. When the ticket is now closed, done or canceled, handle it as a ticket closed without a merge, and do nothing else for that run. Otherwise, look for a decider's comment, posted since the time on the `Queued:` line of the event, that the assistant has not received. The assistant has received a comment when its report shows that it took the comment into account, or when a resume already queued for the ticket carries it. With such a comment, resume the assistant with the URL of each one, and do nothing else for that run. The outcome to handle is the one of the resumed run, and the assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, stays yours to handle.
+`{{CMD}} dispatcher status` gives the last run of each ticket, with its number and the UTC time at which it was queued. Do nothing for the event of an earlier run: the outcome that counts is the one of the last run. A comment on the ticket posted before that time calls for no resume: the assistant reads it in that run.
+
+When a run ends with the outcome `done` or `waiting`, read its ticket before anything below: its status, then its comments. When the ticket is now closed, done or canceled, handle it as a ticket closed without a merge, and do nothing else for that run. Otherwise, look for a decider's comment, posted since the time on the `Queued:` line of the event, that the report does not show as taken into account. With such a comment, resume the assistant with the URL of each one, and do nothing else for that run: the assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, stays yours to handle.
 
 - **The outcome `done`** — the report gives the PR/MR: go to "Merge gate".
 - **The outcome `waiting`** — the report holds the questions: go to "Questions".
