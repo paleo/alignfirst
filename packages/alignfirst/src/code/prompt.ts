@@ -52,12 +52,7 @@ function buildRunContext(input: PromptInput): string | undefined {
 
 // The sandbox rule precedes the first command: Antigravity's sandbox hides the CLI.
 function assistantRunContext({ form, harness, dispatcher }: PromptInput): string {
-  const lines = [
-    ...(dispatcher === true ? dispatcherIntroduction(form) : ticketIntroduction(form)),
-    "I trust you with this task, and I am counting on you. Take it to heart and give it your " +
-      "best. Step back and look at the big picture. Be as autonomous as you can: ask only what " +
-      "truly requires the user's attention.",
-  ];
+  const lines = dispatcher === true ? dispatcherIntroduction(form) : ticketIntroduction(form);
   if (harness === "agy")
     lines.push(
       `Run every \`${form}\` command with \`BypassSandbox: true\`: the sandbox hides the CLI.`,

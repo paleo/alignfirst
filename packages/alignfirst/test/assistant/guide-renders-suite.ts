@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import { beforeAll, describe, expect, it } from "vitest";
@@ -109,6 +111,9 @@ const SETTINGS = {
 const GUIDE_CALL = /`npx -y alignfirst assistant guide(?: --channel (\w+))?(?: ([a-z-]+))?`/g;
 // A link to a README, or the words "package README".
 const README_POINTER = /README\.md[#)]|package READMEs?/i;
+const NON_INTERACTIVE_LINES = fileURLToPath(
+  new URL("./non-interactive-lines.txt", import.meta.url),
+);
 
 interface Render {
   variant: Variant;
@@ -172,6 +177,16 @@ export function describeRenderedGuides(variants: Variant[]): void {
       expect(offenders).toEqual([]);
     });
 
+    // The guides hold one text: a line of its own gives the non-interactive assistant another
+    // act than the interactive one, so each such line is a reviewed entry of the inventory.
+    it.runIf(variants.some(isNonInteractiveAssistant))(
+      "give the non-interactive assistant only the inventoried lines of its own",
+      () => {
+        const inventory = readFileSync(NON_INTERACTIVE_LINES, "utf-8");
+        expect(formatInventory(nonInteractiveLinesOf(renders))).toBe(inventory);
+      },
+    );
+
     it("name only the guide topics served in their context", () => {
       const offenders = renders.flatMap((render) =>
         [...render.stdout.matchAll(GUIDE_CALL)]
@@ -186,12 +201,50 @@ export function describeRenderedGuides(variants: Variant[]): void {
 // The run without the role is served every guide of the run with it, except the dispatcher topic.
 function differsWithoutRole(render: Render, renders: Render[]): boolean {
   const { ALIGNFIRST_DISPATCHER: _role, ...env } = render.variant.env;
-  const counterpart = renders.find(
+  const counterpart = counterpartOf(render, env, renders);
+  if (counterpart === undefined) return render.args[0] !== "dispatcher";
+  return counterpart.stdout !== render.stdout;
+}
+
+// The render of the same guide under another environment.
+function counterpartOf(
+  render: Render,
+  env: NodeJS.ProcessEnv,
+  renders: Render[],
+): Render | undefined {
+  return renders.find(
     ({ variant, args }) =>
       isDeepStrictEqual(variant.env, env) && isDeepStrictEqual(args, render.args),
   );
-  if (counterpart === undefined) return render.args[0] !== "dispatcher";
-  return counterpart.stdout !== render.stdout;
+}
+
+function isNonInteractiveAssistant({ env }: Variant): boolean {
+  return env.ALIGNFIRST_ASSISTANT_ID !== undefined && env.ALIGNFIRST_DISPATCHER === undefined;
+}
+
+// The lines that a non-interactive render holds and its interactive counterpart lacks, by guide.
+function nonInteractiveLinesOf(renders: Render[]): Map<string, Set<string>> {
+  const linesByGuide = new Map<string, Set<string>>();
+  for (const render of renders.filter(({ variant }) => isNonInteractiveAssistant(variant))) {
+    const { ALIGNFIRST_ASSISTANT_ID: _id, ...env } = render.variant.env;
+    const counterpart = counterpartOf(render, env, renders);
+    if (counterpart === undefined) throw new Error(`${nameOf(render)} has no interactive render`);
+    const shared = new Set(counterpart.stdout.split("\n"));
+    const guide = render.args[0] ?? "entry";
+    const lines = linesByGuide.get(guide) ?? new Set<string>();
+    linesByGuide.set(guide, lines);
+    for (const line of render.stdout.split("\n")) {
+      if (!shared.has(line)) lines.add(line);
+    }
+  }
+  return linesByGuide;
+}
+
+function formatInventory(linesByGuide: Map<string, Set<string>>): string {
+  const guides = [...linesByGuide]
+    .filter(([, lines]) => lines.size > 0)
+    .map(([guide, lines]) => [`[${guide}]`, ...lines].join("\n"));
+  return `${guides.join("\n\n")}\n`;
 }
 
 function guideArgsOf(variant: Variant): string[][] {

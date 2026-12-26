@@ -4,22 +4,18 @@ Run `{{CMD}} config --json` from the selected worktree before editing instructio
 
 Two triggers, both edited through the agent:
 
+- You learn something non-obvious about how to work in a project — a command, a quirk, a convention not yet written down.
 {{#interactive}}
-- You learn something non-obvious about how to work in a project — a command, a quirk, a convention not yet written down. Propose capturing it in the assistant-instructions file, ask for confirmation, then have the agent make the edit. The agent creates the file when it is missing.
+  Propose capturing it in the assistant-instructions file, ask for confirmation, then have the agent make the edit. The agent creates the file when it is missing.
 {{/interactive}}
 {{#nonInteractive}}
-- You learn something non-obvious about how to work in a project — a command, a quirk, a convention not yet written down. Propose in your report to capture it in the assistant-instructions file, and edit nothing: the edit waits for a request.
+  Propose in your report to capture it in the assistant-instructions file, and edit nothing: the edit waits for a request.
 {{/nonInteractive}}
 - The user asks to retain a rule for the project. No confirmation needed for the requested rule: retain it in the assistant-instructions file and, when relevant to coding, the coding-agent instructions. Keep these audiences distinct; do not copy entire documents between them.
 
 When this session has an active ticket and the rule is simple, add it on the current branch, so the ticket's PR carries it. When the rule is complex or this session has no ticket, the edit takes a ticket of its own, as Step 1 of `{{GUIDE}} change` settles it: set up a workspace on a new branch for the rule, and create a pull request.
 
-{{#interactive}}
 A rule that is not about a project is not stored: tell the user where it belongs.
-{{/interactive}}
-{{#nonInteractive}}
-A rule that is not about a project is not stored: say in your report where it belongs.
-{{/nonInteractive}}
 {{#oc}}
 It belongs to the operator, who writes the workspace files and the global assistant instructions. No memory persists across sessions.
 {{/oc}}

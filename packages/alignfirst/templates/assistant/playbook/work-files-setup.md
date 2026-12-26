@@ -14,12 +14,7 @@ Usable, non-project-tracked effective plans need no preparation: resume the inte
 
 ## 2. Obtain approval when preparation is needed
 
-{{#interactive}}
 When effective plans are missing or project-tracked, including an add failure because the intended branch tracks project-local plans, ask in the user's language unless preparation is already authorized: "{Reason}. May I select companion-backed work files for all this project's worktrees, leaving the existing project work files untouched and unused?"
-{{/interactive}}
-{{#nonInteractive}}
-When effective plans are missing or project-tracked, including an add failure because the intended branch tracks project-local plans, ask in your report unless preparation is already authorized: "{Reason}. May I select companion-backed work files for all this project's worktrees, leaving the existing project work files untouched and unused?"
-{{/nonInteractive}}
 Keep the all-worktree scope and preservation promise in the approval question. Do not copy, merge, migrate, archive, or delete existing work files, and do not ask about copying them.
 
 Wait for approval before changing registration, selection, or directories. Do not reserve a temporary ticket or create a temporary worktree to prepare work files.
