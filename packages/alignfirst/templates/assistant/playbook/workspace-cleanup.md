@@ -7,12 +7,7 @@ Read this runbook for a teardown or cleanup request, and whenever you observe a 
 When the user asks to tear down one named project workspace (or worktree):
 
 1. Resolve the exact linked-worktree path through `{{CMD}} workspace list --json`.
-{{#interactive}}
    Ask the user when it is ambiguous.
-{{/interactive}}
-{{#nonInteractive}}
-   Ask in your report when it is ambiguous.
-{{/nonInteractive}}
    Run `{{CMD}} workspace remove <exact-path>` from PROJECT_PATH yourself. It stops services, purges resources and protects dirty, locked, main, nested and shared-target paths; never force it. When an external tool owns deletion, run `{{CMD}} workspace teardown <exact-path>` instead, then let that owner delete it. Neither operation needs a coding launch or work-files preparation, even when plans are unsuitable. Stop on failure and retain state for retry.
 2. Confirm what was removed.
 {{#ocThread}}

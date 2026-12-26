@@ -41,7 +41,7 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | The assistant's role, and "the agent" | The opening of `playbook.md` |
 | Delivery | "Delivery", `playbook.md` |
 | No protocol for bootstrap and operational work, no ticket context for operational work | "Tickets and AlignFirst protocols", `playbook.md` |
-| The user of a non-interactive run | "Running without a user", `playbook.md` |
+| The user of a non-interactive run, and how it asks and tells | "Running without a user", `playbook.md` |
 | Reading a guide in full | The closing line of `entry.md`, and "Runbooks" in `working-session` |
 | The values of work on a ticket, asking for a missing one, the work-files gate, the known-ticket preflight | Step 3, `working-session` |
 | The runbook of a request | Step 4, `working-session` |
@@ -84,12 +84,23 @@ The user talks to the `codingAgent` assistant in the session's conversation. Eac
 
 ## Non-interactive prose
 
-An assistant started by `alignfirst assistant new` is non-interactive, and so is a turn of a dispatcher: nobody answers during the run. "Running without a user" in `playbook.md` owns its rules, including how an instruction that people wrote applies to it. Four rules shape the templates:
+Nobody answers a non-interactive assistant during its run, a turn of a dispatcher included. The guides hold one text, written for the assistant whose user is in the conversation. "Running without a user" in `playbook.md` owns the translation: how the non-interactive reader asks and tells.
 
-- **A local instruction.** The reader sees one render and acts on the sentence in front of it. Where the non-interactive reader must act differently, the sentence sits in an `{{#interactive}}` block and its counterpart in a `{{#nonInteractive}}` block, under the same step number. A sentence that holds for both readers has no fork.
-- **A fork holds the sentence that differs.** The sentences shared by both readers sit outside it, each on a line of its own. In a list item, the forked sentence is an indented line right after the item. A fork whose two sides act differently stays whole.
-- **One act, one phrase.** A counterpart that asks says "ask in your report", in those words, which "Running without a user" defines.
-- **Lines that only inform.** An acknowledgement or an announcement stays a line of the conversation and needs no fork.
+A fork on `{{#interactive}}` and `{{#nonInteractive}}` holds an act that differs, never a way to reach the user. It holds only the sentence that differs. The shared sentences sit outside it, each on its own line.
+
+A new fork needs such a reason and its lines in `test/assistant/fork-lines.txt`, which `guide-renders-suite.ts` checks. The nine forks:
+
+| Fork | Reason |
+| --- | --- |
+| `entry.md`, the reader | Its situation. |
+| `playbook.md`, who "the user" is | A pointer to the owner. |
+| `playbook.md`, "Running without a user" | The translation. |
+| `code.md`, the wake after a launch | A turn that ends on a report ends the run. |
+| `working-session`, Step 4, the dispatch route | A report needs its outcome. |
+| `working-session`, "Delegation", the waits | A run that waits for a person never delivers its report. |
+| `project-workspace-setup`, Step 5 | The non-interactive assistant commits a WIP and merges without asking. |
+| `change-wrap-up`, after the PR/MR | The report is delivered only once the run ends, after the CI. |
+| `project-rules`, a learned rule | A proposal must not keep a finished run waiting. |
 
 A text that an assistant reads says "whoever started you" for the receiver of its report: a dispatcher, a person or an automation started it.
 

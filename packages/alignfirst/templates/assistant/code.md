@@ -45,11 +45,12 @@ Under OpenClaw, background the run through the `exec` tool:
 As soon as the run is backgrounded, tell the user — in the user's language — that the agent is now working in the background and that you will report back when it finishes (e.g. *"The agent is running in the background — I'll let you know as soon as it's done."*). Post it even when the user asked to be notified only at completion: this line is the promise of exactly that, not an interruption — a launch with no acknowledgement reads as a session gone silent. The acknowledgement is the plain text that ends the turn on every surface. Only the final message is guaranteed to post, so write nothing and call no tool after it. Do **not** also post it via `message`, and do **not** poll.
 {{/oc}}
 {{#codingAgent}}
+End the launch turn on its acknowledgement, without polling.
 {{#interactive}}
-End the launch turn on its acknowledgement, without polling. When your harness wakes the session, read the run with `{{CMD}} code status <session-file> --result` and report here.
+When your harness wakes the session, read the run with `{{CMD}} code status <session-file> --result` and report here.
 {{/interactive}}
 {{#nonInteractive}}
-End the launch turn without polling. When your harness wakes the session, read the run with `{{CMD}} code status <session-file> --result` and continue.
+When your harness wakes the session, read the run with `{{CMD}} code status <session-file> --result` and continue.
 {{/nonInteractive}}
 
 {{#pi}}
@@ -80,12 +81,7 @@ On a notice, the read of the run follows an ownership check:
 1. Query `background` with `{"action":"status","id":"<returned-job-id>"}` first. This event-triggered ownership check is not a waiting or polling loop. Disregard an inactive origin or an unknown, retired or cleared handle: it can be a stale native notice after clear, navigation or reload, and it authorizes no workflow action. A still-running job authorizes no completion report.
 2. For a current-owner terminal job, run `{{CMD}} code status <exact-file> --result` from its original worktree. If the path is not yet known, use `{{CMD}} code status --meta <unique-run-key> --result` there. Resolve the returned `sessionFile:` relative to that worktree when necessary, retain its exact path, and use that path thereafter. Never fall back to the newest workspace or ticket run when identity is unknown. A launch can fail before creating a run file; report that failure instead of choosing another run.
 3. This response is authoritative. Inspect the background output with `action: "output"`, or the durable transcript, only for a specific diagnostic need.
-{{#interactive}}
 4. Continue authorized verification and dependent work, or ask genuine user questions and report authentication failures or blockers. Record which outcome you handled, so that a repeated notice cannot duplicate reporting or launch successor work twice.
-{{/interactive}}
-{{#nonInteractive}}
-4. Continue authorized verification and dependent work, or ask in your report when a genuine user question remains, and report authentication failures or blockers. Record which outcome you handled, so that a repeated notice cannot duplicate handling or launch successor work twice.
-{{/nonInteractive}}
    Never rerun coding merely to retry reporting.
 
 A notice can arrive late, twice or not at all: validate ownership as above.
@@ -283,11 +279,6 @@ A question your reply skips or answers partially stays open under its topic. Whe
 **Technical questions** — architecture, patterns, existing behavior, anything answerable by reading the code. Never escalate these to the user. Answer them as "Managing the agent" describes: *"Explore the codebase to find out, and give me your opinion."*, *"Do not rush. Take the time to fully understand the situation first."*, *"What would be the elegant, proper, simple yet robust solution?"*, *"Check if a similar pattern is already implemented elsewhere in the codebase."*
 
 **Functional or UX questions** — product behavior, user-facing decisions, business rules.
-{{#interactive}}
-These need human judgement: escalate to your user under the agent's topic number, as "Questions for the user" in your working-session guide describes, then relay the answer.
-{{/interactive}}
-{{#nonInteractive}}
-Decide those where a wrong guess is cheap to correct. For the others, ask in your report under the agent's topic number, as "Questions for the user" in your working-session guide describes.
-{{/nonInteractive}}
+These need human judgement: ask the user under the agent's topic number, as "Questions for the user" in your working-session guide describes, then relay the answer.
 
 When in doubt, ask the agent to explore first. Escalate only when the question truly cannot be answered from the codebase.

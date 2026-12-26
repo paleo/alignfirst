@@ -60,6 +60,45 @@ describe("buildPrompt", () => {
     expect(buildPrompt({ ...input, harness: "grok" })).toBe(buildPrompt(input));
   });
 
+  // The message that starts a run outranks the playbook: a sentence added to the run context
+  // would override the guides.
+  it.each([
+    {
+      run: "assistant",
+      dispatcher: false,
+      runContext: [
+        "You are an AlignFirst Assistant, started by `alignfirst assistant new`.",
+        "You run non-interactively: nobody reads the conversation while you work, and your " +
+          "final message is your report to whoever started you.",
+        "Run `alignfirst assistant guide` and follow it.",
+      ],
+    },
+    {
+      run: "dispatcher",
+      dispatcher: true,
+      runContext: [
+        "You are an AlignFirst Assistant, started as a dispatcher by `alignfirst dispatcher run`.",
+        "You work in turns, and nobody reads the conversation while you work. Each message " +
+          "brings new events: handle them, then end your turn. The next events open your next turn.",
+        "Run `alignfirst assistant guide` and follow it.",
+      ],
+    },
+  ])(
+    "opens a new $run with its introduction and the guide command alone",
+    ({ dispatcher, runContext }) => {
+      const prompt = buildPrompt({
+        ...RESUMED,
+        role: "assistant",
+        newSession: true,
+        dispatcher,
+        message: "Go.",
+      });
+      expect(prompt).toBe(
+        ["## Run context", runContext.join("\n"), "## Current instruction", "Go."].join("\n\n"),
+      );
+    },
+  );
+
   it("resumes an assistant session with the message alone", () => {
     const message = "Here is the answer.";
     expect(buildPrompt({ ...RESUMED, role: "assistant", harness: "agy", message })).toBe(message);

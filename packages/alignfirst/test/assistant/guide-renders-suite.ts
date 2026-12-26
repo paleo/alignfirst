@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import { beforeAll, describe, expect, it } from "vitest";
@@ -109,6 +111,7 @@ const SETTINGS = {
 const GUIDE_CALL = /`npx -y alignfirst assistant guide(?: --channel (\w+))?(?: ([a-z-]+))?`/g;
 // A link to a README, or the words "package README".
 const README_POINTER = /README\.md[#)]|package READMEs?/i;
+const FORK_LINES = fileURLToPath(new URL("./fork-lines.txt", import.meta.url));
 
 interface Render {
   variant: Variant;
@@ -172,6 +175,16 @@ export function describeRenderedGuides(variants: Variant[]): void {
       expect(offenders).toEqual([]);
     });
 
+    // The guides hold one text: a line that one mode alone holds gives its assistant another act
+    // than the other's, so each such line is a reviewed entry of the inventory.
+    it.each(variants.filter(isNonInteractiveAssistant))(
+      "differ from their interactive renders by the inventoried lines alone ($label)",
+      (variant) => {
+        const inventory = readFileSync(FORK_LINES, "utf-8");
+        expect(formatInventory(forkLinesOf(variant, renders))).toBe(inventory);
+      },
+    );
+
     it("name only the guide topics served in their context", () => {
       const offenders = renders.flatMap((render) =>
         [...render.stdout.matchAll(GUIDE_CALL)]
@@ -186,12 +199,70 @@ export function describeRenderedGuides(variants: Variant[]): void {
 // The run without the role is served every guide of the run with it, except the dispatcher topic.
 function differsWithoutRole(render: Render, renders: Render[]): boolean {
   const { ALIGNFIRST_DISPATCHER: _role, ...env } = render.variant.env;
-  const counterpart = renders.find(
+  const counterpart = counterpartOf(render, env, renders);
+  if (counterpart === undefined) return render.args[0] !== "dispatcher";
+  return counterpart.stdout !== render.stdout;
+}
+
+// The render of the same guide under another environment.
+function counterpartOf(
+  render: Render,
+  env: NodeJS.ProcessEnv,
+  renders: Render[],
+): Render | undefined {
+  return renders.find(
     ({ variant, args }) =>
       isDeepStrictEqual(variant.env, env) && isDeepStrictEqual(args, render.args),
   );
-  if (counterpart === undefined) return render.args[0] !== "dispatcher";
-  return counterpart.stdout !== render.stdout;
+}
+
+function isNonInteractiveAssistant({ env }: Variant): boolean {
+  return env.ALIGNFIRST_ASSISTANT_ID !== undefined && env.ALIGNFIRST_DISPATCHER === undefined;
+}
+
+// The lines that one mode alone holds, by guide and mode, for a non-interactive variant and its
+// interactive counterpart.
+function forkLinesOf(variant: Variant, renders: Render[]): Map<string, Set<string>> {
+  const { ALIGNFIRST_ASSISTANT_ID: _id, ...env } = variant.env;
+  const linesBySection = new Map<string, Set<string>>();
+  for (const render of renders.filter((render) => render.variant === variant)) {
+    const counterpart = counterpartOf(render, env, renders);
+    if (counterpart === undefined) throw new Error(`${nameOf(render)} has no interactive render`);
+    const guide = render.args[0] ?? "entry";
+    addOwnLines(linesBySection, `${guide}, interactive`, counterpart, render);
+    addOwnLines(linesBySection, `${guide}, non-interactive`, render, counterpart);
+  }
+  return linesBySection;
+}
+
+function addOwnLines(
+  linesBySection: Map<string, Set<string>>,
+  section: string,
+  render: Render,
+  other: Render,
+): void {
+  const lines = linesBySection.get(section) ?? new Set<string>();
+  linesBySection.set(section, lines);
+  for (const line of ownLinesOf(render, other)) lines.add(line);
+}
+
+// The lines that `render` holds beyond those of `other`, a repeated line counted each time. The
+// blank lines follow the blocks, and are left out.
+function ownLinesOf(render: Render, other: Render): string[] {
+  const remaining = new Map<string, number>();
+  for (const line of other.stdout.split("\n")) remaining.set(line, (remaining.get(line) ?? 0) + 1);
+  return render.stdout.split("\n").filter((line) => {
+    const count = remaining.get(line) ?? 0;
+    remaining.set(line, count - 1);
+    return count <= 0 && line.trim() !== "";
+  });
+}
+
+function formatInventory(linesBySection: Map<string, Set<string>>): string {
+  const sections = [...linesBySection]
+    .filter(([, lines]) => lines.size > 0)
+    .map(([section, lines]) => [`[${section}]`, ...lines].join("\n"));
+  return `${sections.join("\n\n")}\n`;
 }
 
 function guideArgsOf(variant: Variant): string[][] {

@@ -110,7 +110,7 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 
 ## Questions
 
-This section owns how you ask: the questions an assistant left in its report, your own, and the failures you report. Where the playbook or another guide says "ask the user" or "ask in your report", or cites "Questions for the user" in the working-session guide, ask as follows, and let the other tickets go on.
+This section owns how you ask: the questions an assistant left in its report, your own, and the failures you report. Where the playbook or another guide tells you to ask the user, in whatever words, or cites "Questions for the user" in the working-session guide, ask as follows, and let the other tickets go on.
 
 - **An assistant's question.** Answer it yourself only with a value you hold, such as a ticket ID or a project path. Post any other as written.
 - **How.** As QUESTION_CHANNEL says. By default, and for whatever it leaves open, in a comment.

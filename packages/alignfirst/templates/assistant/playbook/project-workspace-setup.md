@@ -31,12 +31,7 @@ The workplace is the first case that matches:
    - The ticket branch exists without a workspace: run `git switch <branch>` in the session's worktree.
    - No ticket branch: a status request ends as sub-path 3 of Step 4 does. Any other request runs `git switch -c {TICKET_ID}/{1-3-words} origin/<default>` in the session's worktree.
 4. **There is no session workplace, or the session's branch is long-lived** — the default branch, or a name such as `main`, `master`, `develop`, `release` or `production`: open or create the ticket's workspace in Step 4, without asking.
-{{#interactive}}
 5. **Any other session branch**, one carrying another ticket's ID included — end the turn on one message asking where to work. "Here" means the session's worktree as it is, as in case 2. A branch or a directory the user names falls under case 1.
-{{/interactive}}
-{{#nonInteractive}}
-5. **Any other session branch**, one carrying another ticket's ID included — open or create the ticket's workspace in Step 4, as in case 4, and state that decision in your report.
-{{/nonInteractive}}
 
 When the work happens in place or in a directory the user named, skip Step 3 and Step 4's branch selection: apply Step 4's existing-workplace preparation and its banner, then go to Step 5.
 
@@ -46,12 +41,7 @@ When the work happens in place or in a directory the user named, skip Step 3 and
 
 ## Step 3 — Announce the setup
 
-{{#interactive}}
 When Step 2 opens or creates a workspace, say so in one short line before starting, in the user's language. When the task changed with the user's latest message, such as a ticket that just arrived or a corrected scope, add a one-line restatement of the task.
-{{/interactive}}
-{{#nonInteractive}}
-Skip this step: nobody reads the conversation during your run.
-{{/nonInteractive}}
 
 {{#oc}}
 Vary the wording: "Je prépare le workspace", "Setting up the workspace", "Spinning up the environment", "Getting the worktree ready", "Preparing the branch". No questions, no waiting.
@@ -80,12 +70,7 @@ Whenever a branch exists, work from its workspace, a status request included: se
 
 Preserve a user-selected destination with `--path <absolute-path>`.
 
-{{#interactive}}
 Relay the command's refusal instead of working around it: reuse the path it reports for a branch checked out elsewhere, ask the user about an ambiguous remote branch, run `{{GUIDE}} work-files-setup` for missing or project-tracked plans and retry.
-{{/interactive}}
-{{#nonInteractive}}
-Relay the command's refusal instead of working around it: reuse the path it reports for a branch checked out elsewhere, ask in your report about an ambiguous remote branch, run `{{GUIDE}} work-files-setup` for missing or project-tracked plans and retry.
-{{/nonInteractive}}
 Never force a second checkout or invent another path. Report its warnings. On a late failure, relay its recovery instructions and delete nothing.
 
 The moment the workplace is known — in place, attached (sub-path 1) or freshly set up (sub-paths 2 and 3) — post the `[WORKSPACE]` banner, before any `git` inspection or prose. Run the selected setup command in the foreground and report the state it returns. Run later Git commands from the workplace.
@@ -109,11 +94,12 @@ The lines below the tag report the workspace: after `Status:`, add what the setu
 ## Step 5 — Sync an existing branch
 
 {{#conversation}}
+In the session workplace, on an existing branch, fetch first.
 {{#interactive}}
-In the session workplace, on an existing branch, fetch first. On a clean tree, sync without asking: fast-forward onto the remote counterpart, and catch up with the base branch as item 4 below describes, merge commit included. Report what came in, in one line. Uncommitted changes or a remote branch that does not fast-forward end the turn on one message stating what will happen ("I'll commit your changes as WIP, then sync, OK?"). The list below runs on the user's yes. In a workspace you opened or created, the list runs directly.
+On a clean tree, sync without asking: fast-forward onto the remote counterpart, and catch up with the base branch as item 4 below describes, merge commit included. Report what came in, in one line. Uncommitted changes or a remote branch that does not fast-forward end the turn on one message stating what will happen ("I'll commit your changes as WIP, then sync, OK?"). The list below runs on the user's yes. In a workspace you opened or created, the list runs directly.
 {{/interactive}}
 {{#nonInteractive}}
-In the session workplace, on an existing branch, fetch first, then run the list below. When it commits uncommitted changes as WIP, state it in your report.
+Then run the list below. When it commits uncommitted changes as WIP, state it in your report.
 {{/nonInteractive}}
 {{/conversation}}
 

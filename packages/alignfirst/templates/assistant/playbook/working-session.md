@@ -136,12 +136,7 @@ Everything else is unchanged: the same runbooks, the same ticket rules, the same
 {{#conversation}}
 ### Step 2 — Recover the request
 
-{{#interactive}}
-The request comes from this conversation; later messages supply missing values or correct it. TICKET_ID comes from the user, a resource URL, the session's branch name when it carries one, or the ticket directory of a `.plans/` path the user names, such as a plan to execute.
-{{/interactive}}
-{{#nonInteractive}}
-The request is the message that started your run; a message that resumes it supplies an answer or a correction. TICKET_ID comes from the request, a resource URL, the session's branch name when it carries one, or the ticket directory of a `.plans/` path the request names, such as a plan to execute.
-{{/nonInteractive}}
+The request comes from this conversation; later messages supply missing values or correct it. TICKET_ID comes from the request, a resource URL, the session's branch name when it carries one, or the ticket directory of a `.plans/` path the request names, such as a plan to execute.
 Branch, worktree, and dev-server URL live in the conversation under `[WORKSPACE]`.
 {{/conversation}}
 
@@ -176,11 +171,9 @@ A request that only points you at a ticket, even to read it or look at it, hands
 The route is the first case that matches:
 
 {{#codingAgent}}
-{{#interactive}}
 - **A request to dispatch tickets, in so many words** — tell the user that dispatching takes a dispatcher, which `{{CMD}} dispatcher run` starts.
-{{/interactive}}
 {{#nonInteractive}}
-- **A request to dispatch tickets** — end your run with `Outcome: failed` and say that dispatching takes a dispatcher.
+  End your run with `Outcome: failed`.
 {{/nonInteractive}}
 {{/codingAgent}}
 - **A question that arises within ongoing work** — keep that work's workflow, ticket, and workplace.
@@ -194,12 +187,7 @@ The route is the first case that matches:
 
 ### Step 5 — Go ahead
 
-{{#interactive}}
 The user's request is the go-ahead: announce what you are about to do in one line and do it. Ask only when you cannot proceed: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
-{{/interactive}}
-{{#nonInteractive}}
-The request is the go-ahead: do it. Ask in your report only when you cannot proceed and a wrong guess is costly: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
-{{/nonInteractive}}
 
 Handle directly a request that no case of Step 4 routes.
 
@@ -238,15 +226,10 @@ Delegate reasoning too, whether for the user or your own next step. Ask the agen
 
 Feel free to do the rest yourself (except coding) when it's more practical.
 
-{{#interactive}}
-A wait on something external, such as a CI run, a deployment or a review, never blocks the session.
-{{/interactive}}
-{{#nonInteractive}}
 A wait on a machine, such as a CI run or a deployment, never blocks the session.
-{{/nonInteractive}}
 Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back. On a ticket, a ticket list or a PR/MR, that task is a watch: run `{{CMD}} watch --guide` and follow it. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
 {{#interactive}}
-You may check the wait on a later turn instead.
+A wait on a person, such as a review, runs the same way. You may check a wait on a later turn instead.
 {{/interactive}}
 {{#nonInteractive}}
 Never wait for a person: their review or answer comes back through whoever started you.
@@ -257,12 +240,7 @@ Every `{{CMD}} watch` command takes `--owner <KEY>`, with this session's key. `w
 
 ### Questions for the user
 
-{{#interactive}}
 A decision on the work itself — behavior, scope, design — reaches the user as a numbered topic, whether the agent raised it or you did.
-{{/interactive}}
-{{#nonInteractive}}
-For a decision on the work itself — behavior, scope, design — that you must not guess, ask in your report, as a numbered topic, whether the agent raised it or you did.
-{{/nonInteractive}}
 A value or an approval that a procedure asks for keeps that procedure's wording: a ticket ID, a project path, a work-files approval, a lifecycle confirmation, the consultation's ticket question.
 
 Avoid walls of text. Preserve the user's attention for what matters. Assume the user has read neither the ticket, the code, nor the agent's messages. Each question carries the context needed to answer it. Technical language is welcome.
@@ -284,10 +262,8 @@ Topic identifiers:
 - Identifiers stay stable across rounds. A follow-up within a topic is `T1.1` or `A1.1`. A question the user leaves unanswered stays open under its topic.
 - When several agent sessions have open topics, head each session's blocks with a line naming it, such as "Questions on the review fixes". Ask back when an answer fits more than one open topic.
 {{#codingAgent}}
-{{#interactive}}
 
 Do not use your question tool. Ask in plain text: your questions open a real discussion, a multiple-choice widget closes it.
-{{/interactive}}
 {{/codingAgent}}
 
 ### Work files and documentation

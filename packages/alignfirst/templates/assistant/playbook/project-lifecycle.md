@@ -5,12 +5,7 @@ Once PROJECT_PATH exists, run every `{{CMD}}` command of this runbook from it.
 ## Constraints
 
 The allowed parent directories and any port policy come from your instructions.
-{{#interactive}}
 Where they are silent, ask the user. When they permit the requested creation and the user explicitly says to proceed, continue without asking another person.
-{{/interactive}}
-{{#nonInteractive}}
-Where they are silent, ask in your report. When they permit the requested creation and the request explicitly says to proceed, continue without asking another person.
-{{/nonInteractive}}
 Seek named-role approval only when they require it. `{{CMD}} assistant guide project` is the reference for the inventory commands used below.
 
 ## Create a project
@@ -20,12 +15,7 @@ Project creation is bootstrap work, not an AlignFirst protocol. Through the init
 Before creating a directory, run `{{CMD}} setup guide assistant-project` and read it. Use it throughout the bootstrap.
 
 Creation has a hard user-input gate. Before any filesystem, Git, port-allocation, plan, or delegation effect, the user must have supplied or approved the project name, selected parent, stack, port requirements, including that no ports are needed, and the ticket, or that there is none.
-{{#interactive}}
 Do not fill these values from your instructions or defaults. If any is missing, ask for all missing values and end the turn. For a new Node.js project whose user did not name an exact version, use the environment's current Node major for the version declaration; do not ask for a version separately.
-{{/interactive}}
-{{#nonInteractive}}
-Do not fill these values from your instructions or defaults, and do not guess them. If any is missing, ask in your report for all missing values. For a new Node.js project whose request names no exact version, use the environment's current Node major for the version declaration; do not ask for a version separately.
-{{/nonInteractive}}
 
 1. Settle the stack, allowed parent directory, project name, port requirements and ticket with the user. Your instructions constrain the choices.
 2. Create the main-worktree directory under the selected allowed parent. Initialize its Git repository on `main`.
@@ -66,17 +56,9 @@ When the user says the repository must stay untouched, follow "Prepare through t
 
 A repository without a remote gets no setup branch and no pull request: the agent commits the preparation on the default branch, and Step 5 follows without a merge to wait for.
 
-{{#interactive}}
-End the turn on a message that explains the procedure: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
+Ask the user to approve the procedure, in one message that ends the turn. It explains the procedure: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
 
-Ask the user to approve this procedure and whether `.plans` must be shared through a work-files repository. If yes, ask for the repository URL. If no, `.plans` stays a plain directory. Wait for explicit approval.
-{{/interactive}}
-{{#nonInteractive}}
-Ask in your report for the approval of this procedure. The question explains it: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
-
-Ask in the same question whether `.plans` must be shared through a work-files repository, and for the repository URL if so. Otherwise, `.plans` stays a plain directory. Step 4 needs an explicit approval.
-{{/nonInteractive}}
-The same message carries the ticket question, when Step 1 of `{{GUIDE}} change` asks one.
+The same message asks whether `.plans` must be shared through a work-files repository, and for the repository URL if so. Otherwise, `.plans` stays a plain directory. It also carries the ticket question, when Step 1 of `{{GUIDE}} change` asks one. Wait for explicit approval.
 
 ### Step 4 — Prepare the project on a branch
 
@@ -86,12 +68,7 @@ On approval, the main worktree must be clean and on its default branch: stop and
 2. Create `{TICKET_ID}/alignfirst-setup` in the main worktree. This setup branch is the second main-worktree exception, next to new-project bootstrap.
 3. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide assistant-project` and follow it to prepare the repository for an assistant, with the user's work-files repository decision and its URL. It must prepare the assistant guide and merged `alignfirst.json` with effective plans and selected runtime storage (an ignored `.data` only for project runtime), then run `{{CMD}} project doctor` before `{{CMD}} workspace setup`, stopping on unhealthy inventory. Instruct the agent to commit and push the branch.
 4. Have the agent create a pull request.
-{{#interactive}}
-5. End the turn on the PR link and state that work resumes once the PR is merged.
-{{/interactive}}
-{{#nonInteractive}}
-5. Ask in your report to merge the PR, naming its link and stating that onboarding continues once it is merged. When resumed after the merge, continue at Step 5.
-{{/nonInteractive}}
+5. Ask the user to merge the PR: end the turn on its link, and state that work resumes once it is merged.
 
 ### Step 5 — After the merge
 
@@ -111,12 +88,7 @@ The preparation targets the project's companion directory. It writes nothing in 
 1. Run `{{CMD}} companion register` from PROJECT_PATH. It keeps an existing registration and profile selection.
 2. Complete `{{GUIDE}} work-files-setup` from PROJECT_PATH, starting at section 3: the Step 3 approval authorizes it, even when existing project plans are usable. It selects companion plans and leaves the existing work files in place without copying them.
 3. Reread `{{CMD}} config --json`. Verify that `.plans` and every item to write resolve inside `companion.dir`. Missing `locations.alignfirst` must have a companion destination. `locations.assistantInstructionsFile` names the assistant guide to create: verify its companion destination before creating the file. If an explicit item selection points a required write into the project, stop and resolve that selection with the user.
-{{#interactive}}
 4. Unless the user already said, ask whether `.plans` must be shared through a work-files repository, and for its URL if so. Wait for the answer.
-{{/interactive}}
-{{#nonInteractive}}
-4. Unless the request already said, ask in your report whether `.plans` must be shared through a work-files repository, and for its URL if so.
-{{/nonInteractive}}
 5. When the user chose the work-files repository, clone it under `{{PROJECTS_ROOT}}` when no clone exists there.
 6. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide companion` and follow it for an assistant, with the work-files clone path when there is one.
 7. Run `{{CMD}} project doctor`. Stop when the inventory is unhealthy.
@@ -128,12 +100,7 @@ Removal requires the PROJECT_PATH of a listed project. Refuse it when your sessi
 
 1. Refresh `{{CMD}} project list --json` and resolve the listed project at PROJECT_PATH. Run `{{CMD}} project status <PROJECT_PATH>` and retain its companion directory when it reports one. Run `{{CMD}} assistant context` and read `{{CMD}} workspace --guide` deliberately from PROJECT_PATH for main's instructions.
 2. List every linked worktree with its exact absolute path, through `{{CMD}} workspace list --json` from PROJECT_PATH. Add the exact PROJECT_PATH for the main worktree. Check every worktree, the main one included, for staged, unstaged, or untracked unignored changes. A dirty worktree stops the removal before anything is unregistered or deleted, and so does a missing or locked registration until it is resolved.
-{{#interactive}}
-3. Show the user the complete linked-worktree path list and the main-worktree path. When the project status reports a companion directory, show it too and ask whether to keep or delete it. Wait for explicit confirmation of those exact paths, and for the answer about the companion directory.
-{{/interactive}}
-{{#nonInteractive}}
-3. Ask in your report for the confirmation of the complete linked-worktree path list and the main-worktree path, each written in full. When the project status reports a companion directory, give it too and ask whether to keep or delete it. Step 4 needs an explicit confirmation of those exact paths, and the answer about the companion directory.
-{{/nonInteractive}}
+3. Ask the user to confirm the complete linked-worktree path list and the main-worktree path, each written in full. When the project status reports a companion directory, give it too and ask whether to keep or delete it. Wait for explicit confirmation of those exact paths, and for the answer about the companion directory.
 4. Remove each confirmed linked workspace with `{{CMD}} workspace remove <exact-path>` yourself. For externally owned worktrees, run `{{CMD}} workspace teardown <exact-path>` and wait for their owner to delete them. No coding launch or plans preparation is needed for that. Stop immediately if any removal fails; keep the main worktree intact. After linked cleanup succeeds, run `{{CMD}} workspace teardown <PROJECT_PATH>` before unregistering the companion or deleting main. A teardown failure also stops removal and retains all remaining paths/state.
 5. When the project status reports a companion, run `{{CMD}} companion unregister` from PROJECT_PATH. It removes the registry entry and keeps the companion directory. Add `--remove-dir --force` when the user chose to delete the companion directory.
 6. Recheck that the main worktree is clean, then remove only the confirmed main-worktree directory at PROJECT_PATH.
