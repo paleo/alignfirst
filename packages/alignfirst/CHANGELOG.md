@@ -1,5 +1,17 @@
 # alignfirst
 
+## 0.37.0
+
+### Minor Changes
+
+- 3fb0c7f: Breaking: removed the `deciders` setting of the `dispatcher` section in `alignfirst.json`. A configuration that still holds it is rejected: delete the property. A dispatcher takes an answer, a review or a request to merge from the user, whom it recognizes from the context. `alignfirst setup guide assistant-project` now says who can influence the work of an assistant, and what protects it.
+
+### Patch Changes
+
+- 06c4699: Changed how a dispatcher writes its own questions. Each comment that waits for the user's answer, a failure included, is a block `❓ D1 - {title}: … ➡️ {the recommendation}`, as the assistants write theirs. The blocks are numbered within the ticket that holds them, and written in the language of the ticket.
+- 0bc2e4b: A non-interactive assistant now asks the user what an interactive one asks: it no longer decides a product question by itself. Under a dispatcher, tickets wait for an answer more often.
+- 355c960: Ticket comments now reach the assistant. An assistant reads its ticket again before it creates the PR/MR, and a dispatcher resumes an assistant when the user commented on the ticket during its run. A dispatcher also leaves a ticket that was closed or canceled during the run. Both say so and ask when a request looks wrong. `dispatcher status` gives the number and the queue time of the last run of each ticket.
+
 ## 0.36.0
 
 ### Minor Changes
