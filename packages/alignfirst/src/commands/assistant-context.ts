@@ -24,7 +24,6 @@ const DISPATCHER_LABELS = [
   ["QUESTION_CHANNEL", "questionChannel"],
   ["TICKET_PROJECT", "ticketProject"],
   ["READY_TICKET", "readyTicket"],
-  ["DECIDERS", "deciders"],
   ["SIGNATURE", "signature"],
   ["QUESTION_TICKET", "questionTicket"],
   ["FEEDBACK_ISSUE", "feedbackIssue"],

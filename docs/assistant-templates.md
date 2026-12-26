@@ -110,9 +110,9 @@ A text that an assistant reads says "whoever started you" for the receiver of it
 
 ## Dispatcher prose
 
-Seven value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, READY_TICKET, DECIDERS, SIGNATURE, QUESTION_TICKET and FEEDBACK_ISSUE. The guide defines each one by its source, a line of the `# Dispatcher Settings` section. Otherwise, a model looks for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
+Six value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, READY_TICKET, SIGNATURE, QUESTION_TICKET and FEEDBACK_ISSUE. The guide defines each one by its source, a line of the `# Dispatcher Settings` section. Otherwise, a model looks for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
 
-The guide defines the deciders once. A rule that depends on them names "a decider" and restates nothing.
+The guide says once who the user is on a board, in "The start place and its settings". A rule that depends on it names "the user" and restates nothing.
 
 A dispatcher never reads the working-session guide, yet it reads the playbook, `code`, `workspace-cleanup`, `work-files-setup` and `watch --guide`. Under `codingAgent`, a sentence of these guides that a dispatcher reaches holds for both cores. It states its instruction in full where it can, as item 2 of "After a merge" in `workspace-cleanup` does. Otherwise, the dispatcher guide owns the exception, in one place: "Questions" for asking, "Turns" for the waits and the report, "The watches" for `watch next`.
 

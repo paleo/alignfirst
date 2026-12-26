@@ -88,8 +88,6 @@ export interface DispatcherConfig {
   ticketProject?: string;
   /** When a ticket is ready, where it differs from the default. */
   readyTicket?: string;
-  /** The people whose comments and reviews count as the user's, where they differ from the default. */
-  deciders?: string;
   /** The text that ends every comment of the dispatcher. A comment that carries it is never a decision. */
   signature?: string;
   /** Where the dispatcher opens its question ticket, and who gets it. */

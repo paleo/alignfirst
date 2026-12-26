@@ -121,7 +121,6 @@ describe("project config", () => {
         questionChannel: "Ask in a comment on the ticket.",
         ticketProject: "The Linear project of a ticket names its repository.",
         readyTicket: "In Backlog, with the label `ready`.",
-        deciders: "Alice and Bob.",
         signature: "— The dispatcher",
         questionTicket: "In the team ACME, assigned to Alice.",
         feedbackIssue: "In the repository acme/feedback.",
@@ -187,7 +186,6 @@ describe("project config", () => {
     "questionChannel",
     "ticketProject",
     "readyTicket",
-    "deciders",
     "signature",
     "questionTicket",
     "feedbackIssue",
@@ -211,6 +209,7 @@ describe("project config", () => {
     ["tracker/typo", { tracker: { platform: "github", typo: true } }],
     ["tracker/statuses/done", { tracker: { platform: "github", statuses: { done: "Done" } } }],
     ["dispatcher/typo", { dispatcher: { typo: true } }],
+    ["dispatcher/deciders", { dispatcher: { deciders: "Alice." } }],
   ])("rejects the retired or unknown setting %s", (pointer, settings) => {
     expect(() => validateProjectConfig({ schemaVersion: 1, ...settings }, "config")).toThrow(
       `/${pointer}`,

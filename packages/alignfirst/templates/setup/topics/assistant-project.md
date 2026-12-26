@@ -96,14 +96,13 @@ No property is required: an empty section lets a dispatcher start. Without the s
 | `questionChannel` | string | a comment on the ticket | How the dispatcher asks the user a question |
 | `ticketProject` | string | the start place | How to find the project of a ticket |
 | `readyTicket` | string | To do, unassigned, in the current cycle or sprint, not blocked | When a ticket is ready |
-| `deciders` | string | write access to the tracker, or to the repository of a PR/MR | The people whose comments and reviews count as the user's |
 | `signature` | string | none | The text that ends every comment of the dispatcher. A comment that carries it is never a decision |
 | `questionTicket` | string | the tracker of the start place | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |
 | `feedbackIssue` | string | no escalation | Where the dispatcher creates the issue of the pending feedback of its start place |
 | `orangeFlags` | list of strings | none | Criteria that send a PR/MR to human review, for every ticket, whatever its project. They add to the defaults: a complexity increase, a non-trivial change of the database schema or of a public API or interface |
 | `instructions` | list of strings | none | Any other instruction for the dispatcher |
 | `maxParallelAssistants` | integer ≥ 1 | no limit | The most assistants running at the same time |
-| `autoMerge` | boolean | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag |
+| `autoMerge` | boolean | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag. See "Who Can Influence the Work" below |
 | `maxContextTokens` | integer ≥ 1 | `200000` | The context size above which the next turn starts a fresh session |
 
 Each ticket in progress runs its own assistant and coding agents on the machine. When writing the section, recommend that the user set `maxParallelAssistants`, and write `2` when the user gives no value.
@@ -118,7 +117,6 @@ Nobody answers a non-interactive assistant during its run. It leaves its questio
 QUESTION_CHANNEL: Ask in a comment on the ticket. Tag the ticket writer.
 TICKET_PROJECT: The Linear project of a ticket names its repository.
 READY_TICKET: none.
-DECIDERS: none.
 SIGNATURE: — The dispatcher
 QUESTION_TICKET: none.
 FEEDBACK_ISSUE: none.
@@ -133,6 +131,16 @@ Instructions for the dispatcher:
 - Do not merge a PR/MR yourself, unless the user asks you to.
 - Write your comments in French.
 ```
+
+## Who Can Influence the Work
+
+An assistant reads the text and the comments of its ticket and of its PR/MR, and nothing checks their author. Whoever can write there can influence the work. The protection lies outside AlignFirst:
+
+- Keep the tracker private.
+- Require an approval on the repository.
+- Leave `autoMerge` off where an outsider can write.
+
+No setting makes a public tracker safe. `readyTicket` bounds the tickets that a dispatcher picks up, for instance with a label that the team alone sets. An outsider still writes the comments of every ticket, and the text of their own. On GitHub and GitLab, locking the conversation of an issue or of a PR/MR closes its comments to outsiders.
 
 ## Boundaries
 

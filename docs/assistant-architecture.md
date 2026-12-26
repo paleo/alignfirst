@@ -31,8 +31,7 @@ The code, the help, the guides and the docs give each notion one name.
 | supervisor | The process of `alignfirst dispatcher run`. It has no model: it waits for the dispatcher, runs its assistants and polls its watches. |
 | turn | One run of a dispatcher on the events that are pending. |
 | start place | The project where `alignfirst dispatcher run` starts. Its main worktree identifies the dispatcher and gives every dispatcher setting. The guides name the path of that worktree START_PATH. |
-| user | The person who decides on the work of an assistant. |
-| decider | A person whose comment or review a dispatcher takes as the user's. |
+| user | The person or the team that decides on the work of an assistant. |
 | interactive | Said of an assistant the user talks to in its conversation. |
 | non-interactive | Said of an assistant started by `alignfirst assistant new` or by the supervisor: nobody answers during its run. |
 | question channel | How a dispatcher asks the user. A non-interactive assistant has none: it leaves its questions in its report. |
