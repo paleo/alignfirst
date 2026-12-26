@@ -83,6 +83,19 @@ it.each<[string, Partial<RunEndInput>, string, string]>([
   expect(end.event).toContain(fact);
 });
 
+// The queue time bounds the dispatcher's read of the ticket: a run may wait for a slot.
+it("gives the queue time of a run that ended, in UTC", () => {
+  const end = describeRunEnd({
+    form: "alignfirst",
+    startPath: "/project",
+    run: { ...RUN, startedAt: new Date("2026-12-01T10:05:00Z") },
+    session: session("succeeded", "completed", REPORT),
+    stopped: false,
+  });
+  expect(end.event).toContain("2026-12-01T10:00:00.000Z");
+  expect(end.event).not.toContain("2026-12-01T10:05:00.000Z");
+});
+
 // The resume of a conversation that does not exist fails, and a run that starts again loses its work.
 it.each<[string, Partial<RunRow>, Partial<SessionFrontmatter>, string | undefined, boolean]>([
   ["resumes the session of a run that worked", {}, { contextTokens: 9 }, "s-7", false],

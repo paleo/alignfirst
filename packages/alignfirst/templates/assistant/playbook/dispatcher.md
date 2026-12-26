@@ -54,7 +54,7 @@ Two commands queue a run and return at once. Run them from START_PATH, whatever 
 - `{{CMD}} assistant new --ticket <TICKET_ID> --message-file <path>` starts the assistant of a ticket.
 - `{{CMD}} assistant resume <sessionId> --message-file <path>` continues it with a new message.
 
-The event that ends a run names the ticket, the outcome, the exit reason of a run that failed, the session ID and the command that reads the result. In that result, the report starts at the last `Outcome:` line.
+The event that ends a run names the ticket, the outcome, the exit reason of a run that failed, the session ID, the UTC time at which the run was queued and the command that reads the result. In that result, the report starts at the last `Outcome:` line.
 
 The message that starts an assistant:
 
@@ -68,6 +68,12 @@ The message that resumes an assistant whose run was cut short:
 
 ```text
 Your run was cut short by a stop. The agent runs and the background tasks you had launched may have stopped with it, and no completion will wake you. Read each pending agent run with `{{CMD}} code status`, resume those that stopped, launch again the waits you still need, then go on.
+```
+
+Every message that resumes an assistant, the one above included, ends with this line:
+
+```text
+Read the comments of the ticket that you have not read.
 ```
 
 When a run is refused for the work files, by the command or in its event, follow `{{GUIDE}} work-files-setup` with START_PATH as PROJECT_PATH, then queue the run again.
@@ -98,8 +104,13 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 
 ### The events
 
-- **The outcome `done`** — the report gives the PR/MR: go to "Merge gate".
-- **The outcome `waiting`** — the report holds the questions: go to "Questions".
+`{{CMD}} dispatcher status` gives the last run of each ticket, with its number and the UTC time at which it was queued. Do nothing for the event of an earlier run: only the outcome of the last run counts. A comment on the ticket posted before the last run was queued calls for no resume: the assistant reads it in that run.
+
+- **The outcome `done` or `waiting`** — first read the ticket: its status, then its comments. The first case that matches decides:
+  1. The ticket is now closed, done or canceled: handle it as a ticket closed without a merge.
+  2. A decider posted a comment since the time on the `Queued:` line of the event, and the report does not show it as taken into account: resume the assistant with the URL of each such comment. The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
+  3. The outcome is `done`: the report gives the PR/MR. Go to "Merge gate".
+  4. The outcome is `waiting`: the report holds the questions. Go to "Questions".
 - **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.
 - **A usage limit** — the supervisor waits it out, without an event. It holds the refused run and starts it again once the limit is lifted. Leave a run that `{{CMD}} dispatcher status` shows as held. An event that gives a usage limit as the reason of a failure means that the supervisor no longer waits for it: handle it as any other failure.
 - **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.

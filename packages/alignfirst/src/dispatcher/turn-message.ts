@@ -128,6 +128,8 @@ function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSess
       // The supervisor prints the first line alone.
       `${nameRun(run)} ended with the outcome ${outcome}${succeeded ? "" : `, ${describeFailure(session)}`}.`,
       `Session: ${sessionId ?? "none"}`,
+      // The bound of the dispatcher's read of the ticket's comments.
+      `Queued: ${run.requestedAt.toISOString()}`,
       `Read its report: \`${form} assistant status ${file} --result\``,
     ].join("\n"),
   };

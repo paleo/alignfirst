@@ -99,6 +99,8 @@ export interface RunStatus {
   sessionId: string | null;
   /** The dispatcher queued a resume. */
   resumed: boolean;
+  /** When the run was queued. A run that a usage limit returns to the queue keeps it. */
+  requestedAt: Date;
   /** The run options as given, null when absent. */
   profile: string | null;
   model: string | null;
@@ -198,6 +200,7 @@ function toRunStatus(run: RunRow, held: boolean): RunStatus {
     ticket: run.ticket,
     sessionId: run.assistantSessionId ?? null,
     resumed: run.resumed,
+    requestedAt: run.requestedAt,
     profile: run.profile ?? null,
     model: run.model ?? null,
     effort: run.effort ?? null,
@@ -276,8 +279,10 @@ function describeAttempt({ kind, result, reason, attemptedAt }: AttemptStatus): 
   return reason === null ? outcome : `${outcome}, ${reason}`;
 }
 
+// The dispatcher guide compares the number and the queue time with those of an event.
 function describeTicket(run: RunStatus): string {
-  return `${run.ticket}: ${run.outcome ?? run.phase}, ${describeSessionOf(run)}`;
+  const lastRun = `run ${run.id} (queued ${run.requestedAt.toISOString()})`;
+  return `${run.ticket}: ${lastRun}, ${run.outcome ?? run.phase}, ${describeSessionOf(run)}`;
 }
 
 function describeQueuedRun(run: RunStatus): string {

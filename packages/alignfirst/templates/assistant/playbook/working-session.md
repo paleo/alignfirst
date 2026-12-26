@@ -187,7 +187,7 @@ The route is the first case that matches:
 
 ### Step 5 — Go ahead
 
-The user's request is the go-ahead: announce what you are about to do in one line and do it. Ask only when you cannot proceed: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
+The user's request is the go-ahead: announce what you are about to do in one line and do it. Ask when you cannot proceed: two readings of the request lead to different work, or it turns on a product decision that is not yours to make.
 
 Handle directly a request that no case of Step 4 routes.
 

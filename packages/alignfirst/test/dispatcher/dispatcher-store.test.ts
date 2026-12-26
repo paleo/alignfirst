@@ -16,8 +16,11 @@ import {
   planAttempt,
   pruneDispatchers,
   queueRun,
+  readRun,
   recordAttempt,
   recordTurn,
+  requeueRun,
+  startRun,
   suspendWait,
   type WaitCause,
 } from "../../src/dispatcher/dispatcher-store.js";
@@ -104,4 +107,22 @@ it.each<[WaitCause, boolean]>([
   expect(listOpenWaits(database, id)).toMatchObject(
     staysOpen ? [{ nextAttemptAt: undefined }] : [],
   );
+});
+
+// The read of the ticket at the end of the run must still cover its first attempt.
+it("keeps the queue time of a run that returns to the queue", () => {
+  const { id } = ensureDispatcher(database, "/project");
+  const dispatcherSessionId = openSession(database, id, undefined);
+  const run = queueRun(database, { dispatcherSessionId, ticket: "7", prompt: "go" });
+  database.run(
+    "UPDATE dispatcher_run SET requested_at = datetime('now', '-1 hour') WHERE id = ?",
+    run,
+  );
+  const queuedAt = readRun(database, run)?.requestedAt;
+  startRun(database, run);
+
+  requeueRun(database, run, { assistantSessionId: "s-7", prompt: "go on" });
+
+  expect(queuedAt).toBeDefined();
+  expect(readRun(database, run)?.requestedAt).toEqual(queuedAt);
 });

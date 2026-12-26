@@ -64,7 +64,11 @@ Pushed commits are also how you show code. The user is a developer with the repo
 
 You are the judge of when the ticket's scope is done — a ticket can span several coding sessions, so no single run completion decides it. When you judge it done, create the MR/PR without asking.
 
-Before creating it: the applicable checks pass ("Tests, lint, build" in `{{GUIDE}} code`), and you exercised the change manually ("Always test the work manually"). Then review the branch as "Reviewing your own work" decides, without asking.
+Before creating it:
+
+1. The applicable checks pass ("Tests, lint, build" in `{{GUIDE}} code`), and you exercised the change manually ("Always test the work manually").
+2. Review the branch as "Reviewing your own work" decides, without asking.
+3. With access to the tracker, read the ticket again: its description, and each comment you have not read. Act on what each one calls for. When that changes the branch, go back to 1.
 
 After creating the MR/PR (via `{{CMD}} code`):
 

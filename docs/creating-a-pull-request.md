@@ -22,11 +22,11 @@ Create a PR only when the user asks. Use `gh` for the remote operations.
 2. **Ensure a changeset exists** when the branch touches `packages/`. `.changeset/` must hold at least one file besides `README.md`. Otherwise, [write one](writing-a-changeset.md) and include it in the commit.
 3. **Commit and push.** Commit every uncommitted change, including the files that `lint:fix` modified. Then push the branch.
 4. **Get the PR description.** Find the ticket directory with `alignfirst`. When its last file is a description file (`*-description.md`), use its content. Otherwise, run `npx -y alignfirst guide description` and follow it. The description body becomes the PR body, and the suggested commit message the PR title.
-5. **Create the PR** with `gh pr create`. PRs are squash-merged, so the title becomes the commit subject on `main`: it follows the commit convention, without the ticket ID.
+5. **Create the PR** with `gh pr create`. PRs are squash-merged, so the title becomes the commit subject on `main`: it follows the commit convention.
 
    ```sh
    gh pr create \
-     --title "feat: add new feature" \
+     --title "feat: [PAR-123] add new feature" \
      --body "$description" \
      --base main
    ```
