@@ -11,7 +11,8 @@
       "defaultBranch": "main",
       "branchNameTemplate": "{TICKET_ID}/{slug-1-3-words}",
       "commit": {
-        "style": "conventionalCommit"
+        "style": "conventionalCommit",
+        "ticketReference": "bracketed"
       },
       "agentCoauthoring": false
     }
