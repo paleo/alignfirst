@@ -8,7 +8,7 @@ read_when:
 
 # Assistant Templates
 
-The guides of the AlignFirst Assistant render from `packages/alignfirst/templates/assistant/`: the entry guide `playbook/entry.md`, the playbook and its topics under `playbook/`, the delegation guide `code.md` and the project guide `project.md`. [The Guide Render](assistant-architecture.md#the-guide-render) gives the facts a render takes from its invocation. [Writing Instructions for OpenClaw](openclaw-assistant/writing-instructions-for-openclaw.md) gives the wording rules that model runs taught.
+The guides of the AlignFirst Assistant render from `packages/alignfirst/templates/assistant/`. It holds the entry guide `playbook/entry.md`, the playbook and its topics under `playbook/`, the delegation guide `code.md` and the project guide `project.md`. [The Guide Render](assistant-architecture.md#the-guide-render) gives the facts a render takes from its invocation. [Writing Instructions for OpenClaw](openclaw-assistant/writing-instructions-for-openclaw.md) gives the wording rules that model runs taught.
 
 ## Contexts
 
@@ -32,13 +32,14 @@ A block keeps its lines only in the renders that hold its fact. `src/assistant/g
 
 ## One text for every context
 
-The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Reword a sentence so that every context shares it before duplicating its paragraph. A paragraph is one line. A fact that one context adds to a shared list item therefore goes on an indented line of its own, inside that context's block, right after the item.
+The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Reword a sentence so that every context shares it before duplicating its paragraph. A paragraph is one line. A fact that one context adds to a shared list item therefore takes an indented line of its own. The line sits inside that context's block, right after the item.
 
 A rule is stated in one owner section. Other places cite the owner or stay silent.
 
 | Rule | Owner |
 | --- | --- |
 | The assistant's role, and "the agent" | The opening of `playbook.md` |
+| Speaking up on a request that looks wrong | The opening of `playbook.md` |
 | Delivery | "Delivery", `playbook.md` |
 | No protocol for bootstrap and operational work, no ticket context for operational work | "Tickets and AlignFirst protocols", `playbook.md` |
 | The user of a non-interactive run, and how it asks and tells | "Running without a user", `playbook.md` |
@@ -48,6 +49,7 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | `sync` | "Work files and documentation", `working-session` |
 | The ticket of a change, and of any work that arrives without one | Step 1, `change` |
 | The request capture | Step 2, `change` |
+| The re-read of the ticket before the PR/MR | "Merge/Pull requests", `change-wrap-up` |
 | Workspace setup before any other action | The opening of `project-workspace-setup` |
 | The `[WORKSPACE]` banner | Step 4, `project-workspace-setup` |
 | The push of a base merge | "Updating a branch with the base branch", `project-workspace-setup` |
@@ -55,6 +57,8 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | The background launch, the completion, and where `alignfirst code` runs | `code.md` |
 | The content of a delegation message | "What the message carries", `code.md` |
 | The stance toward the agent and its proposals | "Managing the agent", `code.md` |
+| The read of a ticket at the end of a run | "The events", `dispatcher.md` |
+| The line that ends a resume message | "The assistants", `dispatcher.md` |
 
 A numbered sequence keeps a bare command at its place when the order matters. Its explanation and its condition live in the owner.
 
@@ -106,7 +110,7 @@ A text that an assistant reads says "whoever started you" for the receiver of it
 
 ## Dispatcher prose
 
-Seven value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, READY_TICKET, DECIDERS, SIGNATURE, QUESTION_TICKET and FEEDBACK_ISSUE. The guide defines each one by its source, a line of the `# Dispatcher Settings` section, so that a model does not look for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
+Seven value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, READY_TICKET, DECIDERS, SIGNATURE, QUESTION_TICKET and FEEDBACK_ISSUE. The guide defines each one by its source, a line of the `# Dispatcher Settings` section. Otherwise, a model looks for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
 
 The guide defines the deciders once. A rule that depends on them names "a decider" and restates nothing.
 

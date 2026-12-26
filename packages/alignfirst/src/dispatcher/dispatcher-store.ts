@@ -376,7 +376,11 @@ export function endRun(
 /** What a run that returns to the queue starts with. */
 export type RequeuedRun = Pick<RunRow, "assistantSessionId" | "prompt">;
 
-/** Returns to the queue a run that a usage limit refused: no event tells it to the dispatcher. */
+/**
+ * Returns to the queue a run that a usage limit refused: no event tells it to the dispatcher. The
+ * run keeps its `requested_at`, which bounds the dispatcher's read of the ticket's comments: that
+ * read must still cover the first attempt.
+ */
 export function requeueRun(
   database: SqliteDatabase,
   id: number,

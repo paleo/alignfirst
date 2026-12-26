@@ -54,7 +54,7 @@ Two commands queue a run and return at once. Run them from START_PATH, whatever 
 - `{{CMD}} assistant new --ticket <TICKET_ID> --message-file <path>` starts the assistant of a ticket.
 - `{{CMD}} assistant resume <sessionId> --message-file <path>` continues it with a new message.
 
-The event that ends a run names the ticket, the outcome, the exit reason of a run that failed, the session ID and the command that reads the result. In that result, the report starts at the last `Outcome:` line.
+The event that ends a run names the ticket, the outcome, the exit reason of a run that failed, the session ID, the UTC time at which the run was queued and the command that reads the result. In that result, the report starts at the last `Outcome:` line.
 
 The message that starts an assistant:
 
@@ -68,6 +68,12 @@ The message that resumes an assistant whose run was cut short:
 
 ```text
 Your run was cut short by a stop. The agent runs and the background tasks you had launched may have stopped with it, and no completion will wake you. Read each pending agent run with `{{CMD}} code status`, resume those that stopped, launch again the waits you still need, then go on.
+```
+
+Every message that resumes an assistant, the one above included, ends with this line:
+
+```text
+Read the comments of the ticket that you have not read.
 ```
 
 When a run is refused for the work files, by the command or in its event, follow `{{GUIDE}} work-files-setup` with START_PATH as PROJECT_PATH, then queue the run again.
@@ -97,6 +103,8 @@ Read `{{CMD}} watch --guide` before your first watch. It holds for you, except `
 Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--repo` when a GitHub or GitLab tracker keeps the issue in another repository. Name each watch with its repository, as in `--name app-pr-17`: numbers repeat across repositories.
 
 ### The events
+
+When a run ends with the outcome `done` or `waiting`, read its ticket before anything below: its status, then its comments. When the ticket is now closed, done or canceled, handle it as a ticket closed without a merge, and do nothing else for that run. Otherwise, look for a decider's comment, posted since the time on the `Queued:` line of the event, that the assistant has not received. The assistant has received a comment when its report shows that it took the comment into account, or when a resume already queued for the ticket carries it. With such a comment, resume the assistant with the URL of each one, and do nothing else for that run. The outcome to handle is the one of the resumed run, and the assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, stays yours to handle.
 
 - **The outcome `done`** — the report gives the PR/MR: go to "Merge gate".
 - **The outcome `waiting`** — the report holds the questions: go to "Questions".
