@@ -118,6 +118,21 @@ This section owns how you ask: the questions an assistant left in its report, yo
 - **One place.** A question and its answer live in one place: repeat neither elsewhere, and leave the descriptions as their authors wrote them. Write one comment per question. Outside the ticket concerned, head it with that ticket.
 - **The answer.** It comes back through a watch on that place, or in a message of the user. Close your question ticket once all its questions are answered.
 
+Whatever you post that waits for a decider's answer is a question of your own, a failure included. Write it as one block, in the language of the ticket, with the identifier and the title in bold:
+
+```text
+❓ D1 - {title}: {the problem in plain words, the options with their consequence}
+
+➡️ {the recommendation}
+```
+
+- Assume that the decider has read neither the ticket nor the reports. The block carries the context that the answer needs.
+- For a failure, the problem is the diagnostic, and a retry is one of the options.
+- Where a guide gives the wording of a question, the block carries it.
+- The letter `D` tells that a dispatcher asks. Each place has its own numbers: take the next free one among its `D` blocks. A follow-up on `D1` is `D1.1`.
+
+A comment that waits for no answer takes no block.
+
 ## Merge gate
 
 Unless the instructions for the dispatcher tell you to merge, a finished PR/MR goes to human review: move the ticket to review and watch it.
