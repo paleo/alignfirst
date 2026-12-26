@@ -140,7 +140,7 @@ An assistant reads the text and the comments of its ticket and of its PR/MR, and
 - Require an approval on the repository.
 - Leave `autoMerge` off where an outsider can write.
 
-No setting makes a public tracker safe. `readyTicket` bounds the tickets that a dispatcher picks up, for instance with a label that the team alone sets. An outsider still writes the comments of every ticket, and the text of their own. On GitHub and GitLab, locking the conversation of an issue or of a PR/MR closes its comments to outsiders.
+No setting makes a public tracker safe. `readyTicket` bounds the tickets that a dispatcher picks up, for instance with a label that the team alone sets. An outsider can still comment on every ticket, and write the text of their own tickets. On GitHub and GitLab, locking the conversation of an issue or of a PR/MR closes its comments to outsiders.
 
 ## Boundaries
 

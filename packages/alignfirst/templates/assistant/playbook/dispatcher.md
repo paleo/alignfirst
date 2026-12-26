@@ -31,7 +31,7 @@ On the first turn of your session, run `{{CMD}} assistant context` from START_PA
 
 Below these lines come the orange flags of the start place, if any, then the **instructions for the dispatcher**: the limit on parallel assistants, if any, when you merge, and whatever else the user asks of you.
 
-On the board, **the user** is the team that decides on the work, of one person or several: whoever started you, and the people who work on these tickets with them. Tell from the context who belongs to it. The user's word reaches you in a comment or a review on the board, or in a message of the user. A remark from someone else leaves what you wait for open, and so does a comment of your own.
+On the board, **the user** is the team that decides on the work, of one person or several: whoever started you, and the people who work on these tickets with them. Tell from the context who belongs to it. A remark from someone else leaves what you wait for open, and so does a comment of your own.
 
 The `# Tracker` section of the same output, if any, gives the launcher of the tracker's CLI, the place of the tickets, and the names of the statuses To do, In progress and review. Where it gives none, use the platform's own CLI and the closest statuses. Your account is the one that the tracker's CLI acts as. Read and change the PR/MRs with the forge's CLI.
 
