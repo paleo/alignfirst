@@ -88,7 +88,7 @@ Nobody answers a non-interactive assistant during its run, a turn of a dispatche
 
 A fork on `{{#interactive}}` and `{{#nonInteractive}}` holds an act that differs, never a way to reach the user. It holds only the sentence that differs. The shared sentences sit outside it, each on its own line.
 
-A new fork needs such a reason and an entry in `test/assistant/non-interactive-lines.txt`, which `guide-renders-suite.ts` checks. The nine forks:
+A new fork needs such a reason and its lines in `test/assistant/fork-lines.txt`, which `guide-renders-suite.ts` checks. The nine forks:
 
 | Fork | Reason |
 | --- | --- |

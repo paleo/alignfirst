@@ -71,4 +71,4 @@ A delegated agent gets its own identity from its own harness session, since the 
 
 The script runs left no watch and no activity record behind.
 
-No live run covers an assistant on Grok Build, an `agy` assistant in its sandboxed mode, or an `agy` resume. [Dispatcher Supervisor](dispatcher-supervisor.md#live-evidence) holds the runs of a dispatcher.
+The `question` run covers two questions: a missing ticket ID, and one that the project's instructions require. No live run covers an assistant on Grok Build, an `agy` assistant in its sandboxed mode, an `agy` resume, or an assistant that relays a product question of its agent. [Dispatcher Supervisor](dispatcher-supervisor.md#live-evidence) holds the runs of a dispatcher.

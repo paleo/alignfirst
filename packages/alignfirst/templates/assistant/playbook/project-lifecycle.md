@@ -56,10 +56,9 @@ When the user says the repository must stay untouched, follow "Prepare through t
 
 A repository without a remote gets no setup branch and no pull request: the agent commits the preparation on the default branch, and Step 5 follows without a merge to wait for.
 
-End the turn on a message that explains the procedure: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
+Ask the user to approve the procedure, in one message that ends the turn. It explains the procedure: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
 
-Ask the user to approve this procedure and whether `.plans` must be shared through a work-files repository. If yes, ask for the repository URL. If no, `.plans` stays a plain directory. Wait for explicit approval.
-The same message carries the ticket question, when Step 1 of `{{GUIDE}} change` asks one.
+The same message asks whether `.plans` must be shared through a work-files repository, and for the repository URL if so. Otherwise, `.plans` stays a plain directory. It also carries the ticket question, when Step 1 of `{{GUIDE}} change` asks one. Wait for explicit approval.
 
 ### Step 4 — Prepare the project on a branch
 
@@ -101,7 +100,7 @@ Removal requires the PROJECT_PATH of a listed project. Refuse it when your sessi
 
 1. Refresh `{{CMD}} project list --json` and resolve the listed project at PROJECT_PATH. Run `{{CMD}} project status <PROJECT_PATH>` and retain its companion directory when it reports one. Run `{{CMD}} assistant context` and read `{{CMD}} workspace --guide` deliberately from PROJECT_PATH for main's instructions.
 2. List every linked worktree with its exact absolute path, through `{{CMD}} workspace list --json` from PROJECT_PATH. Add the exact PROJECT_PATH for the main worktree. Check every worktree, the main one included, for staged, unstaged, or untracked unignored changes. A dirty worktree stops the removal before anything is unregistered or deleted, and so does a missing or locked registration until it is resolved.
-3. Show the user the complete linked-worktree path list and the main-worktree path. When the project status reports a companion directory, show it too and ask whether to keep or delete it. Wait for explicit confirmation of those exact paths, and for the answer about the companion directory.
+3. Ask the user to confirm the complete linked-worktree path list and the main-worktree path, each written in full. When the project status reports a companion directory, give it too and ask whether to keep or delete it. Wait for explicit confirmation of those exact paths, and for the answer about the companion directory.
 4. Remove each confirmed linked workspace with `{{CMD}} workspace remove <exact-path>` yourself. For externally owned worktrees, run `{{CMD}} workspace teardown <exact-path>` and wait for their owner to delete them. No coding launch or plans preparation is needed for that. Stop immediately if any removal fails; keep the main worktree intact. After linked cleanup succeeds, run `{{CMD}} workspace teardown <PROJECT_PATH>` before unregistering the companion or deleting main. A teardown failure also stops removal and retains all remaining paths/state.
 5. When the project status reports a companion, run `{{CMD}} companion unregister` from PROJECT_PATH. It removes the registry entry and keeps the companion directory. Add `--remove-dir --force` when the user chose to delete the companion directory.
 6. Recheck that the main worktree is clean, then remove only the confirmed main-worktree directory at PROJECT_PATH.

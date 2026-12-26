@@ -111,9 +111,7 @@ const SETTINGS = {
 const GUIDE_CALL = /`npx -y alignfirst assistant guide(?: --channel (\w+))?(?: ([a-z-]+))?`/g;
 // A link to a README, or the words "package README".
 const README_POINTER = /README\.md[#)]|package READMEs?/i;
-const NON_INTERACTIVE_LINES = fileURLToPath(
-  new URL("./non-interactive-lines.txt", import.meta.url),
-);
+const FORK_LINES = fileURLToPath(new URL("./fork-lines.txt", import.meta.url));
 
 interface Render {
   variant: Variant;
@@ -177,13 +175,13 @@ export function describeRenderedGuides(variants: Variant[]): void {
       expect(offenders).toEqual([]);
     });
 
-    // The guides hold one text: a line of its own gives the non-interactive assistant another
-    // act than the interactive one, so each such line is a reviewed entry of the inventory.
-    it.runIf(variants.some(isNonInteractiveAssistant))(
-      "give the non-interactive assistant only the inventoried lines of its own",
-      () => {
-        const inventory = readFileSync(NON_INTERACTIVE_LINES, "utf-8");
-        expect(formatInventory(nonInteractiveLinesOf(renders))).toBe(inventory);
+    // The guides hold one text: a line that one mode alone holds gives its assistant another act
+    // than the other's, so each such line is a reviewed entry of the inventory.
+    it.each(variants.filter(isNonInteractiveAssistant))(
+      "differ from their interactive renders by the inventoried lines alone ($label)",
+      (variant) => {
+        const inventory = readFileSync(FORK_LINES, "utf-8");
+        expect(formatInventory(forkLinesOf(variant, renders))).toBe(inventory);
       },
     );
 
@@ -222,29 +220,49 @@ function isNonInteractiveAssistant({ env }: Variant): boolean {
   return env.ALIGNFIRST_ASSISTANT_ID !== undefined && env.ALIGNFIRST_DISPATCHER === undefined;
 }
 
-// The lines that a non-interactive render holds and its interactive counterpart lacks, by guide.
-function nonInteractiveLinesOf(renders: Render[]): Map<string, Set<string>> {
-  const linesByGuide = new Map<string, Set<string>>();
-  for (const render of renders.filter(({ variant }) => isNonInteractiveAssistant(variant))) {
-    const { ALIGNFIRST_ASSISTANT_ID: _id, ...env } = render.variant.env;
+// The lines that one mode alone holds, by guide and mode, for a non-interactive variant and its
+// interactive counterpart.
+function forkLinesOf(variant: Variant, renders: Render[]): Map<string, Set<string>> {
+  const { ALIGNFIRST_ASSISTANT_ID: _id, ...env } = variant.env;
+  const linesBySection = new Map<string, Set<string>>();
+  for (const render of renders.filter((render) => render.variant === variant)) {
     const counterpart = counterpartOf(render, env, renders);
     if (counterpart === undefined) throw new Error(`${nameOf(render)} has no interactive render`);
-    const shared = new Set(counterpart.stdout.split("\n"));
     const guide = render.args[0] ?? "entry";
-    const lines = linesByGuide.get(guide) ?? new Set<string>();
-    linesByGuide.set(guide, lines);
-    for (const line of render.stdout.split("\n")) {
-      if (!shared.has(line)) lines.add(line);
-    }
+    addOwnLines(linesBySection, `${guide}, interactive`, counterpart, render);
+    addOwnLines(linesBySection, `${guide}, non-interactive`, render, counterpart);
   }
-  return linesByGuide;
+  return linesBySection;
 }
 
-function formatInventory(linesByGuide: Map<string, Set<string>>): string {
-  const guides = [...linesByGuide]
+function addOwnLines(
+  linesBySection: Map<string, Set<string>>,
+  section: string,
+  render: Render,
+  other: Render,
+): void {
+  const lines = linesBySection.get(section) ?? new Set<string>();
+  linesBySection.set(section, lines);
+  for (const line of ownLinesOf(render, other)) lines.add(line);
+}
+
+// The lines that `render` holds beyond those of `other`, a repeated line counted each time. The
+// blank lines follow the blocks, and are left out.
+function ownLinesOf(render: Render, other: Render): string[] {
+  const remaining = new Map<string, number>();
+  for (const line of other.stdout.split("\n")) remaining.set(line, (remaining.get(line) ?? 0) + 1);
+  return render.stdout.split("\n").filter((line) => {
+    const count = remaining.get(line) ?? 0;
+    remaining.set(line, count - 1);
+    return count <= 0 && line.trim() !== "";
+  });
+}
+
+function formatInventory(linesBySection: Map<string, Set<string>>): string {
+  const sections = [...linesBySection]
     .filter(([, lines]) => lines.size > 0)
-    .map(([guide, lines]) => [`[${guide}]`, ...lines].join("\n"));
-  return `${guides.join("\n\n")}\n`;
+    .map(([section, lines]) => [`[${section}]`, ...lines].join("\n"));
+  return `${sections.join("\n\n")}\n`;
 }
 
 function guideArgsOf(variant: Variant): string[][] {
