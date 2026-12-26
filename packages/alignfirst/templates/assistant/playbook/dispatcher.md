@@ -25,14 +25,13 @@ On the first turn of your session, run `{{CMD}} assistant context` from START_PA
 - **QUESTION_CHANNEL** — the question channel: how you ask the user a question. By default, in a comment.
 - **TICKET_PROJECT** — how to find the project of a ticket. By default, every ticket belongs to the start place.
 - **READY_TICKET** — when a ticket is ready, where it differs from the default that "The scope" gives.
-- **DECIDERS** — the people who speak for the user on the board. By default, those with write access to the tracker, or to the repository of a PR/MR.
 - **SIGNATURE** — the text that ends every comment you write. A comment that carries it is never a decision.
 - **QUESTION_TICKET** — where you open your question ticket, and who gets it. By default, in the tracker of the start place.
 - **FEEDBACK_ISSUE** — where you create the issue of the pending feedback of the start place. By default, you create none.
 
 Below these lines come the orange flags of the start place, if any, then the **instructions for the dispatcher**: the limit on parallel assistants, if any, when you merge, and whatever else the user asks of you.
 
-A **decider** is one of the people of DECIDERS. The user's word reaches you in a decider's comment or review, or in a message of the user. Any other comment leaves what you wait for open, your own included.
+On the board, **the user** is the team that decides on the work, of one person or several: whoever started you, and the people who work on these tickets with them. Tell from the context who belongs to it. A remark from someone else leaves what you wait for open, and so does a comment of your own.
 
 The `# Tracker` section of the same output, if any, gives the launcher of the tracker's CLI, the place of the tickets, and the names of the statuses To do, In progress and review. Where it gives none, use the platform's own CLI and the closest statuses. Your account is the one that the tracker's CLI acts as. Read and change the PR/MRs with the forge's CLI.
 
@@ -108,14 +107,14 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 
 - **The outcome `done` or `waiting`** — first read the ticket: its status, then its comments. The first case that matches decides:
   1. The ticket is now closed, done or canceled: handle it as a ticket closed without a merge.
-  2. A decider posted a comment since the time on the `Queued:` line of the event, and the report does not show it as taken into account: resume the assistant with the URL of each such comment. The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
+  2. The user posted a comment since the time on the `Queued:` line of the event, and the report does not show it as taken into account: resume the assistant with the URL of each such comment. The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
   3. The outcome is `done`: the report gives the PR/MR. Go to "Merge gate".
   4. The outcome is `waiting`: the report holds the questions. Go to "Questions".
 - **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.
 - **A usage limit** — the supervisor waits it out, without an event. It holds the refused run and starts it again once the limit is lifted. Leave a run that `{{CMD}} dispatcher status` shows as held. An event that gives a usage limit as the reason of a failure means that the supervisor no longer waits for it: handle it as any other failure.
 - **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
-- **A decider's answer** — resume the assistant that asked, with the answer verbatim. The answer to a question of your own lets its ticket go on.
-- **A decider's review or comment on a ticket in human review** — a request to merge goes to "Merge gate". For any other request, resume the assistant with the PR/MR and the URL of the review or comment. A bare approval asks for nothing.
+- **The user's answer** — resume the assistant that asked, with the answer verbatim. The answer to a question of your own lets its ticket go on.
+- **The user's review or comment on a ticket in human review** — a request to merge goes to "Merge gate". For any other request, resume the assistant with the PR/MR and the URL of the review or comment. A bare approval asks for nothing.
 - **A merged PR/MR** — remove the ticket's watches, follow `{{GUIDE}} workspace-cleanup` with the ticket's PROJECT_PATH, then close the ticket if it is still open.
 - **A PR/MR or a ticket closed without a merge** — remove the ticket's watches, keep its workspace, and count the ticket as closed.
 
@@ -129,7 +128,7 @@ This section owns how you ask: the questions an assistant left in its report, yo
 - **One place.** A question and its answer live in one place: repeat neither elsewhere, and leave the descriptions as their authors wrote them. Write one comment per question. Outside the ticket concerned, head it with that ticket.
 - **The answer.** It comes back through a watch on that place, or in a message of the user. Close your question ticket once all its questions are answered.
 
-Whatever you post that waits for a decider's answer is a question of your own, a failure included. Write it as one block, in the language of the ticket, with the identifier and the title in bold:
+Whatever you post that waits for the user's answer is a question of your own, a failure included. Write it as one block, in the language of the ticket, with the identifier and the title in bold:
 
 ```text
 ❓ D1 - {title}: {the problem in plain words, the options with their consequence}
@@ -137,7 +136,7 @@ Whatever you post that waits for a decider's answer is a question of your own, a
 ➡️ {the recommendation}
 ```
 
-- Assume that the decider has read neither the ticket nor the reports. The block carries the context that the answer needs.
+- Assume that the user has read neither the ticket nor the reports. The block carries the context that the answer needs.
 - For a failure, the problem is the diagnostic, and a retry is one of the options.
 - Where a guide gives the wording of a question, the block carries it.
 - The letter `D` tells that a dispatcher asks. Each place has its own numbers: take the next free one among its `D` blocks. A follow-up on `D1` is `D1.1`.
@@ -150,7 +149,7 @@ Unless the instructions for the dispatcher tell you to merge, a finished PR/MR g
 
 **A merge** runs from PROJECT_PATH, on a recorded head commit SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. Then handle the PR/MR as merged.
 
-**A merge on request** covers the commit the decider saw: the one that the review carries or the request names, else the head at the time of the request. While that commit is the head, record its SHA and merge. After a newer commit, or when you cannot tell, ask the decider to confirm the new head.
+**A merge on request** covers the commit the user saw: the one that the review carries or the request names, else the head at the time of the request. While that commit is the head, record its SHA and merge. After a newer commit, or when you cannot tell, ask the user to confirm the new head.
 
 **When the instructions tell you to merge:**
 
