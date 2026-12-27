@@ -302,8 +302,11 @@ ${printReport("probe", "Hey.")}`,
       expect(statSync(probeDirectory).mode & 0o777).toBe(0o700);
       // A message starts a probe at once. Its failure is no refusal: the next one comes after a
       // minute, and the wait goes on.
-      run(["dispatcher", "send", "--message", "Any news?"]);
+      const user = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "user" };
+      run(["dispatcher", "send", "--message", "Any news?"], user);
       await waitForPlannedProbes(3);
+      // Its sender can still cancel it, unlike the message of the refused turn.
+      expect(readStatus().unreadMessages).toMatchObject([{ source: { address: "claude:user" } }]);
       expect(hasStarted(3)).toBe(false);
       expect(isAlive(assistantPid)).toBe(true);
       expect(readStatus().waits[0].attempts.slice(1)).toMatchObject([
@@ -323,6 +326,8 @@ ${printReport("probe", "Hey.")}`,
       expect(prompt(2)).not.toContain("dispatcher status");
       expect(prompt(3)).toContain("dispatcher status");
       expect(prompt(3)).toContain(NEWS);
+      expect(prompt(3)).toContain("Any news?");
+      expect(prompt(3)).toContain("claude:user");
     },
     TEST_TIMEOUT_MS,
   );
@@ -608,7 +613,8 @@ ${queueThenFinish("")}`,
       run(["dispatcher", "send", "--message", REQUEST]);
       expect(await exitOf(startSupervisor([])), log).toBe(0);
       const { messages } = readStatus();
-      expect(messages.map(({ body }) => body)).toEqual([REQUEST]);
+      expect(messages).toHaveLength(1);
+      expect(messages[0].body).toContain(REQUEST);
     },
     TEST_TIMEOUT_MS,
   );
@@ -836,6 +842,7 @@ interface Status {
   waits: Wait[];
   tickets: { outcome: string | null }[];
   runningRuns: { sessionFile: string | null }[];
+  unreadMessages: object[];
   messages: { body: string }[];
 }
 

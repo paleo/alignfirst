@@ -1,5 +1,13 @@
 import { randomBytes } from "node:crypto";
 
+import { assistantIdentityKey } from "../caller-identity.js";
+import {
+  discussionClosure,
+  listDiscussionsOf,
+  otherSide,
+  takeMessages,
+} from "../message/message-store.js";
+import { describeClosure, renderMessage } from "../message/render-message.js";
 import { formatStoreTimestamp, inTransaction } from "../store/database.js";
 import { columnReaders, mapRow, optional, type StoreRow } from "../store/rows.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
@@ -9,12 +17,13 @@ export const REPORTED_OUTCOMES = ["done", "waiting", "failed"] as const;
 const END_REASONS = ["context", "stopped", "failed", "done"] as const;
 const RUN_PHASES = ["queued", "running", "ended"] as const;
 const RUN_OUTCOMES = [...REPORTED_OUTCOMES, "interrupted"] as const;
-const EVENT_KINDS = ["assistant", "watch", "message"] as const;
+const EVENT_KINDS = ["assistant", "watch", "message", "discussion"] as const;
 const WAIT_CAUSES = ["failed_turn", "usage_limit"] as const;
 const WAIT_END_REASONS = ["passed", "gave_up", "stopped"] as const;
 const ATTEMPT_KINDS = ["probe", "turn", "run"] as const;
 const ATTEMPT_RESULTS = ["passed", "refused", "failed"] as const;
-const RETENTION = "-90 days";
+const RETENTION_DAYS = 90;
+const RETENTION = `-${RETENTION_DAYS} days`;
 const { text, integer, timestamp, oneOf } = columnReaders("dispatcher");
 
 // The loop of the last session: the sessions after the previous `done` end. Its parameter is the
@@ -232,9 +241,10 @@ export interface SucceededTurn {
   contextTokens: number | undefined;
   /** The events that the message of the turn carried. */
   eventIds: number[];
+  endedAt: Date;
 }
 
-/** Records a turn that succeeded, and marks its events as delivered. */
+/** Records a turn that succeeded. Marks its events as delivered, and their messages as read. */
 export function recordTurn(database: SqliteDatabase, id: number, turn: SucceededTurn): void {
   inTransaction(database, () => {
     database.run(
@@ -248,6 +258,12 @@ export function recordTurn(database: SqliteDatabase, id: number, turn: Succeeded
       database.run(
         "UPDATE dispatcher_event SET dispatcher_session_id = ? WHERE id = ?",
         id,
+        eventId,
+      );
+      database.run(
+        "UPDATE message SET read_at = ? " +
+          "WHERE id = (SELECT message_id FROM dispatcher_event WHERE id = ?)",
+        formatStoreTimestamp(turn.endedAt),
         eventId,
       );
     }
@@ -400,19 +416,90 @@ export function requeueRun(
   );
 }
 
+/** What an event from the inbox tells of. */
+export interface EventLink {
+  messageId?: number;
+  discussionId?: number;
+}
+
 /** Adds a pending event; returns its number. */
 export function addEvent(
   database: SqliteDatabase,
   dispatcherId: string,
   kind: EventKind,
   body: string,
+  { messageId, discussionId }: EventLink = {},
 ): number {
   return database.run(
-    "INSERT INTO dispatcher_event (dispatcher_id, kind, body) VALUES (?, ?, ?)",
+    "INSERT INTO dispatcher_event (dispatcher_id, kind, body, message_id, discussion_id) " +
+      "VALUES (?, ?, ?, ?, ?)",
     dispatcherId,
     kind,
     body,
+    messageId ?? null,
+    discussionId ?? null,
   ).lastInsertRowid;
+}
+
+export interface TakeOptions {
+  /** The command form of the CLI. */
+  form: string;
+  now: Date;
+}
+
+/**
+ * Turns the waiting messages of the dispatcher into events as a turn starts, then the closures of
+ * its discussions. Returns the pending events, which the turn carries. A closure alone opens no
+ * turn: it waits for another event.
+ */
+export function takeInbox(
+  database: SqliteDatabase,
+  dispatcherId: string,
+  { form, now }: TakeOptions,
+): EventRow[] {
+  const address = assistantIdentityKey(dispatcherId);
+  return inTransaction(database, () => {
+    for (const taken of takeMessages(database, address, now)) {
+      const body = renderMessage(taken, { form, now, watchCommands: false });
+      addEvent(database, dispatcherId, "message", body, { messageId: taken.message.id });
+    }
+    if (listPendingEvents(database, dispatcherId).length > 0)
+      addClosureEvents(database, dispatcherId, address, now);
+    return listPendingEvents(database, dispatcherId);
+  });
+}
+
+// The events are pruned apart from the discussions: the event of an older closure may be gone.
+function addClosureEvents(
+  database: SqliteDatabase,
+  dispatcherId: string,
+  address: string,
+  now: Date,
+): void {
+  const oldest = new Date(now.getTime() - RETENTION_DAYS * 24 * 3_600_000);
+  for (const discussion of listDiscussionsOf(database, address)) {
+    const { id } = discussion;
+    const closure = discussionClosure(discussion, now);
+    if (closure === undefined || closure.by === address || closure.at <= oldest) continue;
+    const other = otherSide(discussion, address);
+    if (other === undefined || hasClosureEvent(database, dispatcherId, id)) continue;
+    const body = describeClosure(id, other, closure);
+    addEvent(database, dispatcherId, "discussion", body, { discussionId: id });
+  }
+}
+
+// The other side may be a dispatcher too, with an event of its own.
+function hasClosureEvent(
+  database: SqliteDatabase,
+  dispatcherId: string,
+  discussionId: number,
+): boolean {
+  const event = database.get(
+    "SELECT id FROM dispatcher_event WHERE dispatcher_id = ? AND discussion_id = ?",
+    dispatcherId,
+    discussionId,
+  );
+  return event !== undefined;
 }
 
 export function listPendingEvents(database: SqliteDatabase, dispatcherId: string): EventRow[] {

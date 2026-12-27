@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { isNodeError } from "../errors.js";
+import { sendMessage } from "../message/send-message.js";
 import { readMessageInput } from "../message-input.js";
 import { parseBareCommandArgs, parseCommandArgs } from "../parse-args.js";
 import { liveLockHolder } from "../pid-lock.js";
@@ -13,7 +14,7 @@ import { runAssistantChild, runProbeChild, runTurnChild } from "./children.js";
 import { DEFAULT_LOG_LINES, showLog } from "./session-log.js";
 import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
 import { showStats } from "./stats.js";
-import { sendMessage, showStatus } from "./status.js";
+import { showStatus } from "./status.js";
 import { runSupervisor } from "./supervisor.js";
 
 // The supervisor gives its children 20 seconds, then kills them.
@@ -71,10 +72,11 @@ second run there is refused while the first one runs.
 
 run supervises the dispatcher in the foreground, until it reports that its scope is done, or until a
 stop. It gives the dispatcher a turn when an assistant ends, a watch reports an event or a message
-arrives, and runs the assistants that it queues. It prints what happens, with the session file of
-each run, then the final report. The same text goes to the log of the dispatcher session: one file
-per session, deleted 90 days after its end. The message is the request; without one, the scope is
-the tracker. After a stop or a failure, run continues the loop, and the message joins it. It needs a
+waits in the inbox of the dispatcher, and runs the assistants that it queues. It prints what happens,
+with the session file of each run, then the final report. The same text goes to the log of the
+dispatcher session: one file per session, deleted 90 days after its end. The message given to run is
+the request. Without one, the messages of the inbox are, and with an empty inbox the scope is the
+tracker. After a stop or a failure, run continues the loop, and the message joins it. It needs a
 dispatcher section in the alignfirst.json of the start place. --profile, --model and --effort select
 what the dispatcher runs on, as for \`${form} assistant new\`. In a terminal, outside any coding
 agent, --profile is required. A closed terminal stops run, even under nohup. A long run belongs in a
@@ -99,9 +101,12 @@ starts with a probe.
 stop ends the supervisor, its turn and its assistants. The next run continues the loop.
 status prints whether the dispatcher runs, its session with the path of its log, its open waits with
 their attempts, its tickets, its queued assistants and those that a usage limit holds, its running
-assistants, its pending events, and the messages it received since its request.
-send queues a message for the next turn of the dispatcher, and starts at once the retry and the
-probes that its waits plan. A retry that it starts counts among the three.
+assistants, its pending events, the unread messages of its inbox without their text, and the messages
+it received since its request.
+send is the shortcut of \`${form} message send --dispatcher .\`. The message waits in the inbox of the
+dispatcher until a turn takes it. It starts at once the retry and the probes that the waits plan. A
+retry that it starts counts among the three. \`${form} message --help\` tells the rest: how to cancel
+a message, or to open a discussion.
 stats prints the tickets, the turns, the resumes and the path of the log of each dispatcher session.
 logs prints the last ${DEFAULT_LOG_LINES} lines of the log of the current session, or of the last one. --session gives
 another session, by the number that status and stats print, and --lines another number of lines.
@@ -253,6 +258,6 @@ async function sendCommand(ctx: CommandContext, args: string[], usage: string): 
   const message = readMessageInput(ctx.cwd, values.message, values["message-file"]);
   if (message === undefined) throw new CliError("Error: --message or --message-file is required.");
   assertNotBlank(message);
-  await sendMessage(ctx, message);
+  await sendMessage(ctx, { target: { kind: "dispatcher", path: "." }, body: message });
   return 0;
 }

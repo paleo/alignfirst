@@ -10,6 +10,8 @@ const RETENTION_MS = 90 * 24 * 3_600_000;
 const SOURCE_KINDS = ["dispatcher", "assistant", "agent", "session", "none"] as const;
 const MESSAGE_COLUMNS =
   "message.*, EXISTS (SELECT 1 FROM message AS reply WHERE reply.reply_to = message.id) AS answered";
+// The parameter is the address. A dispatcher reads its messages in two steps, taken then read.
+const WAITING = "target = ? AND read_at IS NULL AND taken_at IS NULL AND cancelled_at IS NULL";
 const messageColumn = columnReaders("message");
 const discussionColumn = columnReaders("discussion");
 
@@ -198,19 +200,24 @@ export function receiveMessages(
   now: Date,
 ): InboxMessage[] {
   const at = formatStoreTimestamp(now);
-  return inTransaction(database, () =>
-    database
-      .all(
-        "UPDATE message SET read_at = ? WHERE target = ? AND read_at IS NULL " +
-          "AND cancelled_at IS NULL AND (expires_at IS NULL OR expires_at > ?) RETURNING id",
-        at,
-        address,
-        at,
-      )
-      .map((row) => messageColumn.integer(row, "id"))
-      .sort((a, b) => a - b)
-      .flatMap((id) => readInboxMessage(database, id) ?? []),
-  );
+  return inTransaction(database, () => {
+    const marked = database.all(
+      "UPDATE message SET read_at = ? WHERE target = ? AND read_at IS NULL " +
+        "AND cancelled_at IS NULL AND (expires_at IS NULL OR expires_at > ?) RETURNING id",
+      at,
+      address,
+      at,
+    );
+    return readMarkedMessages(database, marked);
+  });
+}
+
+// `RETURNING` gives no order.
+function readMarkedMessages(database: SqliteDatabase, marked: StoreRow[]): InboxMessage[] {
+  return marked
+    .map((row) => messageColumn.integer(row, "id"))
+    .sort((a, b) => a - b)
+    .flatMap((id) => readInboxMessage(database, id) ?? []);
 }
 
 function readInboxMessage(database: SqliteDatabase, id: number): InboxMessage | undefined {
@@ -223,6 +230,32 @@ function readInboxMessage(database: SqliteDatabase, id: number): InboxMessage | 
   };
 }
 
+/** The number of messages that wait for the dispatcher of `address`: no turn has taken them. */
+export function countWaitingMessages(database: SqliteDatabase, address: string): number {
+  const row = database.get(`SELECT COUNT(*) AS waiting FROM message WHERE ${WAITING}`, address);
+  return row === undefined ? 0 : messageColumn.integer(row, "waiting");
+}
+
+/** The messages that wait for the dispatcher of `address`, oldest first. */
+export function listWaitingMessages(database: SqliteDatabase, address: string): MessageRow[] {
+  return database
+    .all(`SELECT ${MESSAGE_COLUMNS} FROM message WHERE ${WAITING} ORDER BY id`, address)
+    .map(toMessageRow);
+}
+
+/**
+ * Marks the messages that wait for the dispatcher of `address` as taken by a turn, and returns
+ * them, oldest first. Runs in the transaction of the caller.
+ */
+export function takeMessages(database: SqliteDatabase, address: string, now: Date): InboxMessage[] {
+  const marked = database.all(
+    `UPDATE message SET taken_at = ? WHERE ${WAITING} RETURNING id`,
+    formatStoreTimestamp(now),
+    address,
+  );
+  return readMarkedMessages(database, marked);
+}
+
 export function readMessage(database: SqliteDatabase, id: number): MessageRow | undefined {
   return mapRow(
     database.get(`SELECT ${MESSAGE_COLUMNS} FROM message WHERE id = ?`, id),
@@ -232,6 +265,13 @@ export function readMessage(database: SqliteDatabase, id: number): MessageRow | 
 
 export function readDiscussion(database: SqliteDatabase, id: number): DiscussionRow | undefined {
   return mapRow(database.get("SELECT * FROM discussion WHERE id = ?", id), toDiscussionRow);
+}
+
+/** The discussions that `address` is a side of, oldest first. */
+export function listDiscussionsOf(database: SqliteDatabase, address: string): DiscussionRow[] {
+  return database
+    .all("SELECT * FROM discussion WHERE opener = ? OR peer = ? ORDER BY id", address, address)
+    .map(toDiscussionRow);
 }
 
 /** Every message, oldest first. */

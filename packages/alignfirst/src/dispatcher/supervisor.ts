@@ -10,6 +10,7 @@ import type { ReconciledSession } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { formatLocalTimestamp } from "../format.js";
+import { countWaitingMessages } from "../message/message-store.js";
 import { acquirePidLock, type PidLock } from "../pid-lock.js";
 import { inTransaction, withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
@@ -62,6 +63,7 @@ import {
   startAttempt,
   startRun,
   suspendWait,
+  takeInbox,
   type WaitCause,
   type WaitWithAttempts,
 } from "./dispatcher-store.js";
@@ -223,21 +225,21 @@ async function supervise(supervisor: Supervisor): Promise<number> {
 }
 
 /**
- * Queues the given message, or tells a new loop that it has none. A message may already wait: one
- * that `dispatcher send` left, or the opening of a start whose first turn failed, which the user may
+ * Queues the given message, or tells a new loop that it has none. A message may already wait: one in
+ * the inbox, or an event of a start whose first turn failed, such as the opening, which the user may
  * repeat. Returns whether the loop is new.
  */
-function queueOpening({ database, dispatcherId, options }: Supervisor): boolean {
+function queueOpening({ database, dispatcherId, owner, options }: Supervisor): boolean {
   const last = findLastSession(database, dispatcherId);
   const newLoop = last === undefined || last.endReason === "done";
   const { message } = options;
-  const waiting = listPendingEvents(database, dispatcherId).filter(
+  const pending = listPendingEvents(database, dispatcherId).filter(
     ({ kind }) => kind === "message",
   );
   if (message !== undefined) {
-    if (!waiting.some(({ body }) => body === message))
+    if (!pending.some(({ body }) => body === message))
       addEvent(database, dispatcherId, "message", message);
-  } else if (newLoop && waiting.length === 0) {
+  } else if (newLoop && pending.length === 0 && countWaitingMessages(database, owner) === 0) {
     addEvent(database, dispatcherId, "message", NO_REQUEST);
   }
   return newLoop;
@@ -286,12 +288,12 @@ function signalChildren({ children }: Supervisor, signal: NodeJS.Signals): void 
 }
 
 function printStart(supervisor: Supervisor, newLoop: boolean): void {
-  const { database, dispatcherId, startPath } = supervisor;
+  const { database, dispatcherId, owner, startPath } = supervisor;
   const pending = listPendingEvents(database, dispatcherId).length;
   print(
     supervisor,
     `dispatcher ${dispatcherId} of ${startPath}: ${newLoop ? "new loop" : "continued loop"}, ` +
-      `pending events: ${pending}`,
+      `pending events: ${pending}, unread messages: ${countWaitingMessages(database, owner)}`,
   );
 }
 
@@ -620,10 +622,11 @@ function describeLostProbe({ exitCode, stderr }: ChildEnd): string {
 }
 
 function startTurnOnEvents(supervisor: Supervisor): void {
-  const { database, dispatcherId, turnTarget } = supervisor;
+  const { ctx, database, dispatcherId, owner, turnTarget } = supervisor;
   const pending = listPendingEvents(database, dispatcherId);
   printNewEvents(supervisor, pending);
-  if (supervisor.turnRunning || pending.length === 0) return;
+  if (supervisor.turnRunning) return;
+  if (pending.length === 0 && countWaitingMessages(database, owner) === 0) return;
   const waits = listOpenWaits(database, dispatcherId);
   if (isHeldBack(waits, turnTarget)) return;
   const retry = findWait(waits, "failed_turn");
@@ -631,7 +634,12 @@ function startTurnOnEvents(supervisor: Supervisor): void {
     if (!isDue(retry)) return;
     startAttempt(database, retry.id);
   }
-  startTurn(supervisor, pending, findFailedAttempt(supervisor, pending[0]));
+  // Past the holds only: until a turn takes a message, its sender can cancel it.
+  const events = takeInbox(database, dispatcherId, { form: ctx.form, now: new Date(Date.now()) });
+  // The sender has just cancelled the only message.
+  if (events.length === 0) return;
+  printNewEvents(supervisor, events);
+  startTurn(supervisor, events, findFailedAttempt(supervisor, events[0]));
 }
 
 /** How the last attempt at the oldest pending event ended, when it did not succeed. */
@@ -754,6 +762,7 @@ function finishTurn(
     ...measured,
     sessionId: sessionId ?? undefined,
     eventIds: delivered.map(({ id }) => id),
+    endedAt: new Date(Date.now()),
   });
   const outcome = readOutcome(record.result);
   print(

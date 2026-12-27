@@ -1,5 +1,7 @@
 import { escapeControlCharacters } from "../project/format.js";
 import {
+  DISCUSSION_IDLE_MS,
+  type DiscussionClosure,
   discussionClosure,
   type InboxMessage,
   type MessageSource,
@@ -56,6 +58,19 @@ export function describeSource({ kind, address, project, ticket }: MessageSource
     ...(ticket === undefined ? [] : [`ticket ${ticket}`]),
   ];
   return escapeControlCharacters([sender, ...details].join(", "));
+}
+
+/** A closure as the side that did not cause it reads it. `other` faces that side. */
+export function describeClosure(
+  discussionId: number,
+  other: string,
+  { by }: DiscussionClosure,
+): string {
+  const cause =
+    by === undefined
+      ? `${DISCUSSION_IDLE_MS / 60_000} minutes have passed without a message`
+      : "that side closed it";
+  return `Discussion ${discussionId} with ${escapeControlCharacters(other)} is closed: ${cause}.`;
 }
 
 export function describeDiscussionWatch(form: string, discussionId: number): string {
