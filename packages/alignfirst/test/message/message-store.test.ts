@@ -12,9 +12,8 @@ import {
   type NewMessage,
   readAnswer,
   readDiscussion,
-  listUnreadMessages,
-  markRead,
   readMessage,
+  receiveMessages,
   type StoredMessage,
   takeMessages,
 } from "../../src/message/message-store.js";
@@ -62,11 +61,9 @@ function send(options: Partial<NewMessage> = {}, now = startPlus(0)): StoredMess
   return stored;
 }
 
-/** Reads the messages of an address, as `message check` does; returns their IDs. */
+/** Reads the messages of an address; returns their IDs. */
 function receive(address: string, now: Date): number[] {
-  const ids = listUnreadMessages(database, address, now).map(({ message }) => message.id);
-  for (const id of ids) markRead(database, id, now);
-  return ids;
+  return receiveMessages(database, address, now).map(({ message }) => message.id);
 }
 
 function open(now = startPlus(0)): number {

@@ -363,23 +363,42 @@ describe("message check", () => {
     expect((await listAll())[0].state).toBe("unread");
   });
 
-  // Marked before the write, a message would be lost with an output that closes early.
-  it("leaves the messages unread when the output fails", async () => {
-    await send(ALICE, "--to", BOB_ADDRESS);
-    const closed = new Writable({
-      write: (_chunk, _encoding, done) => setImmediate(done, new Error("closed")),
-    }).on("error", () => {});
-    const code = await main({
-      argv: ["node", "alignfirst", "message", "check"],
-      cwd: project,
-      env: BOB,
-      home,
-      stdin: Readable.from([]),
-      stdout: closed,
-      stderr: { write: () => {} },
+  describe("while its output is not done", () => {
+    /** Runs a check whose output calls `during`, then ends with `failure`. */
+    function checkInto(during: () => Promise<void>, failure?: Error): Promise<number> {
+      const stdout = new Writable({
+        write: (_chunk, _encoding, done) => {
+          during().then(() => done(failure), done);
+        },
+      }).on("error", () => {});
+      return main({
+        argv: ["node", "alignfirst", "message", "check"],
+        cwd: project,
+        env: BOB,
+        home,
+        stdin: Readable.from([]),
+        stdout,
+        stderr: { write: () => {} },
+      });
+    }
+
+    it("refuses a cancellation, prints the message in no other check, and takes an answer", async () => {
+      const { discussionId } = await send(ALICE, "--to", BOB_ADDRESS, "--discuss");
+      const code = await checkInto(async () => {
+        expect((await run(ALICE, "cancel", "1")).code).toBe(1);
+        expect(await run(BOB, "check")).toMatchObject({ code: 0, stdout: "" });
+        await send(BOB, "--discussion", `${discussionId}`);
+      });
+      expect(code).toBe(0);
+      expect((await listAll())[0]).toMatchObject({ state: "answered", cancelledAt: null });
     });
-    expect(code).toBe(1);
-    expect((await listAll())[0].state).toBe("unread");
+
+    it("gives the messages to the next check when the output fails", async () => {
+      await send(ALICE, "--to", BOB_ADDRESS);
+      expect(await checkInto(async () => {}, new Error("closed"))).toBe(1);
+      expect((await listAll())[0].state).toBe("unread");
+      expect((await run(BOB, "check")).stdout).toContain("Hello");
+    });
   });
 
   it("prints no message when the store cannot be written", async () => {

@@ -100,8 +100,8 @@ then answers with --discussion. A --reply-to to a message of an open discussion 
 discussion closes for both sides with close, or after ${idle} minutes without a message. A message of a
 closed discussion is still answered with --reply-to.
 
-check prints the messages that wait for the caller, oldest first, and then marks them read. It
-prints nothing when there are none. A dispatcher session is refused check: its
+check marks the messages that wait for the caller as read, and prints them, oldest first. It prints
+nothing when there are none. A dispatcher session is refused check: its
 supervisor delivers its messages.
 
 list prints the caller's address, then the messages that the caller sent or received, without their

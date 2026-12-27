@@ -3,15 +3,16 @@ import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { writeOrFail } from "../output.js";
-import { inTransaction, withStoreDatabase } from "../store/database.js";
+import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import { requireAddress } from "./address.js";
-import { assertWritable, listUnreadMessages, markRead } from "./message-store.js";
+import { markUnread, receiveMessages } from "./message-store.js";
 import { renderMessage } from "./render-message.js";
 
 /**
- * Prints the unread messages of the caller, then marks them as read. A check that is cut short
- * leaves them unread, so a message is printed at least once. Every failure is a `CliError`.
+ * Marks the unread messages of the caller as read, then prints them. The mark comes first: from
+ * there on, nobody cancels them and no other check prints them. Every failure is a `CliError`, and
+ * leaves them unread.
  */
 export async function checkMessages(ctx: CommandContext): Promise<void> {
   if (dispatcherSessionId(ctx.env) !== undefined) {
@@ -38,14 +39,15 @@ async function deliver(
   address: string,
 ): Promise<void> {
   const now = new Date(Date.now());
-  assertWritable(database);
-  const unread = listUnreadMessages(database, address, now);
-  if (unread.length === 0) return;
-  const text = unread
+  const received = receiveMessages(database, address, now);
+  if (received.length === 0) return;
+  const text = received
     .map((message) => `${renderMessage(message, { form: ctx.form, now, watchCommands: true })}\n`)
     .join("\n");
-  await writeOrFail(ctx.stdout, text, "the messages stay unread");
-  inTransaction(database, () => {
-    for (const { message } of unread) markRead(database, message.id, now);
-  });
+  try {
+    await writeOrFail(ctx.stdout, text, "the messages stay unread");
+  } catch (error) {
+    markUnread(database, received);
+    throw error;
+  }
 }

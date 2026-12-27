@@ -221,9 +221,18 @@ function readVersion(database: SqliteDatabase): number {
   return version;
 }
 
-// It does not nest.
+/** Runs `body` under the write lock. It does not nest. */
 export function inTransaction<T>(database: SqliteDatabase, body: () => T): T {
-  database.exec("BEGIN IMMEDIATE");
+  return transact(database, "BEGIN IMMEDIATE", body);
+}
+
+/** Runs the reads of `body` on one state of the store, without the write lock. It does not nest. */
+export function inSnapshot<T>(database: SqliteDatabase, body: () => T): T {
+  return transact(database, "BEGIN", body);
+}
+
+function transact<T>(database: SqliteDatabase, begin: string, body: () => T): T {
+  database.exec(begin);
   try {
     const result = body();
     database.exec("COMMIT");

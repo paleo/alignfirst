@@ -12,7 +12,7 @@ import {
   readMessage,
 } from "../../message/message-store.js";
 import { describeClosure } from "../../message/render-message.js";
-import { inTransaction, withStoreDatabase } from "../../store/database.js";
+import { inSnapshot, withStoreDatabase } from "../../store/database.js";
 import type { SqliteDatabase } from "../../store/sqlite.js";
 import type { DiscussionReading, EventDraft, MessageReading } from "../events.js";
 import type { DiscussionSource, MessageSource } from "../watch-store.js";
@@ -110,8 +110,8 @@ export function readDiscussionSource(
 ): Promise<DiscussionReading> {
   return withStoreDatabase(home, (database) => {
     const now = new Date(Date.now());
-    // One snapshot: a message sent between two reads would come with the closure that it prevents.
-    const { discussion, messages } = inTransaction(database, () => ({
+    // A message sent between two separate reads would come with the closure that it prevents.
+    const { discussion, messages } = inSnapshot(database, () => ({
       discussion: readDiscussion(database, id),
       messages: listDiscussionMessages(database, id),
     }));

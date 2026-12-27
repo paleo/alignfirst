@@ -45,7 +45,7 @@ stateDiagram-v2
 
 The store holds dates, never a state: every reader computes the state from them (`messageState`, `src/message/message-store.ts`). `IS_ANSWER`, in the same file, is the one rule of what answers a message.
 
-Reading is the only delivery. `message check` prints the unread messages of its caller, then marks them as read. A check that is killed or whose output closes leaves them unread, so a message is delivered at least once, as the events of a dispatcher are.
+Reading is the only delivery. `message check` marks the unread messages of its caller as read in one transaction, then prints them. From the mark on, a sender can no longer cancel them, and no other check prints them. When the output fails, the command marks them unread again.
 
 A message to a dispatcher does not expire: it waits for the next `dispatcher run`.
 
@@ -74,5 +74,6 @@ The setting `awareness` enables the regular check as a whole (`awarenessOf`, `sr
 
 - **A sandbox.** `message check` writes the store. A session whose sandbox forbids that write cannot read its messages. Nothing detects it beforehand: the command fails, and tells the session to stop checking.
 - **Late or never.** A session reads at its next check. One that runs a long command, forgets, or was resumed with `awareness` off reads late or never. The expiry and the message watch tell the sender.
+- **A killed check.** A check killed while it prints leaves its messages read, and no command prints them again. The sender sees them as read.
 - **No interruption.** Nothing pushes a message into a running agent, and nothing wakes an idle session outside a discussion or a watched message.
 - **A malicious session.** Nothing answers it: see [The Source](#the-source).
