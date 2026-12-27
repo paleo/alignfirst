@@ -40,15 +40,16 @@ describe("assistant awareness", () => {
     expect(result).toMatchObject({ code: 0, stdout: "" });
   });
 
-  it("prints one line for the profiles that share an account, and one per other account", async () => {
+  // `HOME` selects an account too: the CLI cannot tell which profiles share one.
+  it("prints one line for the profiles with the same warning, and hides no other one", async () => {
     const home = makeHome({
-      first: { harness: "claude", configDir: "/shared" },
-      second: { harness: "pi", quota: { source: "claude", configDir: "/shared" } },
-      third: { harness: "claude", configDir: "/other" },
+      first: { harness: "claude" },
+      second: { harness: "pi", quota: { source: "claude" } },
+      third: { harness: "claude", env: { HOME: "/other" } },
     });
-    const result = await awareness(home, async () => ({
+    const result = await awareness(home, async (_source, { env }) => ({
       text: "",
-      limits: [{ label: "week", usedPercent: 80 }],
+      limits: [{ label: "week", usedPercent: env.HOME === "/other" ? 95 : 80 }],
     }));
     const lines = linesOf(result);
     expect(lines).toHaveLength(2);

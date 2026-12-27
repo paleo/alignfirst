@@ -100,8 +100,8 @@ then answers with --discussion. A --reply-to to a message of an open discussion 
 discussion closes for both sides with close, or after ${idle} minutes without a message. A message of a
 closed discussion is still answered with --reply-to.
 
-check prints the messages that wait for the caller, oldest first, and marks them read: each message
-is printed once. It prints nothing when there are none. A dispatcher session is refused check: its
+check prints the messages that wait for the caller, oldest first, and then marks them read. It
+prints nothing when there are none. A dispatcher session is refused check: its
 supervisor delivers its messages.
 
 list prints the caller's address, then the messages that the caller sent or received, without their
@@ -200,7 +200,7 @@ function parseExpiry(value: string): number {
 
 async function checkCommand(ctx: CommandContext, args: string[], usage: string): Promise<number> {
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
-  ctx.stdout.write(await checkMessages(ctx));
+  await checkMessages(ctx);
   return 0;
 }
 

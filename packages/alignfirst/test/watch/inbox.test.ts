@@ -7,11 +7,12 @@ import {
   cancelMessage,
   closeDiscussion,
   insertMessage,
+  listUnreadMessages,
+  markRead,
   type MessageLink,
   type MessageSource,
   type NewMessage,
   readMessage,
-  receiveMessages,
   type StoredMessage,
   takeMessages,
 } from "../../src/message/message-store.js";
@@ -65,6 +66,12 @@ function send(from: string, to: string, options: Partial<NewMessage> = {}): Stor
   return stored;
 }
 
+function receive(address: string): void {
+  const at = new Date(now);
+  for (const { message } of listUnreadMessages(database, address, at))
+    markRead(database, message.id, at);
+}
+
 function sourceOf(address: string): MessageSource {
   const kind = address === ALICE ? "assistant" : "agent";
   return { kind, address, project: undefined, ticket: undefined };
@@ -103,7 +110,7 @@ describe("a message source", () => {
   it("reports the read, or with --answer the 30 minutes that follow without an answer", async () => {
     const { id } = send(ALICE, BOB);
     now += HOUR;
-    receiveMessages(database, BOB, new Date(now));
+    receive(BOB);
     now += 30 * MINUTE - 1_000;
     expect(await endsOf(id)).toEqual(["read", undefined]);
     now += 1_000;
@@ -112,7 +119,7 @@ describe("a message source", () => {
 
   it("reports the answer, with its number", async () => {
     const { id } = send(ALICE, BOB);
-    receiveMessages(database, BOB, new Date(now));
+    receive(BOB);
     const answer = send(BOB, ALICE, { link: replyTo(id) });
     now += HOUR;
     expect(await endsOf(id)).toEqual(["answered", "answered"]);
@@ -179,7 +186,7 @@ describe("a discussion source", () => {
   });
 
   it("gives the messages that the other side has read with --reads only", async () => {
-    receiveMessages(database, BOB, new Date(now));
+    receive(BOB);
     expect(await read(ALICE, true)).toMatchObject({ unread: [], read: [first] });
     expect(await read(ALICE)).toMatchObject({ read: [] });
     expect(await read(BOB, true)).toMatchObject({ unread: [], read: [] });

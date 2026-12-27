@@ -1,11 +1,11 @@
 import { constants } from "node:os";
-import { Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { openActivity } from "../activity.js";
 import { CliError } from "../cli-error.js";
-import type { CommandContext, Output } from "../context.js";
+import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
+import { writeOrFail } from "../output.js";
 import { acquirePidLock, type PidLock } from "../pid-lock.js";
 import {
   type Comparison,
@@ -30,6 +30,7 @@ import {
 const MAX_SLEEP_MS = 10_000;
 // The longest delay of a timer: a later deadline re-arms it.
 const MAX_TIMER_MS = 2 ** 31 - 1;
+const PENDING = "the events stay pending";
 const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 export interface NextOptions {
@@ -108,7 +109,7 @@ async function pollUntilEvents(
       if (wake === undefined) break;
       await sleep(Math.max(0, wake - Date.now()), undefined, { signal });
     }
-    await writeOrFail(ctx, options.json ? "[]\n" : "No event.\n");
+    await writeOrFail(ctx.stdout, options.json ? "[]\n" : "No event.\n", PENDING);
   } finally {
     deadline.clear();
   }
@@ -238,10 +239,11 @@ function toEvent(record: WatchRecord, event: EventDraft, at: string): WatchEvent
 function printPending(ctx: CommandContext, { owner, json }: NextOptions): Promise<boolean> {
   return takePendingEvents(ctx.home, owner, (events, watches) =>
     writeOrFail(
-      ctx,
+      ctx.stdout,
       json
         ? `${JSON.stringify(events, undefined, 2)}\n`
         : `${events.map((event) => `${formatWatchEvent(event)}\n`).join("")}${formatReminder(ctx, watches)}`,
+      PENDING,
     ),
   );
 }
@@ -276,29 +278,6 @@ function formatReminder(ctx: CommandContext, watches: number): string {
   if (watches === 0) return "No watch remains.\n";
   const remaining = watches === 1 ? "1 watch remains" : `${watches} watches remain`;
   return `${remaining}. Polling resumes with the next \`${ctx.form} watch next\`.\n`;
-}
-
-// A closed reader fails the call, before the events are cleared.
-async function writeOrFail(ctx: CommandContext, text: string): Promise<void> {
-  try {
-    await writeFlushed(ctx.stdout, text);
-  } catch (error) {
-    throw new CliError(
-      `Error: cannot write to the output (${errorMessage(error)}); the events stay pending.`,
-    );
-  }
-}
-
-// Settles once a stream has flushed the text, or with its error. Any other output writes
-// synchronously, so the wait cannot hang on an output that never reports.
-function writeFlushed(output: Output, text: string): Promise<void> {
-  if (!(output instanceof Writable)) {
-    output.write(text);
-    return Promise.resolve();
-  }
-  return new Promise((resolve, reject) => {
-    output.write(text, (error) => (error ? reject(error) : resolve()));
-  });
 }
 
 // The next due time, bounded by the deadline and by the longest sleep. Undefined at the deadline.

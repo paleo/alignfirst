@@ -12,8 +12,9 @@ import {
   type NewMessage,
   readAnswer,
   readDiscussion,
+  listUnreadMessages,
+  markRead,
   readMessage,
-  receiveMessages,
   type StoredMessage,
   takeMessages,
 } from "../../src/message/message-store.js";
@@ -59,6 +60,13 @@ function send(options: Partial<NewMessage> = {}, now = startPlus(0)): StoredMess
   );
   if (stored === undefined) throw new Error("the message was not stored");
   return stored;
+}
+
+/** Reads the messages of an address, as `message check` does; returns their IDs. */
+function receive(address: string, now: Date): number[] {
+  const ids = listUnreadMessages(database, address, now).map(({ message }) => message.id);
+  for (const id of ids) markRead(database, id, now);
+  return ids;
 }
 
 function open(now = startPlus(0)): number {
@@ -119,7 +127,7 @@ describe("the state of a message", () => {
     it("is answered by the next message of the side that has read it", () => {
       const id = open();
       const second = sendIn(id, SENDER, startPlus(MINUTE));
-      receiveMessages(database, TARGET, startPlus(2 * MINUTE));
+      receive(TARGET, startPlus(2 * MINUTE));
       const unread = sendIn(id, SENDER, startPlus(3 * MINUTE));
       expect([1, second, unread].map(stateOf)).toEqual(["read", "read", "unread"]);
 
@@ -132,7 +140,8 @@ describe("the state of a message", () => {
     it("is not answered by a message sent before the read, nor by its own sender", () => {
       const id = open();
       sendIn(id, TARGET, startPlus(MINUTE));
-      receiveMessages(database, TARGET, startPlus(2 * MINUTE));
+      // The store keeps the dates to the second.
+      receive(TARGET, startPlus(MINUTE));
       sendIn(id, SENDER, startPlus(3 * MINUTE));
       expect(stateOf(1)).toBe("read");
     });
@@ -147,23 +156,23 @@ describe("the state of a message", () => {
   });
 });
 
-describe("receiveMessages", () => {
-  it("returns the messages of the address once, oldest first, and marks them read", () => {
+describe("the unread messages", () => {
+  it("are those of the address, oldest first, until they are marked read", () => {
     const ids = [send(), send()].map(({ id }) => id);
     const other = send({ target: SENDER }).id;
-    const received = receiveMessages(database, TARGET, startPlus(MINUTE));
-    expect(received.map(({ message }) => message.id)).toEqual(ids);
+    const received = receive(TARGET, startPlus(MINUTE));
+    expect(received).toEqual(ids);
     expect(stored(ids[0]).readAt).toEqual(startPlus(MINUTE));
-    expect(receiveMessages(database, TARGET, startPlus(MINUTE))).toEqual([]);
+    expect(receive(TARGET, startPlus(MINUTE))).toEqual([]);
     expect(stored(other).readAt).toBeUndefined();
   });
 
-  it("leaves out the expired and the cancelled messages", () => {
+  it("leave out the expired and the cancelled ones", () => {
     send({ expiresAt: startPlus(MINUTE) });
     cancelMessage(database, send().id, undefined, startPlus(0));
     const kept = send({ expiresAt: startPlus(MINUTE + 1000) }).id;
-    const received = receiveMessages(database, TARGET, startPlus(MINUTE));
-    expect(received.map(({ message }) => message.id)).toEqual([kept]);
+    const received = receive(TARGET, startPlus(MINUTE));
+    expect(received).toEqual([kept]);
   });
 });
 
@@ -219,7 +228,7 @@ describe("a discussion", () => {
 describe("the pruning of a send", () => {
   it("deletes what ended more than 90 days ago, and keeps an unread message without expiry", () => {
     const read = send().id;
-    receiveMessages(database, TARGET, startPlus(0));
+    receive(TARGET, startPlus(0));
     const cancelled = send().id;
     cancelMessage(database, cancelled, undefined, startPlus(0));
     const expired = send({ expiresAt: startPlus(0) }).id;
@@ -241,7 +250,7 @@ describe("the pruning of a send", () => {
 
   it("deletes a discussion closed for 90 days once it holds no message", () => {
     const emptied = open();
-    receiveMessages(database, TARGET, startPlus(0));
+    receive(TARGET, startPlus(0));
     const holding = open();
     send({}, startPlus(91 * DAY));
     expect(readDiscussion(database, emptied)).toBeUndefined();
@@ -251,7 +260,7 @@ describe("the pruning of a send", () => {
   // Sessions, watches and events hold the ID of a pruned discussion.
   it("frees no discussion ID", () => {
     const pruned = open();
-    receiveMessages(database, TARGET, startPlus(0));
+    receive(TARGET, startPlus(0));
     send({}, startPlus(91 * DAY));
     expect(readDiscussion(database, pruned)).toBeUndefined();
     expect(open(startPlus(91 * DAY))).toBeGreaterThan(pruned);

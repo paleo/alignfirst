@@ -12,7 +12,7 @@ import {
   readMessage,
 } from "../../message/message-store.js";
 import { describeClosure } from "../../message/render-message.js";
-import { withStoreDatabase } from "../../store/database.js";
+import { inTransaction, withStoreDatabase } from "../../store/database.js";
 import type { SqliteDatabase } from "../../store/sqlite.js";
 import type { DiscussionReading, EventDraft, MessageReading } from "../events.js";
 import type { DiscussionSource, MessageSource } from "../watch-store.js";
@@ -46,7 +46,7 @@ function findEnd(
   const label = `message ${message.id}`;
   switch (state) {
     case "answered":
-      return { type: state, summary: describeAnswer(database, message, context) };
+      return { type: state, summary: describeAnswer(database, message, context, now) };
     case "cancelled":
       return { type: state, summary: `${label} was cancelled` };
     case "expired":
@@ -71,13 +71,14 @@ function describeAnswer(
   database: SqliteDatabase,
   { id }: MessageRow,
   { owner, form }: PollContext,
+  now: Date,
 ): string {
   const answer = readAnswer(database, id);
   if (answer === undefined) return `message ${id} has an answer`;
   const summary = `message ${answer.id} answers message ${id}`;
   // The command prints the unread messages of its caller, and is refused to a dispatcher.
   const printable =
-    answer.readAt === undefined &&
+    messageState(answer, now) === "unread" &&
     answer.target === owner &&
     findDispatcherOf(database, owner) === undefined;
   return printable ? `${summary}: \`${form} message check\` prints it` : summary;
@@ -108,12 +109,15 @@ export function readDiscussionSource(
   { home, owner, form }: PollContext,
 ): Promise<DiscussionReading> {
   return withStoreDatabase(home, (database) => {
-    const discussion = readDiscussion(database, id);
+    const now = new Date(Date.now());
+    // One snapshot: a message sent between two reads would come with the closure that it prevents.
+    const { discussion, messages } = inTransaction(database, () => ({
+      discussion: readDiscussion(database, id),
+      messages: listDiscussionMessages(database, id),
+    }));
     if (discussion === undefined) throw new Error(`the store holds no discussion ${id}.`);
     const other = otherSide(discussion, owner);
     if (other === undefined) throw new Error(`${owner} is no side of the discussion ${id}.`);
-    const now = new Date(Date.now());
-    const messages = listDiscussionMessages(database, id);
     const closure = discussionClosure(discussion, now);
     return {
       kind: "discussion",

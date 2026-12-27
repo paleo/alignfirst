@@ -160,8 +160,8 @@ describe("takeInbox", () => {
   });
 
   const startPlus = (ms: number) => new Date(START + ms);
-  const take = (ms: number, dispatcherId = id) =>
-    takeInbox(database, dispatcherId, { form: "alignfirst", now: startPlus(ms) });
+  const take = (ms: number, dispatcherId = id, opening?: string) =>
+    takeInbox(database, dispatcherId, { form: "alignfirst", now: startPlus(ms), opening });
 
   function send(body: string, options: Partial<NewMessage> = {}): StoredMessage {
     const source: MessageSource = {
@@ -209,6 +209,17 @@ describe("takeInbox", () => {
   it("leaves out a cancelled message", () => {
     cancelMessage(database, send("Never mind").id, undefined, startPlus(0));
     expect(take(MINUTE)).toEqual([]);
+  });
+
+  // A sender may cancel the only message while a usage limit holds the first turn.
+  it("opens a loop with the given text once, when no message does", () => {
+    cancelMessage(database, send("Never mind").id, undefined, startPlus(0));
+    const events = take(MINUTE, id, "Opening");
+    expect(events).toMatchObject([{ kind: "message", body: "Opening" }]);
+    expect(take(2 * MINUTE, id, "Opening")).toEqual(events);
+    const { id: other } = ensureDispatcher(database, "/other");
+    send("Request", { target: `assistant:${other}` });
+    expect(take(MINUTE, other, "Opening")).toHaveLength(1);
   });
 
   it("has its messages read once their turn has succeeded, and no later one", () => {

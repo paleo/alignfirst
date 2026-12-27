@@ -45,7 +45,7 @@ stateDiagram-v2
 
 The store holds dates, never a state: every reader computes the state from them (`messageState`, `src/message/message-store.ts`). `IS_ANSWER`, in the same file, is the one rule of what answers a message.
 
-Reading is the only delivery. `message check` marks the unread messages of its caller as read in one transaction, then prints them, so each message is printed once.
+Reading is the only delivery. `message check` prints the unread messages of its caller, then marks them as read. A check that is killed or whose output closes leaves them unread, so a message is delivered at least once, as the events of a dispatcher are.
 
 A message to a dispatcher does not expire: it waits for the next `dispatcher run`.
 
@@ -66,7 +66,7 @@ It closes for both sides when one of them closes it, or after 30 minutes without
 | Dispatcher | Nothing: [its supervisor](dispatcher-supervisor.md) delivers its messages as events of a turn | Its guide |
 | Caller without an address | Nothing | |
 
-The setting `awareness` enables the regular check as a whole (`awarenessOf`, `src/settings.ts`). Without it, no guide and no prompt names the check, and nobody would read a message. `message send` then accepts three sends only: to a dispatcher, a reply, and a message of a discussion.
+The setting `awareness` enables the regular check as a whole (`awarenessOf`, `src/settings.ts`). Without it, no guide and no prompt asks for the check, and nobody would read an unexpected message. `message send` then accepts three sends only: to a dispatcher, a reply, and a message of a discussion.
 
 `assistant awareness` joins what an assistant checks regularly (`src/assistant/awareness.ts`): the account limits that near their end, from the readings of `code quota`, and the messages. A failed quota reading never hides the messages.
 

@@ -33,16 +33,13 @@ export function renderMessage(
     `--- Message ${id}, ${createdAt.toISOString()}, from ${describeSource(source)} ---`,
   ];
   if (replyTo !== undefined) lines.push(`Answers your message ${replyTo}.`);
-  const reply = `\`${form} message send --reply-to ${id}\``;
-  if (discussion === undefined) {
-    if (source.address !== undefined) lines.push(`If it asks something, answer with ${reply}.`);
-  } else if (discussionClosure(discussion, now) === undefined) {
-    lines.push(
-      `Discussion ${discussion.id}, open. Answer with \`${form} message send --discussion ${discussion.id}\`.`,
-    );
-    if (watchCommands) lines.push(describeDiscussionWatch(form, discussion.id));
-  } else {
-    lines.push(`Discussion ${discussion.id}, closed. Answer with ${reply}.`);
+  if (discussion !== undefined) {
+    const open = discussionClosure(discussion, now) === undefined;
+    lines.push(`Discussion ${discussion.id}, ${open ? "open" : "closed"}.`);
+    if (open && watchCommands) lines.push(describeDiscussionWatch(form, discussion.id));
+  }
+  if (source.address !== undefined) {
+    lines.push(`If it asks something, answer with \`${form} message send --reply-to ${id}\`.`);
   }
   return `${lines.join("\n")}\n\n${body.trimEnd()}`;
 }

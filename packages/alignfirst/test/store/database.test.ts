@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
@@ -26,19 +26,21 @@ afterEach(() => {
 });
 
 describe("openStoreDatabase", () => {
-  it("adds the later tables to a file at version 1 and keeps its rows", async () => {
+  it("adds the later tables to a file at version 1, keeps its rows and closes it to others", async () => {
     const home = makeTempDir("alignfirst-store-");
     homes.push(home);
     mkdirSync(dirname(storePath(home)));
     const former = new DatabaseSync(storePath(home));
     former.exec(VERSION_1);
     former.close();
+    chmodSync(storePath(home), 0o644);
 
     const database = await openStoreDatabase(home);
     try {
       expect(database.all("SELECT entry FROM store")).toEqual([
         expect.objectContaining({ entry: "harness:codex:models" }),
       ]);
+      expect(statSync(storePath(home)).mode & 0o777).toBe(0o600);
       const tables = database
         .all("SELECT name FROM sqlite_schema WHERE type = 'table'")
         .map(({ name }) => name);

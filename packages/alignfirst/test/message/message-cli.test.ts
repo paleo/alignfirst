@@ -1,7 +1,9 @@
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Readable, Writable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { main } from "../../src/cli.js";
 import { type Activity, type ActivityInput, openActivity } from "../../src/activity.js";
 import {
   ensureDispatcher,
@@ -314,7 +316,7 @@ describe("message send", () => {
     const { id, discussionId } = await send(ALICE, "--to", BOB_ADDRESS, "--discuss");
     writeSettings(home, {});
     expect(await refuseSend(ALICE, "--to", BOB_ADDRESS)).toContain("awareness");
-    startRun({ assistantId: "aaaaaaaa", ticket: "7" });
+    // Before the lookup, which would fail too.
     expect(await refuseSend(CAROL, "--ticket", "7")).toContain("awareness");
     await send(ALICE, "--to", `assistant:${dispatcherId}`);
     await send(BOB, "--reply-to", `${id}`);
@@ -340,11 +342,12 @@ describe("message check", () => {
   });
 
   // The reader runs the command of the header: a closed discussion refuses `--discussion`.
-  it("names the command that answers, as the state of the discussion allows", async () => {
+  it("names a command that answers whatever becomes of the discussion", async () => {
     const { id, discussionId } = await send(ALICE, "--to", BOB_ADDRESS, "--discuss");
     await send(ALICE, "--to", CAROL_ADDRESS, "--discuss");
     const open = await run(BOB, "check");
-    expect(open.stdout).toContain(`message send --discussion ${discussionId}`);
+    expect(open.stdout).toContain(`message send --reply-to ${id}`);
+    expect(open.stdout).not.toContain("--discussion");
     expect(open.stdout).toContain(`watch add discussion ${discussionId}`);
     now += 31 * MINUTE;
     const closed = await run(CAROL, "check");
@@ -357,6 +360,25 @@ describe("message check", () => {
     for (const env of [dispatcherEnv(), TERMINAL]) {
       expect(await run(env, "check")).toMatchObject({ code: 1, stdout: "" });
     }
+    expect((await listAll())[0].state).toBe("unread");
+  });
+
+  // Marked before the write, a message would be lost with an output that closes early.
+  it("leaves the messages unread when the output fails", async () => {
+    await send(ALICE, "--to", BOB_ADDRESS);
+    const closed = new Writable({
+      write: (_chunk, _encoding, done) => setImmediate(done, new Error("closed")),
+    }).on("error", () => {});
+    const code = await main({
+      argv: ["node", "alignfirst", "message", "check"],
+      cwd: project,
+      env: BOB,
+      home,
+      stdin: Readable.from([]),
+      stdout: closed,
+      stderr: { write: () => {} },
+    });
+    expect(code).toBe(1);
     expect((await listAll())[0].state).toBe("unread");
   });
 

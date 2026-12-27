@@ -225,24 +225,16 @@ async function supervise(supervisor: Supervisor): Promise<number> {
 }
 
 /**
- * Queues the given message, or tells a new loop that it has none. A message may already wait: one in
- * the inbox, or an event of a start whose first turn failed, such as the opening, which the user may
- * repeat. Returns whether the loop is new.
+ * Queues the given message, unless it is still pending: the user may repeat the command after a
+ * first turn that failed. Returns whether the loop is new.
  */
-function queueOpening({ database, dispatcherId, owner, options }: Supervisor): boolean {
+function queueOpening({ database, dispatcherId, options }: Supervisor): boolean {
   const last = findLastSession(database, dispatcherId);
-  const newLoop = last === undefined || last.endReason === "done";
   const { message } = options;
-  const pending = listPendingEvents(database, dispatcherId).filter(
-    ({ kind }) => kind === "message",
-  );
-  if (message !== undefined) {
-    if (!pending.some(({ body }) => body === message))
-      addEvent(database, dispatcherId, "message", message);
-  } else if (newLoop && pending.length === 0 && countWaitingMessages(database, owner) === 0) {
-    addEvent(database, dispatcherId, "message", NO_REQUEST);
-  }
-  return newLoop;
+  const isPending = ({ kind, body }: EventRow) => kind === "message" && body === message;
+  if (message !== undefined && !listPendingEvents(database, dispatcherId).some(isPending))
+    addEvent(database, dispatcherId, "message", message);
+  return last === undefined || last.endReason === "done";
 }
 
 // `assistant tree` shows the dispatcher between its turns too, and its polling.
@@ -626,7 +618,8 @@ function startTurnOnEvents(supervisor: Supervisor): void {
   const pending = listPendingEvents(database, dispatcherId);
   printNewEvents(supervisor, pending);
   if (supervisor.turnRunning) return;
-  if (pending.length === 0 && countWaitingMessages(database, owner) === 0) return;
+  const begun = loopHasBegun(supervisor);
+  if (begun && pending.length === 0 && countWaitingMessages(database, owner) === 0) return;
   const waits = listOpenWaits(database, dispatcherId);
   if (isHeldBack(waits, turnTarget)) return;
   const retry = findWait(waits, "failed_turn");
@@ -635,7 +628,11 @@ function startTurnOnEvents(supervisor: Supervisor): void {
     startAttempt(database, retry.id);
   }
   // Past the holds only: until a turn takes a message, its sender can cancel it.
-  const events = takeInbox(database, dispatcherId, { form: ctx.form, now: new Date(Date.now()) });
+  const events = takeInbox(database, dispatcherId, {
+    form: ctx.form,
+    now: new Date(Date.now()),
+    opening: begun ? undefined : NO_REQUEST,
+  });
   // The sender has just cancelled the only message.
   if (events.length === 0) return;
   printNewEvents(supervisor, events);

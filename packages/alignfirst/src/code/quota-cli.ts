@@ -30,23 +30,21 @@ export interface QuotaOptions {
   refresh: boolean;
 }
 
-export interface QuotaAccount {
-  source: QuotaSource;
-  /** The native directory that selects the account; null when its variable is unset. */
-  configDir: string | null;
-}
-
-export interface ProfileQuota extends QuotaAccount {
+export interface ProfileQuota {
   /** The profile name, or `(built-in)`. */
   label: string;
+  source: QuotaSource;
   reading: DatedQuotaReading;
 }
 
 // A profile whose quota can be read.
-interface QuotaProfile extends QuotaAccount {
+interface QuotaProfile {
   label: string;
   entry: string;
+  source: QuotaSource;
   env: NodeJS.ProcessEnv;
+  // The native directory variable of `env`, which selects the account; null when unset.
+  configDir: string | null;
 }
 
 /** The payload of a stored reading: the report of the native reader, or its diagnostic. */
@@ -95,7 +93,6 @@ export async function readProfileQuotas(
     profiles.map(async (profile) => ({
       label: profile.label,
       source: profile.source,
-      configDir: profile.configDir,
       reading: await obtainReading(ctx, profile, options.refresh),
     })),
   );
@@ -169,7 +166,7 @@ function isQuotaReading(payload: unknown): payload is QuotaReading {
   );
 }
 
-function isFresh(reading: DatedQuotaReading, { source, configDir }: QuotaAccount): boolean {
+function isFresh(reading: DatedQuotaReading, { source, configDir }: QuotaProfile): boolean {
   const ageMs = Date.now() - reading.readAt.getTime();
   return (
     reading.source === source &&

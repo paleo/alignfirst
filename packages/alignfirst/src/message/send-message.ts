@@ -6,6 +6,7 @@ import { awarenessOf } from "../settings.js";
 import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import {
+  findDispatcherOf,
   findRun,
   isRunAddress,
   type MessageTarget,
@@ -30,13 +31,13 @@ export interface SendRequest {
 /** Stores a message and prints its ID, with what the sender needs to know of its delivery. */
 export function sendMessage(ctx: CommandContext, request: SendRequest): Promise<void> {
   return withStoreDatabase(ctx.home, (database) => {
+    assertWillBeRead(ctx, database, request.target);
     const source = resolveSource(ctx);
     const target = resolveTarget(ctx, database, request.target);
     const { address, dispatcher } = target;
     if (address === source.address) {
       throw new CliError("Error: this message would go to its own sender.");
     }
-    assertWillBeRead(ctx, request.target, target);
     const now = new Date(Date.now());
     const expiresAt = expiryOf(request, target, now);
     const link = linkOf(request, target, source.address);
@@ -65,14 +66,16 @@ export function sendMessage(ctx: CommandContext, request: SendRequest): Promise<
 // Without the regular check, only a dispatcher and a session that takes part in the exchange read.
 function assertWillBeRead(
   ctx: CommandContext,
-  { kind }: TargetOption,
-  { address, dispatcher }: MessageTarget,
+  database: SqliteDatabase,
+  option: TargetOption,
 ): void {
-  if (dispatcher !== undefined || kind === "reply" || kind === "discussion") return;
+  if (option.kind === "dispatcher" || option.kind === "reply" || option.kind === "discussion")
+    return;
+  if (option.kind === "to" && findDispatcherOf(database, option.address) !== undefined) return;
   if (awarenessOf(ctx)) return;
   throw new CliError(
-    `Error: ${address} would not read this message: the sessions check their messages when ` +
-      "`awareness` is true in ~/.alignfirst/settings.json.",
+    "Error: nobody would read this message: the sessions check their messages when `awareness` " +
+      "is true in ~/.alignfirst/settings.json.",
   );
 }
 

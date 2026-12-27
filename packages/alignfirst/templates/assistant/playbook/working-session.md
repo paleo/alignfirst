@@ -250,7 +250,7 @@ A project can have a dispatcher, which runs from its PROJECT_PATH.
 - **A question about what the dispatcher is doing** — read `{{CMD}} dispatcher status` and `{{CMD}} dispatcher logs` first, from PROJECT_PATH: they answer at once and cost the dispatcher no turn.
 {{#codingAgent}}
 
-A **discussion** serves what they do not explain, and any exchange of several messages with another session. Open it with `--discuss` on your first message: the command prints its ID and the commands of its watch, which `{{CMD}} watch --guide` describes. Each message then wakes the other side. On a wake, read the message with `{{CMD}} message check`, and answer with `{{CMD}} message send --discussion <id>`. Either side closes the discussion with `{{CMD}} message close <id>`, and so do 30 minutes without a message: an answer that comes later waits for your next `{{CMD}} message check`.
+For what they do not explain, or an exchange of several messages, open a **discussion**: add `--discuss` to your first message. The command prints how to be woken at each answer. `{{CMD}} message close <id>` ends the discussion, and so do 30 minutes without a message.
 {{/codingAgent}}
 
 ### Questions for the user

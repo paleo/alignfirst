@@ -445,6 +445,8 @@ export interface TakeOptions {
   /** The command form of the CLI. */
   form: string;
   now: Date;
+  /** The message that opens a loop when no other one does. Undefined once the loop has begun. */
+  opening: string | undefined;
 }
 
 /**
@@ -455,7 +457,7 @@ export interface TakeOptions {
 export function takeInbox(
   database: SqliteDatabase,
   dispatcherId: string,
-  { form, now }: TakeOptions,
+  { form, now, opening }: TakeOptions,
 ): EventRow[] {
   const address = assistantIdentityKey(dispatcherId);
   return inTransaction(database, () => {
@@ -463,8 +465,11 @@ export function takeInbox(
       const body = renderMessage(taken, { form, now, watchCommands: false });
       addEvent(database, dispatcherId, "message", body, { messageId: taken.message.id });
     }
-    if (listPendingEvents(database, dispatcherId).length > 0)
-      addClosureEvents(database, dispatcherId, address, now);
+    const pending = listPendingEvents(database, dispatcherId);
+    if (opening !== undefined && !pending.some(({ kind }) => kind === "message"))
+      addEvent(database, dispatcherId, "message", opening);
+    else if (pending.length === 0) return [];
+    addClosureEvents(database, dispatcherId, address, now);
     return listPendingEvents(database, dispatcherId);
   });
 }

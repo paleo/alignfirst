@@ -9,13 +9,13 @@ export const DISCUSSION_IDLE_MS = 30 * 60_000;
 const RETENTION_MS = 90 * 24 * 3_600_000;
 const SOURCE_KINDS = ["dispatcher", "assistant", "agent", "session", "none"] as const;
 // Holds when the row `answer` answers the row `message`: it names it, or it is a later message of the
-// other side of the discussion, sent once that side had received `message`. A dispatcher answers
-// during the turn that took it, before the read.
+// other side of the discussion, sent once that side had received `message`. `receipt_id` is the last
+// message of the store at that moment: two dates of the same second would not tell which came first.
 const IS_ANSWER =
   "answer.cancelled_at IS NULL AND (answer.reply_to = message.id OR (" +
   "answer.discussion_id = message.discussion_id AND answer.source = message.target " +
-  "AND answer.id > message.id " +
-  "AND answer.created_at >= COALESCE(message.taken_at, message.read_at)))";
+  "AND answer.id > message.receipt_id))";
+const RECEIPT = "receipt_id = (SELECT MAX(id) FROM message)";
 const MESSAGE_COLUMNS = `message.*, EXISTS (SELECT 1 FROM message AS answer WHERE ${IS_ANSWER}) AS answered`;
 // The parameter is the address. A dispatcher reads its messages in two steps, taken then read.
 const WAITING = "target = ? AND read_at IS NULL AND taken_at IS NULL AND cancelled_at IS NULL";
@@ -200,41 +200,34 @@ export interface InboxMessage {
   discussion: DiscussionRow | undefined;
 }
 
-/** Marks the messages that wait for `address` as read, and returns them, oldest first. */
-export function receiveMessages(
+/** Fails on a read-only store, where even `BEGIN IMMEDIATE` succeeds. Changes nothing. */
+export function assertWritable(database: SqliteDatabase): void {
+  database.run("UPDATE message SET read_at = NULL WHERE FALSE");
+}
+
+/** The messages that wait for `address` and have not expired, oldest first. */
+export function listUnreadMessages(
   database: SqliteDatabase,
   address: string,
   now: Date,
 ): InboxMessage[] {
-  const at = formatStoreTimestamp(now);
-  return inTransaction(database, () => {
-    const marked = database.all(
-      "UPDATE message SET read_at = ? WHERE target = ? AND read_at IS NULL " +
-        "AND cancelled_at IS NULL AND (expires_at IS NULL OR expires_at > ?) RETURNING id",
-      at,
-      address,
-      at,
-    );
-    return readMarkedMessages(database, marked);
-  });
+  return listWaitingMessages(database, address)
+    .filter(({ expiresAt }) => expiresAt === undefined || expiresAt > now)
+    .map((message) => withDiscussion(database, message));
 }
 
-// `RETURNING` gives no order.
-function readMarkedMessages(database: SqliteDatabase, marked: StoreRow[]): InboxMessage[] {
-  return marked
-    .map((row) => messageColumn.integer(row, "id"))
-    .sort((a, b) => a - b)
-    .flatMap((id) => readInboxMessage(database, id) ?? []);
+function withDiscussion(database: SqliteDatabase, message: MessageRow): InboxMessage {
+  const { discussionId: id } = message;
+  return { message, discussion: id === undefined ? undefined : readDiscussion(database, id) };
 }
 
-function readInboxMessage(database: SqliteDatabase, id: number): InboxMessage | undefined {
-  const message = readMessage(database, id);
-  if (message === undefined) return;
-  const { discussionId } = message;
-  return {
-    message,
-    discussion: discussionId === undefined ? undefined : readDiscussion(database, discussionId),
-  };
+/** Marks a message as read by its target. */
+export function markRead(database: SqliteDatabase, id: number, now: Date): void {
+  database.run(
+    `UPDATE message SET read_at = ?, ${RECEIPT} WHERE id = ? AND read_at IS NULL`,
+    formatStoreTimestamp(now),
+    id,
+  );
 }
 
 /** The number of messages that wait for the dispatcher of `address`: no turn has taken them. */
@@ -243,7 +236,7 @@ export function countWaitingMessages(database: SqliteDatabase, address: string):
   return row === undefined ? 0 : messageColumn.integer(row, "waiting");
 }
 
-/** The messages that wait for the dispatcher of `address`, oldest first. */
+/** The messages that wait for `address`, oldest first, the expired ones included. */
 export function listWaitingMessages(database: SqliteDatabase, address: string): MessageRow[] {
   return database
     .all(`SELECT ${MESSAGE_COLUMNS} FROM message WHERE ${WAITING} ORDER BY id`, address)
@@ -255,12 +248,13 @@ export function listWaitingMessages(database: SqliteDatabase, address: string): 
  * them, oldest first. Runs in the transaction of the caller.
  */
 export function takeMessages(database: SqliteDatabase, address: string, now: Date): InboxMessage[] {
-  const marked = database.all(
-    `UPDATE message SET taken_at = ? WHERE ${WAITING} RETURNING id`,
+  const waiting = listUnreadMessages(database, address, now);
+  database.run(
+    `UPDATE message SET taken_at = ?, ${RECEIPT} WHERE ${WAITING}`,
     formatStoreTimestamp(now),
     address,
   );
-  return readMarkedMessages(database, marked);
+  return waiting;
 }
 
 export function readMessage(database: SqliteDatabase, id: number): MessageRow | undefined {

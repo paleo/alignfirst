@@ -105,7 +105,7 @@ Your session has no address: it sends messages and receives none.
 {{/oc}}
 {{#awareness}}
 
-Run `{{CMD}} assistant awareness` at the start of each turn, a wake included, and before each protocol run. It prints the account limits used at 60% or more, then your new messages, each one once.
+Run `{{CMD}} assistant awareness` at the start of each turn, a wake included, and before each protocol run. It prints the account limits used at 60% or more, then your new messages.
 {{/awareness}}
 
 ## Who "the user" is depends on where the instruction lives
