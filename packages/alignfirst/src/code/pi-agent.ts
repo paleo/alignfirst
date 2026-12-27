@@ -8,13 +8,7 @@ import type {
 } from "./run-agent.js";
 import { limitUntil, type UsageLimit } from "./usage-limit.js";
 
-// An agent's cap. An assistant has none: it may wait on its background runs for hours.
-const WAKE_TURNS = 10;
 const WAKE_PROMPT = "Background jobs ended; their notices are attached. Continue the task.";
-const WRAP_UP_PROMPT =
-  "Background jobs ended; their notices are attached. This is your final turn: jobs still " +
-  "running when it ends are stopped. Stop or record your background work, then report the " +
-  "state of the task.";
 const SESSION_ID = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/i;
 const MISSING_USAGE = "Pi's latest assistant message did not report valid context usage.";
 // The errors of a ChatGPT limit, read in the source of Pi 1.11.0: no refused run was observed. Pi
@@ -43,9 +37,7 @@ interface PiState extends AgentProtocolState {
   // RPC commands waiting to be written, one JSON line each.
   pending?: string;
   endInput: boolean;
-  wakeTurns: number;
   wakeTurn: number;
-  wakeCapped: boolean;
   stopReason?: string;
   settledAborted: boolean;
 }
@@ -75,19 +67,16 @@ function buildPiArgs(config: RunConfig): string[] {
   return args;
 }
 
-// An assistant has no cap, and wakes at each ended job: it follows several runs and a watch at
-// once, and the exit of one must reach it while the others run. An agent wakes once none runs.
+// An agent and an assistant take the same rule. No cap: either may wait on its jobs for hours. A
+// wake at each ended job: either may follow several jobs at once, and the end of one must reach it
+// while the others run.
 function createPiState(config: RunConfig): PiState {
-  const assistant = config.role === "assistant";
-  const wakeTurns = assistant ? Number.POSITIVE_INFINITY : WAKE_TURNS;
   return {
     expectedSessionId: config.resume,
     prompt: config.prompt,
-    loop: createHarnessLoop({ wakeTurns, atCap: "finish", wakeWhileRunning: assistant }),
+    loop: createHarnessLoop({ wakeTurns: Number.POSITIVE_INFINITY, wakeWhileRunning: true }),
     endInput: false,
-    wakeTurns,
     wakeTurn: 0,
-    wakeCapped: false,
     earlierResults: [],
     settledAborted: false,
     protocolComplete: false,
@@ -317,11 +306,8 @@ function act(action: HarnessAction | undefined, state: PiState): string | undefi
   if (action === undefined || state.endInput) return;
   if (action.type === "reply" && state.sessionId === undefined) return startupDialog(state);
   if (action.type === "reply") queue(state, action.record);
-  else if (action.type === "wake") return wake(action.last, state);
-  else if (action.type === "finish") {
-    state.endInput = true;
-    state.wakeCapped = action.capped;
-  }
+  else if (action.type === "wake") return wake(state);
+  else if (action.type === "finish") state.endInput = true;
 }
 
 // Pi does not read stdin yet, so neither the reply nor the end of stdin reaches it: the runner
@@ -332,16 +318,15 @@ function startupDialog(state: PiState): string {
 }
 
 // The steer behaviour starts a run on an idle Pi, and joins a run that another extension started.
-function wake(last: boolean, state: PiState): string {
+function wake(state: PiState): string {
   ++state.wakeTurn;
   queue(state, {
     id: `wake-${state.wakeTurn}`,
     type: "prompt",
-    message: last ? WRAP_UP_PROMPT : WAKE_PROMPT,
+    message: WAKE_PROMPT,
     streamingBehavior: "steer",
   });
-  const cap = Number.isFinite(state.wakeTurns) ? ` of ${state.wakeTurns}` : "";
-  return `[wake] turn ${state.wakeTurn}${cap}: background jobs ended`;
+  return `[wake] turn ${state.wakeTurn}: background jobs ended`;
 }
 
 function assessPiState(state: PiState): AgentAssessment {
@@ -366,7 +351,6 @@ function assessPiState(state: PiState): AgentAssessment {
     contextTokens: state.contextTokens,
     contextCompacted: state.contextCompacted,
     contextTokensError: state.contextTokensError,
-    wakeCapped: state.wakeCapped,
   };
 }
 

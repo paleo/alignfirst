@@ -130,8 +130,6 @@ Read a finished run with `{{CMD}} code status <selector> --result`, from the run
 
 An `exitReason` of `auth_required` (`{{CMD}} code new/resume` exits `2`) means the agent is not authenticated on this machine. The command's diagnostic holds the login instructions of the selected profile; the Result block opens with them, followed by the agent's own error. Relay the instructions to the user unchanged, without that error. Do not retry until the agent is authenticated. Other launch/run failures exit `1`; success exits `0`. A successful `status` query exits `0` even for a failed run: read its `status` and `exitReason`.
 
-An `exitReason` of `wake_cap` means that the run succeeded but used all its wake turns: the agent's background jobs still held work after its final turn, and those still running were stopped. Read the report, and continue with `{{CMD}} code resume` when it shows unfinished work.
-
 An `exitReason` of `usage_limit` means that a usage limit of the agent's account refused the run. The Result block quotes the limit, and `{{CMD}} code quota` shows when it resets. The agent keeps its session: after the reset, continue with `{{CMD}} code resume`, in a message that says its background commands stopped with the run.
 
 Verify the result before reporting it: for a run that changed code, run `{{GUIDE}} change-wrap-up` and follow it. Do not reconstruct what happened: no re-running the agent, no fetch or merge, no `git` archaeology to double-check its account. The session file is authoritative for that.

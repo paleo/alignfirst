@@ -149,7 +149,7 @@ export function writeInitialSessionFile(
 export interface CompletionUpdate {
   status: "succeeded" | "failed";
   endedAt: string;
-  exitReason: "completed" | "error" | "terminated" | "auth_required" | "usage_limit" | "wake_cap";
+  exitReason: "completed" | "error" | "terminated" | "auth_required" | "usage_limit";
   limitResetsAt?: string | null;
   sessionId: string | null;
   result: string;

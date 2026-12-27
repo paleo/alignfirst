@@ -13,13 +13,12 @@ export interface HarnessLoop {
 
 export type HarnessAction =
   | { type: "reply"; record: Record<string, unknown> }
-  | { type: "wake"; last: boolean }
+  | { type: "wake" }
   | { type: "pause" }
-  | { type: "finish"; capped: boolean };
+  | { type: "finish" };
 
 export interface HarnessLoopOptions {
   wakeTurns: number;
-  atCap: "pause" | "finish";
   // Asks for a wake turn as soon as a job has ended, even while other jobs run.
   wakeWhileRunning?: boolean;
 }
@@ -36,28 +35,22 @@ export function createHarnessLoop(options: HarnessLoopOptions): HarnessLoop {
   let due = false;
   let remaining = options.wakeTurns;
   let paused = false;
-  let finalWake = false;
   let finished = false;
-  const finish = (capped: boolean): HarnessAction => {
-    finished = true;
-    return { type: "finish", capped };
-  };
   const wakesNow = (): boolean => options.wakeWhileRunning === true && counts.ended > 0;
   const decide = (): HarnessAction | undefined => {
     if (!due || open || paused || finished) return;
-    if (finalWake) return finish(counts.running > 0 || counts.ended > 0);
     if (counts.running > 0 && !wakesNow()) return;
-    if (counts.ended === 0) return finish(false);
+    if (counts.ended === 0) {
+      finished = true;
+      return { type: "finish" };
+    }
     if (remaining === 0) {
-      if (options.atCap === "finish") return finish(true);
       paused = true;
       return { type: "pause" };
     }
     --remaining;
     due = false;
-    const last = remaining === 0;
-    if (last && options.atCap === "finish") finalWake = true;
-    return { type: "wake", last };
+    return { type: "wake" };
   };
   return {
     feed(record) {

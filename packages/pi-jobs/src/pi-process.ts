@@ -65,7 +65,7 @@ export async function runPi(
   assignment: PiAssignment,
   options: PiProcessOptions,
 ): Promise<PiOutcome> {
-  const loop = createHarnessLoop({ wakeTurns: WAKE_TURNS, atCap: "pause" });
+  const loop = createHarnessLoop({ wakeTurns: WAKE_TURNS });
   const output = createJsonOutput((record) => {
     if (record.type === "response") respond(record);
     act(loop.feed(record));
