@@ -104,8 +104,9 @@ Code and Pi judge without tools; Codex, Antigravity and Grok Build keep some too
 and can start configured MCP servers.
 
 Every command takes --owner <key>. A watch belongs to its owner, by default the caller identity:
-ALIGNFIRST_ASSISTANT_ID for a non-interactive assistant, else the session ID of the detected
-coding agent. Without an identity, --owner is required.
+ALIGNFIRST_ASSISTANT_ID for a non-interactive assistant, ALIGNFIRST_AGENT_ID for a coding agent
+launched by \`${form} code\`, else the session ID of the detected coding agent. Without an
+identity, --owner is required.
 
 watch next polls the owner's watches until a poll yields events, prints them and exits. It is
 refused in a dispatcher session: \`${form} dispatcher run\` polls, and the events open a later turn.

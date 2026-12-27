@@ -197,11 +197,26 @@ describe("caller identity", () => {
       { ALIGNFIRST_ASSISTANT_ID: "a1", ...EXPORTS.claude },
       "assistant:a1",
     ],
+    [
+      "a non-interactive assistant over an agent ID",
+      { ALIGNFIRST_ASSISTANT_ID: "a1", ALIGNFIRST_AGENT_ID: "b2" },
+      "assistant:a1",
+    ],
+    [
+      "a delegated coding agent over its harness session",
+      { ALIGNFIRST_AGENT_ID: "b2", ...EXPORTS.claude },
+      "agent:b2",
+    ],
     ["the session of the single harness", EXPORTS.pi, "pi:pi-session"],
     ["the Codex thread, also its marker", EXPORTS.codex, "codex:codex-thread"],
     [
       "an empty assistant ID as unset",
       { ALIGNFIRST_ASSISTANT_ID: "", ...EXPORTS.agy },
+      "agy:agy-conversation",
+    ],
+    [
+      "an empty agent ID as unset",
+      { ALIGNFIRST_AGENT_ID: "", ...EXPORTS.agy },
       "agy:agy-conversation",
     ],
     ["the Grok session", EXPORTS.grok, "grok:grok-session"],

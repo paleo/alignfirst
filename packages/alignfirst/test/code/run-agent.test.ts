@@ -763,6 +763,7 @@ function makeRun(resume?: string): { config: RunConfig; sessionFilePath: string 
     command: `alignfirst code ${resume === undefined ? "new" : `resume ${resume}`} --message go`,
     meta: null,
     assistantId: null,
+    agentId: null,
     owner: null,
     dispatcher: false,
     pid: process.pid,

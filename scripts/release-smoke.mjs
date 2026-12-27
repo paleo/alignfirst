@@ -214,6 +214,7 @@ function isolatedEnvironment(root) {
         "PI_PACKAGE_DIR",
         "PI_MANAGED_INSTALL_ROOT",
         "ALIGNFIRST_DELEGATED_AGENT",
+        "ALIGNFIRST_AGENT_ID",
       ].includes(key) ||
       /^(npm_|NPM_|BUN_|INIT_CWD$)/.test(key)
     )

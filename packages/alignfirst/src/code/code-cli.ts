@@ -271,7 +271,7 @@ async function launchSession(
   supervised?: SupervisedLaunch,
 ): Promise<number> {
   loadMessage(args, ctx.cwd);
-  const { code, report, resumed, assistant } = prepareLaunch(ctx, args, supervised);
+  const { code, report, resumed, assistant, agentId } = prepareLaunch(ctx, args, supervised);
   const { tree, allRecords } = resumed ?? readSessionState(report, ctx);
   const records = allRecords.filter((record) => record.frontmatter.role === ctx.role);
   return await runSession(ctx, {
@@ -282,6 +282,7 @@ async function launchSession(
     records,
     previous: resumed?.previous,
     assistant,
+    agentId,
     supervised,
   });
 }
@@ -290,7 +291,10 @@ interface PreparedLaunch {
   code: CodeConfig;
   report: ConfigReport;
   resumed: ResumedState | undefined;
+  // Set for the role `assistant`.
   assistant: AssistantLaunch | undefined;
+  // Set for the role `agent`.
+  agentId: string | undefined;
 }
 
 // The checks of a launch that write nothing. The message is loaded.
@@ -306,11 +310,13 @@ function prepareLaunch(
   const previous = resumed?.previous;
   const assistant =
     ctx.role === "agent" ? undefined : assistantLaunch(args, previous, ctx.form, supervised);
+  const agentId = ctx.role === "agent" ? launchedAgentId(previous) : undefined;
   const code = resolveCodeConfig(settings, ctx.env, {
     project: report.assistant,
     explicit: args.profile,
     recorded: previous?.frontmatter.profile,
     assistant,
+    agentId,
   });
   const validationError = validateSessionArgs(
     args,
@@ -320,7 +326,7 @@ function prepareLaunch(
   );
   if (validationError !== undefined) throw new Error(validationError);
   assertGrokCompanionPlacement(args, code, report, ctx.cwd);
-  return { code, report, resumed, assistant };
+  return { code, report, resumed, assistant, agentId };
 }
 
 interface SessionState {
@@ -380,7 +386,7 @@ function assistantLaunch(
   supervised?: SupervisedLaunch,
 ): AssistantLaunch {
   if (supervised?.turn === true) return turnLaunch(args, previous, supervised.dispatcherId);
-  if (previous === undefined) return { id: randomBytes(4).toString("hex"), dispatcher: false };
+  if (previous === undefined) return { id: createRunnerId(), dispatcher: false };
   const { assistantId, dispatcher } = previous.frontmatter;
   if (dispatcher) {
     throw new Error(
@@ -410,6 +416,16 @@ function turnLaunch(
     }
   }
   return { id: dispatcherId, dispatcher: true };
+}
+
+function createRunnerId(): string {
+  return randomBytes(4).toString("hex");
+}
+
+// A resumed coding agent keeps its ID, so it keeps its address and its watches. A record of an
+// older CLI holds none.
+function launchedAgentId(previous: SessionRecord | undefined): string {
+  return previous?.frontmatter.agentId ?? createRunnerId();
 }
 
 function assertGrokCompanionPlacement(
@@ -724,13 +740,13 @@ function renderSessionStatus(
   sessionFilePath: string,
   frontmatter: SessionFrontmatter,
 ): string {
-  const assistantLines =
+  const identityLines =
     frontmatter.role === "assistant"
       ? [`assistantId: ${frontmatter.assistantId ?? ""}`, `owner: ${frontmatter.owner ?? ""}`]
-      : [];
+      : [`agentId: ${frontmatter.agentId ?? ""}`];
   return [
     `sessionFile: ${displayPath(cwd, sessionFilePath)}`,
-    ...assistantLines,
+    ...identityLines,
     `sessionId: ${frontmatter.sessionId ?? ""}`,
     `agent: ${frontmatter.agent ?? ""}`,
     `profile: ${frontmatter.profile ?? ""}`,
@@ -1042,6 +1058,7 @@ interface SessionLaunch {
   records: SessionRecord[];
   previous: SessionRecord | undefined;
   assistant: AssistantLaunch | undefined;
+  agentId: string | undefined;
   supervised: SupervisedLaunch | undefined;
 }
 
@@ -1052,7 +1069,7 @@ interface SessionLaunch {
 // the frontmatter carries the session id and status, and the `---- Result ----` block carries the
 // outcome for a waking caller (or a human).
 async function runSession(ctx: CodeContext, launch: SessionLaunch): Promise<number> {
-  const { args, code, report, tree, records, previous, assistant, supervised } = launch;
+  const { args, code, report, tree, records, previous, assistant, agentId, supervised } = launch;
   const { harness: agent } = code;
   const resolvedTicket = launchTicket(args, previous, ctx.role);
   const guardError = checkLaunchGuards(
@@ -1105,6 +1122,7 @@ async function runSession(ctx: CodeContext, launch: SessionLaunch): Promise<numb
       ticket,
       machineId: tree.machineId,
       assistant,
+      agentId,
       owner,
     }),
   );
@@ -1118,6 +1136,7 @@ async function runSession(ctx: CodeContext, launch: SessionLaunch): Promise<numb
           kind: ctx.role,
           owner,
           assistantId: assistant?.id ?? null,
+          agentId: agentId ?? null,
           cwd: tree.cwd,
           ticket: ticket ?? null,
           sessionFile: resolve(sessionFilePath),
@@ -1494,6 +1513,7 @@ interface FrontmatterInput {
   ticket: string | undefined;
   machineId: string;
   assistant: AssistantLaunch | undefined;
+  agentId: string | undefined;
   // The caller identity key of the launcher.
   owner: string | null;
 }
@@ -1513,6 +1533,7 @@ function buildFrontmatter(input: FrontmatterInput): SessionFrontmatter {
     command: formatCommand(args, input.role),
     meta: input.meta ?? null,
     assistantId: assistant?.id ?? null,
+    agentId: input.agentId ?? null,
     owner: input.owner,
     dispatcher: assistant?.dispatcher ?? false,
     pid: process.pid,

@@ -32,6 +32,8 @@ export interface SessionFrontmatter {
   meta: string | null;
   // The identity of an assistant run, kept across its resumes: its watches belong to it.
   assistantId: string | null;
+  // The identity of an agent run, kept across its resumes. Null in the records of older CLIs.
+  agentId: string | null;
   // The caller identity key of the launcher.
   owner: string | null;
   // The run is a dispatcher. False for an agent run.
@@ -394,6 +396,7 @@ export function parseFrontmatter(block: string): SessionFrontmatter {
     command: map.command ?? "",
     meta: map.meta ?? null,
     assistantId: map.assistantId ?? null,
+    agentId: map.agentId ?? null,
     owner: map.owner ?? null,
     dispatcher: map.dispatcher === "true",
     pid: parsePid(map.pid),

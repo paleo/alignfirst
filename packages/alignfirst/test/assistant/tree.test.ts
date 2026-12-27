@@ -10,6 +10,7 @@ function record(overrides: Partial<ActivityRecord>): ActivityRecord {
     kind: "agent",
     owner: null,
     assistantId: null,
+    agentId: null,
     cwd: "/project",
     ticket: null,
     sessionFile: null,

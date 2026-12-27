@@ -1542,7 +1542,7 @@ describe("assistant runs", () => {
     fake = installFakeAgent(
       base,
       "claude",
-      `printf '%s\\n' "id=\${ALIGNFIRST_ASSISTANT_ID-}" "dispatcher=\${ALIGNFIRST_DISPATCHER-}" "delegated=\${ALIGNFIRST_DELEGATED_AGENT-}" > ${quote(join(bin, "role.txt"))}
+      `printf '%s\\n' "id=\${ALIGNFIRST_ASSISTANT_ID-}" "dispatcher=\${ALIGNFIRST_DISPATCHER-}" "delegated=\${ALIGNFIRST_DELEGATED_AGENT-}" "agent=\${ALIGNFIRST_AGENT_ID-}" > ${quote(join(bin, "role.txt"))}
 cat "$HOME"/.alignfirst/activity/*.json > ${quote(join(bin, "activity.json"))}
 ${CLAUDE_RESULT}`,
     );
@@ -1685,13 +1685,40 @@ ${CLAUDE_RESULT}`,
       CLAUDE_CODE_SESSION_ID: "other-caller",
     });
     expect(resumed.code, resumed.stderr).toBe(0);
-    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=\ndelegated=\n`);
+    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=\ndelegated=\nagent=\n`);
     expect(newest().frontmatter).toMatchObject({
       role: "assistant",
       assistantId,
       dispatcher: false,
       owner: "claude:other-caller",
     });
+  });
+
+  // A new ID on resume would lose the messages and the watches of the agent.
+  it("gives a coding agent an ID that its records hold and its resumes keep", async () => {
+    const started = await run("code", ["new", "-m", "go"]);
+    expect(started.code, started.stderr).toBe(0);
+    const { agentId } = newest().frontmatter;
+    expect(agentId).toMatch(/^[0-9a-f]{8}$/);
+    expect(received("role.txt")).toBe(`id=\ndispatcher=\ndelegated=1\nagent=${agentId}\n`);
+    expect(JSON.parse(received("activity.json"))).toMatchObject({ kind: "agent", agentId });
+
+    const resumed = await run("code", ["resume", "session-1", "-m", "more"]);
+    expect(resumed.code, resumed.stderr).toBe(0);
+    expect(records().map(({ frontmatter }) => frontmatter.agentId)).toEqual([agentId, agentId]);
+    expect(received("role.txt")).toContain(`agent=${agentId}\n`);
+  });
+
+  it("gives a new ID to a resumed coding agent whose record has none", async () => {
+    writeInitialSessionFile(
+      join(plans, "_sessions", "20260829-115529.md"),
+      statusFrontmatter({ sessionId: "session-1", protocol: null }),
+    );
+    const resumed = await run("code", ["resume", "session-1", "-m", "more"]);
+    expect(resumed.code, resumed.stderr).toBe(0);
+    const { agentId } = newest().frontmatter;
+    expect(agentId).toMatch(/^[0-9a-f]{8}$/);
+    expect(received("role.txt")).toContain(`agent=${agentId}\n`);
   });
 
   it("holds a registry record while it runs, and none after", async () => {
@@ -1748,6 +1775,7 @@ function statusFrontmatter(overrides: Partial<SessionFrontmatter>): SessionFront
     command: "alignfirst code new --protocol review",
     meta: null,
     assistantId: null,
+    agentId: null,
     owner: null,
     dispatcher: false,
     pid: null,

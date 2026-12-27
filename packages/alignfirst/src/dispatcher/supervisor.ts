@@ -245,7 +245,7 @@ function queueOpening({ database, dispatcherId, options }: Supervisor): boolean 
 
 // `assistant tree` shows the dispatcher between its turns too, and its polling.
 function openActivities({ ctx, startPath, dispatcherId, owner }: Supervisor): () => void {
-  const place = { cwd: startPath, ticket: null, sessionFile: null };
+  const place = { agentId: null, cwd: startPath, ticket: null, sessionFile: null };
   const activities = [
     openActivity(ctx.home, {
       ...place,

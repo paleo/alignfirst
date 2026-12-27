@@ -1,20 +1,27 @@
-import { ASSISTANT_ID_VARIABLE, DISPATCHER_VARIABLE } from "./assistant/harness-variables.js";
+import {
+  AGENT_ID_VARIABLE,
+  ASSISTANT_ID_VARIABLE,
+  DISPATCHER_VARIABLE,
+} from "./assistant/harness-variables.js";
 import { detectCodingAgents } from "./code/coding-agent.js";
 import { HARNESS_ENVIRONMENTS } from "./code/harness-environment.js";
 
 // The session that calls the CLI. Watches and the assistant tree belong to it.
 export interface CallerIdentity {
-  // `assistant:<id>`, or `<harness>:<session id>`.
+  // `assistant:<id>`, `agent:<id>`, or `<harness>:<session id>`.
   key: string;
-  kind: "assistant" | "session";
+  kind: "assistant" | "agent" | "session";
 }
 
-// A non-interactive assistant first, then the session of the single detected harness. A plain
-// terminal, an OpenClaw session or several detected harnesses have no identity.
+// A non-interactive assistant first, then a coding agent of `alignfirst code`, then the session of
+// the single detected harness. A plain terminal, an OpenClaw session or several detected harnesses
+// have no identity.
 export function resolveCallerIdentity(env: NodeJS.ProcessEnv): CallerIdentity | undefined {
   const assistantId = nonEmpty(env[ASSISTANT_ID_VARIABLE]);
   if (assistantId !== undefined)
     return { key: assistantIdentityKey(assistantId), kind: "assistant" };
+  const agentId = nonEmpty(env[AGENT_ID_VARIABLE]);
+  if (agentId !== undefined) return { key: agentIdentityKey(agentId), kind: "agent" };
   const detected = detectCodingAgents(env);
   if (detected.length !== 1) return;
   const [harness] = detected;
@@ -26,6 +33,11 @@ export function resolveCallerIdentity(env: NodeJS.ProcessEnv): CallerIdentity | 
 /** `assistant:<id>`, the caller identity key of an assistant. */
 export function assistantIdentityKey(assistantId: string): string {
   return `assistant:${assistantId}`;
+}
+
+/** `agent:<id>`, the caller identity key of a coding agent that `alignfirst code` launched. */
+export function agentIdentityKey(agentId: string): string {
+  return `agent:${agentId}`;
 }
 
 /** The ID of the dispatcher whose session calls the CLI. */

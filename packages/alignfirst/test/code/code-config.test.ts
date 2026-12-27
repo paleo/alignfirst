@@ -796,6 +796,7 @@ describe("profile resolution", () => {
 describe("role variables of the child environment", () => {
   const ROLE_VARIABLES = {
     ALIGNFIRST_DELEGATED_AGENT: "1",
+    ALIGNFIRST_AGENT_ID: "caller",
     ALIGNFIRST_ASSISTANT_ID: "caller",
     ALIGNFIRST_DISPATCHER: "1",
   };
@@ -819,11 +820,17 @@ describe("role variables of the child environment", () => {
     },
   );
 
-  it("gives an agent neither assistant variable when the caller and the profile set them", () => {
-    const home = makeHome(profileConfig({ harness: "claude", env: ROLE_VARIABLES }));
-    const code = resolveCodeConfig(load(home), ROLE_VARIABLES, { explicit: "test" });
-    expect(roleVariables(code.childEnv)).toEqual({ ALIGNFIRST_DELEGATED_AGENT: "1" });
-  });
+  it.each([
+    [undefined, { ALIGNFIRST_DELEGATED_AGENT: "1" }],
+    ["1a2b3c4d", { ALIGNFIRST_DELEGATED_AGENT: "1", ALIGNFIRST_AGENT_ID: "1a2b3c4d" }],
+  ])(
+    "gives an agent the ID of its launch alone (%s), whatever the caller and the profile set",
+    (agentId, expected) => {
+      const home = makeHome(profileConfig({ harness: "claude", env: ROLE_VARIABLES }));
+      const code = resolveCodeConfig(load(home), ROLE_VARIABLES, { explicit: "test", agentId });
+      expect(roleVariables(code.childEnv)).toEqual(expected);
+    },
+  );
 });
 
 describe("assistant profile", () => {

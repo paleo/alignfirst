@@ -104,7 +104,12 @@ async function fixture() {
   for (const key of Object.keys(process.env)) {
     if (key.startsWith("npm_")) vi.stubEnv(key, undefined);
   }
-  for (const key of ["NODE_OPTIONS", "NODE_PATH", "ALIGNFIRST_DELEGATED_AGENT"])
+  for (const key of [
+    "NODE_OPTIONS",
+    "NODE_PATH",
+    "ALIGNFIRST_DELEGATED_AGENT",
+    "ALIGNFIRST_AGENT_ID",
+  ])
     vi.stubEnv(key, undefined);
   vi.stubEnv("GIT_CONFIG_GLOBAL", join(h.cwd, "gitconfig"));
   writeFileSync(join(h.cwd, "gitconfig"), "");

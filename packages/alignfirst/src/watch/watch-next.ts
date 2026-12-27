@@ -49,6 +49,7 @@ export async function runWatchNext(ctx: CommandContext, options: NextOptions): P
     kind: "watch",
     owner,
     assistantId: null,
+    agentId: null,
     cwd: ctx.cwd,
     ticket: null,
     sessionFile: null,

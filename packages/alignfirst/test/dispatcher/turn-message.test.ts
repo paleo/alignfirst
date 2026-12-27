@@ -179,6 +179,7 @@ function session(
       command: "",
       meta: null,
       assistantId: null,
+      agentId: null,
       owner: null,
       dispatcher: false,
       pid: null,

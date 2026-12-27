@@ -194,6 +194,7 @@ describe("alignfirst CLI version pin", () => {
       command: "alignfirst code new",
       meta: null,
       assistantId: null,
+      agentId: null,
       owner: null,
       dispatcher: false,
       pid: null,
