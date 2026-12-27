@@ -16,6 +16,19 @@ import {
 const roots: string[] = [];
 const servers: FixtureServer[] = [];
 const context = { cwd: process.cwd(), env: {} };
+// The output of Claude Code 2.1, checked on 2026-12-27.
+const CLAUDE_USAGE = `You are currently using your subscription to power your Claude Code usage
+
+Current session: 12% used · 8m of 5h · resets Dec 27, 1:40pm (Europe/Paris)
+Current week (all models): 34% used · day 3 of 7 · resets Dec 31, 8pm (Europe/Paris)
+Current week (Fable): 5% used · resets Dec 31, 8pm (Europe/Paris)
+
+What's contributing to your usage?
+Approximate · sessions on this machine only · shares overlap
+
+Last 24h · 1239 requests · 52 sessions
+  42%  Start fresh when you switch tasks · run /clear
+`;
 const protocolScript = `
   const lines = require("node:readline").createInterface({ input: process.stdin });
   let step = 0;
@@ -62,7 +75,9 @@ describe("Claude quota", () => {
         throw new Error("unexpected spawn");
       },
     });
-    await expect(reader("claude", { cwd: "/project", env })).resolves.toContain("25% used");
+    await expect(reader("claude", { cwd: "/project", env })).resolves.toMatchObject({
+      limits: [{ label: "Current session", usedPercent: 25 }],
+    });
     expect(env).toEqual({ KEEP: "yes", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" });
     expect(execute).toHaveBeenCalledWith(
       "claude",
@@ -83,19 +98,30 @@ describe("Claude quota", () => {
   });
 
   it("extracts only limits from the native zero-turn usage report", () => {
-    expect(
-      parseClaudeQuota(
-        JSON.stringify({
-          subtype: "success",
-          is_error: false,
-          num_turns: 0,
-          total_cost_usd: 0,
-          result:
-            "  Current session: 25% used\nCurrent week: 40% used\n\n" +
-            "What's contributing to your limits usage?\nLocal session details",
-        }),
-      ),
-    ).toBe("  Current session: 25% used\nCurrent week: 40% used");
+    const { text, limits } = parseClaudeQuota(
+      JSON.stringify({
+        subtype: "success",
+        is_error: false,
+        num_turns: 0,
+        total_cost_usd: 0,
+        result: CLAUDE_USAGE,
+      }),
+    );
+    expect(limits).toEqual([
+      {
+        label: "Current session",
+        usedPercent: 12,
+        resets: "Dec 27, 1:40pm (Europe/Paris)",
+      },
+      {
+        label: "Current week (all models)",
+        usedPercent: 34,
+        resets: "Dec 31, 8pm (Europe/Paris)",
+      },
+      { label: "Current week (Fable)", usedPercent: 5, resets: "Dec 31, 8pm (Europe/Paris)" },
+    ]);
+    for (const line of CLAUDE_USAGE.split("\n").slice(2, 5)) expect(text).toContain(line);
+    for (const data of ["contributing", "1239", "42%"]) expect(text).not.toContain(data);
   });
 
   it.each([
@@ -107,7 +133,7 @@ describe("Claude quota", () => {
   });
 
   it.each([
-    [`printf '%s\\n' '{"subtype":"success","result":"25% used"}'`, "25% used"],
+    [`printf '%s\\n' '{"subtype":"success","result":"Current session: 25% used"}'`, 25],
     ["printf fixture-secret >&2\nexit 2", undefined],
     ["head -c 1048577 /dev/zero", undefined],
   ])(
@@ -116,7 +142,8 @@ describe("Claude quota", () => {
       const root = makeRoot();
       writeFileSync(join(root, "claude"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
       const result = createQuotaReader()("claude", { cwd: root, env: fixtureEnv(root) });
-      if (expected === "25% used") await expect(result).resolves.toContain(expected);
+      if (expected !== undefined)
+        await expect(result).resolves.toMatchObject({ limits: [{ usedPercent: expected }] });
       else {
         await expect(result).rejects.toThrow(Error);
         await expect(result).rejects.not.toThrow("fixture-secret");
@@ -152,7 +179,9 @@ describe("Codex quota process", () => {
     const server = nodeProcessAdapter(
       protocolScript.replace("RESPONSE", JSON.stringify(validResponse)),
     );
-    await expect(createQuotaReader(server.adapter)("codex", context)).resolves.toMatch(/\b15\b/);
+    await expect(createQuotaReader(server.adapter)("codex", context)).resolves.toMatchObject({
+      limits: [{ usedPercent: 15 }],
+    });
     expect(server.request).toEqual({ file: "codex", args: ["app-server"], options: context });
     expect(server.closed).toBe(true);
     expect(server.child?.stdin.writableEnded).toBe(true);
@@ -190,7 +219,9 @@ describe("Codex quota process", () => {
         protocolScript.replace("RESPONSE", JSON.stringify(validResponse)) +
         "\nsetInterval(() => {}, 1000);",
     );
-    await expect(createQuotaReader(server.adapter)("codex", context)).resolves.toMatch(/\b15\b/);
+    await expect(createQuotaReader(server.adapter)("codex", context)).resolves.toMatchObject({
+      limits: [{ usedPercent: 15 }],
+    });
     expect(server.closed).toBe(true);
     expect(server.child?.signalCode).toBe("SIGKILL");
   });
@@ -224,8 +255,8 @@ describe("Codex quota buckets", () => {
           },
         },
         (timestamp) => `time-${timestamp}`,
-      ),
-    ).toContain("time-100");
+      ).limits,
+    ).toEqual([{ label: "1 week", usedPercent: 7, resets: "time-100" }]);
   });
 
   it.each([undefined, null, "codex"])(
@@ -274,15 +305,14 @@ describe("Codex quota buckets", () => {
   });
 
   it("labels a duration-less window by its slot when an earlier window is discarded", () => {
-    const output = formatCodexQuota({
+    const { limits } = formatCodexQuota({
       rateLimits: { primary: { usedPercent: 101 }, secondary: { usedPercent: 5 } },
     });
-    expect(output).toContain("Secondary window: 5% used");
-    expect(output).not.toContain("Primary window");
+    expect(limits).toEqual([{ label: "Secondary window", usedPercent: 5 }]);
   });
 
   it("retains null/absent duration and reset, accepts the full valid percentage range", () => {
-    const output = formatCodexQuota(
+    const { text, limits } = formatCodexQuota(
       {
         rateLimits: {
           primary: { usedPercent: 0, windowDurationMins: null, resetsAt: null },
@@ -291,9 +321,12 @@ describe("Codex quota buckets", () => {
       },
       (timestamp) => `time-${timestamp}`,
     );
-    expect(output).toMatch(/\b0\b/);
-    expect(output).toMatch(/\b100\b/);
-    expect(output).toContain("time-0");
+    expect(limits).toEqual([
+      { label: "Primary window", usedPercent: 0 },
+      { label: "Secondary window", usedPercent: 100, resets: "time-0" },
+    ]);
+    expect(text).toMatch(/\b0%/);
+    expect(text).toMatch(/\b100%.*time-0$/m);
   });
 
   it("accepts valid Date timestamp boundaries without throwing from Intl", () => {
@@ -325,7 +358,9 @@ describe("Antigravity quota", () => {
       },
     });
     const env = { KEEP: "yes" };
-    await expect(reader("agy", { cwd: "/project", env })).resolves.toContain("Model group A");
+    await expect(reader("agy", { cwd: "/project", env })).resolves.toMatchObject({
+      limits: [{ label: "Model group A, 1 week" }, { label: "Model group A, 5 hours" }],
+    });
     expect(execute).toHaveBeenCalledWith(
       "agy",
       ["-p", "/usage", "--output-format", "json"],
@@ -334,7 +369,7 @@ describe("Antigravity quota", () => {
   });
 
   it("reports each valid bucket's used percentage, window and reset, per group", () => {
-    const output = formatAgyQuota(
+    const { text: output, limits } = formatAgyQuota(
       JSON.stringify(
         agyUsage(groupA(), {
           name: "Model group B",
@@ -353,6 +388,11 @@ describe("Antigravity quota", () => {
     expect(output).toMatch(/^.*1 week: 25% used\b/m);
     expect(output).not.toMatch(/25% used.*time-/);
     expect(output).not.toContain("daily");
+    expect(limits).toEqual([
+      { label: "Model group A, 1 week", usedPercent: 0, resets: `time-${WEEKLY_RESET}` },
+      { label: "Model group A, 5 hours", usedPercent: 1, resets: `time-${FIVE_HOUR_RESET}` },
+      { label: "Model group B, 1 week", usedPercent: 25 },
+    ]);
   });
 
   it.each([
@@ -380,7 +420,7 @@ describe("Grok Build quota", () => {
       }),
     );
     const env = { GROK_HOME: "/grok-quota" };
-    const output = await reader("grok", { cwd: "/project", env });
+    const { text, limits } = await reader("grok", { cwd: "/project", env });
     expect(execute).toHaveBeenCalledExactlyOnceWith("grok", ["usage", "--json"], {
       cwd: "/project",
       env,
@@ -391,12 +431,15 @@ describe("Grok Build quota", () => {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(Date.UTC(2026, 11, 17, 15, 26, 15));
-    for (const data of ["Plus", "weekly", "5.375%", localReset]) expect(output).toContain(data);
+    for (const data of ["Plus", "weekly", "5.375%", localReset]) expect(text).toContain(data);
+    expect(limits).toEqual([{ label: "weekly", usedPercent: 5.375, resets: localReset }]);
   });
 
   it("accepts zero usage", async () => {
     const { reader } = grokQuota('{"status":"ok","usedPercent":0}');
-    await expect(reader("grok", context)).resolves.toMatch(/\b0%/);
+    await expect(reader("grok", context)).resolves.toMatchObject({
+      limits: [{ label: "Usage", usedPercent: 0 }],
+    });
   });
 
   it.each([

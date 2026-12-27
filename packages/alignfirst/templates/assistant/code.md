@@ -15,10 +15,10 @@ Coding runs can last several hours: always run `{{CMD}} code` as a background ta
 Each report moves to its run's completion. Runs in different worktrees can overlap, and one turn can launch several. The agent's completed turn does not complete the whole request.
 
 One protocol run at a time per worktree and per ticket: protocol runs share the working tree and the ticket's work files. Finish or cancel the current protocol run before launching or resuming another. A plain message (an answer, a question) goes to a session whose run has ended.
-{{#quotaCheck}}
+{{#awareness}}
 
 Before each protocol run, read the quota left on each profile with `{{CMD}} code quota`.
-{{/quotaCheck}}
+{{/awareness}}
 
 A `Session file:` path can be relative to the run's worktree. Retain the worktree with the path: `{{CMD}} code status` runs from it, and a relative path resolves from it.
 

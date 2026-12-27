@@ -19,7 +19,7 @@ import { resolveModels } from "../../code/models.js";
 import { readConfigReport } from "../../commands/config.js";
 import type { CommandContext } from "../../context.js";
 import { PROTOCOLS } from "../../protocols.js";
-import { assertSettingValid, assistantSettingsOf, requireProjectRoot } from "../../settings.js";
+import { assistantSettingsOf, awarenessOf, requireProjectRoot } from "../../settings.js";
 import { renderCodeGuide } from "./code-guide.js";
 import { renderGlobalInstructions } from "./global-instructions.js";
 import {
@@ -50,8 +50,9 @@ interface GuideArgs {
   help: boolean;
 }
 
-// The settings are read only by the renders that need them: the entry guide, for the assistant's
-// profile, `code`, and those that name the projects root.
+// Every render reads the setting `awareness`. Only the renders that need them read the `code` and
+// `project` settings: the entry guide, for the assistant's profile, `code`, and those that name the
+// projects root.
 export function runAssistantGuide(ctx: CommandContext, args: string[]): number {
   const guideArgs = parseGuideArgs(args);
   if (guideArgs.help) {
@@ -135,6 +136,7 @@ function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: Command
     platform,
     surface: channel,
     harness: harness === "openclaw" ? undefined : harness,
+    awareness: awarenessOf(ctx),
     ...sessionFactsOf(ctx.env, platform),
   };
   if (topic === "project") return renderGuideTemplate("project.md", active, ctx.form);
@@ -188,14 +190,13 @@ function withCodeSurface(active: ActiveBlocks): ActiveBlocks {
 
 function renderCodeTopic(active: ActiveBlocks, ctx: CommandContext, profile?: string): string {
   const settings = assistantSettingsOf(ctx);
-  assertSettingValid(settings, "code.quotaCheck");
   const report = readConfigReport(ctx);
   const code = resolveCodeConfig(settings, ctx.env, {
     project: report.assistant,
     explicit: profile,
   });
   return renderCodeGuide({
-    active: { ...active, quotaCheck: settings.code.quotaCheck === true },
+    active,
     form: ctx.form,
     harness: code.harness,
     models: resolveModels(code),

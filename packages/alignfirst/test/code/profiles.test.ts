@@ -242,7 +242,7 @@ describe("independent quota configuration", () => {
         },
       },
     });
-    const reader = vi.fn(async () => "Codex quota\n5 hours: 15% used");
+    const reader = vi.fn(async () => ({ text: "Codex quota\n5 hours: 15% used", limits: [] }));
     const result = await launch(["quota"], undefined, reader);
     expect(result.code, result.stderr).toBe(0);
     expect(reader).toHaveBeenCalledWith("codex", {
@@ -263,7 +263,7 @@ describe("independent quota configuration", () => {
     async (quota) => {
       makeLaunchFixture();
       settings({ profiles: { a: { harness: "pi", quota } } });
-      const reader = vi.fn(async () => "must not run");
+      const reader = vi.fn(async () => ({ text: "must not run", limits: [] }));
       const result = await launch(["quota", "--profile", "a"], undefined, reader);
       expect(result.code).toBe(1);
       expect(reader).not.toHaveBeenCalled();
@@ -274,7 +274,7 @@ describe("independent quota configuration", () => {
   it("reads every profile in its own store, whatever the project selects", async () => {
     makeLaunchFixture();
     projectProfile = "a";
-    const reader = vi.fn<QuotaReader>(async () => "limits");
+    const reader = vi.fn<QuotaReader>(async () => ({ text: "limits", limits: [] }));
     expect((await launch(["quota"], undefined, reader)).code).toBe(0);
     const stores = reader.mock.calls.map(([, context]) => context.env.CLAUDE_CONFIG_DIR);
     expect(stores.toSorted()).toEqual([nativeA, nativeB].toSorted());

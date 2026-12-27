@@ -4,6 +4,7 @@ import { runCode } from "../code/code-cli.js";
 import { runAssistantContext } from "../commands/assistant-context.js";
 import type { CommandContext } from "../context.js";
 import { queueAssistantRun } from "../dispatcher/queue.js";
+import { runAssistantAwareness } from "./awareness.js";
 import { runAssistantGuide } from "./guide/guide-cli.js";
 import { HARNESSES } from "./harness.js";
 import {
@@ -16,7 +17,7 @@ import { runAssistantTree } from "./tree.js";
 export function runAssistant(ctx: CommandContext, args: string[]): number | Promise<number> {
   const [command, ...rest] = args;
   try {
-    if (["new", "resume", "status", "tree"].includes(command) && isHelpRequest(rest)) {
+    if (["new", "resume", "status", "tree", "awareness"].includes(command) && isHelpRequest(rest)) {
       ctx.stdout.write(assistantUsage(ctx));
       return 0;
     }
@@ -33,6 +34,8 @@ export function runAssistant(ctx: CommandContext, args: string[]): number | Prom
         return runCode(ctx, args, "assistant");
       case "tree":
         return runAssistantTree(ctx, rest);
+      case "awareness":
+        return runAssistantAwareness(ctx, rest);
       case "--help":
       case "-h":
         ctx.stdout.write(assistantUsage(ctx));
@@ -60,6 +63,7 @@ function assistantUsage(ctx: CommandContext): string {
   ${ctx.form} assistant status (<session-file> | --ticket <id> | --no-ticket | --meta <key>)
       [--result]
   ${ctx.form} assistant tree [--all] [--json]
+  ${ctx.form} assistant awareness
 
 guide prints the AlignFirst Assistant's entry guide, or the guide of a topic. context prints the
 conventions, the settings and the assistant instructions of the project in the working directory.
@@ -73,6 +77,11 @@ assistant ends: launch them in the harness's background facility, with --quiet a
 with their agents, watches and approximate memory; --all shows those of every session of the
 machine. The tree counts what the CLI launched: a harness's native subagents and background
 commands are invisible to it.
+
+awareness prints one line for each account limit that has reached 60% of its usage and one for each
+quota that cannot be read, from the readings of \`${ctx.form} code quota\`. It prints nothing when
+there is neither. A coding agent launched by \`${ctx.form} code\` runs
+\`${ctx.form} message check\` instead.
 
 Run options (new, resume), with their meaning in \`${ctx.form} code\`: --profile <name>,
 --model <model>, --effort <level>, --quiet, --meta "...".

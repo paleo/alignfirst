@@ -57,7 +57,7 @@ import {
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
 import type { CodeConfig } from "../../src/code/code-config.js";
-import type { QuotaReader } from "../../src/code/quota.js";
+import type { QuotaReader, QuotaReport } from "../../src/code/quota.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
 import { listActivity } from "../../src/activity.js";
 import { storePath } from "../../src/store/database.js";
@@ -567,6 +567,10 @@ describe("quota", () => {
     return { code, stdout: stdout.text() };
   }
 
+  function report(text: string): QuotaReport {
+    return { text, limits: [] };
+  }
+
   function ageReadings(home: string, minutes: number): void {
     const database = new DatabaseSync(storePath(home));
     try {
@@ -583,7 +587,7 @@ describe("quota", () => {
     const modelResolver = vi.fn(async () => {
       throw new Error("quota must not discover models");
     });
-    const quotaReader = vi.fn(async () => "Claude Code quota\n\nCurrent session: 25% used");
+    const quotaReader = vi.fn(async () => report("Claude Code quota\n\nCurrent session: 25% used"));
     const cwd = makeTempDir();
 
     expect(
@@ -607,8 +611,8 @@ describe("quota", () => {
 
   it("reads again after 15 minutes or on --refresh, and prints the stored reading before", async () => {
     const home = makeHome({ code: { harness: "claude" } });
-    const reader = vi.fn<QuotaReader>().mockResolvedValue("reading 3");
-    reader.mockResolvedValueOnce("reading 1").mockResolvedValueOnce("reading 2");
+    const reader = vi.fn<QuotaReader>().mockResolvedValue(report("reading 3"));
+    reader.mockResolvedValueOnce(report("reading 1")).mockResolvedValueOnce(report("reading 2"));
 
     expect((await runQuota(home, [], reader)).stdout).toContain("reading 1");
     ageReadings(home, 14);
@@ -620,9 +624,23 @@ describe("quota", () => {
     expect((await runQuota(home, ["--refresh"], reader)).stdout).toContain("reading 3");
   });
 
+  it("reads again when an older CLI stored the reading, without its limits", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    const reader = vi.fn<QuotaReader>().mockResolvedValue(report("reading 2"));
+    reader.mockResolvedValueOnce(report("reading 1"));
+    await runQuota(home, [], reader);
+    const database = new DatabaseSync(storePath(home));
+    try {
+      database.exec("UPDATE store SET payload = json_remove(payload, '$.limits')");
+    } finally {
+      database.close();
+    }
+    expect((await runQuota(home, [], reader)).stdout).toContain("reading 2");
+  });
+
   it("reads again when the quota source of the profile changes", async () => {
     const home = makeHome({ code: { harness: "claude" } });
-    const reader: QuotaReader = async (source) => `limits of ${source}`;
+    const reader: QuotaReader = async (source) => report(`limits of ${source}`);
     await runQuota(home, [], reader);
     writeConfig(home, { code: { harness: "claude", quota: { source: "codex" } } });
     expect((await runQuota(home, [], reader)).stdout).toContain("limits of codex");
@@ -630,7 +648,8 @@ describe("quota", () => {
 
   it("reads again under another native directory, which holds another account", async () => {
     const home = makeHome({ code: { harness: "claude" } });
-    const reader: QuotaReader = async (_source, { env }) => `limits of ${env.CLAUDE_CONFIG_DIR}`;
+    const reader: QuotaReader = async (_source, { env }) =>
+      report(`limits of ${env.CLAUDE_CONFIG_DIR}`);
     for (const directory of ["/first", "/second"]) {
       const { stdout } = await runQuota(home, [], reader, { CLAUDE_CONFIG_DIR: directory });
       expect(stdout).toContain(`limits of ${directory}`);
@@ -651,7 +670,7 @@ describe("quota", () => {
   it("reads natively at each call when the store cannot be used", async () => {
     const home = makeHome({ code: { harness: "claude" } });
     writeFileSync(storePath(home), "not a database\n".repeat(200));
-    const reader = vi.fn<QuotaReader>().mockResolvedValue("current limits");
+    const reader = vi.fn<QuotaReader>().mockResolvedValue(report("current limits"));
     for (let call = 0; call < 2; ++call) {
       const { code, stdout } = await runQuota(home, [], reader);
       expect(code).toBe(0);
@@ -673,7 +692,7 @@ describe("quota", () => {
         },
       },
     });
-    const reader = vi.fn<QuotaReader>(async (source) => `limits of ${source}`);
+    const reader = vi.fn<QuotaReader>(async (source) => report(`limits of ${source}`));
     const { code, stdout } = await runQuota(home, [], reader);
     expect(code).toBe(0);
     expect(reader.mock.calls.map(([source]) => source).toSorted()).toEqual(["claude", "grok"]);

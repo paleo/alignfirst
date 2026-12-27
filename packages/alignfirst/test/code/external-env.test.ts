@@ -223,9 +223,9 @@ console.log(JSON.stringify({subtype: "success", result: "Current session: 25% us
         caller,
       );
       if (quota.source === "none") throw new Error("unexpected disabled quota");
-      await expect(reader(quota.source, { cwd: root, env: quota.env })).resolves.toContain(
-        source === "claude" ? "25% used" : "15% used",
-      );
+      await expect(reader(quota.source, { cwd: root, env: quota.env })).resolves.toMatchObject({
+        limits: [{ usedPercent: source === "claude" ? 25 : 15 }],
+      });
     }
   });
 });

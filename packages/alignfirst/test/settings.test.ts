@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
+import { awarenessOf, settingsOf } from "../src/settings.js";
 import { configureGit, git, makeTempDir, runMain, writeSettings } from "./helpers.js";
 
 const dirs: string[] = [];
@@ -47,6 +48,28 @@ describe("an invalid property of settings.json", () => {
     expect(failed.stderr).toContain(path);
     const listed = await runMain(["project", "list", "--root", project], { cwd: project, home });
     expect(listed.code, listed.stderr).toBe(0);
+  });
+});
+
+describe("the setting awareness", () => {
+  it.each([
+    [{ awareness: true }, true],
+    [{ awareness: false }, false],
+    [{}, false],
+  ])("is a root boolean, false by default: %j", (settings, expected) => {
+    const { home } = makeFixture();
+    writeSettings(home, settings);
+    expect(awarenessOf({ home, form: "alignfirst" })).toBe(expected);
+    expect(warnings()).toEqual([]);
+  });
+
+  it("ignores the former key code.quotaCheck, with a warning that names the new key", () => {
+    const { home } = makeFixture();
+    writeSettings(home, { code: { quotaCheck: true } });
+    const ctx = { home, form: "alignfirst" };
+    expect(awarenessOf(ctx)).toBe(false);
+    expect(settingsOf(ctx).code).toEqual({});
+    expect(warnings()).toEqual([expect.stringMatching(/quotaCheck.*awareness/s)]);
   });
 });
 

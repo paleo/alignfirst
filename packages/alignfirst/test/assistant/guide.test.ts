@@ -410,21 +410,21 @@ describe("renderBlocks", () => {
     ]);
   });
 
-  it("keeps the quota check when the setting asks for it, anywhere", () => {
+  it("keeps the awareness block when the setting asks for it, anywhere", () => {
     const text = [
-      "{{#quotaCheck}}",
-      "Quota.",
-      "{{/quotaCheck}}",
+      "{{#awareness}}",
+      "Check.",
+      "{{/awareness}}",
       "{{#codingAgent}}",
-      "{{#quotaCheck}}",
-      "Nested quota.",
-      "{{/quotaCheck}}",
+      "{{#awareness}}",
+      "Nested check.",
+      "{{/awareness}}",
       "{{/codingAgent}}",
     ].join("\n");
     const render = (active: ActiveBlocks) => renderBlocks(text, active, "t.md");
     expect(render({ platform: "codingAgent" })).toBe("");
-    expect(render({ platform: "codingAgent", quotaCheck: true })).toBe("Quota.\nNested quota.");
-    expect(render({ platform: "openclaw", surface: "app", quotaCheck: true })).toBe("Quota.");
+    expect(render({ platform: "codingAgent", awareness: true })).toBe("Check.\nNested check.");
+    expect(render({ platform: "openclaw", surface: "app", awareness: true })).toBe("Check.");
   });
 
   it("keeps exactly one of interactive and nonInteractive, anywhere", () => {

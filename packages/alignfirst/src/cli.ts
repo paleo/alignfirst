@@ -218,6 +218,7 @@ Coding agent:
 Assistant:
   ${ctx.form} assistant guide [--channel <surface>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
+  ${ctx.form} assistant awareness
   ${ctx.form} assistant new | resume | status | tree [<options>]
   ${ctx.form} dispatcher <command> [<options>]
   ${ctx.form} code <command> [<options>]

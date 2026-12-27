@@ -21,7 +21,7 @@ const SURFACE_BLOCKS = {
 // under codingAgent; `interactive` unless `nonInteractive` holds.
 const OC_THREAD = "ocThread";
 const CONVERSATION = "conversation";
-const QUOTA_CHECK = "quotaCheck";
+const AWARENESS = "awareness";
 const SESSION_BLOCKS = ["interactive", "nonInteractive"] as const;
 
 const MARKER = /^\{\{([#/])([A-Za-z]+)\}\}$/;
@@ -44,8 +44,8 @@ export interface ActiveBlocks extends SessionFacts {
   surface?: Surface; // openclaw only
   // codingAgent only. Absent when the harness is unrecognized: every harness block then holds.
   harness?: CodingAgent;
-  // The setting `code.quotaCheck`, for the delegation guide.
-  quotaCheck?: boolean;
+  // The setting `awareness`.
+  awareness?: boolean;
 }
 
 interface OpenBlock {
@@ -59,7 +59,7 @@ type BlockName =
   | CodingAgent
   | typeof OC_THREAD
   | typeof CONVERSATION
-  | typeof QUOTA_CHECK
+  | typeof AWARENESS
   | SessionBlock;
 type PlatformBlock = keyof typeof PLATFORM_BLOCKS;
 type SurfaceBlock = keyof typeof SURFACE_BLOCKS;
@@ -121,7 +121,7 @@ export function renderTemplate(
 // A block is `{{#<name>}}` … `{{/<name>}}`, each marker alone on its line, and names a fact. A
 // platform block sits at the top level. A surface block and `ocThread` never sit inside a
 // `codingAgent` block. A harness block sits inside a `codingAgent` block, never inside another
-// harness block. `conversation`, `quotaCheck`, `interactive` and `nonInteractive` sit anywhere. A
+// harness block. `conversation`, `awareness`, `interactive` and `nonInteractive` sit anywhere. A
 // line is kept when every block around it holds. The runs of empty lines that removed blocks leave
 // collapse to one.
 export function renderBlocks(text: string, active: ActiveBlocks, templateName: string): string {
@@ -148,7 +148,7 @@ export function renderBlocks(text: string, active: ActiveBlocks, templateName: s
 function isActive(name: BlockName, active: ActiveBlocks): boolean {
   if (name === OC_THREAD) return active.surface === "slack" || active.surface === "discord";
   if (name === CONVERSATION) return active.surface === "app" || active.platform === "codingAgent";
-  if (name === QUOTA_CHECK) return active.quotaCheck === true;
+  if (name === AWARENESS) return active.awareness === true;
   if (name === "interactive") return active.nonInteractive !== true;
   if (name === "nonInteractive") return active.nonInteractive === true;
   if (isCodingAgent(name)) return active.harness === undefined || active.harness === name;
@@ -187,7 +187,7 @@ function openBlock(
     }
     return { name, line };
   }
-  if (name === CONVERSATION || name === QUOTA_CHECK || isSessionBlock(name)) return { name, line };
+  if (name === CONVERSATION || name === AWARENESS || isSessionBlock(name)) return { name, line };
   throw blockError(templateName, line, `unknown block "${name}"`);
 }
 
@@ -206,7 +206,7 @@ function isBlockName(name: string): name is BlockName {
     isCodingAgent(name) ||
     name === OC_THREAD ||
     name === CONVERSATION ||
-    name === QUOTA_CHECK ||
+    name === AWARENESS ||
     isSessionBlock(name)
   );
 }
