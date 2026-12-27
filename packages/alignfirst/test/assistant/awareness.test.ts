@@ -1,10 +1,13 @@
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { QuotaReader } from "../../src/code/quota.js";
+import type { QuotaReader, QuotaReport } from "../../src/code/quota.js";
+import { storePath } from "../../src/store/database.js";
 import { makeTempDir, type RunResult, runMain, writeSettings } from "../helpers.js";
+
+const ASSISTANT: NodeJS.ProcessEnv = { ALIGNFIRST_ASSISTANT_ID: "aaaaaaaa" };
 
 const dirs: string[] = [];
 
@@ -75,18 +78,63 @@ describe("assistant awareness", () => {
     expect(linesOf(result)).toEqual([expect.stringContaining("code.profiles.work")]);
     expect(reader).not.toHaveBeenCalled();
   });
+
+  it("prints the messages of the caller after the quota lines", async () => {
+    const home = makeHome({ work: { harness: "claude" } }, { awareness: true });
+    await sendTo("assistant:aaaaaaaa", home);
+    const { code, stdout } = await awareness(home, busyWeek, ASSISTANT);
+    expect(code).toBe(0);
+    expect(stdout).toMatch(/80%.*Message text/s);
+    const again = await awareness(home, busyWeek, ASSISTANT);
+    expect(again.stdout).toContain("80%");
+    expect(again.stdout).not.toContain("Message text");
+  });
+
+  // Its supervisor delivers its messages.
+  it("gives a dispatcher session the quota lines alone", async () => {
+    const home = makeHome({ work: { harness: "claude" } }, { awareness: true });
+    await sendTo("assistant:aaaaaaaa", home);
+    const dispatcher = { ...ASSISTANT, ALIGNFIRST_DISPATCHER: "1" };
+    const result = await awareness(home, busyWeek, dispatcher);
+    expect(result.code, result.stderr).toBe(0);
+    expect(linesOf(result)).toEqual([expect.stringContaining("80%")]);
+    expect((await awareness(home, busyWeek, ASSISTANT)).stdout).toContain("Message text");
+  });
+
+  it("fails after the quota lines when the messages cannot be read", async () => {
+    const home = makeHome({ work: { harness: "claude" } });
+    mkdirSync(storePath(home));
+    const result = await awareness(home, busyWeek, ASSISTANT);
+    expect(result.code).toBe(1);
+    expect(linesOf(result)).toEqual([expect.stringContaining("80%")]);
+  });
 });
 
-function makeHome(profiles: Record<string, object>): string {
+async function busyWeek(): Promise<QuotaReport> {
+  return { text: "", limits: [{ label: "week", usedPercent: 80 }] };
+}
+
+async function sendTo(address: string, home: string): Promise<void> {
+  const args = ["message", "send", "--to", address, "-m", "Message text"];
+  const result = await runMain(args, { cwd: home, home });
+  expect(result.code, result.stderr).toBe(0);
+}
+
+function makeHome(profiles: Record<string, object>, settings: object = {}): string {
   const root = makeTempDir("alignfirst-awareness-");
   dirs.push(root);
   const home = join(root, "home");
-  writeSettings(home, { code: { profiles } });
+  writeSettings(home, { ...settings, code: { profiles } });
   return home;
 }
 
-function awareness(home: string, quotaReader: QuotaReader): Promise<RunResult> {
-  return runMain(["assistant", "awareness"], { cwd: home, home, codeOverrides: { quotaReader } });
+function awareness(
+  home: string,
+  quotaReader: QuotaReader,
+  env: NodeJS.ProcessEnv = {},
+): Promise<RunResult> {
+  const codeOverrides = { quotaReader };
+  return runMain(["assistant", "awareness"], { cwd: home, home, env, codeOverrides });
 }
 
 function linesOf({ stdout }: RunResult): string[] {

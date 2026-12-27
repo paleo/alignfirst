@@ -1,7 +1,6 @@
 import { currentSessionPath } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { formatLocalTimestamp } from "../format.js";
-import { liveLockHolder } from "../pid-lock.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
@@ -27,7 +26,7 @@ import {
   type WaitWithAttempts,
 } from "./dispatcher-store.js";
 import { findSessionLog } from "./session-log.js";
-import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
+import { requireDispatcher, supervisorPid } from "./start-place.js";
 import { describeHold, describeWait, isHeldBack, runTarget, type WaitState } from "./turn-wait.js";
 
 /** The attempts of a wait that the text of the status lists. */
@@ -133,7 +132,7 @@ export async function showStatus(ctx: CommandContext, json: boolean): Promise<vo
 function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherStatus {
   const { id, startPath } = requireDispatcher(ctx, database);
   const session = findLastSession(database, id);
-  const pid = supervisorPid(ctx, id);
+  const pid = supervisorPid(ctx.home, id);
   const waits = listOpenWaits(database, id).flatMap((wait) =>
     pid === undefined ? withoutSupervisor(wait) : wait,
   );
@@ -151,10 +150,6 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
     pendingEvents: listPendingEvents(database, id).map(toEventStatus),
     messages: listDeliveredMessages(database, id).map(toEventStatus),
   };
-}
-
-function supervisorPid(ctx: CommandContext, dispatcherId: string): number | undefined {
-  return liveLockHolder(dispatcherLockPath(ctx.home, dispatcherId))?.pid;
 }
 
 // A supervisor that was killed left its waits as they were. The retries of a turn ended with it.
@@ -325,7 +320,7 @@ export async function sendMessage(ctx: CommandContext, message: string): Promise
     const { id } = requireDispatcher(ctx, database);
     const event = addEvent(database, id, "message", message);
     ctx.stdout.write(`Message ${event} queued for the next turn.\n`);
-    if (supervisorPid(ctx, id) === undefined) {
+    if (supervisorPid(ctx.home, id) === undefined) {
       ctx.stdout.write(
         `No supervisor runs: the message waits for the next \`${ctx.form} dispatcher run\`.\n`,
       );

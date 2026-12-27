@@ -6,6 +6,7 @@ import { platformOf, resolveAssistantHarness } from "../assistant/harness.js";
 import { dispatcherSessionId, resolveCallerIdentity } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { formatDuration, parseDuration } from "../duration.js";
 import { errorMessage } from "../errors.js";
 import { parseCommandArgs } from "../parse-args.js";
 import type { ProfileChoice } from "../settings.js";
@@ -29,8 +30,6 @@ import {
 } from "./watch-store.js";
 
 const GUIDE_TEMPLATE = "watch/guide.md";
-const DURATION_PATTERN = /^([1-9]\d*)(s|m|h)$/;
-const DURATION_UNITS_MS: Readonly<Record<string, number>> = { s: 1_000, m: 60_000, h: 3_600_000 };
 const MIN_INTERVAL_MS = 10_000;
 const DEFAULT_INTERVAL_MS = 60_000;
 // A judged change costs an agent run.
@@ -347,15 +346,6 @@ function parseInterval(value: string | undefined, judged: boolean): number {
   return intervalMs;
 }
 
-function parseDuration(value: string, option: string): number {
-  const match = DURATION_PATTERN.exec(value);
-  if (match === null) {
-    throw new CliError(`Error: ${option} takes a duration such as 30s, 5m or 1h.`);
-  }
-  const [, amount, unit] = match;
-  return Number(amount) * DURATION_UNITS_MS[unit];
-}
-
 // Every watch command resolves its owner here, so that all of them accept the same keys.
 function resolveOwner(ctx: CommandContext, owner: string | undefined): string {
   const key = ownerKey(ctx, owner);
@@ -470,12 +460,6 @@ function describeSource(source: WatchSource): string {
   // Everything after `--` is a filter.
   if (target.type === "issues" && target.filters.length > 0) words.push("--", ...target.filters);
   return words.join(" ");
-}
-
-function formatDuration(ms: number): string {
-  if (ms % DURATION_UNITS_MS.h === 0) return `${ms / DURATION_UNITS_MS.h}h`;
-  if (ms % DURATION_UNITS_MS.m === 0) return `${ms / DURATION_UNITS_MS.m}m`;
-  return `${ms / DURATION_UNITS_MS.s}s`;
 }
 
 function removeCommand(ctx: CommandContext, args: string[]): number {

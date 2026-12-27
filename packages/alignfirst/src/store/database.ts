@@ -103,6 +103,37 @@ const MIGRATIONS: readonly string[] = [
 
   ALTER TABLE dispatcher_run ADD COLUMN resolved_profile TEXT;
   ALTER TABLE dispatcher_run ADD COLUMN resolved_model TEXT;`,
+  `CREATE TABLE discussion (
+    id              INTEGER PRIMARY KEY,
+    opener          TEXT NOT NULL,
+    peer            TEXT NOT NULL,
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_message_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    closed_at       TIMESTAMP,
+    closed_by       TEXT
+  );
+
+  CREATE TABLE message (
+    id             INTEGER PRIMARY KEY,
+    target         TEXT NOT NULL,
+    source         TEXT,
+    source_kind    TEXT NOT NULL,
+    source_project TEXT,
+    source_ticket  TEXT,
+    body           TEXT NOT NULL,
+    reply_to       INTEGER REFERENCES message (id) ON DELETE SET NULL,
+    discussion_id  INTEGER REFERENCES discussion (id),
+    created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at     TIMESTAMP,
+    taken_at       TIMESTAMP,
+    read_at        TIMESTAMP,
+    cancelled_at   TIMESTAMP
+  );
+
+  CREATE INDEX message_target ON message (target, read_at);
+
+  ALTER TABLE dispatcher_event ADD COLUMN message_id INTEGER;
+  ALTER TABLE dispatcher_event ADD COLUMN discussion_id INTEGER;`,
 ];
 const BUSY_TIMEOUT_MS = 5000;
 // The UTC text of SQLite's `CURRENT_TIMESTAMP`.

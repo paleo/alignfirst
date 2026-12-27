@@ -1,0 +1,328 @@
+// The messages and the discussions of the assistant store. An address is a caller identity key.
+// Every date comes from the caller, so the present is `Date.now()` alone.
+import { formatStoreTimestamp, inTransaction } from "../store/database.js";
+import { columnReaders, mapRow, optional, type StoreRow } from "../store/rows.js";
+import type { SqliteDatabase } from "../store/sqlite.js";
+
+/** A discussion closes by itself after this time without a message. */
+export const DISCUSSION_IDLE_MS = 30 * 60_000;
+const RETENTION_MS = 90 * 24 * 3_600_000;
+const SOURCE_KINDS = ["dispatcher", "assistant", "agent", "session", "none"] as const;
+const MESSAGE_COLUMNS =
+  "message.*, EXISTS (SELECT 1 FROM message AS reply WHERE reply.reply_to = message.id) AS answered";
+const messageColumn = columnReaders("message");
+const discussionColumn = columnReaders("discussion");
+
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+
+/** `taken`: a dispatcher turn that received the message runs, or failed. */
+export type MessageState = "cancelled" | "answered" | "read" | "expired" | "taken" | "unread";
+
+export interface MessageRow {
+  id: number;
+  target: string;
+  source: MessageSource;
+  body: string;
+  replyTo: number | undefined;
+  discussionId: number | undefined;
+  createdAt: Date;
+  /** Undefined for a message that does not expire. */
+  expiresAt: Date | undefined;
+  takenAt: Date | undefined;
+  readAt: Date | undefined;
+  cancelledAt: Date | undefined;
+  /** Another message has this one as its `replyTo`. */
+  answered: boolean;
+}
+
+/** What the CLI recorded about the sender, from its environment. */
+export interface MessageSource {
+  kind: SourceKind;
+  /** Undefined for a sender without an address. */
+  address: string | undefined;
+  /** The main worktree of the sender's working directory. */
+  project: string | undefined;
+  ticket: string | undefined;
+}
+
+export interface DiscussionRow {
+  id: number;
+  opener: string;
+  peer: string;
+  createdAt: Date;
+  lastMessageAt: Date;
+  closedAt: Date | undefined;
+  /** Undefined for a discussion that closed by itself. */
+  closedBy: string | undefined;
+}
+
+export interface DiscussionClosure {
+  at: Date;
+  /** The side that closed the discussion; undefined when it closed by itself. */
+  by: string | undefined;
+}
+
+export function messageState(message: MessageRow, now: Date): MessageState {
+  if (message.cancelledAt !== undefined) return "cancelled";
+  if (message.answered) return "answered";
+  if (message.readAt !== undefined) return "read";
+  if (message.takenAt !== undefined) return "taken";
+  if (message.expiresAt !== undefined && message.expiresAt <= now) return "expired";
+  return "unread";
+}
+
+/** How the discussion closed; undefined while it is open. Nothing writes the closure by itself. */
+export function discussionClosure(
+  { closedAt, closedBy, lastMessageAt }: DiscussionRow,
+  now: Date,
+): DiscussionClosure | undefined {
+  if (closedAt !== undefined) return { at: closedAt, by: closedBy };
+  const idleAt = new Date(lastMessageAt.getTime() + DISCUSSION_IDLE_MS);
+  return idleAt < now ? { at: idleAt, by: undefined } : undefined;
+}
+
+/** The side of the discussion that faces `address`; undefined when `address` is no side of it. */
+export function otherSide({ opener, peer }: DiscussionRow, address: string): string | undefined {
+  if (address === opener) return peer;
+  return address === peer ? opener : undefined;
+}
+
+export interface NewMessage {
+  target: string;
+  source: MessageSource;
+  body: string;
+  expiresAt: Date | undefined;
+  link: MessageLink | undefined;
+}
+
+export type MessageLink =
+  /** The message opens a discussion between `opener` and its target. */
+  | { kind: "opening"; opener: string }
+  | { kind: "discussion"; id: number }
+  /** The message also joins the discussion of the one it answers, while that discussion is open. */
+  | { kind: "reply"; to: MessageRow };
+
+export interface StoredMessage {
+  id: number;
+  discussionId: number | undefined;
+}
+
+/** Stores a message, then prunes. Undefined when the discussion of its link is closed. */
+export function insertMessage(
+  database: SqliteDatabase,
+  { target, source, body, expiresAt, link }: NewMessage,
+  now: Date,
+): StoredMessage | undefined {
+  return inTransaction(database, () => {
+    const discussionId = joinDiscussion(database, target, link, now);
+    if (discussionId === undefined && link?.kind === "discussion") return;
+    const { lastInsertRowid: id } = database.run(
+      "INSERT INTO message (target, source, source_kind, source_project, source_ticket, body, " +
+        "reply_to, discussion_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      target,
+      source.address ?? null,
+      source.kind,
+      source.project ?? null,
+      source.ticket ?? null,
+      body,
+      link?.kind === "reply" ? link.to.id : null,
+      discussionId ?? null,
+      formatStoreTimestamp(now),
+      expiresAt === undefined ? null : formatStoreTimestamp(expiresAt),
+    );
+    pruneMessages(database, now);
+    return { id, discussionId };
+  });
+}
+
+/** The discussion that the message belongs to, opened or kept open by it. */
+function joinDiscussion(
+  database: SqliteDatabase,
+  target: string,
+  link: MessageLink | undefined,
+  now: Date,
+): number | undefined {
+  if (link === undefined) return;
+  if (link.kind === "opening") {
+    return database.run(
+      "INSERT INTO discussion (opener, peer, created_at, last_message_at) VALUES (?, ?, ?, ?)",
+      link.opener,
+      target,
+      formatStoreTimestamp(now),
+      formatStoreTimestamp(now),
+    ).lastInsertRowid;
+  }
+  const id = link.kind === "reply" ? link.to.discussionId : link.id;
+  const discussion = id === undefined ? undefined : readDiscussion(database, id);
+  if (discussion === undefined || discussionClosure(discussion, now) !== undefined) return;
+  database.run(
+    "UPDATE discussion SET last_message_at = ? WHERE id = ?",
+    formatStoreTimestamp(now),
+    discussion.id,
+  );
+  return discussion.id;
+}
+
+/**
+ * Deletes the messages read, cancelled or expired for more than 90 days, then the discussions
+ * closed for as long that hold no message. A message to a dispatcher has no expiry, so it stays
+ * until it is read or cancelled.
+ */
+function pruneMessages(database: SqliteDatabase, now: Date): void {
+  const limit = new Date(now.getTime() - RETENTION_MS);
+  const messageLimit = formatStoreTimestamp(limit);
+  database.run(
+    "DELETE FROM message WHERE read_at < ? OR cancelled_at < ? OR expires_at < ?",
+    messageLimit,
+    messageLimit,
+    messageLimit,
+  );
+  database.run(
+    "DELETE FROM discussion WHERE (closed_at < ? OR last_message_at < ?) " +
+      "AND NOT EXISTS (SELECT 1 FROM message WHERE discussion_id = discussion.id)",
+    messageLimit,
+    formatStoreTimestamp(new Date(limit.getTime() - DISCUSSION_IDLE_MS)),
+  );
+}
+
+export interface InboxMessage {
+  message: MessageRow;
+  /** The discussion that the message belongs to. */
+  discussion: DiscussionRow | undefined;
+}
+
+/** Marks the messages that wait for `address` as read, and returns them, oldest first. */
+export function receiveMessages(
+  database: SqliteDatabase,
+  address: string,
+  now: Date,
+): InboxMessage[] {
+  const at = formatStoreTimestamp(now);
+  return inTransaction(database, () =>
+    database
+      .all(
+        "UPDATE message SET read_at = ? WHERE target = ? AND read_at IS NULL " +
+          "AND cancelled_at IS NULL AND (expires_at IS NULL OR expires_at > ?) RETURNING id",
+        at,
+        address,
+        at,
+      )
+      .map((row) => messageColumn.integer(row, "id"))
+      .sort((a, b) => a - b)
+      .flatMap((id) => readInboxMessage(database, id) ?? []),
+  );
+}
+
+function readInboxMessage(database: SqliteDatabase, id: number): InboxMessage | undefined {
+  const message = readMessage(database, id);
+  if (message === undefined) return;
+  const { discussionId } = message;
+  return {
+    message,
+    discussion: discussionId === undefined ? undefined : readDiscussion(database, discussionId),
+  };
+}
+
+export function readMessage(database: SqliteDatabase, id: number): MessageRow | undefined {
+  return mapRow(
+    database.get(`SELECT ${MESSAGE_COLUMNS} FROM message WHERE id = ?`, id),
+    toMessageRow,
+  );
+}
+
+export function readDiscussion(database: SqliteDatabase, id: number): DiscussionRow | undefined {
+  return mapRow(database.get("SELECT * FROM discussion WHERE id = ?", id), toDiscussionRow);
+}
+
+/** Every message, oldest first. */
+export function listMessages(database: SqliteDatabase): MessageRow[] {
+  return database.all(`SELECT ${MESSAGE_COLUMNS} FROM message ORDER BY id`).map(toMessageRow);
+}
+
+/** The messages that `address` sent or received, oldest first. */
+export function listMessagesOf(database: SqliteDatabase, address: string): MessageRow[] {
+  return database
+    .all(
+      `SELECT ${MESSAGE_COLUMNS} FROM message WHERE source = ? OR target = ? ORDER BY id`,
+      address,
+      address,
+    )
+    .map(toMessageRow);
+}
+
+/**
+ * Cancels a message that is neither read, taken nor cancelled. With a `sender`, only a message that
+ * it sent. Returns false when nothing was cancelled.
+ */
+export function cancelMessage(
+  database: SqliteDatabase,
+  id: number,
+  sender: string | undefined,
+  now: Date,
+): boolean {
+  const { changes } = database.run(
+    "UPDATE message SET cancelled_at = ? WHERE id = ? AND (? IS NULL OR source = ?) " +
+      "AND read_at IS NULL AND taken_at IS NULL AND cancelled_at IS NULL",
+    formatStoreTimestamp(now),
+    id,
+    sender ?? null,
+    sender ?? null,
+  );
+  return changes > 0;
+}
+
+/** Closes an open discussion for both sides. Returns false when it is closed already. */
+export function closeDiscussion(
+  database: SqliteDatabase,
+  id: number,
+  side: string,
+  now: Date,
+): boolean {
+  return inTransaction(database, () => {
+    const discussion = readDiscussion(database, id);
+    if (discussion === undefined || discussionClosure(discussion, now) !== undefined) return false;
+    database.run(
+      "UPDATE discussion SET closed_at = ?, closed_by = ? WHERE id = ?",
+      formatStoreTimestamp(now),
+      side,
+      id,
+    );
+    return true;
+  });
+}
+
+function toMessageRow(row: StoreRow): MessageRow {
+  const { text, integer, timestamp, oneOf } = messageColumn;
+  return {
+    id: integer(row, "id"),
+    target: text(row, "target"),
+    source: {
+      kind: oneOf(SOURCE_KINDS)(row, "source_kind"),
+      address: optional(row, "source", text),
+      project: optional(row, "source_project", text),
+      ticket: optional(row, "source_ticket", text),
+    },
+    body: text(row, "body"),
+    replyTo: optional(row, "reply_to", integer),
+    discussionId: optional(row, "discussion_id", integer),
+    createdAt: timestamp(row, "created_at"),
+    expiresAt: optional(row, "expires_at", timestamp),
+    takenAt: optional(row, "taken_at", timestamp),
+    readAt: optional(row, "read_at", timestamp),
+    cancelledAt: optional(row, "cancelled_at", timestamp),
+    answered: integer(row, "answered") === 1,
+  };
+}
+
+function toDiscussionRow(row: StoreRow): DiscussionRow {
+  const { text, integer, timestamp } = discussionColumn;
+  return {
+    id: integer(row, "id"),
+    opener: text(row, "opener"),
+    peer: text(row, "peer"),
+    createdAt: timestamp(row, "created_at"),
+    lastMessageAt: timestamp(row, "last_message_at"),
+    closedAt: optional(row, "closed_at", timestamp),
+    closedBy: optional(row, "closed_by", text),
+  };
+}

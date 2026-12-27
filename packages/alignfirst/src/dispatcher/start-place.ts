@@ -9,6 +9,7 @@ import { dispatcherSessionId } from "../caller-identity.js";
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { findMainWorktree } from "../git.js";
+import { liveLockHolder } from "../pid-lock.js";
 import { resolveProjectConfig } from "../project-config.js";
 import { resolveProjectLayout } from "../project-layout.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
@@ -49,6 +50,11 @@ export function startPlaceSettings(ctx: CommandContext, startPath: string): Disp
       "`dispatcher` section in the `alignfirst.json` of the project where it starts. " +
       `Run \`${ctx.form} setup guide assistant-project\`.`,
   );
+}
+
+/** The pid of the supervisor that runs the dispatcher; undefined when none does. */
+export function supervisorPid(home: string, dispatcherId: string): number | undefined {
+  return liveLockHolder(dispatcherLockPath(home, dispatcherId))?.pid;
 }
 
 /** The path of the supervisor's lock. Its parent directory exists on return. */

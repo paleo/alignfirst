@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
-import { formatStoreTimestamp, inTransaction, parseStoreTimestamp } from "../store/database.js";
+import { formatStoreTimestamp, inTransaction } from "../store/database.js";
+import { columnReaders, mapRow, optional, type StoreRow } from "../store/rows.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 
 /** The outcomes that a report states. */
@@ -14,6 +15,7 @@ const WAIT_END_REASONS = ["passed", "gave_up", "stopped"] as const;
 const ATTEMPT_KINDS = ["probe", "turn", "run"] as const;
 const ATTEMPT_RESULTS = ["passed", "refused", "failed"] as const;
 const RETENTION = "-90 days";
+const { text, integer, timestamp, oneOf } = columnReaders("dispatcher");
 
 // The loop of the last session: the sessions after the previous `done` end. Its parameter is the
 // dispatcher ID, three times.
@@ -129,8 +131,6 @@ export interface AttemptRow {
   attemptedAt: Date;
 }
 
-type StoreRow = Record<string, unknown>;
-
 export function findDispatcher(
   database: SqliteDatabase,
   startPath: string,
@@ -143,6 +143,11 @@ export function findDispatcher(
 
 export function readDispatcher(database: SqliteDatabase, id: string): DispatcherRow | undefined {
   return mapRow(database.get("SELECT * FROM dispatcher WHERE id = ?", id), toDispatcherRow);
+}
+
+/** Every dispatcher of the store, by start place. */
+export function listDispatchers(database: SqliteDatabase): DispatcherRow[] {
+  return database.all("SELECT * FROM dispatcher ORDER BY start_path").map(toDispatcherRow);
 }
 
 /** The dispatcher of a start place, created at its first run. */
@@ -604,10 +609,6 @@ export function pruneDispatchers(
   });
 }
 
-function mapRow<T>(row: StoreRow | undefined, convert: (row: StoreRow) => T): T | undefined {
-  return row === undefined ? undefined : convert(row);
-}
-
 function toDispatcherRow(row: StoreRow): DispatcherRow {
   return { id: text(row, "id"), startPath: text(row, "start_path") };
 }
@@ -682,34 +683,4 @@ function toAttemptRow(row: StoreRow): AttemptRow {
     reason: optional(row, "reason", text),
     attemptedAt: timestamp(row, "attempted_at"),
   };
-}
-
-type ColumnReader<T> = (row: StoreRow, column: string) => T;
-
-function optional<T>(row: StoreRow, column: string, read: ColumnReader<T>): T | undefined {
-  return row[column] === null ? undefined : read(row, column);
-}
-
-function text(row: StoreRow, column: string): string {
-  const value = row[column];
-  return typeof value === "string" ? value : unreadable(row, column);
-}
-
-function integer(row: StoreRow, column: string): number {
-  const value = row[column];
-  return typeof value === "number" ? value : unreadable(row, column);
-}
-
-function timestamp(row: StoreRow, column: string): Date {
-  return parseStoreTimestamp(row[column]) ?? unreadable(row, column);
-}
-
-function oneOf<T extends string>(values: readonly T[]): ColumnReader<T> {
-  return (row, column) => values.find((value) => value === row[column]) ?? unreadable(row, column);
-}
-
-function unreadable(row: StoreRow, column: string): never {
-  throw new Error(
-    `Error: the assistant store holds an unreadable ${column} in the dispatcher row ${row.id}.`,
-  );
 }

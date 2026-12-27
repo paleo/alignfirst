@@ -52,6 +52,8 @@ describe("openStoreDatabase", () => {
           "dispatcher_attempt",
           "feedback",
           "feedback_report",
+          "message",
+          "discussion",
         ]),
       );
     } finally {
