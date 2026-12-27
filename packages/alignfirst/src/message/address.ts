@@ -120,10 +120,16 @@ export function resolveTarget(
 }
 
 function toTarget(database: SqliteDatabase, address: string): MessageTarget {
-  const dispatcher = address.startsWith(ASSISTANT_PREFIX)
-    ? readDispatcher(database, address.slice(ASSISTANT_PREFIX.length))
-    : undefined;
-  return { address, dispatcher };
+  return { address, dispatcher: findDispatcherOf(database, address) };
+}
+
+/** The dispatcher that has this address. */
+export function findDispatcherOf(
+  database: SqliteDatabase,
+  address: string,
+): DispatcherRow | undefined {
+  if (!address.startsWith(ASSISTANT_PREFIX)) return;
+  return readDispatcher(database, address.slice(ASSISTANT_PREFIX.length));
 }
 
 function dispatcherTarget(

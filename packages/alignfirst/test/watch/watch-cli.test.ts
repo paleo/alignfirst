@@ -9,7 +9,7 @@ import { main } from "../../src/cli.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
 import * as watchStore from "../../src/watch/watch-store.js";
 import { listWatches, ownerDirectory, prepareOwnerLock } from "../../src/watch/watch-store.js";
-import { makeTempDir, runMain } from "../helpers.js";
+import { makeTempDir, runMain, writeSettings } from "../helpers.js";
 import { installFakeCli } from "./fake-cli.js";
 
 const PENDING = { watch: "command", type: "changed", summary: "+ y", at: "2026-12-01T10:00:00Z" };
@@ -300,6 +300,91 @@ describe("watch next", () => {
     writeFileSync(join(home, ".alignfirst", "activity"), "not a directory\n");
     const result = await run(["next", "--owner", "o", "--timeout", "1s"]);
     expect(result).toEqual({ code: 0, stdout: "No event.\n", stderr: "" });
+  });
+});
+
+describe("the watches of the inbox", () => {
+  const ALICE = { ALIGNFIRST_ASSISTANT_ID: "aaaaaaaa" };
+  const BOB = { ALIGNFIRST_AGENT_ID: "bbbbbbbb" };
+  const CAROL = { ALIGNFIRST_AGENT_ID: "cccccccc" };
+  const ALICE_ADDRESS = "assistant:aaaaaaaa";
+  const BOB_ADDRESS = "agent:bbbbbbbb";
+
+  beforeEach(() => writeSettings(home, { awareness: true }));
+
+  async function message(env: NodeJS.ProcessEnv, ...args: string[]): Promise<void> {
+    const result = await runMain(["message", ...args], { cwd: base, home, env });
+    expect(result.code, result.stderr).toBe(0);
+  }
+
+  // The first discussion of a store has the ID 1, and so has its first message.
+  function openDiscussion(): Promise<void> {
+    return message(ALICE, "send", "--to", BOB_ADDRESS, "--discuss", "-m", "Hello");
+  }
+
+  async function nextEvents(env: NodeJS.ProcessEnv): Promise<string[][]> {
+    const result = await run(["next", "--json", "--timeout", "1s"], env);
+    expect(result.code, result.stderr).toBe(0);
+    return JSON.parse(result.stdout).map(({ watch, type }: watchStore.WatchEvent) => [watch, type]);
+  }
+
+  it("creates no message watch when the message is already read", async () => {
+    await message(ALICE, "send", "--to", BOB_ADDRESS, "-m", "Hello");
+    await message(BOB, "check");
+    const read = await run(["add", "message", "1"], ALICE);
+    expect(read).toMatchObject({ code: 0, stdout: expect.stringContaining("read") });
+    expect(listWatches(home, ALICE_ADDRESS)).toEqual([]);
+    expect((await run(["add", "message", "1", "--answer"], ALICE)).code).toBe(0);
+    expect(listWatches(home, ALICE_ADDRESS)).toMatchObject([
+      { name: "message-1", source: { kind: "message", id: 1, answer: true }, intervalMs: 10_000 },
+    ]);
+  });
+
+  it("refuses a discussion watch to an owner that is no side, and to a dispatcher", async () => {
+    await openDiscussion();
+    const foreign = await run(["add", "discussion", "1"], CAROL);
+    expect(foreign).toMatchObject({ code: 1, stderr: expect.stringContaining("no side") });
+    const named = await run(["add", "discussion", "1", "--owner", "agent:cccccccc"], BOB);
+    expect(named).toMatchObject({ code: 1, stderr: expect.stringContaining("no side") });
+    const dispatcher = { ...ALICE, ALIGNFIRST_DISPATCHER: "1" };
+    const refused = await run(["add", "discussion", "1"], dispatcher);
+    expect(refused).toMatchObject({ code: 1, stderr: expect.stringContaining("dispatcher") });
+    expect(watchStore.listOwners(home)).toEqual([]);
+  });
+
+  it("reports the messages of the other side, then the closure, and removes itself", async () => {
+    await openDiscussion();
+    await run(["add", "discussion", "1"], BOB);
+    expect(await nextEvents(BOB)).toEqual([["discussion-1", "message"]]);
+    await message(ALICE, "close", "1");
+    expect(await nextEvents(BOB)).toEqual([["discussion-1", "closed"]]);
+    expect(listWatches(home, BOB_ADDRESS)).toEqual([]);
+  });
+
+  it("delivers the event of an ended watch without polling it again", async () => {
+    await openDiscussion();
+    await run(["add", "discussion", "1"], BOB);
+    await message(ALICE, "close", "1");
+    // As a call leaves it when it dies before its output.
+    const closed = { ...PENDING, watch: "discussion-1", type: "closed" };
+    editRecord(BOB_ADDRESS, "discussion-1", (record) => ({
+      ...record,
+      ended: true,
+      pending: [closed],
+    }));
+    expect(await nextEvents(BOB)).toEqual([["discussion-1", "closed"]]);
+    expect(listWatches(home, BOB_ADDRESS)).toEqual([]);
+  });
+
+  it("removes the caller's watch of the discussion that it closes, and no other", async () => {
+    await openDiscussion();
+    await message(ALICE, "send", "--to", "agent:cccccccc", "--discuss", "-m", "Hello");
+    await run(["add", "discussion", "1", "--name", "bob"], ALICE);
+    await run(["add", "discussion", "2"], ALICE);
+    await run(["add", "discussion", "1"], BOB);
+    await message(ALICE, "close", "1");
+    expect(listWatches(home, ALICE_ADDRESS).map(({ name }) => name)).toEqual(["discussion-2"]);
+    expect(listWatches(home, BOB_ADDRESS).map(({ name }) => name)).toEqual(["discussion-1"]);
   });
 });
 

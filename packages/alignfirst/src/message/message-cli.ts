@@ -8,6 +8,7 @@ import { readMessageInput } from "../message-input.js";
 import { parseBareCommandArgs, parseCommandArgs } from "../parse-args.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { withStoreDatabase } from "../store/database.js";
+import { listWatches, removeWatch } from "../watch/watch-store.js";
 import { notASide, requireAddress, requireDiscussion, type TargetOption } from "./address.js";
 import { checkMessages } from "./check-messages.js";
 import {
@@ -112,7 +113,7 @@ text. --all lists every message of the store. The states are:
 
 cancel withdraws a message that is neither read nor taken. A session cancels only the messages it
 sent. A caller without an address cancels any message.
-close ends a discussion of the caller for both sides.
+close ends a discussion of the caller for both sides, and removes the caller's watch of it.
 
 Every caller may run these commands, a coding agent included. The CLI records the sender, its project
 and its ticket from the sender's environment: a clue to who speaks, never a proof.
@@ -333,8 +334,18 @@ async function closeCommand(ctx: CommandContext, args: string[], usage: string):
       throw alreadyClosed(requireDiscussion(database, id), now);
     }
   });
+  removeDiscussionWatches(ctx, side, id);
   ctx.stdout.write(`Discussion ${id} closed.\n`);
   return 0;
+}
+
+// `watch add --name` gives any name.
+function removeDiscussionWatches(ctx: CommandContext, owner: string, discussionId: number): void {
+  for (const { name, source } of listWatches(ctx.home, owner)) {
+    if (source.kind === "discussion" && source.id === discussionId) {
+      removeWatch(ctx.home, owner, name);
+    }
+  }
 }
 
 function alreadyClosed(discussion: DiscussionRow, now: Date): CliError {

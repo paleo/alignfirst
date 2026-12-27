@@ -263,6 +263,14 @@ export function readMessage(database: SqliteDatabase, id: number): MessageRow | 
   );
 }
 
+/** The first message that answers the message `id`. */
+export function readAnswer(database: SqliteDatabase, id: number): MessageRow | undefined {
+  return mapRow(
+    database.get(`SELECT ${MESSAGE_COLUMNS} FROM message WHERE reply_to = ? ORDER BY id`, id),
+    toMessageRow,
+  );
+}
+
 export function readDiscussion(database: SqliteDatabase, id: number): DiscussionRow | undefined {
   return mapRow(database.get("SELECT * FROM discussion WHERE id = ?", id), toDiscussionRow);
 }
@@ -272,6 +280,13 @@ export function listDiscussionsOf(database: SqliteDatabase, address: string): Di
   return database
     .all("SELECT * FROM discussion WHERE opener = ? OR peer = ? ORDER BY id", address, address)
     .map(toDiscussionRow);
+}
+
+/** The messages of a discussion, oldest first. */
+export function listDiscussionMessages(database: SqliteDatabase, id: number): MessageRow[] {
+  return database
+    .all(`SELECT ${MESSAGE_COLUMNS} FROM message WHERE discussion_id = ? ORDER BY id`, id)
+    .map(toMessageRow);
 }
 
 /** Every message, oldest first. */

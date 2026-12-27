@@ -13,13 +13,13 @@ import {
   type EventDraft,
   failureEvents,
   type Reading,
-  type Snapshot,
 } from "./events.js";
 import { judgeChange } from "./judge.js";
 import { readSource } from "./sources/read-source.js";
 import {
   listWatches,
   prepareOwnerLock,
+  removeEndedWatch,
   updateWatch,
   type WatchEvent,
   type WatchRecord,
@@ -147,7 +147,7 @@ export interface PollRound {
 
 /**
  * Polls the watches of an owner once, and leaves the new events in their records. Returns the number
- * of watches.
+ * of watches, with each ended one whose events are not delivered.
  */
 export async function pollWatches(
   ctx: CommandContext,
@@ -156,7 +156,7 @@ export async function pollWatches(
 ): Promise<number> {
   const records = listWatches(ctx.home, owner);
   const now = Date.now();
-  const due = records.filter((record) => all || dueTime(record) <= now);
+  const due = records.filter((record) => !record.ended && (all || dueTime(record) <= now));
   await Promise.all(due.map((record) => pollRecord(ctx, record, signal)));
   return records.length;
 }
@@ -175,19 +175,18 @@ async function pollRecord(
   const polledAt = new Date().toISOString();
   const outcome = await poll(ctx, record, signal);
   if (outcome === undefined) return;
-  const { events, snapshot, failures } = outcome;
+  const { events, snapshot, ended, failures } = outcome;
   updateWatch(ctx.home, {
     ...record,
     snapshot,
+    ended,
     failures,
     polledAt,
     pending: [...record.pending, ...events.map((event) => toEvent(record, event, polledAt))],
   });
 }
 
-interface PollOutcome {
-  events: EventDraft[];
-  snapshot: Snapshot;
+interface PollOutcome extends Comparison {
   failures: number;
 }
 
@@ -198,7 +197,8 @@ async function poll(
   signal: AbortSignal,
 ): Promise<PollOutcome | undefined> {
   try {
-    const context = { env: ctx.env, signal };
+    const { env, home, form } = ctx;
+    const context = { env, home, form, owner: record.owner, signal };
     const reading = await readSource(record.source, record.dir, context, record.snapshot);
     return { ...(await compare(ctx, record, reading, signal)), failures: 0 };
   } catch (error) {
@@ -247,9 +247,10 @@ function printPending(ctx: CommandContext, { owner, json }: NextOptions): Promis
 }
 
 /**
- * Passes the pending events of an owner to `accept`, with the number of its watches, and clears them
- * once it has returned. Returns whether there was any. It reads the records again: a watch removed
- * or replaced during its poll counts as the disk holds it.
+ * Passes the pending events of an owner to `accept`, with the number of its watches that go on. Once
+ * it has returned, clears the events and removes the ended watches. Returns whether there was any
+ * event. It reads the records again: a watch removed or replaced during its poll counts as the disk
+ * holds it.
  */
 export async function takePendingEvents(
   home: string,
@@ -259,9 +260,10 @@ export async function takePendingEvents(
   const records = listWatches(home, owner);
   const events = records.flatMap((record) => record.pending);
   if (events.length === 0) return false;
-  await accept(events, records.length);
+  await accept(events, records.filter((record) => !record.ended).length);
   for (const record of records) {
-    if (record.pending.length > 0) updateWatch(home, { ...record, pending: [] });
+    if (record.ended) removeEndedWatch(home, record);
+    else if (record.pending.length > 0) updateWatch(home, { ...record, pending: [] });
   }
   return true;
 }
@@ -271,6 +273,7 @@ export function formatWatchEvent({ watch, type, summary }: WatchEvent): string {
 }
 
 function formatReminder(ctx: CommandContext, watches: number): string {
+  if (watches === 0) return "No watch remains.\n";
   const remaining = watches === 1 ? "1 watch remains" : `${watches} watches remain`;
   return `${remaining}. Polling resumes with the next \`${ctx.form} watch next\`.\n`;
 }
@@ -305,6 +308,6 @@ function nextWake(records: WatchRecord[], deadline: number | undefined): number 
   return Math.min(
     now + MAX_SLEEP_MS,
     deadline ?? Number.POSITIVE_INFINITY,
-    ...records.map(dueTime),
+    ...records.filter((record) => !record.ended).map(dueTime),
   );
 }

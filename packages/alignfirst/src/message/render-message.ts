@@ -60,17 +60,20 @@ export function describeSource({ kind, address, project, ticket }: MessageSource
   return escapeControlCharacters([sender, ...details].join(", "));
 }
 
-/** A closure as the side that did not cause it reads it. `other` faces that side. */
+/** A closure as the side that faces `other` reads it. */
 export function describeClosure(
   discussionId: number,
   other: string,
   { by }: DiscussionClosure,
 ): string {
-  const cause =
-    by === undefined
-      ? `${DISCUSSION_IDLE_MS / 60_000} minutes have passed without a message`
-      : "that side closed it";
-  return `Discussion ${discussionId} with ${escapeControlCharacters(other)} is closed: ${cause}.`;
+  return `Discussion ${discussionId} with ${escapeControlCharacters(other)} is closed: ${describeCause(by, other)}.`;
+}
+
+function describeCause(by: string | undefined, other: string): string {
+  if (by === undefined) {
+    return `${DISCUSSION_IDLE_MS / 60_000} minutes have passed without a message`;
+  }
+  return by === other ? "that side closed it" : "this side closed it";
 }
 
 export function describeDiscussionWatch(form: string, discussionId: number): string {

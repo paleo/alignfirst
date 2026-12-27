@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   compareReading,
+  type DiscussionReading,
   type EventDraft,
   failureEvents,
   type IssueReading,
@@ -32,6 +33,13 @@ const PR: PullRequestReading = {
 const SETTLED = { passed: 2, failed: 0, pending: 0 };
 // Another comment at the time of the comment of ISSUE.
 const SAME_SECOND = { id: "c9", at: "2026-01-01T10:00:00Z" };
+
+const DISCUSSION: DiscussionReading = {
+  kind: "discussion",
+  unread: [],
+  read: [],
+  checkCommand: "alignfirst message check",
+};
 
 // The events of the last reading, each reading compared with the snapshot of the previous ones.
 function eventsOf(...readings: Reading[]): EventDraft[] {
@@ -207,3 +215,51 @@ describe("event rules", () => {
     expect(failureEvents(failures, "gh exited").map((event) => event.type)).toEqual(types);
   });
 });
+
+describe("readings of the assistant store", () => {
+  it("ends a message watch with the event of its reading", () => {
+    const end = { type: "read", summary: "message 1 was read" };
+    const baseline = compareReading(undefined, { kind: "message" });
+    expect(baseline).toMatchObject({ events: [] });
+    expect(baseline.ended).toBeFalsy();
+    const comparison = compareReading(baseline.snapshot, { kind: "message", end });
+    expect(comparison).toMatchObject({ events: [end], ended: true });
+  });
+
+  it("reports a message of a discussion once, one unread at the baseline included", () => {
+    const first = { ...DISCUSSION, unread: [4] };
+    const both = { ...DISCUSSION, unread: [4, 7] };
+    expect(eventsOf(first, first)).toEqual([messageEvent(4)]);
+    expect(eventsOf(first, first, both)).toEqual([messageEvent(7)]);
+    expect(eventsOf(first, first, both, both)).toEqual([]);
+    // Read between two polls, the messages leave the reading.
+    expect(eventsOf(first, both, DISCUSSION, { ...DISCUSSION, unread: [9] })).toEqual([
+      messageEvent(9),
+    ]);
+  });
+
+  it("reports the reads that follow the baseline, once", () => {
+    const before = { ...DISCUSSION, read: [3] };
+    const after = { ...DISCUSSION, read: [3, 5, 6] };
+    expect(eventsOf(before, before)).toEqual([]);
+    expect(eventsOf(before, after)).toEqual([
+      { type: "read", summary: expect.stringContaining("5") },
+      { type: "read", summary: expect.stringContaining("6") },
+    ]);
+    expect(eventsOf(before, after, after)).toEqual([]);
+  });
+
+  it("ends a discussion watch with the closure, after the last messages", () => {
+    const { snapshot } = compareReading(undefined, DISCUSSION);
+    const closed = { ...DISCUSSION, unread: [4], closed: "closed by the other side" };
+    expect(compareReading(snapshot, closed)).toMatchObject({
+      events: [messageEvent(4), { type: "closed", summary: "closed by the other side" }],
+      ended: true,
+    });
+    expect(compareReading(undefined, closed).ended).toBe(true);
+  });
+});
+
+function messageEvent(id: number): EventDraft {
+  return { type: "message", summary: expect.stringContaining(`message ${id} `) };
+}

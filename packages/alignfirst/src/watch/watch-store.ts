@@ -29,13 +29,16 @@ export interface WatchRecord {
   judgeChoice?: ProfileChoice;
   snapshot: Snapshot;
   pending: WatchEvent[];
+  /** Polled no more: the record is removed once its pending events are delivered. */
+  ended?: boolean;
   // Consecutive failed polls.
   failures: number;
   createdAt: string;
   polledAt: string;
 }
 
-export type WatchSource = GitHubSource | GitLabSource | LinearSource | CommandSource;
+export type WatchSource =
+  GitHubSource | GitLabSource | LinearSource | CommandSource | MessageSource | DiscussionSource;
 
 export interface GitHubSource {
   kind: "github";
@@ -63,6 +66,20 @@ export interface LinearSource {
 export interface CommandSource {
   kind: "command";
   run: string;
+}
+
+export interface MessageSource {
+  kind: "message";
+  id: number;
+  /** Wait for an answer: a read alone reports nothing. */
+  answer: boolean;
+}
+
+export interface DiscussionSource {
+  kind: "discussion";
+  id: number;
+  /** Also report the owner's messages that the other side has read. */
+  reads: boolean;
 }
 
 export type WatchTarget = ItemTarget | ListTarget;
@@ -169,10 +186,18 @@ function serializeRecord(record: WatchRecord): string {
 
 // Writes the record unless it was removed or replaced meanwhile. Returns whether it wrote.
 export function updateWatch(home: string, record: WatchRecord): boolean {
-  const path = recordPath(home, record.owner, record.name);
-  if (readRecord(path)?.id !== record.id) return false;
+  if (!isCurrent(home, record)) return false;
   writeRecord(home, record);
   return true;
+}
+
+/** Removes an ended watch, unless it was removed or replaced meanwhile. */
+export function removeEndedWatch(home: string, record: WatchRecord): void {
+  if (isCurrent(home, record)) removeWatch(home, record.owner, record.name);
+}
+
+function isCurrent(home: string, { id, owner, name }: WatchRecord): boolean {
+  return readRecord(recordPath(home, owner, name))?.id === id;
 }
 
 // Removes the owner's directory with its last record.
