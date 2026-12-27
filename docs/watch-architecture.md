@@ -8,7 +8,7 @@ read_when:
 
 # Watch Architecture
 
-A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. The watches of a dispatcher are polled by [its supervisor](dispatcher-supervisor.md) instead. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
+A watch polls an issue, an issue list, a PR/MR or a shell command through the platform's own CLI. It also polls a message or a discussion in the assistant store. `watch next` blocks until a poll yields events, prints them and exits. A session runs it in its harness's background facility, and wakes on the exit. The watches of a dispatcher are polled by [its supervisor](dispatcher-supervisor.md) instead. `alignfirst watch --help` and `alignfirst watch --guide` are the user reference.
 
 ## Source Structure
 
@@ -21,7 +21,7 @@ Paths are relative to `packages/alignfirst`.
 | `src/watch/watch-store.ts` | The records, and the lock path of `watch next`. |
 | `src/watch/events.ts` | The readings, the snapshots, and their comparison into events. |
 | `src/watch/judge.ts` | The judge of a command watch: its profile, its prompt, its verdict. |
-| `src/watch/sources/` | One file per platform, the dispatch by source kind, and the process runner. |
+| `src/watch/sources/` | One file per platform, the sources of the assistant store (`inbox.ts`), the dispatch by source kind, and the process runner. |
 | `src/code/one-shot.ts` | `runOneShot`: one prompt through the `code` engine, with restricted tools. |
 | `templates/watch/guide.md` | The guide. |
 
@@ -43,6 +43,12 @@ A snapshot holds what the next comparison needs, never the full content of an is
 Any failure of the CLI, of its output or of the judge is a failed poll, which keeps the snapshot.
 
 A platform CLI runs from the directory where `watch add` ran, with the environment of the process that polls. That process may have another active account than the session that added the watch. `--cli` therefore takes a launcher that pins the account or the workspace. The record holds the launcher's name, never a token.
+
+### Messages and Discussions
+
+Two sources read the [inbox](assistant-messages.md) of the assistant store, each with a reading of its own. They run no CLI, so the directory of `watch add` and `--cli` do not concern them.
+
+A comparison may state that its source has nothing more to report (`Comparison.ended`). The record is then polled no more, and it is removed once its events are delivered. A message watch ends with its one event and a discussion watch at the closure, so no session has to remove them. `watch add` adds no watch that would end at its first poll: it prints the state.
 
 ### Threads
 
@@ -101,4 +107,4 @@ The commands and `watch next` write the same records without a shared lock. A wr
 
 ## The Guide
 
-`watch --guide` renders `templates/watch/guide.md` through the block renderer of the assistant guide, with the platform and the harness of the caller. A delegated agent reads it without the delegation guide, so each harness block states its background facility in full.
+`watch --guide` renders `templates/watch/guide.md` through the block renderer of the assistant guide, with the platform and the harness of the caller. A delegated agent reads it without the delegation guide, so each harness block states its background facility in full. A test bounds each render to 6,000 characters (`test/watch/watch-cli.test.ts`).

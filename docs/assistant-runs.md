@@ -18,14 +18,14 @@ The role changes these parts of a run:
 
 | Part | `agent` | `assistant` |
 | --- | --- | --- |
-| Required environment layer | `ALIGNFIRST_DELEGATED_AGENT=1` | `ALIGNFIRST_ASSISTANT_ID=<id>`, and `ALIGNFIRST_DISPATCHER=1` for a turn of the dispatcher supervisor |
+| Required environment layer | `ALIGNFIRST_DELEGATED_AGENT=1` and `ALIGNFIRST_AGENT_ID=<id>` | `ALIGNFIRST_ASSISTANT_ID=<id>`, and `ALIGNFIRST_DISPATCHER=1` for a turn of the dispatcher supervisor |
 | Profile | `--profile`, the project registry selection, the recorded profile, then the assistant's profile and its `defaultAgentProfile` | `--profile`, the recorded profile, then the caller's own profile without its `defaultAgentProfile`, else the built-ins of the caller's harness |
 | Harness | Any | Any but `codex` |
 | Ticket | `--ticket`, inferred from the message, or a side ticket; an optional protocol and catch-up | `--ticket`, or the recorded one; no protocol, no catch-up |
-| Prompt | The project context, then the message | A run context, then the message |
+| Prompt | The project context, then the message. Under the setting `awareness`, a run context names `message check` | A run context, then the message |
 | Session file | `<stamp>.md` | `<stamp>.assistant.md` |
 
-A resume restores the assistant ID from the latest record of the session, so the assistant keeps the watches its ID owns. The supervisor alone gives the dispatcher role, in-process (`SupervisedLaunch`). No argument and no variable of the caller gives it, and `assistant resume` refuses the session of a dispatcher.
+A resume restores the ID of the session, assistant or agent, from its latest record. The session thus keeps its address and the watches its ID owns. The supervisor alone gives the dispatcher role, in-process (`SupervisedLaunch`). No argument and no variable of the caller gives it, and `assistant resume` refuses the session of a dispatcher.
 
 A `codex` profile fails for an assistant: `codex exec` exits when its turn ends, which kills the background runs an assistant depends on. The other harnesses keep the session alive while its background work runs: see [Coding Agents](assistant-coding-sessions.md#coding-agents).
 
@@ -45,17 +45,17 @@ The CLI knows the role of a non-interactive run from its environment. It keeps n
 | Delegated coding agent | Refused | Refused | Refused | `ALIGNFIRST_DELEGATED_AGENT=1` |
 | OpenClaw session | Refused | `run` refused | Served | The `openclaw` harness |
 
+Every caller may run the `message` commands. `message check` is refused to a dispatcher session, and `assistant awareness` to a delegated agent: [How Each Session Reads Its Messages](assistant-messages.md#how-each-session-reads-its-messages) gives the reason.
+
 `main` applies the guards of `src/delegated-agent.ts` before it parses the arguments. A help request passes all of them but `assertNotDelegatedAgent`. The guides each caller gets are in ["Entry guide, playbook, entry topics"](assistant-templates.md#entry-guide-playbook-entry-topics).
 
 ## Caller Identity
 
-`resolveCallerIdentity` (`src/caller-identity.ts`) names the session that calls the CLI: `assistant:<id>` for a non-interactive assistant, else the session ID of the single detected harness. A plain terminal, OpenClaw, or several detected harnesses give no identity. Runs and watches record this key as their `owner`.
-
-A delegated agent gets its own identity from its own harness session, since the session variables are stripped from its environment.
+`resolveCallerIdentity` (`src/caller-identity.ts`) names the session that calls the CLI. It gives `assistant:<id>` for a non-interactive assistant, `agent:<id>` for an agent that `alignfirst code` launched, else the session ID of the single detected harness. A plain terminal, OpenClaw, or several detected harnesses give no identity. Runs and watches record this key as their `owner`, and a message takes it as its [address](assistant-messages.md#addresses).
 
 ## Live Registry
 
-`src/activity.ts` keeps one record per long command running on the machine, under `<home>/.alignfirst/activity/`: the runs of `code` and `assistant`, the dispatcher supervisor and `watch next`. The registry is best-effort, so it never blocks, fails or alters a run. A reader deletes a record whose process is conclusively gone, with the probe that seals stale session files.
+`src/activity.ts` keeps one record per long command running on the machine, under `<home>/.alignfirst/activity/`: the runs of `code` and `assistant`, the dispatcher supervisor and `watch next`. A record of a run carries its assistant ID or its agent ID, where `message send` finds a running session. The registry is best-effort, so it never blocks, fails or alters a run. A reader deletes a record whose process is conclusively gone, with the probe that seals stale session files.
 
 `alignfirst assistant tree` (`src/assistant/tree.ts`) builds, from these records and the stored watches, the tree of the assistants that a caller started. Each assistant hangs under the owner that started it. The tree counts only what the CLI launched: a harness's native subagents and background commands are invisible to it.
 

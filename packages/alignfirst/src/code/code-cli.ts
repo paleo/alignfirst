@@ -22,7 +22,7 @@ import { reserveSideTicket as reserveSideTicketDir } from "../plans/ticket.js";
 import { readPidStartTime } from "../process-probe.js";
 import { resolveProjectConfig } from "../project-config.js";
 import { type ItemName, layoutOf } from "../project-layout.js";
-import { assistantSettingsOf } from "../settings.js";
+import { assistantSettingsOf, awarenessOf } from "../settings.js";
 import { createMemory, type Memory } from "../store/memory.js";
 import { type AssistantLaunch, type CodeConfig, resolveCodeConfig } from "./code-config.js";
 import { type CodingAgent, createAgentAdapter } from "./coding-agent.js";
@@ -1217,6 +1217,7 @@ async function runRecordedSession(run: RecordedRun): Promise<number> {
     report: run.report,
     ticket: run.ticket,
     dispatcher: run.dispatcher,
+    awareness: awarenessOf(ctx),
     cwd: ctx.cwd,
     sessionFilePath,
     executableModel,
@@ -1580,6 +1581,8 @@ export interface RunInput {
   report: ConfigReport;
   ticket: string | undefined;
   dispatcher?: boolean;
+  // The setting `awareness`.
+  awareness: boolean;
   cwd: string;
   sessionFilePath: string;
   executableModel: string | undefined;
@@ -1603,6 +1606,7 @@ export function buildRunConfig(input: RunInput): RunConfig {
       message: args.message,
       newSession: args.resume === undefined,
       dispatcher: input.dispatcher,
+      awareness: input.awareness,
       catchupContent: input.catchupContent,
       contextContent: input.contextContent,
       form: input.form,

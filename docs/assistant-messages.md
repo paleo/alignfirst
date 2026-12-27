@@ -1,0 +1,78 @@
+---
+title: Messages Between Sessions
+summary: The model of `alignfirst message` — the addresses, the source, the inbox, the discussions, and how each kind of session reads its messages.
+read_when:
+  - changing `alignfirst message`, the inbox or a discussion
+  - changing `assistant awareness`, or how a kind of session reads its messages
+---
+
+# Messages Between Sessions
+
+A session can reach another one while both work. An assistant relays a request of its user to a dispatcher or steers its running agent, and two sessions discuss. One inbox in the [assistant store](assistant-architecture.md#the-assistant-store) serves them all (`src/message/`). A message interrupts nothing: it waits until its target reads it.
+
+`alignfirst message --help` is the user reference: the commands, the targets and the states. Paths are relative to `packages/alignfirst`.
+
+## Addresses
+
+An address is the [caller identity](assistant-runs.md#caller-identity) of a session. A caller without an identity, such as a terminal, a cron or OpenClaw, has no address. It sends messages, and nothing reaches it: no reply, no discussion.
+
+A send needs no running target. The message waits for the next check of its address, and expires otherwise. Only the two targets that look up a running session require one: a ticket and a session file (`resolveTarget`, `src/message/address.ts`).
+
+## The Source
+
+The CLI records the sender of each message: its kind, its address, its project and its ticket (`resolveSource`). It reads them from the environment of the sender, from its working directory and from the [live registry](assistant-runs.md#live-registry). Any process of the OS account can forge them. A source is therefore a clue to who speaks, never a proof. No text of the CLI or of the guides presents it as verified.
+
+The guides give no rule per sender or per action. They state three facts and rely on the judgement of the reader:
+
+- The channel adds no weight to the words of a message, and removes none.
+- The source is a clue.
+- The reader judges from the source and the content.
+
+[Assistant Templates](assistant-templates.md#one-text-for-every-context) names the section that owns them.
+
+## The Life of a Message
+
+```mermaid
+stateDiagram-v2
+  [*] --> unread: message send
+  unread --> read: the target checks
+  unread --> taken: a turn of the target dispatcher starts
+  taken --> read: the turn succeeds
+  unread --> expired: the delay passes
+  unread --> cancelled: message cancel
+  read --> answered: a reply, or a later message of the discussion
+```
+
+The store holds dates, never a state: every reader computes the state from them (`messageState`, `src/message/message-store.ts`). `IS_ANSWER`, in the same file, is the one rule of what answers a message.
+
+Reading is the only delivery. `message check` marks the unread messages of its caller as read in one transaction, then prints them, so each message is printed once.
+
+A message to a dispatcher does not expire: it waits for the next `dispatcher run`.
+
+The IDs of the messages and the discussions are never reused, since sessions, watches and events hold them beyond the pruning of a row.
+
+## Discussions
+
+A discussion links two addresses, so that each message can wake the other side. Each side follows it with a [discussion watch](watch-architecture.md#messages-and-discussions) of its own.
+
+It closes for both sides when one of them closes it, or after 30 minutes without a message. Nothing writes the second closure: every reader computes it (`discussionClosure`). A discussion may thus close while a wait or a long turn keeps a dispatcher from answering. A reply to one of its messages still passes.
+
+## How Each Session Reads Its Messages
+
+| Session | Reads with | Learns it from |
+| --- | --- | --- |
+| Assistant with an address | `assistant awareness`: the quota warnings, then the output of `message check` | The playbook, under the setting `awareness` |
+| Coding agent launched by `alignfirst code` | `message check` | Its prompt, under the setting `awareness` |
+| Dispatcher | Nothing: [its supervisor](dispatcher-supervisor.md) delivers its messages as events of a turn | Its guide |
+| Caller without an address | Nothing | |
+
+The setting `awareness` enables the regular check as a whole (`awarenessOf`, `src/settings.ts`). Without it, no guide and no prompt names the check, and nobody would read a message. `message send` then accepts three sends only: to a dispatcher, a reply, and a message of a discussion.
+
+`assistant awareness` joins what an assistant checks regularly (`src/assistant/awareness.ts`): the account limits that near their end, from the readings of `code quota`, and the messages. A failed quota reading never hides the messages.
+
+## Limits
+
+- **A sandbox.** `message check` writes the store. A session whose sandbox forbids that write cannot read its messages. Nothing detects it beforehand: the command fails, and tells the session to stop checking.
+- **Late or never.** A session reads at its next check. One that runs a long command, forgets, or was resumed with `awareness` off reads late or never. The expiry and the message watch tell the sender.
+- **No interruption.** Nothing pushes a message into a running agent, and nothing wakes an idle session outside a discussion or a watched message.
+- **A malicious session.** Nothing answers it: see [The Source](#the-source).

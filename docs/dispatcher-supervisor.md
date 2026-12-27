@@ -8,7 +8,7 @@ read_when:
 
 # Dispatcher Supervisor
 
-A dispatcher spends most of its time waiting for assistants, answers and reviews. `alignfirst dispatcher run` (`src/dispatcher/`) is a foreground process without a model that owns these waits. It gives the dispatcher a **turn**, one run of the engine, only when events are pending.
+A dispatcher spends most of its time waiting for assistants, answers and reviews. `alignfirst dispatcher run` (`src/dispatcher/`) is a foreground process without a model that owns these waits. It gives the dispatcher a **turn**, one run of the engine, only when events are pending or messages wait.
 
 `alignfirst dispatcher --help` gives the arguments. The dispatcher guide (`templates/assistant/playbook/dispatcher.md`) gives the work of a dispatcher. Paths are relative to `packages/alignfirst`.
 
@@ -17,7 +17,7 @@ flowchart TD
   Sup["dispatcher run (supervisor)"] -->|"spawns, message on stdin"| Turn["dispatcher __turn: one run of the engine, dispatcher role"]
   Turn -->|"assistant new / resume: a queued run"| Store[(assistant store)]
   Turn -->|"watch add / remove"| Watches[(watch records)]
-  Send["dispatcher send"] -->|"a message event"| Store
+  Send["message send"] -->|"a message in the inbox"| Store
   Sup -->|"reads the queue and the pending events every second"| Store
   Sup -->|spawns| Run["dispatcher __assistant: one run of the engine, on a ticket"]
   Sup -->|"polls, stores the events"| Watches
@@ -30,6 +30,8 @@ flowchart TD
 **Loop and sessions.** A loop runs from a request to an `Outcome: done`, over one or several dispatcher sessions. The supervisor opens a session as it starts, and each turn resumes it. The next turn opens a fresh one when the context has outgrown `maxContextTokens` or was compacted by the harness. No summary is carried over: the first message of the fresh session names `dispatcher status`, which gives the state and the messages of the loop.
 
 **Events.** The end of an assistant, a watch event and a message are rows of the assistant store, pending until a turn that carried them succeeds. A turn cut short leaves them to the next one, so an event is delivered at least once.
+
+**Inbox.** A message to the dispatcher waits in the [inbox](assistant-messages.md) until a turn starts. Its sender may still cancel it there, for instance while a wait holds the turn. The turn takes it as an event, and marks it read once it has succeeded (`takeInbox`, `dispatcher-store.ts`). `dispatcher send` is a shortcut of `message send`. The closure of a discussion opens no turn: the next turn carries it as an event.
 
 **Last run.** An event may thus come back after the dispatcher acted on it, for instance after it queued a resume. Its guide therefore handles the event of a run only when that run is the last of its ticket. `dispatcher status` gives that run with its number and its queue time. The queue time also bounds the dispatcher's read of the ticket's comments, and the event of a run that ended gives it. The start time would bound it too late: a run may wait in the queue for a slot while its assistant reads nothing. A run that a usage limit returns to the queue keeps its row and its queue time, so the bound still covers its first attempt.
 

@@ -90,7 +90,7 @@ AlignFirst stores the work files of a ticket, such as specifications, plans and 
 
 Autonomous software development. You say what you want; the assistant drives the coding agents and brings you the decisions. See the [product page](https://alignfirst.paroi.tech/assistant) for an overview.
 
-The `assistant`, `code`, `feedback`, `project` and `watch` commands of the CLI serve the assistant: it runs them for you. The assistant store, `~/.alignfirst/assistant.store.sqlite`, keeps the model lists, the quota readings, the feedback and the state of the dispatchers. It needs Node.js 22.13 or later, or Bun.
+The `assistant`, `code`, `feedback`, `message`, `project` and `watch` commands of the CLI serve the assistant: it runs them for you. The assistant store, `~/.alignfirst/assistant.store.sqlite`, keeps the model lists, the quota readings, the feedback, the messages between sessions and the state of the dispatchers. It needs Node.js 22.13 or later, or Bun.
 
 ### In a Coding Agent
 
@@ -135,7 +135,7 @@ In your project, ask your agent:
 Run `alignfirst setup guide`. Help me configure a dispatcher, and explain how I can run it.
 ```
 
-Then, in the project, `alignfirst dispatcher run` starts it, `alignfirst dispatcher status` shows its state, `alignfirst dispatcher logs` prints its log, `alignfirst dispatcher send` gives it a message and `alignfirst dispatcher stop` stops it.
+Then, in the project, `alignfirst dispatcher run` starts it, `alignfirst dispatcher status` shows its state, `alignfirst dispatcher logs` prints its log, `alignfirst dispatcher send` gives it a message and `alignfirst dispatcher stop` stops it. Your assistant can also relay a request to the dispatcher, or discuss with it, through `alignfirst message`.
 
 ## Set up a project (with your agent)
 
@@ -189,19 +189,21 @@ alignfirst doctor
 - `doctor` — Diagnose an AlignFirst setup.
 - `workspace` — Create/adopt, list, inspect, wait for, teardown, remove or prune workspaces. `workspace --guide` describes effective capabilities.
 - `dev` — Prepare declared ports/run files/infrastructure and start, stop or inspect managed services.
-- `watch` — Wait for a change on an issue, an issue list, a PR/MR or the output of a command.
+- `watch` — Wait for a change on an issue, an issue list, a PR/MR, the output of a command, a message or a discussion.
 - `assistant guide` — Print the AlignFirst Assistant's entry guide, or the guide of a topic.
 - `assistant context` — Print the project conventions, the workspace guidance and the project's assistant instructions.
 - `assistant new` — Start a non-interactive assistant: nobody answers during its run, and its final message is its report.
 - `assistant resume` — Continue a non-interactive assistant with a new message.
 - `assistant status` — Read the durable record of an assistant run.
 - `assistant tree` — Show the running assistants that a session started, with their agents, watches and approximate memory.
+- `assistant awareness` — Print the quota warnings and the new messages of the session.
 - `dispatcher run` — Supervise the dispatcher of the project: it hands tickets to assistants and tracks them. A next run continues an interrupted one.
 - `dispatcher stop` — Stop the dispatcher with its assistants.
 - `dispatcher status` — Show the dispatcher's session, tickets, assistants and pending events.
 - `dispatcher send` — Send a message to the dispatcher.
 - `dispatcher stats` — Print the tickets, the turns and the resumes of each dispatcher session.
 - `dispatcher logs` — Show what happened in a dispatcher session.
+- `message` — Send a message to a dispatcher, an assistant or a coding agent, read the messages received (`message check`), and discuss between two sessions.
 - `code` — Start, resume and track the coding-agent sessions the assistant delegates to; report quotas and models.
 - `feedback` — Record what surprised the assistants in AlignFirst, a project's setup or the machine, and list, escalate or dismiss it.
 - `project` — List the host's projects and report their status, issues and ports.

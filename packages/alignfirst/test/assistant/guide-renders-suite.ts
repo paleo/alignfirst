@@ -104,7 +104,9 @@ const CODING_PROFILES = {
   gemini: { harness: "agy" },
   xai: { harness: "grok" },
 };
+// With `awareness`, so that the limits bound the larger renders.
 const SETTINGS = {
+  awareness: true,
   project: { root: "~/projects" },
   code: { fallbackProfile: "work", profiles: CODING_PROFILES },
 };

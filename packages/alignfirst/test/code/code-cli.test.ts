@@ -888,6 +888,7 @@ describe("buildRunConfig", () => {
       code: CODE,
       report: buildReport("/proj", { companion: COMPANION }),
       ticket: undefined,
+      awareness: false,
       cwd: "/proj",
       sessionFilePath: "/proj/.plans/_sessions/s.md",
       executableModel: undefined,
@@ -1107,6 +1108,18 @@ describe("launches", () => {
       ticket: "side-7",
       command: 'alignfirst code new --protocol aad --no-ticket --message "go"',
     });
+  });
+
+  // Without the setting in the prompt of a launch, no agent would ever read its messages.
+  it("tells the agent of a launch to check its messages when awareness is on", async () => {
+    writeSettings(home, {
+      awareness: true,
+      code: { fallbackProfile: "test", profiles: { test: { harness: "claude" } } },
+    });
+    const fake = installFakeClaude(base);
+    const result = await launch(["new", "--message", "go"], { env: { PATH: fake.path } });
+    expect(result.code, result.stderr).toBe(0);
+    expect(fake.received().prompt).toContain("`alignfirst message check`");
   });
 
   it("sends slash-prefixed Grok messages literally on new and resume", async () => {
