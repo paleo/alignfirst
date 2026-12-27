@@ -108,7 +108,8 @@ list prints the caller's address, then the messages that the caller sent or rece
 text. --all lists every message of the store. The states are:
   - unread: no check has printed it;
   - taken: a dispatcher turn that received it runs, or failed;
-  - read, then answered once a --reply-to answers it;
+  - read, then answered. A --reply-to answers its message. In a discussion, a message also answers
+    every message that its sender had received from the other side;
   - expired and cancelled.
 
 cancel withdraws a message that is neither read nor taken. A session cancels only the messages it

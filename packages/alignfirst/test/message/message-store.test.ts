@@ -10,10 +10,12 @@ import {
   type MessageRow,
   messageState,
   type NewMessage,
+  readAnswer,
   readDiscussion,
   readMessage,
   receiveMessages,
   type StoredMessage,
+  takeMessages,
 } from "../../src/message/message-store.js";
 import { openStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
@@ -95,6 +97,53 @@ describe("the state of a message", () => {
     const { id } = send();
     send({ target: SENDER, link: { kind: "reply", to: stored(id) } });
     expect(messageState(stored(id), startPlus(0))).toBe("answered");
+  });
+
+  it("is not answered by a cancelled reply", () => {
+    const { id } = send();
+    const reply = send({ target: SENDER, link: { kind: "reply", to: stored(id) } });
+    cancelMessage(database, reply.id, undefined, startPlus(0));
+    expect(messageState(stored(id), startPlus(0))).toBe("unread");
+  });
+
+  describe("in a discussion", () => {
+    const now = startPlus(10 * MINUTE);
+    const stateOf = (id: number) => messageState(stored(id), now);
+
+    function sendIn(id: number, from: string, at: Date): number {
+      const source = { ...stored(1).source, address: from };
+      const target = from === SENDER ? TARGET : SENDER;
+      return send({ source, target, link: { kind: "discussion", id } }, at).id;
+    }
+
+    it("is answered by the next message of the side that has read it", () => {
+      const id = open();
+      const second = sendIn(id, SENDER, startPlus(MINUTE));
+      receiveMessages(database, TARGET, startPlus(2 * MINUTE));
+      const unread = sendIn(id, SENDER, startPlus(3 * MINUTE));
+      expect([1, second, unread].map(stateOf)).toEqual(["read", "read", "unread"]);
+
+      const answer = sendIn(id, TARGET, startPlus(4 * MINUTE));
+
+      expect([1, second, unread].map(stateOf)).toEqual(["answered", "answered", "unread"]);
+      expect(readAnswer(database, 1)?.id).toBe(answer);
+    });
+
+    it("is not answered by a message sent before the read, nor by its own sender", () => {
+      const id = open();
+      sendIn(id, TARGET, startPlus(MINUTE));
+      receiveMessages(database, TARGET, startPlus(2 * MINUTE));
+      sendIn(id, SENDER, startPlus(3 * MINUTE));
+      expect(stateOf(1)).toBe("read");
+    });
+
+    // It answers during the turn that took the message, whose success alone marks it read.
+    it("is answered by a dispatcher during its turn", () => {
+      const id = open();
+      takeMessages(database, TARGET, startPlus(MINUTE));
+      sendIn(id, TARGET, startPlus(2 * MINUTE));
+      expect(stateOf(1)).toBe("answered");
+    });
   });
 });
 
@@ -197,5 +246,14 @@ describe("the pruning of a send", () => {
     send({}, startPlus(91 * DAY));
     expect(readDiscussion(database, emptied)).toBeUndefined();
     expect(readDiscussion(database, holding)).toBeDefined();
+  });
+
+  // Sessions, watches and events hold the ID of a pruned discussion.
+  it("frees no discussion ID", () => {
+    const pruned = open();
+    receiveMessages(database, TARGET, startPlus(0));
+    send({}, startPlus(91 * DAY));
+    expect(readDiscussion(database, pruned)).toBeUndefined();
+    expect(open(startPlus(91 * DAY))).toBeGreaterThan(pruned);
   });
 });

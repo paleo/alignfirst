@@ -8,8 +8,15 @@ import type { SqliteDatabase } from "../store/sqlite.js";
 export const DISCUSSION_IDLE_MS = 30 * 60_000;
 const RETENTION_MS = 90 * 24 * 3_600_000;
 const SOURCE_KINDS = ["dispatcher", "assistant", "agent", "session", "none"] as const;
-const MESSAGE_COLUMNS =
-  "message.*, EXISTS (SELECT 1 FROM message AS reply WHERE reply.reply_to = message.id) AS answered";
+// Holds when the row `answer` answers the row `message`: it names it, or it is a later message of the
+// other side of the discussion, sent once that side had received `message`. A dispatcher answers
+// during the turn that took it, before the read.
+const IS_ANSWER =
+  "answer.cancelled_at IS NULL AND (answer.reply_to = message.id OR (" +
+  "answer.discussion_id = message.discussion_id AND answer.source = message.target " +
+  "AND answer.id > message.id " +
+  "AND answer.created_at >= COALESCE(message.taken_at, message.read_at)))";
+const MESSAGE_COLUMNS = `message.*, EXISTS (SELECT 1 FROM message AS answer WHERE ${IS_ANSWER}) AS answered`;
 // The parameter is the address. A dispatcher reads its messages in two steps, taken then read.
 const WAITING = "target = ? AND read_at IS NULL AND taken_at IS NULL AND cancelled_at IS NULL";
 const messageColumn = columnReaders("message");
@@ -33,7 +40,7 @@ export interface MessageRow {
   takenAt: Date | undefined;
   readAt: Date | undefined;
   cancelledAt: Date | undefined;
-  /** Another message has this one as its `replyTo`. */
+  /** Another message answers this one: a reply, or a later message of the discussion. */
   answered: boolean;
 }
 
@@ -266,7 +273,12 @@ export function readMessage(database: SqliteDatabase, id: number): MessageRow | 
 /** The first message that answers the message `id`. */
 export function readAnswer(database: SqliteDatabase, id: number): MessageRow | undefined {
   return mapRow(
-    database.get(`SELECT ${MESSAGE_COLUMNS} FROM message WHERE reply_to = ? ORDER BY id`, id),
+    database.get(
+      `SELECT ${MESSAGE_COLUMNS} FROM message WHERE message.id = (` +
+        "SELECT answer.id FROM message AS answer JOIN message ON message.id = ? " +
+        `WHERE ${IS_ANSWER} ORDER BY answer.id LIMIT 1)`,
+      id,
+    ),
     toMessageRow,
   );
 }

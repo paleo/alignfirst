@@ -155,11 +155,12 @@ export function settingsOf(ctx: SettingsContext): Settings {
   return ctx.settings;
 }
 
-/** The setting `awareness`: the regular check of assistants and agents is enabled. */
+/**
+ * The setting `awareness`: the regular check of assistants and agents is enabled. An invalid value,
+ * of which the load has warned, counts as `false`: a guide renders without the check.
+ */
 export function awarenessOf(ctx: SettingsContext): boolean {
-  const settings = settingsOf(ctx);
-  assertSettingValid(settings, "awareness");
-  return settings.awareness === true;
+  return settingsOf(ctx).awareness === true;
 }
 
 /** The `code` and `project` settings of the assistant commands; warns when they come from the old file. */

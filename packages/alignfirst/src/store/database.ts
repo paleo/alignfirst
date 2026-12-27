@@ -103,8 +103,9 @@ const MIGRATIONS: readonly string[] = [
 
   ALTER TABLE dispatcher_run ADD COLUMN resolved_profile TEXT;
   ALTER TABLE dispatcher_run ADD COLUMN resolved_model TEXT;`,
+  // `AUTOINCREMENT`: sessions, watches and events hold these IDs after the rows are pruned.
   `CREATE TABLE discussion (
-    id              INTEGER PRIMARY KEY,
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
     opener          TEXT NOT NULL,
     peer            TEXT NOT NULL,
     created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -114,7 +115,7 @@ const MIGRATIONS: readonly string[] = [
   );
 
   CREATE TABLE message (
-    id             INTEGER PRIMARY KEY,
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
     target         TEXT NOT NULL,
     source         TEXT,
     source_kind    TEXT NOT NULL,
