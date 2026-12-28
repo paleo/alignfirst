@@ -228,7 +228,9 @@ describe("assistant context command", () => {
     const none = await instructionsOf({ review: { when: [] } });
     const onCriteria = await instructionsOf({ review: { when: ["Billing."] } });
     expect(await instructionsOf({})).toBe(always);
-    expect(new Set([always, none, onCriteria]).size).toBe(3);
+    expect(always).toContain("Every finished");
+    expect(none).toContain("No finished");
+    expect(onCriteria).toContain("review criterion");
   });
 
   it("gives the dispatcher the approvals of a review, if any", async () => {
