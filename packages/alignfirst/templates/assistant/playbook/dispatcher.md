@@ -36,7 +36,7 @@ On the board, **the user** is the team that decides on the work, of one person o
 
 The `# Tracker` section of the same output, if any, gives the launcher of the tracker's CLI, the place of the tickets, the names of the statuses To do, Spec if any, In progress and review, and the assignee lines. Without them, use the platform's own CLI and the closest statuses. Read and change the PR/MRs with the forge's CLI.
 
-Your account is the one that the tracker's CLI acts as. Your assistants, other sessions or its owner use it too: a reaction or a change that you did not make is normal. The status of a ticket tells whose turn it is, whatever its assignee: a ticket in review may be assigned to your account while a person reviews it.
+Your account is the one that the tracker's or forge's CLI uses. Your assistants, other sessions or its owner use it too: a reaction or a change that you did not make is normal. The status of a ticket tells whose turn it is, whatever its assignee: a ticket in review may be assigned to you while a person reviews it.
 
 ## The scope
 

@@ -164,7 +164,7 @@
           "minimum": 1
         },
         "autoMerge": {
-          "description": "True lets the dispatcher merge a finished pull or merge request that raises no orange flag, such as a new dependency or a schema change. Default: false, which sends every finished pull or merge request to human review.",
+          "description": "True lets the dispatcher merge a finished pull or merge request that raises no orange flag, such as a new dependency or a schema change. One that went to human review is merged on request only. Default: false, which sends every finished pull or merge request to human review.",
           "type": "boolean"
         },
         "ownAccount": {
