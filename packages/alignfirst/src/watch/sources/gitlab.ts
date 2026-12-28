@@ -42,6 +42,10 @@ const THREADS_TIMEOUT_MS = 5_000;
 const UNSETTLED_MERGE_STATUSES = ["checking", "unchecked", "preparing"];
 const PASSED_JOB_STATUSES = ["success", "skipped", "manual"];
 const FAILED_JOB_STATUSES = ["failed", "canceled"];
+// Such a pipeline ran nothing, or waits for a manual job and may hide a failure.
+const INCONCLUSIVE_PIPELINE_STATUSES = ["skipped", "manual"];
+// How `glab api` ends the error of a project or a pipeline that the account may not read.
+const REFUSED_CALL = /\(HTTP 40[34]\)/;
 const REVIEW_VERDICTS = ["requested_changes", "reviewed"];
 
 const positiveInteger = integerBetween(1, Number.MAX_SAFE_INTEGER);
@@ -192,12 +196,20 @@ async function readNotes(api: ApiTarget, path: string): Promise<Comment[]> {
 }
 
 interface GlMergeRequest {
+  project_id: number;
   state: string;
   draft: boolean;
   sha: string;
   has_conflicts: boolean;
   detailed_merge_status?: string;
-  head_pipeline: { id: number; status: string } | null;
+  head_pipeline: GlPipeline | null;
+}
+
+interface GlPipeline {
+  id: number;
+  // The fork, when the pipeline runs there.
+  project_id: number;
+  status: string;
 }
 
 interface GlApprovals {
@@ -222,12 +234,18 @@ async function readMergeRequest(target: ItemTarget, api: ApiTarget): Promise<Pul
       path,
       object<GlMergeRequest>(
         {
+          project_id: positiveInteger,
           state: string,
           draft: boolean,
           sha: string,
           has_conflicts: boolean,
           detailed_merge_status: optional(string),
-          head_pipeline: nullable(object({ id: positiveInteger, status: string }, ignoreOtherKeys)),
+          head_pipeline: nullable(
+            object<GlPipeline>(
+              { id: positiveInteger, project_id: positiveInteger, status: string },
+              ignoreOtherKeys,
+            ),
+          ),
         },
         ignoreOtherKeys,
       ),
@@ -254,7 +272,7 @@ async function readMergeRequest(target: ItemTarget, api: ApiTarget): Promise<Pul
     conflict: UNSETTLED_MERGE_STATUSES.includes(mr.detailed_merge_status ?? "")
       ? undefined
       : mr.has_conflicts,
-    checks: await readChecks(api, mr.head_pipeline?.id),
+    checks: await readChecks(api, mr),
     reviews: reviewsOf(approvals, reviewers),
     comments: notes,
   };
@@ -266,19 +284,45 @@ function mergeRequestState({ state, draft }: GlMergeRequest): PullRequestState {
   return draft ? "draft" : "open";
 }
 
-// The jobs of the head pipeline. A failure allowed to fail passes.
-async function readChecks(api: ApiTarget, pipelineId: number | undefined): Promise<CheckCounts> {
+// The jobs of the head pipeline. The pipeline itself stands for them when it has no job to show: its
+// fork refuses them, or it failed without any.
+async function readChecks(api: ApiTarget, mr: GlMergeRequest): Promise<CheckCounts> {
   const counts: CheckCounts = { passed: 0, failed: 0, pending: 0 };
-  if (pipelineId === undefined) return counts;
-  const jobs = await readApi(
-    api,
-    `projects/${api.project}/pipelines/${pipelineId}/jobs?per_page=100`,
-    arrayOf(object<GlJob>({ status: string, allow_failure: boolean }, ignoreOtherKeys)),
-  );
-  for (const job of jobs) ++counts[jobOutcome(job)];
+  const pipeline = mr.head_pipeline;
+  if (pipeline === null) return counts;
+  const jobs = await readJobs(api, pipeline, mr.project_id);
+  const noJobToShow = jobs === undefined || (jobs.length === 0 && pipeline.status === "failed");
+  const checks = noJobToShow ? pipelineAsJobs(pipeline) : jobs;
+  for (const check of checks) ++counts[jobOutcome(check)];
   return counts;
 }
 
+// Undefined when the fork refuses its jobs: GitLab shows the pipeline to the readers of the target
+// project, but its jobs only to those of the fork.
+async function readJobs(
+  api: ApiTarget,
+  pipeline: GlPipeline,
+  targetProjectId: number,
+): Promise<GlJob[] | undefined> {
+  try {
+    return await readApi(
+      api,
+      `projects/${pipeline.project_id}/pipelines/${pipeline.id}/jobs?per_page=100`,
+      arrayOf(object<GlJob>({ status: string, allow_failure: boolean }, ignoreOtherKeys)),
+    );
+  } catch (error) {
+    const inFork = pipeline.project_id !== targetProjectId;
+    if (inFork && error instanceof Error && REFUSED_CALL.test(error.message)) return;
+    throw error;
+  }
+}
+
+// One check, or none when the status tells no outcome.
+function pipelineAsJobs({ status }: GlPipeline): GlJob[] {
+  return INCONCLUSIVE_PIPELINE_STATUSES.includes(status) ? [] : [{ status, allow_failure: false }];
+}
+
+// A failure allowed to fail passes.
 function jobOutcome(job: GlJob): keyof CheckCounts {
   if (PASSED_JOB_STATUSES.includes(job.status)) return "passed";
   if (job.status === "failed" && job.allow_failure) return "passed";

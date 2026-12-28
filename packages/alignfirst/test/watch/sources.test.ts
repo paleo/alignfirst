@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { makeTempDir, runMain } from "../helpers.js";
-import { installFakeCli, type Responses, STALLED } from "./fake-cli.js";
+import { httpError, installFakeCli, type Responses, STALLED } from "./fake-cli.js";
 
 // Fixtures shaped as the outputs of gh 2.106.1, glab 1.133.0, the GitLab REST and GraphQL APIs and
 // Linearis 2026.8.0, checked against the real CLIs.
@@ -25,7 +25,24 @@ const GL_ISSUE_3 = {
   labels: [],
   assignees: [],
 };
-const GL_JOBS = "api projects/:fullpath/pipelines/90/jobs?per_page=100";
+// The pipeline 90 runs in the fork 2 of the project 1.
+const GL_JOBS = "api projects/2/pipelines/90/jobs?per_page=100";
+const GL_FORK_MR = {
+  iid: 5,
+  project_id: 1,
+  state: "opened",
+  draft: false,
+  sha: "aaa111",
+  has_conflicts: false,
+  detailed_merge_status: "mergeable",
+  head_pipeline: { id: 90, project_id: 2, status: "running" },
+};
+const GL_FORK_MR_RESPONSES: Responses = {
+  [GL_MR]: GL_FORK_MR,
+  [`${GL_MR}${NOTES}`]: [],
+  [`${GL_MR}/approvals`]: { approved: false, approved_by: [] },
+  [`${GL_MR}/reviewers`]: [],
+};
 const GL_LIST = "issue list --assignee @me --output json --per-page 100";
 const GL_GROUP_LIST = "issue list --group group --output json --per-page 100";
 const LINEAR_ISSUE = "issues read ABC-12 --with-comments";
@@ -135,21 +152,10 @@ describe("source mapping", () => {
     ]);
   });
 
-  it("maps a GitLab merge request through a named launcher", async () => {
-    const mr = {
-      iid: 5,
-      state: "opened",
-      draft: true,
-      sha: "aaa111",
-      has_conflicts: false,
-      detailed_merge_status: "draft_status",
-      head_pipeline: { id: 90, status: "running" },
-    };
+  it("maps a GitLab merge request of a fork through a named launcher", async () => {
     const before: Responses = {
-      [GL_MR]: mr,
-      [`${GL_MR}${NOTES}`]: [],
-      [`${GL_MR}/approvals`]: { approved: false, approved_by: [] },
-      [`${GL_MR}/reviewers`]: [],
+      ...GL_FORK_MR_RESPONSES,
+      [GL_MR]: { ...GL_FORK_MR, draft: true },
       [GL_JOBS]: [{ status: "running", allow_failure: false }],
     };
     const events = await addThenNext(
@@ -157,7 +163,7 @@ describe("source mapping", () => {
       before,
       {
         ...before,
-        [GL_MR]: { ...mr, draft: false },
+        [GL_MR]: GL_FORK_MR,
         [`${GL_MR}${NOTES}`]: [
           { id: 7, system: true, created_at: "2026-12-02T10:00:00Z", author: { username: "ann" } },
           { id: 8, system: false, created_at: "2026-12-02T11:00:00Z", author: { username: "bob" } },
@@ -180,6 +186,86 @@ describe("source mapping", () => {
       event("gitlab-mr-5", "checks", "3 passed"),
     ]);
   });
+
+  it.each([
+    ["its fork answers 403 for the jobs", 2, httpError(403)],
+    ["its fork answers 404 for the jobs", 2, httpError(404)],
+    ["it has no job, in a fork", 2, []],
+    ["it has no job, in the target project", 1, []],
+  ])("counts a failed GitLab pipeline as one failed check when %s", async (_, project, jobs) => {
+    const pipeline = { ...GL_FORK_MR.head_pipeline, project_id: project };
+    const before = {
+      ...GL_FORK_MR_RESPONSES,
+      [GL_MR]: { ...GL_FORK_MR, head_pipeline: pipeline },
+      [`api projects/${project}/pipelines/90/jobs?per_page=100`]: jobs,
+    };
+    const failed = { ...GL_FORK_MR, head_pipeline: { ...pipeline, status: "failed" } };
+    const events = await addThenNext("glab", before, { ...before, [GL_MR]: failed }, [
+      "gitlab",
+      "mr",
+      "5",
+    ]);
+    expect(events).toEqual([
+      event("gitlab-mr-5", "checks", "settled: 0 passed, 1 failed, 0 pending"),
+    ]);
+  });
+
+  it.each([
+    ["skipped", "has no job", []],
+    ["skipped", "runs in a fork that refuses its jobs", httpError(404)],
+    ["manual", "runs in a fork that refuses its jobs", httpError(404)],
+  ])("counts no check for a %s GitLab pipeline that %s", async (status, _, jobs) => {
+    const before = { ...GL_FORK_MR_RESPONSES, [GL_JOBS]: jobs };
+    const pipeline = { ...GL_FORK_MR.head_pipeline, status };
+    const events = await addThenNext(
+      "glab",
+      before,
+      { ...before, [GL_MR]: { ...GL_FORK_MR, draft: true, head_pipeline: pipeline } },
+      ["gitlab", "mr", "5"],
+    );
+    expect(events).toEqual([event("gitlab-mr-5", "state", "back to draft")]);
+  });
+
+  it("counts the readable jobs of a manual GitLab pipeline", async () => {
+    const before = {
+      ...GL_FORK_MR_RESPONSES,
+      [GL_JOBS]: [{ status: "running", allow_failure: false }],
+    };
+    const pipeline = { ...GL_FORK_MR.head_pipeline, status: "manual" };
+    const events = await addThenNext(
+      "glab",
+      before,
+      {
+        ...before,
+        [GL_MR]: { ...GL_FORK_MR, head_pipeline: pipeline },
+        [GL_JOBS]: [
+          { status: "success", allow_failure: false },
+          { status: "manual", allow_failure: false },
+        ],
+      },
+      ["gitlab", "mr", "5"],
+    );
+    expect(events).toEqual([event("gitlab-mr-5", "checks", "settled: 2 passed")]);
+  });
+
+  it.each([
+    ["a fork answers 502", 2, 502],
+    ["the target project answers 404", 1, 404],
+  ])(
+    "fails the poll of a GitLab merge request when %s for the jobs",
+    async (_, project, status) => {
+      const pipeline = { ...GL_FORK_MR.head_pipeline, project_id: project };
+      const fake = installFakeCli(base, "glab", {
+        ...GL_FORK_MR_RESPONSES,
+        [GL_MR]: { ...GL_FORK_MR, head_pipeline: pipeline },
+        [`api projects/${project}/pipelines/90/jobs?per_page=100`]: httpError(status),
+      });
+      const options = { cwd: base, home, env: { PATH: fake.path } };
+      const added = await runMain(["watch", "add", "--owner", "o", "gitlab", "mr", "5"], options);
+      expect(added.code).toBe(1);
+      expect(added.stderr).toContain(`HTTP ${status}`);
+    },
+  );
 
   it("maps a GitLab issue of another repository", async () => {
     const issue = {
