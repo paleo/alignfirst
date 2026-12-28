@@ -7,6 +7,11 @@ export type Responses = Record<string, unknown>;
 
 export const STALLED = "stalled";
 
+// The response of a call that the platform refuses, reported as `glab api` does.
+export function httpError(status: number): unknown {
+  return { httpError: status };
+}
+
 export interface FakeCli {
   // PATH with the fake first.
   path: string;
@@ -26,6 +31,11 @@ const responses = JSON.parse(require("node:fs").readFileSync(${JSON.stringify(re
 const key = process.argv.slice(2).map((arg) => arg.startsWith("query=") ? "query" : arg).join(" ");
 if (!Object.hasOwn(responses, key)) {
   process.stderr.write("unexpected arguments: " + key + "\\n");
+  process.exit(1);
+}
+const status = responses[key]?.httpError;
+if (status !== undefined) {
+  process.stderr.write("glab: " + status + " (HTTP " + status + ")\\n");
   process.exit(1);
 }
 if (responses[key] === "${STALLED}") setInterval(() => {}, 1000);

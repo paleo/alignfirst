@@ -40,7 +40,7 @@ A source maps the output of its CLI to one of four readings: an issue, a PR/MR, 
 
 A snapshot holds what the next comparison needs, never the full content of an issue or a PR/MR. Likewise, a platform event names what changed, never the body: the session reads the details with the platform CLI. A command watch's `changed` event carries a bounded excerpt of the added, then the removed lines, or the judge's summary.
 
-Any failure of the CLI, of its output or of the judge is a failed poll, which keeps the snapshot.
+Any failure of the CLI, of its output or of the judge is a failed poll, which keeps the snapshot. A source makes an exception where it can still give a true reading with less detail.
 
 A platform CLI runs from the directory where `watch add` ran, with the environment of the process that polls. That process may have another active account than the session that added the watch. `--cli` therefore takes a launcher that pins the account or the workspace. The record holds the launcher's name, never a token.
 

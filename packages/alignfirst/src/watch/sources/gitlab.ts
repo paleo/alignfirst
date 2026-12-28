@@ -42,6 +42,8 @@ const THREADS_TIMEOUT_MS = 5_000;
 const UNSETTLED_MERGE_STATUSES = ["checking", "unchecked", "preparing"];
 const PASSED_JOB_STATUSES = ["success", "skipped", "manual"];
 const FAILED_JOB_STATUSES = ["failed", "canceled"];
+// How `glab api` ends the error of a project or a pipeline that the account may not read.
+const REFUSED_CALL = /\(HTTP 40[34]\)/;
 const REVIEW_VERDICTS = ["requested_changes", "reviewed"];
 
 const positiveInteger = integerBetween(1, Number.MAX_SAFE_INTEGER);
@@ -192,12 +194,20 @@ async function readNotes(api: ApiTarget, path: string): Promise<Comment[]> {
 }
 
 interface GlMergeRequest {
+  project_id: number;
   state: string;
   draft: boolean;
   sha: string;
   has_conflicts: boolean;
   detailed_merge_status?: string;
-  head_pipeline: { id: number; status: string } | null;
+  head_pipeline: GlPipeline | null;
+}
+
+interface GlPipeline {
+  id: number;
+  // The fork, when the pipeline runs there.
+  project_id: number;
+  status: string;
 }
 
 interface GlApprovals {
@@ -222,12 +232,18 @@ async function readMergeRequest(target: ItemTarget, api: ApiTarget): Promise<Pul
       path,
       object<GlMergeRequest>(
         {
+          project_id: positiveInteger,
           state: string,
           draft: boolean,
           sha: string,
           has_conflicts: boolean,
           detailed_merge_status: optional(string),
-          head_pipeline: nullable(object({ id: positiveInteger, status: string }, ignoreOtherKeys)),
+          head_pipeline: nullable(
+            object<GlPipeline>(
+              { id: positiveInteger, project_id: positiveInteger, status: string },
+              ignoreOtherKeys,
+            ),
+          ),
         },
         ignoreOtherKeys,
       ),
@@ -254,7 +270,7 @@ async function readMergeRequest(target: ItemTarget, api: ApiTarget): Promise<Pul
     conflict: UNSETTLED_MERGE_STATUSES.includes(mr.detailed_merge_status ?? "")
       ? undefined
       : mr.has_conflicts,
-    checks: await readChecks(api, mr.head_pipeline?.id),
+    checks: await readChecks(api, mr),
     reviews: reviewsOf(approvals, reviewers),
     comments: notes,
   };
@@ -267,16 +283,32 @@ function mergeRequestState({ state, draft }: GlMergeRequest): PullRequestState {
 }
 
 // The jobs of the head pipeline. A failure allowed to fail passes.
-async function readChecks(api: ApiTarget, pipelineId: number | undefined): Promise<CheckCounts> {
+async function readChecks(api: ApiTarget, mr: GlMergeRequest): Promise<CheckCounts> {
   const counts: CheckCounts = { passed: 0, failed: 0, pending: 0 };
-  if (pipelineId === undefined) return counts;
-  const jobs = await readApi(
-    api,
-    `projects/${api.project}/pipelines/${pipelineId}/jobs?per_page=100`,
-    arrayOf(object<GlJob>({ status: string, allow_failure: boolean }, ignoreOtherKeys)),
-  );
+  if (mr.head_pipeline === null) return counts;
+  const jobs = await readJobs(api, mr.head_pipeline, mr.project_id);
   for (const job of jobs) ++counts[jobOutcome(job)];
   return counts;
+}
+
+// GitLab shows the pipeline to the readers of the target project, but its jobs only to those of the
+// fork. When the fork refuses them, the pipeline counts as one job.
+async function readJobs(
+  api: ApiTarget,
+  pipeline: GlPipeline,
+  targetProjectId: number,
+): Promise<GlJob[]> {
+  try {
+    return await readApi(
+      api,
+      `projects/${pipeline.project_id}/pipelines/${pipeline.id}/jobs?per_page=100`,
+      arrayOf(object<GlJob>({ status: string, allow_failure: boolean }, ignoreOtherKeys)),
+    );
+  } catch (error) {
+    const inFork = pipeline.project_id !== targetProjectId;
+    if (!inFork || !(error instanceof Error) || !REFUSED_CALL.test(error.message)) throw error;
+    return [{ status: pipeline.status, allow_failure: false }];
+  }
 }
 
 function jobOutcome(job: GlJob): keyof CheckCounts {
