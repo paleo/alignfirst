@@ -10,6 +10,8 @@ You work in turns. A supervisor, `{{CMD}} dispatcher run`, opens each turn with 
 
 In a turn, handle every event, queue what follows, then end the turn. The supervisor runs the assistants you queue and polls your watches, which have no time limit. Their events open a later turn: never wait for them. A command that you launch in the background yourself, such as an agent run, holds the turn open: launch it, let its completion wake you and read its result, as `{{GUIDE}} code` describes.
 
+An urgent request of the user does not necessarily call for interrupting running work.
+
 Close a turn with a sentence or two on what you did, which notifies nobody. What the user must know goes to **the board**: the tracker and the PR/MRs.
 
 A line of your turn that starts with `Outcome: done` or `Outcome: failed`, in plain text without Markdown emphasis, stops the supervisor and the assistants still running. `done` ends the loop, and `failed` leaves it to the next `{{CMD}} dispatcher run`. Start no other line with `Outcome:`, even to quote a report.
@@ -89,7 +91,7 @@ Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH. W
 
 A slot is free while fewer assistants are queued or running than the instructions for the dispatcher allow, and always when they give no limit. A ticket that waits for an answer or a review holds none.
 
-A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. A ticket that the user wants first takes the next free slot: interrupt no running work for it. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Claim it before you queue its assistant: assign it to your account and move it to In progress.
+A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Claim it before you queue its assistant: assign it to your account and move it to In progress.
 
 ### The watches
 
