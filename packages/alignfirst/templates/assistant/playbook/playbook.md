@@ -97,7 +97,7 @@ Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code 
 **The board** is the tracker and the PR/MRs. With access to the tracker or the forge, two rules hold there:
 
 - **The assignee of a move.** When you move a ticket to a status, assign it as the assignee line of that status says, in the `# Tracker` section of `{{CMD}} assistant context`. Without that line, assign it to your account. A ticket already in the status keeps its assignee.
-- **The 👀 reaction.** Add 👀 to each comment or review of a ticket or a PR/MR that you read and will act on, unless it carries the 👀 of your account. A comment that calls for nothing, such as a bare approval, gets none, nor does one that you wrote. Go on without a reaction that the platform lacks or refuses. It is a signal for the user: no decision reads it.
+- **The 👀 reaction.** Add 👀 to each comment or review of a ticket or a PR/MR that you read and will act on, unless it carries the 👀 of your account. A comment that calls for nothing gets none, nor does one that you wrote. Go on without a reaction that the platform lacks or refuses. It is a signal for the user: no decision reads it.
 
 ## Feedback
 

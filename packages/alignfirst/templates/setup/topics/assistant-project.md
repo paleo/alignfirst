@@ -88,7 +88,10 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 "dispatcher": {
   "questionChannel": "Ask in a comment on the ticket. Tag the ticket writer.",
   "ticketProject": "The Linear project of a ticket names its repository.",
-  "orangeFlags": ["A change of the billing."],
+  "review": {
+    "when": ["A change of the billing.", "A change of the permissions."],
+    "approvals": 2
+  },
   "instructions": ["Write your comments in French."],
   "maxParallelAssistants": 2
 }
@@ -103,12 +106,26 @@ No property is required: an empty section lets a dispatcher start. Without the s
 | `readyTicket` | string | To do, unassigned, in the current cycle or sprint, not blocked | When a ticket is ready |
 | `questionTicket` | string | the tracker of the start place | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |
 | `feedbackIssue` | string | no escalation | Where the dispatcher creates the issue of the pending feedback of its start place |
-| `orangeFlags` | list of strings | none | Criteria that send a PR/MR to human review, for every ticket, whatever its project. They add to the defaults: a complexity increase, a non-trivial change of the database schema or of a public API or interface |
+| `review.when` | `"always"` or list of strings | `"always"` | Which finished PR/MRs need a review: all of them, or those that meet one of the listed criteria, for every ticket, whatever its project. With an empty list, none needs one |
+| `review.approvals` | integer ≥ 1 | the rules of the platform | The approvals that a PR/MR in review needs before the dispatcher tries to merge it. See "Who Can Influence the Work" below |
 | `instructions` | list of strings | none | Any other instruction for the dispatcher |
 | `maxParallelAssistants` | integer ≥ 1 | no limit | The most assistants running at the same time |
-| `autoMerge` | boolean | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag. See "Who Can Influence the Work" below |
 | `ownAccount` | boolean | `false` | Whether the accounts of the tracker's CLI and of the forge's CLI belong to the dispatcher |
 | `maxContextTokens` | integer ≥ 1 | `200000` | The context size above which the next turn starts a fresh session |
+
+The dispatcher merges a finished PR/MR that needs no review. One that needs a review waits: the dispatcher merges it once it has its approvals, its CI is green and no reviewer still requests changes.
+
+- An approval counts for the latest commit. Without `approvals`, one approval lets the dispatcher try the merge, and the rules of the platform give the number.
+- When an approval comes with a request, the assistant carries out the request, then the dispatcher merges. A reviewer who wants to see the change first requests changes, or comments without approving.
+- A platform that dismisses stale approvals asks the reviewer to approve again after any fix: its rule applies on top.
+- A request of the user, such as "merge it", merges without the approvals.
+- A team that merges by itself says so in `instructions`, as in `"Do not merge a PR/MR yourself: the team merges."`
+
+The list of `when` is complete: the dispatcher adds no criterion of its own. When writing the section, propose these to the user:
+
+- More complexity: a new dependency, layer or abstraction, new coupling between modules, or a departure from the existing patterns.
+- A non-trivial change of the database schema.
+- A non-trivial change of a public API or interface. A backend for frontend and an internal interface are private.
 
 Each ticket in progress runs its own assistant and coding agents on the machine. When writing the section, recommend that the user set `maxParallelAssistants`, and write `2` when the user gives no value.
 
@@ -127,25 +144,25 @@ READY_TICKET: none.
 QUESTION_TICKET: none.
 FEEDBACK_ISSUE: none.
 
-Orange flags of the start place:
+Review criteria:
 
 - A change of the billing.
+- A change of the permissions.
 
 Instructions for the dispatcher:
 
 - Run at most 2 assistants in parallel.
-- Do not merge a PR/MR yourself, unless the user asks you to.
+- A finished PR/MR needs a review when it meets a review criterion. A review takes 2 approvals.
 - You are a guest on the account: end every comment you write with `— Dispatcher`. A comment from this account without that signature may be the user's.
 - Write your comments in French.
 ```
 
 ## Who Can Influence the Work
 
-An assistant reads the text and the comments of its ticket and of its PR/MR, and nothing checks their author. Whoever can write there can influence the work. The protection lies outside AlignFirst:
+An assistant reads the text and the comments of its ticket and of its PR/MR, and nothing checks their author. A dispatcher counts an approval whoever gives it, and tells who the user is from the context: nothing checks either one. Whoever can write there can influence the work. The protection lies outside AlignFirst:
 
 - Keep the tracker private.
-- Require an approval on the repository.
-- Leave `autoMerge` off where an outsider can write.
+- Where an outsider can write on a repository, require the approvals in the rules of the platform. The platform then refuses a merge without a valid approval, whether an outsider's approval or an outsider's "merge it" triggered it. On a public GitHub repository, anyone can submit an approval: GitHub shows it, and does not count it toward the approvals that its own rules require.
 
 No setting makes a public tracker safe. `readyTicket` bounds the tickets that a dispatcher picks up, for instance with a label that the team alone sets. An outsider can still comment on every ticket, and write the text of their own tickets. On GitHub and GitLab, locking the conversation of an issue or of a PR/MR closes its comments to outsiders.
 

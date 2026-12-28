@@ -142,12 +142,29 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "orangeFlags": {
-          "description": "The criteria of the start place, added to the default orange flags. They apply to every ticket, whatever its project. A finished pull or merge request that raises an orange flag goes to human review.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "\\S"
+        "review": {
+          "description": "Which finished pull or merge requests need a review before the dispatcher merges them, and how many approvals a review takes. Without this section, every finished pull or merge request needs a review.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "description": "\"always\", the default: every finished pull or merge request needs a review. Or the complete list of the review criteria, in plain text, such as \"The database schema changes.\": a pull or merge request needs a review when it meets one. The criteria apply to every ticket, whatever its project. With an empty list, none needs a review.",
+              "oneOf": [
+                { "const": "always" },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              ]
+            },
+            "approvals": {
+              "description": "The number of approvals that a pull or merge request in review needs before the dispatcher tries to merge it. Without this property, one approval lets the dispatcher try, and the rules of the platform give the number.",
+              "type": "integer",
+              "minimum": 1
+            }
           }
         },
         "instructions": {
@@ -162,10 +179,6 @@
           "description": "The largest number of assistants the dispatcher runs at the same time. Without this property, the number has no limit.",
           "type": "integer",
           "minimum": 1
-        },
-        "autoMerge": {
-          "description": "True lets the dispatcher merge a finished pull or merge request that raises no orange flag, such as a new dependency or a schema change. Default: false, which sends every finished pull or merge request to human review.",
-          "type": "boolean"
         },
         "ownAccount": {
           "description": "True when the accounts of the tracker's CLI and of the forge's CLI both belong to the dispatcher: it signs no comment, and a comment from them is never the user's. Default: false, for a dispatcher that is a guest, as on the account of a person: it ends each of its comments with `— Dispatcher`, and a comment from its account without this signature may be the user's.",

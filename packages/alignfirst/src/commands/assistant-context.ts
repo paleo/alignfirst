@@ -1,6 +1,7 @@
 import { resolveAssistantSettings } from "../assistant/assistant-settings.js";
 import {
   type DispatcherSettings,
+  type ReviewSettings,
   readsDispatcherSettings,
   resolveDispatcherSettings,
 } from "../assistant/dispatcher-settings.js";
@@ -106,7 +107,7 @@ function onOneLine(text: string): string {
   return lines.filter((line) => line !== "").join(" ");
 }
 
-// The dispatcher guide finds the orange flags and the instructions by their headings: keep them
+// The dispatcher guide finds the review criteria and the instructions by their headings: keep them
 // fixed.
 function renderDispatcherSettings(ctx: CommandContext): string {
   const settings = resolveDispatcherSettings(ctx.projectConfig?.config);
@@ -115,15 +116,14 @@ function renderDispatcherSettings(ctx: CommandContext): string {
 }
 
 function configuredLines(settings: DispatcherSettings): string[] {
-  const { orangeFlags = [], instructions = [] } = settings;
+  const { review, instructions = [] } = settings;
+  const criteria = review.when === "always" ? [] : review.when;
   return [
     ...DISPATCHER_LABELS.map(
       ([label, property]) => `${label}: ${onOneLine(settings[property] ?? "none.")}`,
     ),
     "",
-    ...(orangeFlags.length === 0
-      ? []
-      : ["Orange flags of the start place:", "", ...listItems(orangeFlags), ""]),
+    ...(criteria.length === 0 ? [] : ["Review criteria:", "", ...listItems(criteria), ""]),
     "Instructions for the dispatcher:",
     "",
     ...listItems([...dispatcherInstructions(settings), ...instructions]),
@@ -136,16 +136,28 @@ function listItems(texts: string[]): string[] {
 
 // Without a limit, no instruction mentions one.
 function dispatcherInstructions(settings: DispatcherSettings): string[] {
-  const { maxParallelAssistants, autoMerge, ownAccount } = settings;
-  const merge = autoMerge
-    ? "Merge a finished PR/MR yourself when it raises no orange flag."
-    : "Do not merge a PR/MR yourself, unless the user asks you to.";
+  const { maxParallelAssistants, ownAccount } = settings;
+  const review = reviewInstruction(settings.review);
   const account = ownAccount
     ? "The account is your own: sign no comment. A comment from this account is never the user's."
     : "You are a guest on the account: end every comment you write with `— Dispatcher`. A comment from this account without that signature may be the user's.";
-  if (maxParallelAssistants === undefined) return [merge, account];
+  if (maxParallelAssistants === undefined) return [review, account];
   const assistants = maxParallelAssistants === 1 ? "assistant" : "assistants";
-  return [`Run at most ${maxParallelAssistants} ${assistants} in parallel.`, merge, account];
+  return [`Run at most ${maxParallelAssistants} ${assistants} in parallel.`, review, account];
+}
+
+// The dispatcher guide cites this line as "the review instruction".
+function reviewInstruction(review: ReviewSettings): string {
+  const need = reviewNeed(review);
+  const { approvals } = review;
+  if (approvals === undefined) return need;
+  return `${need} A review takes ${approvals} ${approvals === 1 ? "approval" : "approvals"}.`;
+}
+
+function reviewNeed({ when }: ReviewSettings): string {
+  if (when === "always") return "Every finished PR/MR needs a review.";
+  if (when.length === 0) return "No finished PR/MR needs a review.";
+  return "A finished PR/MR needs a review when it meets a review criterion.";
 }
 
 /** The trimmed guide, or `undefined` when the file is missing or blank. */

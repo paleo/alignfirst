@@ -1,4 +1,4 @@
-import type { DispatcherConfig, ProjectConfig } from "../project-config-types.js";
+import type { DispatcherConfig, ProjectConfig, ReviewConfig } from "../project-config-types.js";
 import { isOutsideHarness } from "./harness.js";
 import { ASSISTANT_ID_VARIABLE, DISPATCHER_VARIABLE } from "./harness-variables.js";
 
@@ -6,9 +6,14 @@ const DEFAULT_MAX_CONTEXT_TOKENS = 200_000;
 
 // The settings of `alignfirst.json`'s `dispatcher` section, with their defaults.
 export interface DispatcherSettings extends DispatcherConfig {
-  autoMerge: boolean;
+  review: ReviewSettings;
   ownAccount: boolean;
   maxContextTokens: number;
+}
+
+/** The review policy, with the default of `when`. */
+export interface ReviewSettings extends ReviewConfig {
+  when: "always" | string[];
 }
 
 /** The settings of a dispatcher started in the project, or `undefined` without the section. */
@@ -19,7 +24,7 @@ export function resolveDispatcherSettings(
   if (dispatcher === undefined) return;
   return {
     ...dispatcher,
-    autoMerge: dispatcher.autoMerge ?? false,
+    review: { ...dispatcher.review, when: dispatcher.review?.when ?? "always" },
     ownAccount: dispatcher.ownAccount ?? false,
     maxContextTokens: dispatcher.maxContextTokens ?? DEFAULT_MAX_CONTEXT_TOKENS,
   };

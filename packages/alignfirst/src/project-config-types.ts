@@ -94,18 +94,24 @@ export interface DispatcherConfig {
   questionTicket?: string;
   /** Where the dispatcher creates the issue of the pending feedback of its start place; omit to escalate nothing. */
   feedbackIssue?: string;
-  /** The criteria of the start place, added to the default orange flags. */
-  orangeFlags?: string[];
+  /** Which finished PR/MRs need a review, and how many approvals one takes. */
+  review?: ReviewConfig;
   /** Any other instruction for the dispatcher. */
   instructions?: string[];
   /** The most assistants running at the same time, at least 1; omit for no limit. */
   maxParallelAssistants?: number;
-  /** Merge a finished PR/MR that raises no orange flag; defaults to false. */
-  autoMerge?: boolean;
   /** True when the tracker and forge accounts belong to the dispatcher; defaults to false. */
   ownAccount?: boolean;
   /** Above this context size, the next turn starts a fresh session; defaults to 200000. */
   maxContextTokens?: number;
+}
+
+/** The review policy of a dispatcher. */
+export interface ReviewConfig {
+  /** "always", the default, or the complete list of the review criteria; an empty list for none. */
+  when?: "always" | string[];
+  /** The approvals before the dispatcher tries to merge, at least 1; omit to rely on the platform. */
+  approvals?: number;
 }
 
 /** Settings of an assistant that works in this project. */
