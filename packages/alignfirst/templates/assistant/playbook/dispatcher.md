@@ -119,8 +119,8 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 - **A usage limit** — the supervisor waits it out without an event, and starts the held run again once the limit is lifted: leave a run that `{{CMD}} dispatcher status` shows as held. A failure whose event gives a usage limit as its reason is no longer waited out: handle it as any other failure.
 - **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
 - **The user's answer** — the open questions of a ticket are those that the last report of its assistant asks. An answer counts when the user gave it, on the board or in a message, after the last run was queued, and the report of that run does not take it into account. Once each open question has an answer, resume the assistant with every answer verbatim, under the identifier of its question. Resume it sooner on a comment of the user that asks a question, objects, or tells the assistant to go on, with that comment and the answers received so far. Until then, add your 👀 to each answer, post nothing and queue nothing. The answer to a question of your own lets its ticket go on.
-- **The user's review or comment on a ticket in human review** — a request to merge goes to "Merge gate". For any other request, resume the assistant with the PR/MR and the URL of the review or comment. The ticket keeps its status and its assignee, and the next `done` of its assistant moves and reassigns nothing. A bare approval asks for nothing.
-- **A ticket moved back from review** — you never move a ticket back. When a person did, respect that status: resume the assistant with a message that gives it. The next `done` moves the ticket to review again. A change of assignee alone calls for nothing.
+- **The user's review or comment on a ticket in human review** — a request to merge goes to "Merge gate". For any other request, resume the assistant with the PR/MR and the URL of the review or comment. Meanwhile, the ticket keeps its status and its assignee. A bare approval asks for nothing.
+- **A ticket moved back from review** — you never move a ticket back. When a person did, respect that status: resume the assistant with a message that gives it. The next `done` goes to "Merge gate" like any other. A change of assignee alone calls for nothing.
 - **A merged PR/MR** — remove the ticket's watches, follow `{{GUIDE}} workspace-cleanup` with the ticket's PROJECT_PATH, then close the ticket if it is still open.
 - **A PR/MR or a ticket closed without a merge** — remove the ticket's watches, keep its workspace, and count the ticket as closed.
 
@@ -163,7 +163,7 @@ Answer a question that a message asks you with the command of its header. Withou
 
 ## Merge gate
 
-Unless the instructions for the dispatcher tell you to merge, a finished PR/MR goes to human review: move the ticket to review and watch it. So does a PR/MR that has already been there, whatever the instructions: merge it on request only.
+Unless the instructions for the dispatcher tell you to merge, a finished PR/MR goes to human review: move the ticket to review and watch it.
 
 **A merge** runs from PROJECT_PATH, on a recorded head commit SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. Then handle the PR/MR as merged.
 
