@@ -210,16 +210,42 @@ describe("source mapping", () => {
     ]);
   });
 
-  it("counts no check for a GitLab pipeline skipped without a job", async () => {
-    const before = { ...GL_FORK_MR_RESPONSES, [GL_JOBS]: [] };
-    const skipped = { ...GL_FORK_MR.head_pipeline, status: "skipped" };
+  it.each([
+    ["skipped", "has no job", []],
+    ["skipped", "runs in a fork that refuses its jobs", httpError(404)],
+    ["manual", "runs in a fork that refuses its jobs", httpError(404)],
+  ])("counts no check for a %s GitLab pipeline that %s", async (status, _, jobs) => {
+    const before = { ...GL_FORK_MR_RESPONSES, [GL_JOBS]: jobs };
+    const pipeline = { ...GL_FORK_MR.head_pipeline, status };
     const events = await addThenNext(
       "glab",
       before,
-      { ...before, [GL_MR]: { ...GL_FORK_MR, draft: true, head_pipeline: skipped } },
+      { ...before, [GL_MR]: { ...GL_FORK_MR, draft: true, head_pipeline: pipeline } },
       ["gitlab", "mr", "5"],
     );
     expect(events).toEqual([event("gitlab-mr-5", "state", "back to draft")]);
+  });
+
+  it("counts the readable jobs of a manual GitLab pipeline", async () => {
+    const before = {
+      ...GL_FORK_MR_RESPONSES,
+      [GL_JOBS]: [{ status: "running", allow_failure: false }],
+    };
+    const pipeline = { ...GL_FORK_MR.head_pipeline, status: "manual" };
+    const events = await addThenNext(
+      "glab",
+      before,
+      {
+        ...before,
+        [GL_MR]: { ...GL_FORK_MR, head_pipeline: pipeline },
+        [GL_JOBS]: [
+          { status: "success", allow_failure: false },
+          { status: "manual", allow_failure: false },
+        ],
+      },
+      ["gitlab", "mr", "5"],
+    );
+    expect(events).toEqual([event("gitlab-mr-5", "checks", "settled: 2 passed")]);
   });
 
   it.each([

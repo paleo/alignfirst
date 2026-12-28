@@ -42,6 +42,8 @@ const THREADS_TIMEOUT_MS = 5_000;
 const UNSETTLED_MERGE_STATUSES = ["checking", "unchecked", "preparing"];
 const PASSED_JOB_STATUSES = ["success", "skipped", "manual"];
 const FAILED_JOB_STATUSES = ["failed", "canceled"];
+// Such a pipeline ran nothing, or waits for a manual job and may hide a failure.
+const INCONCLUSIVE_PIPELINE_STATUSES = ["skipped", "manual"];
 // How `glab api` ends the error of a project or a pipeline that the account may not read.
 const REFUSED_CALL = /\(HTTP 40[34]\)/;
 const REVIEW_VERDICTS = ["requested_changes", "reviewed"];
@@ -282,15 +284,15 @@ function mergeRequestState({ state, draft }: GlMergeRequest): PullRequestState {
   return draft ? "draft" : "open";
 }
 
-// The jobs of the head pipeline. The pipeline itself is the one check when it has no job to show: its
-// fork refuses them, or it failed without any. A failure allowed to fail passes.
+// The jobs of the head pipeline. The pipeline itself stands for them when it has no job to show: its
+// fork refuses them, or it failed without any.
 async function readChecks(api: ApiTarget, mr: GlMergeRequest): Promise<CheckCounts> {
   const counts: CheckCounts = { passed: 0, failed: 0, pending: 0 };
   const pipeline = mr.head_pipeline;
   if (pipeline === null) return counts;
   const jobs = await readJobs(api, pipeline, mr.project_id);
   const noJobToShow = jobs === undefined || (jobs.length === 0 && pipeline.status === "failed");
-  const checks = noJobToShow ? [{ status: pipeline.status, allow_failure: false }] : jobs;
+  const checks = noJobToShow ? pipelineAsJobs(pipeline) : jobs;
   for (const check of checks) ++counts[jobOutcome(check)];
   return counts;
 }
@@ -315,6 +317,12 @@ async function readJobs(
   }
 }
 
+// One check, or none when the status tells no outcome.
+function pipelineAsJobs({ status }: GlPipeline): GlJob[] {
+  return INCONCLUSIVE_PIPELINE_STATUSES.includes(status) ? [] : [{ status, allow_failure: false }];
+}
+
+// A failure allowed to fail passes.
 function jobOutcome(job: GlJob): keyof CheckCounts {
   if (PASSED_JOB_STATUSES.includes(job.status)) return "passed";
   if (job.status === "failed" && job.allow_failure) return "passed";
