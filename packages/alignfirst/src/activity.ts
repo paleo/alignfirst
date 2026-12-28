@@ -12,6 +12,7 @@ export interface ActivityInput {
   // The caller identity key of the launcher.
   owner: string | null;
   assistantId: string | null;
+  agentId: string | null;
   cwd: string;
   ticket: string | null;
   // Absolute.

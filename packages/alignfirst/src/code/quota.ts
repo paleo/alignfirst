@@ -12,6 +12,8 @@ const CLAUDE_PRIVACY_OPT_OUTS = [
   "DISABLE_BUG_COMMAND",
   "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY",
 ] as const;
+// `<label>: <N>% used`, then an optional `resets <text>` at the end of the line.
+const CLAUDE_LIMIT_LINE = /^\s*(.+?): (\d+(?:\.\d+)?)% used\b(?:.*?\bresets (.+))?/;
 const AGY_WINDOW_LABELS: Readonly<Record<string, string>> = { weekly: "1 week", "5h": "5 hours" };
 const DEFAULT_QUOTA_PROCESS_ADAPTER: QuotaProcessAdapter = {
   execute: executeQuotaProcess,
@@ -25,7 +27,21 @@ export interface QuotaContext {
   env: NodeJS.ProcessEnv;
 }
 
-export type QuotaReader = (source: QuotaSource, context: QuotaContext) => Promise<string>;
+export type QuotaReader = (source: QuotaSource, context: QuotaContext) => Promise<QuotaReport>;
+
+export interface QuotaReport {
+  /** What `code quota` prints. */
+  text: string;
+  limits: QuotaLimit[];
+}
+
+export interface QuotaLimit {
+  /** As the native CLI names it, such as "Current week (all models)" or "5 hours". */
+  label: string;
+  usedPercent: number;
+  /** The reset as the report displays it. */
+  resets?: string;
+}
 
 export interface QuotaProcessAdapter {
   execute(file: string, args: string[], options: QuotaExecuteOptions): Promise<{ stdout: string }>;
@@ -52,6 +68,12 @@ interface RateLimitWindow {
 
 interface RateLimitBucket {
   windows: RateLimitWindow[];
+}
+
+interface AgyGroup {
+  name: string;
+  /** Labelled by their window. */
+  limits: QuotaLimit[];
 }
 
 export function createQuotaReader(
@@ -81,7 +103,7 @@ function readSourceQuota(
   context: QuotaContext,
   adapter: QuotaProcessAdapter,
   timeoutMs: number,
-): Promise<string> {
+): Promise<QuotaReport> {
   switch (source) {
     case "claude":
       return readClaudeQuota(
@@ -109,7 +131,7 @@ async function readClaudeQuota(
   context: QuotaContext,
   adapter: QuotaProcessAdapter,
   timeoutMs: number,
-): Promise<string> {
+): Promise<QuotaReport> {
   const { stdout } = await adapter.execute(
     "claude",
     ["-p", "/usage", "--tools", "", "--output-format", "json", "--no-session-persistence"],
@@ -120,10 +142,10 @@ async function readClaudeQuota(
       source: CODING_AGENT_NAMES.claude,
     },
   );
-  return `Claude Code quota\n\n${parseClaudeQuota(stdout)}`;
+  return parseClaudeQuota(stdout);
 }
 
-export function parseClaudeQuota(stdout: string): string {
+export function parseClaudeQuota(stdout: string): QuotaReport {
   let value: unknown;
   try {
     value = JSON.parse(stdout);
@@ -135,17 +157,30 @@ export function parseClaudeQuota(stdout: string): string {
   if (value.is_error === true || value.subtype !== "success" || typeof result !== "string") {
     throw new Error("Claude Code could not read the current usage limits.");
   }
-  const insightsStart = result.search(/^What's contributing to your limits usage\?/m);
-  const limits = (insightsStart === -1 ? result : result.slice(0, insightsStart)).trimEnd();
-  if (!/\d+% used/.test(limits)) throw new Error("Claude Code returned no usage limits.");
-  return limits;
+  const lines: string[] = [];
+  const limits: QuotaLimit[] = [];
+  for (const line of result.split("\n").map((raw) => raw.trimEnd())) {
+    const limit = parseClaudeLimit(line);
+    if (limit === undefined) continue;
+    lines.push(line);
+    limits.push(limit);
+  }
+  if (limits.length === 0) throw new Error("Claude Code returned no usage limits.");
+  return { text: `Claude Code quota\n\n${lines.join("\n")}`, limits };
+}
+
+function parseClaudeLimit(line: string): QuotaLimit | undefined {
+  const match = CLAUDE_LIMIT_LINE.exec(line);
+  if (match === null) return;
+  const [, label, usedPercent, resets] = match;
+  return { label, usedPercent: Number(usedPercent), resets };
 }
 
 async function readCodexQuota(
   context: QuotaContext,
   adapter: QuotaProcessAdapter,
   timeoutMs: number,
-): Promise<string> {
+): Promise<QuotaReport> {
   const response = await requestCodexQuota(context, adapter, timeoutMs);
   return formatCodexQuota(response);
 }
@@ -272,7 +307,7 @@ async function readAgyQuota(
   context: QuotaContext,
   adapter: QuotaProcessAdapter,
   timeoutMs: number,
-): Promise<string> {
+): Promise<QuotaReport> {
   const { stdout } = await adapter.execute("agy", ["-p", "/usage", "--output-format", "json"], {
     cwd: context.cwd,
     env: context.env,
@@ -285,17 +320,23 @@ async function readAgyQuota(
 export function formatAgyQuota(
   stdout: string,
   formatTime: (timestampSeconds: number) => string = formatLocalTime,
-): string {
-  const groups = parseAgyGroups(stdout)
-    .map((group) => formatAgyGroup(group, formatTime))
+): QuotaReport {
+  const groups = readAgyGroups(stdout)
+    .map((group) => parseAgyGroup(group, formatTime))
     .filter((group) => group !== undefined);
   if (groups.length === 0) {
     throw new Error("Antigravity returned no usage limits for the current account.");
   }
-  return `Antigravity quota\n\n${groups.join("\n")}`;
+  const sections = groups.map(({ name, limits }) => `${name}\n${renderLimitLines(limits)}`);
+  return {
+    text: `Antigravity quota\n\n${sections.join("\n")}`,
+    limits: groups.flatMap(({ name, limits }) =>
+      limits.map((limit) => ({ ...limit, label: `${name}, ${limit.label}` })),
+    ),
+  };
 }
 
-function parseAgyGroups(stdout: string): unknown[] {
+function readAgyGroups(stdout: string): unknown[] {
   let value: unknown;
   try {
     value = JSON.parse(stdout);
@@ -310,39 +351,55 @@ function parseAgyGroups(stdout: string): unknown[] {
 }
 
 // A group without any valid bucket is omitted.
-function formatAgyGroup(
+function parseAgyGroup(
   group: unknown,
   formatTime: (timestampSeconds: number) => string,
-): string | undefined {
+): AgyGroup | undefined {
   if (!isRecord(group) || typeof group.name !== "string" || !Array.isArray(group.buckets)) return;
-  const lines = group.buckets
-    .map((bucket) => formatAgyBucket(bucket, formatTime))
-    .filter((line) => line !== undefined);
-  if (lines.length === 0) return;
-  return `${group.name}\n${lines.join("\n")}`;
+  const limits = group.buckets
+    .map((bucket) => parseAgyBucket(bucket, formatTime))
+    .filter((limit) => limit !== undefined);
+  if (limits.length === 0) return;
+  return { name: group.name, limits };
 }
 
-function formatAgyBucket(
+function parseAgyBucket(
   bucket: unknown,
   formatTime: (timestampSeconds: number) => string,
-): string | undefined {
+): QuotaLimit | undefined {
   if (!isRecord(bucket)) return;
   const remaining = bucket.remaining_fraction;
   if (!finiteNumber(remaining) || remaining < 0 || remaining > 1) return;
-  const usedPercent = Math.round((1 - remaining) * 100);
   const window = typeof bucket.window === "string" ? bucket.window : "unknown window";
   const label = Object.hasOwn(AGY_WINDOW_LABELS, window) ? AGY_WINDOW_LABELS[window] : window;
-  const resetMs =
-    typeof bucket.reset_time === "string" ? Date.parse(bucket.reset_time) : Number.NaN;
-  const reset = Number.isNaN(resetMs) ? "" : ` · resets ${formatTime(resetMs / 1000)}`;
-  return `  ${label}: ${usedPercent}% used${reset}`;
+  return {
+    label,
+    usedPercent: Math.round((1 - remaining) * 100),
+    resets: formatIsoTime(bucket.reset_time, formatTime),
+  };
+}
+
+function formatIsoTime(
+  value: unknown,
+  formatTime: (timestampSeconds: number) => string,
+): string | undefined {
+  const timestampMs = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(timestampMs) ? undefined : formatTime(timestampMs / 1000);
+}
+
+function renderLimitLines(limits: QuotaLimit[]): string {
+  return limits.map((limit) => `  ${renderLimit(limit)}`).join("\n");
+}
+
+export function renderLimit({ label, usedPercent, resets }: QuotaLimit): string {
+  return `${label}: ${usedPercent}% used${resets === undefined ? "" : ` · resets ${resets}`}`;
 }
 
 async function readGrokQuota(
   context: QuotaContext,
   adapter: QuotaProcessAdapter,
   timeoutMs: number,
-): Promise<string> {
+): Promise<QuotaReport> {
   const { stdout } = await adapter.execute("grok", ["usage", "--json"], {
     cwd: context.cwd,
     env: context.env,
@@ -352,7 +409,7 @@ async function readGrokQuota(
   return formatGrokQuota(stdout);
 }
 
-function formatGrokQuota(stdout: string): string {
+function formatGrokQuota(stdout: string): QuotaReport {
   let value: unknown;
   try {
     value = JSON.parse(stdout);
@@ -364,22 +421,25 @@ function formatGrokQuota(stdout: string): string {
   if (status !== "ok" || !finiteNumber(usedPercent)) {
     throw new Error("Grok Build could not read the current usage limits.");
   }
-  const resetMs = typeof resetsAt === "string" ? Date.parse(resetsAt) : Number.NaN;
-  const reset = Number.isNaN(resetMs) ? "" : ` · resets ${formatLocalTime(resetMs / 1000)}`;
-  return [
-    "Grok Build quota",
-    "",
-    ...(typeof plan === "string" ? [`Plan: ${plan}`] : []),
-    `${typeof period === "string" ? period : "Usage"}: ${usedPercent}% used${reset}`,
-  ].join("\n");
+  const limit: QuotaLimit = {
+    label: typeof period === "string" ? period : "Usage",
+    usedPercent,
+    resets: formatIsoTime(resetsAt, formatLocalTime),
+  };
+  const planLine = typeof plan === "string" ? `Plan: ${plan}\n` : "";
+  return { text: `Grok Build quota\n\n${planLine}${renderLimit(limit)}`, limits: [limit] };
 }
 
 export function formatCodexQuota(
   response: unknown,
   formatTime: (timestampSeconds: number) => string = formatLocalTime,
-): string {
-  const bucket = parseCodexBucket(response);
-  return `Codex quota\n\n${formatBucket(bucket, formatTime)}`;
+): QuotaReport {
+  const limits = parseCodexBucket(response).windows.map((window) => ({
+    label: formatDuration(window),
+    usedPercent: window.usedPercent,
+    resets: window.resetsAt === null ? undefined : formatTime(window.resetsAt),
+  }));
+  return { text: `Codex quota\n\nCodex\n${renderLimitLines(limits)}`, limits };
 }
 
 function parseCodexBucket(response: unknown): RateLimitBucket {
@@ -428,18 +488,6 @@ function parseWindow(value: unknown, slot: RateLimitWindow["slot"]): RateLimitWi
 
 function finiteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
-}
-
-function formatBucket(
-  bucket: RateLimitBucket,
-  formatTime: (timestampSeconds: number) => string,
-): string {
-  const windows = bucket.windows.map((window) => {
-    const duration = formatDuration(window);
-    const reset = window.resetsAt === null ? "" : ` · resets ${formatTime(window.resetsAt)}`;
-    return `  ${duration}: ${window.usedPercent}% used${reset}`;
-  });
-  return `Codex\n${windows.join("\n")}`;
 }
 
 function formatDuration({ slot, windowDurationMins: minutes }: RateLimitWindow): string {

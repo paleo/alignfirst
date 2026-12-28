@@ -28,7 +28,7 @@ A block keeps its lines only in the renders that hold its fact. `src/assistant/g
 
 - Blocks have no "or": text shared by several harnesses is repeated in each of their blocks.
 - A harness block names its harness, as in "In Antigravity, …", because the render for an unrecognized harness prints every harness block.
-- Runs of blank lines collapse to one after rendering, which repairs the gaps of dropped blocks. A double blank line in a template is lost the same way.
+- Runs of blank lines collapse to one after rendering, which repairs the gaps of dropped blocks, and loses a double blank line of a template.
 
 ## One text for every context
 
@@ -41,6 +41,7 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | The assistant's role, and "the agent" | The opening of `playbook.md` |
 | Speaking up on a request that looks wrong | The opening of `playbook.md` |
 | Delivery | "Delivery", `playbook.md` |
+| What a message between sessions is worth | "Messages between sessions", `playbook.md` |
 | No protocol for bootstrap and operational work, no ticket context for operational work | "Tickets and AlignFirst protocols", `playbook.md` |
 | The user of a non-interactive run, and how it asks and tells | "Running without a user", `playbook.md` |
 | Reading a guide in full | The closing line of `entry.md`, and "Runbooks" in `working-session` |
@@ -112,9 +113,9 @@ A text that an assistant reads says "whoever started you" for the receiver of it
 
 Six value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, READY_TICKET, SIGNATURE, QUESTION_TICKET and FEEDBACK_ISSUE. The guide defines each one by its source, a line of the `# Dispatcher Settings` section. Otherwise, a model looks for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
 
-The guide says once who the user is on a board, in "The start place and its settings". A rule that depends on it names "the user" and restates nothing.
+The guide says once who the user is on a board, in "The start place and its settings". "Turns" says once what a message of the user is. A rule that depends on one of them names it and restates nothing.
 
-A dispatcher never reads the working-session guide, yet it reads the playbook, `code`, `workspace-cleanup`, `work-files-setup` and `watch --guide`. Under `codingAgent`, a sentence of these guides that a dispatcher reaches holds for both cores. It states its instruction in full where it can, as item 2 of "After a merge" in `workspace-cleanup` does. Otherwise, the dispatcher guide owns the exception, in one place: "Questions" for asking, "Turns" for the waits and the report, "The watches" for `watch next`.
+A dispatcher never reads the working-session guide, yet it reads the playbook, `code`, `workspace-cleanup`, `work-files-setup` and `watch --guide`. Under `codingAgent`, a sentence of these guides that a dispatcher reaches holds for both cores. It states its instruction in full where it can, as item 2 of "After a merge" in `workspace-cleanup` does. Otherwise, the dispatcher guide owns the exception, in one place. "Questions" owns asking, "Turns" the waits and the report, and "The watches" `watch next` and the discussion watch.
 
 "Questions" in the dispatcher guide restates the question block of `working-session`, with the letter `D`. An edit of one applies to the other.
 
@@ -128,7 +129,7 @@ A dispatcher never reads the working-session guide, yet it reads the playbook, `
 
 ## Core and runbooks
 
-A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). The renders for an unrecognized harness hold every harness block, and no test bounds them. An operator shell receives them, and has no output cap. So does a session whose environment carries the markers of several harnesses. The global assistant instructions that the entry guide appends from `~/.alignfirst/ASSISTANTS.md` or the profile's file fall outside the limits too: their author keeps them short.
+A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). No test bounds the renders for an unrecognized harness, which hold every harness block. An operator shell receives them, without an output cap, and so does a session whose environment carries the markers of several harnesses. The global assistant instructions that the entry guide appends fall outside the limits too: their author keeps them short.
 
 When a guide reaches its limit, the limit stays. Challenge every other part of the guide. It can often become sharper and more concise, and its instructions more precise at the same time.
 

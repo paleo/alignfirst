@@ -6,11 +6,12 @@ import { platformOf, resolveAssistantHarness } from "../assistant/harness.js";
 import { dispatcherSessionId, resolveCallerIdentity } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { formatDuration, parseDuration } from "../duration.js";
 import { errorMessage } from "../errors.js";
 import { parseCommandArgs } from "../parse-args.js";
 import type { ProfileChoice } from "../settings.js";
 import { readTemplate } from "../templates.js";
-import { compareReading, type Snapshot } from "./events.js";
+import { type Comparison, compareReading } from "./events.js";
 import { resolveJudgeProfile } from "./judge.js";
 import { RESERVED_FILTER_FLAGS, readSource } from "./sources/read-source.js";
 import { runWatchNext } from "./watch-next.js";
@@ -29,10 +30,10 @@ import {
 } from "./watch-store.js";
 
 const GUIDE_TEMPLATE = "watch/guide.md";
-const DURATION_PATTERN = /^([1-9]\d*)(s|m|h)$/;
-const DURATION_UNITS_MS: Readonly<Record<string, number>> = { s: 1_000, m: 60_000, h: 3_600_000 };
 const MIN_INTERVAL_MS = 10_000;
 const DEFAULT_INTERVAL_MS = 60_000;
+// A reading of the assistant store costs no call to a platform.
+const DEFAULT_STORE_INTERVAL_MS = MIN_INTERVAL_MS;
 // A judged change costs an agent run.
 const DEFAULT_JUDGED_INTERVAL_MS = 300_000;
 // The executable of each platform; `--cli` replaces it, such as by a launcher that selects the
@@ -85,13 +86,16 @@ function watchUsage(form: string): string {
   ${form} watch add linear (issue <id> | issues [-- <linearis issues list filters>]) [--cli <executable>]
   ${form} watch add command --run "<shell command>" [--judge "<condition>"
                      [--judge-profile <name> [--judge-model <model>]]]
+  ${form} watch add message <id> [--answer]
+  ${form} watch add discussion <id> [--reads]
   ${form} watch list [--all] [--json]
   ${form} watch remove (<name>... | --all)
   ${form} watch next [--timeout <duration>] [--json]
   ${form} watch --guide
 
 add options: --name <name> (default: derived from the source, such as github-pr-17) and
---interval <duration> (such as 30s, 5m, 1h; minimum 10s, default 1m, or 5m with --judge).
+--interval <duration> (such as 30s, 5m, 1h; minimum 10s, default 1m, 5m with --judge, or 10s for a
+message or a discussion).
 
 --cli replaces the platform's CLI (gh, glab or linearis) with an executable that every poll runs,
 such as a launcher that selects the account or the workspace. It takes no arguments.
@@ -103,9 +107,21 @@ new session. Its model is --judge-model or watch.judge.model, else the profile's
 Code and Pi judge without tools; Codex, Antigravity and Grok Build keep some tools and hooks
 and can start configured MCP servers.
 
+A message watch reports one event, then removes itself:
+  - read, answered, cancelled or expired;
+  - unread, for a message to a dispatcher whose supervisor does not run, or sent 24 hours ago;
+  - with --answer, unanswered in place of read, once 30 minutes have passed since the read.
+A discussion watch belongs to a side of the discussion, and lasts until the discussion is closed:
+  - message, for each unread message of the other side;
+  - read, with --reads, for each message of the owner that the other side has read;
+  - closed, then the watch removes itself.
+When nothing is left to watch, watch add prints the state and adds no watch. A dispatcher session is
+refused the discussion watch: its supervisor opens a turn at each message.
+
 Every command takes --owner <key>. A watch belongs to its owner, by default the caller identity:
-ALIGNFIRST_ASSISTANT_ID for a non-interactive assistant, else the session ID of the detected
-coding agent. Without an identity, --owner is required.
+ALIGNFIRST_ASSISTANT_ID for a non-interactive assistant, ALIGNFIRST_AGENT_ID for a coding agent
+launched by \`${form} code\`, else the session ID of the detected coding agent. Without an
+identity, --owner is required.
 
 watch next polls the owner's watches until a poll yields events, prints them and exits. It is
 refused in a dispatcher session: \`${form} dispatcher run\` polls, and the events open a later turn.
@@ -142,6 +158,8 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
         judge: { type: "string" },
         "judge-profile": { type: "string" },
         "judge-model": { type: "string" },
+        answer: { type: "boolean" },
+        reads: { type: "boolean" },
         help: { type: "boolean", short: "h", default: false },
       },
       strict: true,
@@ -153,13 +171,19 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
     return 0;
   }
   const source = buildSource(positionals, values, filters);
+  if (source.kind === "discussion") assertNoDispatcherSession(ctx);
   const judge = nonBlank(values.judge, "--judge") ?? null;
   const judgeChoice = parseJudgeChoice(values, judge !== null);
   const owner = resolveOwner(ctx, values.owner);
-  const intervalMs = parseInterval(values.interval, judge !== null);
+  const intervalMs = parseInterval(values.interval) ?? defaultInterval(source, judge !== null);
   if (judge !== null) assertJudgeResolves(ctx, judgeChoice);
   selectName(ctx, owner, source, values.name);
-  const snapshot = await pollBaseline(ctx, source);
+  const { events, snapshot, ended } = await pollBaseline(ctx, source, owner);
+  if (ended) {
+    const state = events.map(({ type, summary }) => `${type}: ${summary}\n`).join("");
+    ctx.stdout.write(`${state}Nothing is left to watch: no watch was added.\n`);
+    return 0;
+  }
   const now = new Date().toISOString();
   const record: Omit<WatchRecord, "name"> = {
     id: randomUUID(),
@@ -181,6 +205,14 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
     name = selectName(ctx, owner, source, values.name);
   ctx.stdout.write(`Watch ${name} added for ${owner}.\n`);
   return 0;
+}
+
+function assertNoDispatcherSession(ctx: CommandContext): void {
+  if (dispatcherSessionId(ctx.env) === undefined) return;
+  throw new CliError(
+    "Error: `watch add discussion` is refused in a dispatcher session: its supervisor opens a turn " +
+      "at each message.",
+  );
 }
 
 interface JudgeOptions {
@@ -217,6 +249,8 @@ interface SourceOptions {
   cli?: string;
   run?: string;
   judge?: string;
+  answer?: boolean;
+  reads?: boolean;
 }
 
 function buildSource(
@@ -234,8 +268,13 @@ function buildSource(
     }
     return { kind, run: options.run };
   }
+  if (kind === "message" || kind === "discussion") {
+    return buildStoreSource(kind, rest, options, filters);
+  }
   if (!isPlatform(kind)) {
-    throw new CliError("Error: the source is github, gitlab, linear or command.");
+    throw new CliError(
+      "Error: the source is github, gitlab, linear, command, message or discussion.",
+    );
   }
   const target = buildTarget(kind, rest, filters);
   const cli = nonBlank(options.cli, "--cli") ?? DEFAULT_CLIS[kind];
@@ -248,12 +287,30 @@ function buildSource(
   return repo === undefined ? { kind, target, cli } : { kind, target, repo, cli };
 }
 
+function buildStoreSource(
+  kind: "message" | "discussion",
+  args: string[],
+  options: SourceOptions,
+  filters: string[] | undefined,
+): WatchSource {
+  assertOptionsOf(kind, options, [kind === "message" ? "answer" : "reads"]);
+  if (filters !== undefined) throw new CliError(`Error: a ${kind} watch takes no filters.`);
+  const [value, ...extra] = args;
+  if (extra.length > 0) throw new CliError(`Error: unexpected argument "${extra[0]}".`);
+  const id = Number(value);
+  if (value === undefined || !NUMBER_PATTERN.test(value) || !Number.isSafeInteger(id)) {
+    throw new CliError(`Error: a ${kind} watch requires the number of a ${kind}.`);
+  }
+  if (kind === "message") return { kind, id, answer: options.answer ?? false };
+  return { kind, id, reads: options.reads ?? false };
+}
+
 function assertOptionsOf(
   kind: string,
   options: SourceOptions,
   accepted: (keyof SourceOptions)[],
 ): void {
-  for (const option of ["repo", "cli", "run", "judge"] as const) {
+  for (const option of ["repo", "cli", "run", "judge", "answer", "reads"] as const) {
     if (options[option] !== undefined && !accepted.includes(option)) {
       throw new CliError(`Error: --${option} does not apply to a ${kind} watch.`);
     }
@@ -334,25 +391,24 @@ function selectName(
 
 function defaultName(source: WatchSource): string {
   if (source.kind === "command") return "command";
+  if (source.kind === "message" || source.kind === "discussion") {
+    return `${source.kind}-${source.id}`;
+  }
   const { target } = source;
   if (target.type === "issues") return `${source.kind}-issues`;
   return `${source.kind}-${target.type}-${target.id}`;
 }
 
-function parseInterval(value: string | undefined, judged: boolean): number {
-  if (value === undefined) return judged ? DEFAULT_JUDGED_INTERVAL_MS : DEFAULT_INTERVAL_MS;
+function parseInterval(value: string | undefined): number | undefined {
+  if (value === undefined) return;
   const intervalMs = parseDuration(value, "--interval");
   if (intervalMs < MIN_INTERVAL_MS) throw new CliError("Error: --interval is at least 10s.");
   return intervalMs;
 }
 
-function parseDuration(value: string, option: string): number {
-  const match = DURATION_PATTERN.exec(value);
-  if (match === null) {
-    throw new CliError(`Error: ${option} takes a duration such as 30s, 5m or 1h.`);
-  }
-  const [, amount, unit] = match;
-  return Number(amount) * DURATION_UNITS_MS[unit];
+function defaultInterval({ kind }: WatchSource, judged: boolean): number {
+  if (kind === "message" || kind === "discussion") return DEFAULT_STORE_INTERVAL_MS;
+  return judged ? DEFAULT_JUDGED_INTERVAL_MS : DEFAULT_INTERVAL_MS;
 }
 
 // Every watch command resolves its owner here, so that all of them accept the same keys.
@@ -388,11 +444,14 @@ function assertJudgeResolves(ctx: CommandContext, choice: ProfileChoice | undefi
   }
 }
 
-// The first poll, its events dropped.
-async function pollBaseline(ctx: CommandContext, source: WatchSource): Promise<Snapshot> {
+async function pollBaseline(
+  ctx: CommandContext,
+  source: WatchSource,
+  owner: string,
+): Promise<Comparison> {
+  const { env, home, form, cwd } = ctx;
   try {
-    const reading = await readSource(source, ctx.cwd, { env: ctx.env });
-    return compareReading(undefined, reading).snapshot;
+    return compareReading(undefined, await readSource(source, cwd, { env, home, form, owner }));
   } catch (error) {
     throw new CliError(
       `Error: the first poll failed, so no watch was added: ${errorMessage(error)}`,
@@ -455,12 +514,17 @@ function describeWatch(record: WatchRecord): string {
     `every ${formatDuration(record.intervalMs)}`,
     `polled ${record.polledAt}`,
   ];
+  if (record.ended) parts.push("ended");
   if (record.failures > 0) parts.push(`${record.failures} failed polls`);
   return parts.join("  ");
 }
 
 function describeSource(source: WatchSource): string {
   if (source.kind === "command") return `command --run ${JSON.stringify(source.run)}`;
+  if (source.kind === "message") return `message ${source.id}${source.answer ? " --answer" : ""}`;
+  if (source.kind === "discussion") {
+    return `discussion ${source.id}${source.reads ? " --reads" : ""}`;
+  }
   const { target } = source;
   const words: string[] = [source.kind];
   words.push(...(target.type === "issues" ? ["issues"] : [target.type, target.id]));
@@ -469,12 +533,6 @@ function describeSource(source: WatchSource): string {
   // Everything after `--` is a filter.
   if (target.type === "issues" && target.filters.length > 0) words.push("--", ...target.filters);
   return words.join(" ");
-}
-
-function formatDuration(ms: number): string {
-  if (ms % DURATION_UNITS_MS.h === 0) return `${ms / DURATION_UNITS_MS.h}h`;
-  if (ms % DURATION_UNITS_MS.m === 0) return `${ms / DURATION_UNITS_MS.m}m`;
-  return `${ms / DURATION_UNITS_MS.s}s`;
 }
 
 function removeCommand(ctx: CommandContext, args: string[]): number {

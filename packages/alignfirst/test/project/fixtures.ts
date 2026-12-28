@@ -93,6 +93,7 @@ export async function runAlignfirst(
     ALIGNFIRST_ASSISTANT_HARNESS: _harness,
     ALIGNDEV_ASSISTANT_HARNESS: _legacyHarness,
     ALIGNFIRST_DELEGATED_AGENT: _delegated,
+    ALIGNFIRST_AGENT_ID: _agentId,
     ALIGNFIRST_ASSISTANT_ID: _assistantId,
     ALIGNFIRST_DISPATCHER: _dispatcher,
     ...baseEnv

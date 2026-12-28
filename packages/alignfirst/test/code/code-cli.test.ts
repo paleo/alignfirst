@@ -57,7 +57,7 @@ import {
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
 import type { CodeConfig } from "../../src/code/code-config.js";
-import type { QuotaReader } from "../../src/code/quota.js";
+import type { QuotaReader, QuotaReport } from "../../src/code/quota.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
 import { listActivity } from "../../src/activity.js";
 import { storePath } from "../../src/store/database.js";
@@ -567,6 +567,10 @@ describe("quota", () => {
     return { code, stdout: stdout.text() };
   }
 
+  function report(text: string): QuotaReport {
+    return { text, limits: [] };
+  }
+
   function ageReadings(home: string, minutes: number): void {
     const database = new DatabaseSync(storePath(home));
     try {
@@ -583,7 +587,7 @@ describe("quota", () => {
     const modelResolver = vi.fn(async () => {
       throw new Error("quota must not discover models");
     });
-    const quotaReader = vi.fn(async () => "Claude Code quota\n\nCurrent session: 25% used");
+    const quotaReader = vi.fn(async () => report("Claude Code quota\n\nCurrent session: 25% used"));
     const cwd = makeTempDir();
 
     expect(
@@ -607,8 +611,8 @@ describe("quota", () => {
 
   it("reads again after 15 minutes or on --refresh, and prints the stored reading before", async () => {
     const home = makeHome({ code: { harness: "claude" } });
-    const reader = vi.fn<QuotaReader>().mockResolvedValue("reading 3");
-    reader.mockResolvedValueOnce("reading 1").mockResolvedValueOnce("reading 2");
+    const reader = vi.fn<QuotaReader>().mockResolvedValue(report("reading 3"));
+    reader.mockResolvedValueOnce(report("reading 1")).mockResolvedValueOnce(report("reading 2"));
 
     expect((await runQuota(home, [], reader)).stdout).toContain("reading 1");
     ageReadings(home, 14);
@@ -620,9 +624,23 @@ describe("quota", () => {
     expect((await runQuota(home, ["--refresh"], reader)).stdout).toContain("reading 3");
   });
 
+  it("reads again when an older CLI stored the reading, without its limits", async () => {
+    const home = makeHome({ code: { harness: "claude" } });
+    const reader = vi.fn<QuotaReader>().mockResolvedValue(report("reading 2"));
+    reader.mockResolvedValueOnce(report("reading 1"));
+    await runQuota(home, [], reader);
+    const database = new DatabaseSync(storePath(home));
+    try {
+      database.exec("UPDATE store SET payload = json_remove(payload, '$.limits')");
+    } finally {
+      database.close();
+    }
+    expect((await runQuota(home, [], reader)).stdout).toContain("reading 2");
+  });
+
   it("reads again when the quota source of the profile changes", async () => {
     const home = makeHome({ code: { harness: "claude" } });
-    const reader: QuotaReader = async (source) => `limits of ${source}`;
+    const reader: QuotaReader = async (source) => report(`limits of ${source}`);
     await runQuota(home, [], reader);
     writeConfig(home, { code: { harness: "claude", quota: { source: "codex" } } });
     expect((await runQuota(home, [], reader)).stdout).toContain("limits of codex");
@@ -630,7 +648,8 @@ describe("quota", () => {
 
   it("reads again under another native directory, which holds another account", async () => {
     const home = makeHome({ code: { harness: "claude" } });
-    const reader: QuotaReader = async (_source, { env }) => `limits of ${env.CLAUDE_CONFIG_DIR}`;
+    const reader: QuotaReader = async (_source, { env }) =>
+      report(`limits of ${env.CLAUDE_CONFIG_DIR}`);
     for (const directory of ["/first", "/second"]) {
       const { stdout } = await runQuota(home, [], reader, { CLAUDE_CONFIG_DIR: directory });
       expect(stdout).toContain(`limits of ${directory}`);
@@ -651,7 +670,7 @@ describe("quota", () => {
   it("reads natively at each call when the store cannot be used", async () => {
     const home = makeHome({ code: { harness: "claude" } });
     writeFileSync(storePath(home), "not a database\n".repeat(200));
-    const reader = vi.fn<QuotaReader>().mockResolvedValue("current limits");
+    const reader = vi.fn<QuotaReader>().mockResolvedValue(report("current limits"));
     for (let call = 0; call < 2; ++call) {
       const { code, stdout } = await runQuota(home, [], reader);
       expect(code).toBe(0);
@@ -673,7 +692,7 @@ describe("quota", () => {
         },
       },
     });
-    const reader = vi.fn<QuotaReader>(async (source) => `limits of ${source}`);
+    const reader = vi.fn<QuotaReader>(async (source) => report(`limits of ${source}`));
     const { code, stdout } = await runQuota(home, [], reader);
     expect(code).toBe(0);
     expect(reader.mock.calls.map(([source]) => source).toSorted()).toEqual(["claude", "grok"]);
@@ -869,6 +888,7 @@ describe("buildRunConfig", () => {
       code: CODE,
       report: buildReport("/proj", { companion: COMPANION }),
       ticket: undefined,
+      awareness: false,
       cwd: "/proj",
       sessionFilePath: "/proj/.plans/_sessions/s.md",
       executableModel: undefined,
@@ -1088,6 +1108,18 @@ describe("launches", () => {
       ticket: "side-7",
       command: 'alignfirst code new --protocol aad --no-ticket --message "go"',
     });
+  });
+
+  // Without the setting in the prompt of a launch, no agent would ever read its messages.
+  it("tells the agent of a launch to check its messages when awareness is on", async () => {
+    writeSettings(home, {
+      awareness: true,
+      code: { fallbackProfile: "test", profiles: { test: { harness: "claude" } } },
+    });
+    const fake = installFakeClaude(base);
+    const result = await launch(["new", "--message", "go"], { env: { PATH: fake.path } });
+    expect(result.code, result.stderr).toBe(0);
+    expect(fake.received().prompt).toContain("`alignfirst message check`");
   });
 
   it("sends slash-prefixed Grok messages literally on new and resume", async () => {
@@ -1523,7 +1555,7 @@ describe("assistant runs", () => {
     fake = installFakeAgent(
       base,
       "claude",
-      `printf '%s\\n' "id=\${ALIGNFIRST_ASSISTANT_ID-}" "dispatcher=\${ALIGNFIRST_DISPATCHER-}" "delegated=\${ALIGNFIRST_DELEGATED_AGENT-}" > ${quote(join(bin, "role.txt"))}
+      `printf '%s\\n' "id=\${ALIGNFIRST_ASSISTANT_ID-}" "dispatcher=\${ALIGNFIRST_DISPATCHER-}" "delegated=\${ALIGNFIRST_DELEGATED_AGENT-}" "agent=\${ALIGNFIRST_AGENT_ID-}" > ${quote(join(bin, "role.txt"))}
 cat "$HOME"/.alignfirst/activity/*.json > ${quote(join(bin, "activity.json"))}
 ${CLAUDE_RESULT}`,
     );
@@ -1666,13 +1698,40 @@ ${CLAUDE_RESULT}`,
       CLAUDE_CODE_SESSION_ID: "other-caller",
     });
     expect(resumed.code, resumed.stderr).toBe(0);
-    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=\ndelegated=\n`);
+    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=\ndelegated=\nagent=\n`);
     expect(newest().frontmatter).toMatchObject({
       role: "assistant",
       assistantId,
       dispatcher: false,
       owner: "claude:other-caller",
     });
+  });
+
+  // A new ID on resume would lose the messages and the watches of the agent.
+  it("gives a coding agent an ID that its records hold and its resumes keep", async () => {
+    const started = await run("code", ["new", "-m", "go"]);
+    expect(started.code, started.stderr).toBe(0);
+    const { agentId } = newest().frontmatter;
+    expect(agentId).toMatch(/^[0-9a-f]{8}$/);
+    expect(received("role.txt")).toBe(`id=\ndispatcher=\ndelegated=1\nagent=${agentId}\n`);
+    expect(JSON.parse(received("activity.json"))).toMatchObject({ kind: "agent", agentId });
+
+    const resumed = await run("code", ["resume", "session-1", "-m", "more"]);
+    expect(resumed.code, resumed.stderr).toBe(0);
+    expect(records().map(({ frontmatter }) => frontmatter.agentId)).toEqual([agentId, agentId]);
+    expect(received("role.txt")).toContain(`agent=${agentId}\n`);
+  });
+
+  it("gives a new ID to a resumed coding agent whose record has none", async () => {
+    writeInitialSessionFile(
+      join(plans, "_sessions", "20260829-115529.md"),
+      statusFrontmatter({ sessionId: "session-1", protocol: null }),
+    );
+    const resumed = await run("code", ["resume", "session-1", "-m", "more"]);
+    expect(resumed.code, resumed.stderr).toBe(0);
+    const { agentId } = newest().frontmatter;
+    expect(agentId).toMatch(/^[0-9a-f]{8}$/);
+    expect(received("role.txt")).toContain(`agent=${agentId}\n`);
   });
 
   it("holds a registry record while it runs, and none after", async () => {
@@ -1729,6 +1788,7 @@ function statusFrontmatter(overrides: Partial<SessionFrontmatter>): SessionFront
     command: "alignfirst code new --protocol review",
     meta: null,
     assistantId: null,
+    agentId: null,
     owner: null,
     dispatcher: false,
     pid: null,

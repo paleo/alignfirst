@@ -12,6 +12,12 @@ const MAX_DIAGNOSTIC_CHARACTERS = 500;
 
 export interface PollContext {
   env: NodeJS.ProcessEnv;
+  /** The home that holds the assistant store. */
+  home: string;
+  /** The owner of the watch. */
+  owner: string;
+  /** The command form of the CLI. */
+  form: string;
   // Aborted when `watch next` exits or reaches its deadline.
   signal?: AbortSignal;
   // 60 s by default.

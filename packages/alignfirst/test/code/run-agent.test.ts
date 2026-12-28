@@ -727,27 +727,6 @@ describe("pi through the shared runner", () => {
     expect(completion.frontmatter).toMatchObject({ status: "succeeded", exitReason: "completed" });
     expect(completion.result).toBe("First report.\n\n---- Later result ----\n\nSecond report.");
   });
-
-  it("succeeds with wake_cap when the jobs hold work through every wake turn", async () => {
-    const { config, sessionFilePath } = makeRun();
-    const run = [
-      { type: "agent_start" },
-      jobStatus(0, 1),
-      piMessage("Still waiting."),
-      { type: "agent_settled", aborted: false },
-    ];
-    const result = await runAgent(
-      config,
-      createPiAdapter(),
-      makeSink(),
-      piFixture("pi-session", [run]),
-    );
-    expect(result.status).toBe("succeeded");
-    expect(readCompletion(sessionFilePath).frontmatter).toMatchObject({
-      status: "succeeded",
-      exitReason: "wake_cap",
-    });
-  });
 });
 
 function piMessage(text: string): object {
@@ -784,6 +763,7 @@ function makeRun(resume?: string): { config: RunConfig; sessionFilePath: string 
     command: `alignfirst code ${resume === undefined ? "new" : `resume ${resume}`} --message go`,
     meta: null,
     assistantId: null,
+    agentId: null,
     owner: null,
     dispatcher: false,
     pid: process.pid,

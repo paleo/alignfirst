@@ -1,6 +1,6 @@
 # AlignFirst Watches
 
-A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watch next` waits until a poll yields events, prints them and exits: launch it in the background, and its exit wakes you.
+A watch polls an issue, an issue list, a PR/MR, a shell command, a message or a discussion. `{{CMD}} watch next` waits until a poll yields events, prints them and exits: launch it in the background, and its exit wakes you.
 
 ## Commands
 
@@ -9,6 +9,7 @@ A watch polls an issue, an issue list, a PR/MR or a shell command. `{{CMD}} watc
 {{CMD}} watch add gitlab (issue <iid> | mr <iid> | issues [-- <glab issue list filters>]) [--repo <group/project>] [--cli <executable>]
 {{CMD}} watch add linear (issue <id> | issues [-- <linearis issues list filters>]) [--cli <executable>]
 {{CMD}} watch add command --run "<shell command>" [--judge "<condition>"]
+{{CMD}} watch add (message <id> [--answer] | discussion <id> [--reads])
 {{CMD}} watch list [--all] [--json]
 {{CMD}} watch remove (<name>... | --all)
 {{CMD}} watch next [--timeout <duration>] [--json]
@@ -42,6 +43,8 @@ One line per event: `[<watch>] <type>: <summary>`.
 | A PR/MR | `state` (merged, closed, reopened, draft, ready), `commits` (new head), `review` (author and verdict), `comment`, `reply`, `checks` (all settled, or a first failure, with counts), `mergeability` |
 | An issue list | `entered`, `left` |
 | A command | `changed`, with an excerpt of the added and removed lines, or the judge's summary |
+| A message that you sent | `read`, `answered`, `cancelled`, `expired`, `unread`. With `--answer`, `unanswered` replaces `read`, 30 minutes after the read |
+| A discussion | `message`, `closed`, and `read` with `--reads` |
 | Any watch | `failing`, after 5 consecutive failed polls |
 
 An event names what changed, without the content: read the details with the platform CLI. Your own changes, and your user's, come back as events: the CLI cannot tell who made a change.
@@ -51,6 +54,8 @@ A thread ID is the one that the platform takes to answer in the thread: the root
 ## Waiting
 
 A watch reports only what changes after `watch add`. After adding one, read the target's current state once. Handle any outcome already present (settled checks, an answer, a review, a merge or a closure), and remove the watch when its wait is over.
+
+A message or a discussion watch differs: it reports what is already there, and removes itself, after one event for a message, at the closure for a discussion.
 
 Launch `{{CMD}} watch next` in the background while watches remain. On each wake, handle the events, remove the watches whose wait is over, and launch `watch next` again if any remain. Polling runs only while `watch next` runs; the next call catches a change made meanwhile.
 

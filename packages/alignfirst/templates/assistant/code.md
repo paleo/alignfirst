@@ -15,10 +15,6 @@ Coding runs can last several hours: always run `{{CMD}} code` as a background ta
 Each report moves to its run's completion. Runs in different worktrees can overlap, and one turn can launch several. The agent's completed turn does not complete the whole request.
 
 One protocol run at a time per worktree and per ticket: protocol runs share the working tree and the ticket's work files. Finish or cancel the current protocol run before launching or resuming another. A plain message (an answer, a question) goes to a session whose run has ended.
-{{#quotaCheck}}
-
-Before each protocol run, read the quota left on each profile with `{{CMD}} code quota`.
-{{/quotaCheck}}
 
 A `Session file:` path can be relative to the run's worktree. Retain the worktree with the path: `{{CMD}} code status` runs from it, and a relative path resolves from it.
 
@@ -129,8 +125,6 @@ Retain the initial `Session file: <path>` control line. Antigravity wakes the se
 Read a finished run with `{{CMD}} code status <selector> --result`, from the run's worktree. The selector is the session file, `--ticket <id>` or `--meta <key>`. The output holds `status` (`succeeded` or `failed`), `exitReason`, the agent's `sessionId` and the Result block. A run that is still `running` shows its metadata only.
 
 An `exitReason` of `auth_required` (`{{CMD}} code new/resume` exits `2`) means the agent is not authenticated on this machine. The command's diagnostic holds the login instructions of the selected profile; the Result block opens with them, followed by the agent's own error. Relay the instructions to the user unchanged, without that error. Do not retry until the agent is authenticated. Other launch/run failures exit `1`; success exits `0`. A successful `status` query exits `0` even for a failed run: read its `status` and `exitReason`.
-
-An `exitReason` of `wake_cap` means that the run succeeded but used all its wake turns: the agent's background jobs still held work after its final turn, and those still running were stopped. Read the report, and continue with `{{CMD}} code resume` when it shows unfinished work.
 
 An `exitReason` of `usage_limit` means that a usage limit of the agent's account refused the run. The Result block quotes the limit, and `{{CMD}} code quota` shows when it resets. The agent keeps its session: after the reset, continue with `{{CMD}} code resume`, in a message that says its background commands stopped with the run.
 

@@ -6,6 +6,7 @@ import {
   resolveAssistantHarness,
 } from "../assistant/harness.js";
 import {
+  AGENT_ID_VARIABLE,
   ASSISTANT_ID_VARIABLE,
   DELEGATED_AGENT_VARIABLE,
   DISPATCHER_VARIABLE,
@@ -79,6 +80,8 @@ export interface ProfileSelection {
   recorded?: string | null;
   // Set for an AlignFirst Assistant run; absent for a coding agent.
   assistant?: AssistantLaunch;
+  // Set for a run of `alignfirst code`; absent for an agent without an address, such as a judge.
+  agentId?: string;
 }
 
 // What the environment of an AlignFirst Assistant run carries.
@@ -115,7 +118,7 @@ export function resolveCodeConfig(
       env,
       profile,
       profile.harness,
-      requiredVariables(profile.harness, selection.assistant),
+      requiredVariables(profile.harness, selection),
     ),
   };
 }
@@ -123,10 +126,16 @@ export function resolveCodeConfig(
 // The adapter's values and the role of the child, over everything else.
 function requiredVariables(
   harness: CodingAgent,
-  assistant: AssistantLaunch | undefined,
+  { assistant, agentId }: ProfileSelection,
 ): Record<string, string> {
   const adapter = createAgentAdapter(harness).env;
-  if (assistant === undefined) return { ...adapter, [DELEGATED_AGENT_VARIABLE]: "1" };
+  if (assistant === undefined) {
+    return {
+      ...adapter,
+      [DELEGATED_AGENT_VARIABLE]: "1",
+      ...(agentId === undefined ? {} : { [AGENT_ID_VARIABLE]: agentId }),
+    };
+  }
   return {
     ...adapter,
     [ASSISTANT_ID_VARIABLE]: assistant.id,

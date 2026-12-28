@@ -143,6 +143,7 @@ function withoutInheritedSession(source) {
           "NODE_PATH",
           "npm_config_user_agent",
           "ALIGNFIRST_DELEGATED_AGENT",
+          "ALIGNFIRST_AGENT_ID",
         ].includes(key),
     ),
   );

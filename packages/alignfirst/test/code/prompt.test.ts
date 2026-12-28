@@ -6,6 +6,7 @@ const RESUMED = {
   role: "agent",
   form: "alignfirst",
   newSession: false,
+  awareness: false,
   harness: "claude",
 } as const;
 
@@ -107,5 +108,30 @@ describe("buildPrompt", () => {
   it("tells a new Codex session to wait for its jobs before ending its turn", () => {
     const prompt = buildPrompt({ ...RESUMED, newSession: true, harness: "codex", message: "Go." });
     expect(prompt).toMatch(/## Run context\n\n.*wait for each one you started/);
+  });
+
+  // An agent reads no guide: without the command in its prompt, it never reads its messages.
+  it.each([
+    { run: "new", newSession: true },
+    { run: "resumed", newSession: false },
+  ])("tells a $run agent run to check its messages when awareness is on", ({ newSession }) => {
+    const prompt = buildPrompt({ ...RESUMED, newSession, awareness: true, message: "Go." });
+    expect(prompt).toContain("`alignfirst message check`");
+    expect(prompt).toMatch(/Go\.$/);
+  });
+
+  // The guide of an assistant names `assistant awareness`, and a dispatcher is refused the check.
+  it.each([
+    { run: "new", newSession: true },
+    { run: "resumed", newSession: false },
+  ])("leaves the check of the messages out of a $run assistant run", ({ newSession }) => {
+    const prompt = buildPrompt({
+      ...RESUMED,
+      role: "assistant",
+      newSession,
+      awareness: true,
+      message: "Go.",
+    });
+    expect(prompt).not.toContain("message check");
   });
 });

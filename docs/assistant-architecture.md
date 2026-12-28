@@ -8,7 +8,7 @@ read_when:
 
 # AlignFirst Assistant Architecture
 
-The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, `dispatcher` supervises a dispatcher, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
+The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, `dispatcher` supervises a dispatcher, `message` carries messages between sessions, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
 
 Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and the following ones hold what they leave out:
 
@@ -16,6 +16,7 @@ Its users are agents, so `--help` and the guides are the user reference: the pla
 - [Assistant Runs](assistant-runs.md) — non-interactive assistants on that engine, the role of a session, the caller identity and the live registry.
 - [Dispatcher Supervisor](dispatcher-supervisor.md) — `alignfirst dispatcher run`: the turns, the events, the sessions and the log.
 - [Dispatcher Waits](dispatcher-waits.md) — the retries of a failed turn, and the wait for a usage limit.
+- [Messages Between Sessions](assistant-messages.md) — `alignfirst message`: the addresses, the inbox, the discussions and the awareness check.
 
 ## Vocabulary
 
@@ -36,6 +37,10 @@ The code, the help, the guides and the docs give each notion one name.
 | non-interactive | Said of an assistant started by `alignfirst assistant new` or by the supervisor: nobody answers during its run. |
 | question channel | How a dispatcher asks the user. A non-interactive assistant has none: it leaves its questions in its report. |
 | owner | The caller of the CLI that a run or a watch belongs to. |
+| address | The caller identity of a session, as the target of a message. |
+| source | What the CLI records about the sender of a message: a clue to who speaks, never a proof. |
+| discussion | A record that links two addresses, open or closed. Its messages wake each side. |
+| awareness | The regular check of an assistant: the quota warnings, then its messages. Also the setting that enables it. |
 | entry guide | The page `alignfirst assistant guide` prints without a topic. |
 
 The relation to a dispatcher is said with a verb or a possessive, as in "the assistants it started".
@@ -53,8 +58,10 @@ Paths are relative to `packages/alignfirst`.
 | `src/commands/assistant-context.ts` | `alignfirst assistant context`, with its sections rendered from `alignfirst.json`. |
 | `src/assistant/assistant-settings.ts`, `src/assistant/dispatcher-settings.ts` | The `assistant` and `dispatcher` sections of `alignfirst.json`. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`. |
+| `src/assistant/awareness.ts` | `alignfirst assistant awareness`. |
 | `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. See [Coding Sessions](assistant-coding-sessions.md). |
 | `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. See [Dispatcher Supervisor](dispatcher-supervisor.md). |
+| `src/message/` | `alignfirst message`: the inbox, the addresses and the render of a message. See [Messages Between Sessions](assistant-messages.md). |
 | `src/delegated-agent.ts` | The guards that refuse a command to a session by its role. |
 | `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. See [Assistant Runs](assistant-runs.md). |
 | `src/settings.ts` | `~/.alignfirst/settings.json`. |
@@ -78,7 +85,7 @@ The assistant commands call the rest of the package in-process: the configuratio
 | `interactive` or `nonInteractive` | `ALIGNFIRST_ASSISTANT_ID`, under `codingAgent`. Always `interactive` under `openclaw`. |
 | Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `dispatcher` topic and picks the entry topic. |
 | Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `dispatcher` topic. |
-| `quotaCheck` | `code.quotaCheck` in the machine settings, for the `code` guide only. |
+| `awareness` | The setting `awareness` of the machine settings. |
 
 `resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). The CLI keeps no record of a session's role: [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.
 
@@ -94,7 +101,7 @@ Only a dispatcher acts on the dispatcher settings, so only its session gets thei
 
 ## Delegated Agents
 
-`code new` and `code resume` set `ALIGNFIRST_DELEGATED_AGENT=1` in the required layer of the agent's environment, which a profile cannot change. Under it, the CLI refuses the commands reserved for the assistant (`assertNotDelegatedAgent`).
+`code new` and `code resume` set `ALIGNFIRST_DELEGATED_AGENT=1` in the required layer of the agent's environment, which a profile cannot change. Under it, the CLI refuses the commands reserved for the assistant (`assertNotDelegatedAgent`). `ALIGNFIRST_AGENT_ID` sits beside it, and gives the agent its [caller identity](assistant-runs.md#caller-identity).
 
 Delegated agents run the test suites. Every test helper and script that spawns the built CLI therefore removes the variable from the child environment, or starts from a clean one.
 
@@ -115,7 +122,7 @@ A command reaches the store in one of two ways:
 | Access | Used by | When the store cannot be used |
 | --- | --- | --- |
 | Lenient, `Memory` (`store/memory.ts`) | The model lists, the quota readings | It stays unavailable for the invocation: reads find nothing, writes do nothing. Only `alignfirst code models` reports it. |
-| Required, `openStoreDatabase` | The feedback, the dispatcher commands | The command fails with the reason. |
+| Required, `openStoreDatabase` | The feedback, the dispatcher commands, the messages | The command fails with the reason. |
 
 `Memory` keeps rebuildable values in the table `store`, keyed by `realm` and `entry`, with a JSON `payload`. These conventions bind a new attribute:
 
@@ -124,7 +131,7 @@ A command reaches the store in one of two ways:
 - The payload's shape belongs to the attribute.
 - A migration may delete the rows of a rebuildable attribute, such as the model lists, instead of converting them.
 
-The feedback and the dispatchers have tables of their own.
+The feedback, the dispatchers and the messages have tables of their own.
 
 ## Workspaces
 

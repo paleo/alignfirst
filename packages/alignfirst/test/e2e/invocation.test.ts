@@ -11,6 +11,7 @@ const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const temporary: string[] = [];
 const HARNESS_MARKERS = [
   "ALIGNFIRST_DELEGATED_AGENT",
+  "ALIGNFIRST_AGENT_ID",
   "ALIGNFIRST_ASSISTANT_HARNESS",
   "ALIGNDEV_ASSISTANT_HARNESS",
   "CLAUDECODE",

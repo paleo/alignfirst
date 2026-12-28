@@ -1,19 +1,19 @@
+import { assistantIdentityKey } from "../caller-identity.js";
 import { currentSessionPath } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { formatLocalTimestamp } from "../format.js";
-import { liveLockHolder } from "../pid-lock.js";
+import { listWaitingMessages, type MessageRow, type SourceKind } from "../message/message-store.js";
+import { describeSource } from "../message/render-message.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import {
-  addEvent,
   type AttemptKind,
   type AttemptResult,
   type EndReason,
   type EventKind,
   type EventRow,
   findLastSession,
-  hastenWait,
   listDeliveredMessages,
   listLatestLoopRuns,
   listOpenWaits,
@@ -27,7 +27,7 @@ import {
   type WaitWithAttempts,
 } from "./dispatcher-store.js";
 import { findSessionLog } from "./session-log.js";
-import { dispatcherLockPath, requireDispatcher } from "./start-place.js";
+import { requireDispatcher, supervisorPid } from "./start-place.js";
 import { describeHold, describeWait, isHeldBack, runTarget, type WaitState } from "./turn-wait.js";
 
 /** The attempts of a wait that the text of the status lists. */
@@ -48,6 +48,8 @@ export interface DispatcherStatus {
   queuedRuns: RunStatus[];
   runningRuns: RunStatus[];
   pendingEvents: EventStatus[];
+  /** The messages of the inbox that no turn has taken, oldest first. */
+  unreadMessages: UnreadMessageStatus[];
   /** The messages that the turns of the loop received, the request first. */
   messages: EventStatus[];
 }
@@ -123,6 +125,21 @@ export interface EventStatus {
   createdAt: Date;
 }
 
+/** A message without its text, which a turn alone delivers. */
+export interface UnreadMessageStatus {
+  id: number;
+  source: SourceStatus;
+  createdAt: Date;
+}
+
+export interface SourceStatus {
+  kind: SourceKind;
+  /** Null for a sender without an address. */
+  address: string | null;
+  project: string | null;
+  ticket: string | null;
+}
+
 export async function showStatus(ctx: CommandContext, json: boolean): Promise<void> {
   const status = await withStoreDatabase(ctx.home, (database) => readStatus(ctx, database));
   ctx.stdout.write(
@@ -133,7 +150,7 @@ export async function showStatus(ctx: CommandContext, json: boolean): Promise<vo
 function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherStatus {
   const { id, startPath } = requireDispatcher(ctx, database);
   const session = findLastSession(database, id);
-  const pid = supervisorPid(ctx, id);
+  const pid = supervisorPid(ctx.home, id);
   const waits = listOpenWaits(database, id).flatMap((wait) =>
     pid === undefined ? withoutSupervisor(wait) : wait,
   );
@@ -149,12 +166,9 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
     queuedRuns: listRunsInPhase(database, id, "queued").map(toStatus),
     runningRuns: listRunsInPhase(database, id, "running").map(toStatus),
     pendingEvents: listPendingEvents(database, id).map(toEventStatus),
+    unreadMessages: listWaitingMessages(database, assistantIdentityKey(id)).map(toUnreadStatus),
     messages: listDeliveredMessages(database, id).map(toEventStatus),
   };
-}
-
-function supervisorPid(ctx: CommandContext, dispatcherId: string): number | undefined {
-  return liveLockHolder(dispatcherLockPath(ctx.home, dispatcherId))?.pid;
 }
 
 // A supervisor that was killed left its waits as they were. The retries of a turn ended with it.
@@ -218,6 +232,20 @@ function toEventStatus({ id, kind, body, createdAt }: EventRow): EventStatus {
   return { id, kind, body, createdAt };
 }
 
+function toUnreadStatus({ id, source, createdAt }: MessageRow): UnreadMessageStatus {
+  const { kind, address, project, ticket } = source;
+  return {
+    id,
+    source: {
+      kind,
+      address: address ?? null,
+      project: project ?? null,
+      ticket: ticket ?? null,
+    },
+    createdAt,
+  };
+}
+
 function renderStatus(status: DispatcherStatus, form: string): string {
   const { id, startPath, supervisorPid: pid, session, messages } = status;
   const unplanned = pid === null ? `at the next \`${form} dispatcher run\`` : "due";
@@ -231,6 +259,7 @@ function renderStatus(status: DispatcherStatus, form: string): string {
     ...section("Queued runs", status.queuedRuns.map(describeQueuedRun)),
     ...section("Running runs", status.runningRuns.map(describeRun)),
     ...section("Pending events", status.pendingEvents.map(describeEvent)),
+    ...section("Unread messages", status.unreadMessages.map(describeUnread)),
     `Messages received in this loop:${messages.length === 0 ? " none" : ""}`,
     ...messages.map(renderMessage),
   ];
@@ -316,22 +345,17 @@ export function describeEvent({
   return `${id} ${kind}: ${escapeControlCharacters(firstLine.trimEnd())}`;
 }
 
-function renderMessage({ id, body, createdAt }: EventStatus): string {
-  return `\n--- Message ${id}, ${createdAt.toISOString()} ---\n${body.trimEnd()}`;
+function describeUnread({ id, source, createdAt }: UnreadMessageStatus): string {
+  const sender = describeSource({
+    kind: source.kind,
+    address: source.address ?? undefined,
+    project: source.project ?? undefined,
+    ticket: source.ticket ?? undefined,
+  });
+  return `message ${id}: ${createdAt.toISOString()}, from ${sender}`;
 }
 
-export async function sendMessage(ctx: CommandContext, message: string): Promise<void> {
-  await withStoreDatabase(ctx.home, (database) => {
-    const { id } = requireDispatcher(ctx, database);
-    const event = addEvent(database, id, "message", message);
-    ctx.stdout.write(`Message ${event} queued for the next turn.\n`);
-    if (supervisorPid(ctx, id) === undefined) {
-      ctx.stdout.write(
-        `No supervisor runs: the message waits for the next \`${ctx.form} dispatcher run\`.\n`,
-      );
-      return;
-    }
-    // The message may tell that the cause of a wait is repaired.
-    hastenWait(database, id, new Date(Date.now()));
-  });
+// A body from the inbox has its own header, with the number of the message.
+function renderMessage({ id, body, createdAt }: EventStatus): string {
+  return `\n--- Event ${id}, ${createdAt.toISOString()} ---\n${body.trimEnd()}`;
 }

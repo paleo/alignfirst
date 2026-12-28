@@ -1,0 +1,53 @@
+import { dispatcherSessionId } from "../caller-identity.js";
+import { CliError } from "../cli-error.js";
+import type { CommandContext } from "../context.js";
+import { errorMessage } from "../errors.js";
+import { writeOrFail } from "../output.js";
+import { withStoreDatabase } from "../store/database.js";
+import type { SqliteDatabase } from "../store/sqlite.js";
+import { requireAddress } from "./address.js";
+import { markUnread, receiveMessages } from "./message-store.js";
+import { renderMessage } from "./render-message.js";
+
+/**
+ * Marks the unread messages of the caller as read, then prints them. The mark comes first: from
+ * there on, nobody cancels them and no other check prints them. Every failure is a `CliError`, and
+ * leaves them unread.
+ */
+export async function checkMessages(ctx: CommandContext): Promise<void> {
+  if (dispatcherSessionId(ctx.env) !== undefined) {
+    throw new CliError(
+      "Error: this session is a dispatcher: its supervisor delivers its messages in its turns.",
+    );
+  }
+  const address = requireAddress(ctx);
+  try {
+    await withStoreDatabase(ctx.home, (database) => deliver(ctx, database, address));
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw new CliError(
+      "Error: this session cannot read its messages, probably because it runs in a sandbox that " +
+        "keeps it from writing the assistant store. Stop checking the messages in this session.\n" +
+        `Reason: ${errorMessage(error)}`,
+    );
+  }
+}
+
+async function deliver(
+  ctx: CommandContext,
+  database: SqliteDatabase,
+  address: string,
+): Promise<void> {
+  const now = new Date(Date.now());
+  const received = receiveMessages(database, address, now);
+  if (received.length === 0) return;
+  const text = received
+    .map((message) => `${renderMessage(message, { form: ctx.form, now, watchCommands: true })}\n`)
+    .join("\n");
+  try {
+    await writeOrFail(ctx.stdout, text, "the messages stay unread");
+  } catch (error) {
+    markUnread(database, received);
+    throw error;
+  }
+}

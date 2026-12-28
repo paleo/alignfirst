@@ -79,7 +79,7 @@ describe("assistant commands", () => {
     const cwd = temp();
     const home = temp();
     writeConfig(home, { code: { harness: "claude" } });
-    const codeOverrides = { quotaReader: async () => "synthetic limits" };
+    const codeOverrides = { quotaReader: async () => ({ text: "synthetic limits", limits: [] }) };
     const quota = await runMain(["code", "quota"], { cwd, home, codeOverrides });
     expect(quota.code, quota.stderr).toBe(0);
     expect(quota.stdout).toContain("synthetic limits");
@@ -99,6 +99,7 @@ describe("delegated coding agent", () => {
     [["code", "quota"]],
     [["feedback", "list"]],
     [["assistant", "guide"]],
+    [["assistant", "awareness"]],
   ])("refuses %j", async (args) => {
     const result = await runMain(args, { cwd: temp(), env: DELEGATED });
     expect(result.code).toBe(1);
@@ -193,6 +194,7 @@ describe("alignfirst CLI version pin", () => {
       command: "alignfirst code new",
       meta: null,
       assistantId: null,
+      agentId: null,
       owner: null,
       dispatcher: false,
       pid: null,

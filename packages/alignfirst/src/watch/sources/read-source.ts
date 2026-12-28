@@ -2,6 +2,7 @@ import type { Reading, Snapshot } from "../events.js";
 import type { WatchSource } from "../watch-store.js";
 import { GITHUB_RESERVED_FLAGS, readGitHub } from "./github.js";
 import { GITLAB_RESERVED_FLAGS, readGitLab } from "./gitlab.js";
+import { readDiscussionSource, readMessageSource } from "./inbox.js";
 import { LINEAR_RESERVED_FLAGS, readLinear } from "./linear.js";
 import { type PollContext, runCli } from "./run-cli.js";
 
@@ -30,5 +31,9 @@ export async function readSource(
       return readLinear(source, dir, context);
     case "command":
       return { kind: "output", text: await runCli("sh", ["-c", source.run], dir, context) };
+    case "message":
+      return readMessageSource(source, context);
+    case "discussion":
+      return readDiscussionSource(source, context);
   }
 }

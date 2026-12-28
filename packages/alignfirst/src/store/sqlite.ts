@@ -76,6 +76,12 @@ function isSqliteWarning(warning: string | Error, type: unknown): boolean {
   return type === "ExperimentalWarning" && message.startsWith("SQLite");
 }
 
+/** An error of either SQLite runtime. */
+export function isSqliteError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.name === "SQLiteError" || (isNodeError(error) && error.code === "ERR_SQLITE_ERROR");
+}
+
 // Both runtimes type the figures as `number | bigint`.
 function toRunResult(result: NativeRunResult): SqliteRunResult {
   return { changes: Number(result.changes), lastInsertRowid: Number(result.lastInsertRowid) };

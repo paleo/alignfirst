@@ -216,6 +216,10 @@ A development branch that must catch up with its base follows "Updating a branch
 
 Delegate operational work, such as a base-branch refresh, to the agent in one session per affected project, run from its PROJECT_PATH. For a base-branch refresh, the agent owns the initial fetch, the fast-forward, and any dependency, build, or migration refresh; an already-current branch is one possible result of that delegation. Supply the ticket ID when one identifies the workspaces. Set up project workspaces only when the operation needs them.
 
+### AlignFirst tooling
+
+To install, configure or upgrade AlignFirst tooling in a project, have the agent run `{{CMD}} setup guide` and follow it, without a protocol.
+
 ### Delegation
 
 Lean toward delegating; the less you touch the project directly, the better.
@@ -227,7 +231,7 @@ Delegate reasoning too, whether for the user or your own next step. Ask the agen
 Feel free to do the rest yourself (except coding) when it's more practical.
 
 A wait on a machine, such as a CI run or a deployment, never blocks the session.
-Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back. On a ticket, a ticket list or a PR/MR, that task is a watch: run `{{CMD}} watch --guide` and follow it. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
+Run it as a background task, launched as the delegation guide launches a coding run, so that its completion brings the session back. On a ticket, a ticket list, a PR/MR or a message, that task is a watch: run `{{CMD}} watch --guide` and follow it. A background wait stays pending like a coding run until its outcome is reported: the wake that follows its completion ends on that report.
 {{#interactive}}
 A wait on a person, such as a review, runs the same way. You may check a wait on a later turn instead.
 {{/interactive}}
@@ -237,6 +241,17 @@ Never wait for a person: their review or answer comes back through whoever start
 {{#oc}}
 Every `{{CMD}} watch` command takes `--owner <KEY>`, with this session's key. `watch next` chains the completion wake as a coding run does in `{{GUIDE}} code`.
 {{/oc}}
+
+### Dispatchers and other sessions
+
+A project can have a dispatcher, which runs from its PROJECT_PATH.
+
+- **A request of the user to the dispatcher** — relay it with `{{CMD}} message send --dispatcher <PROJECT_PATH>`, in a message that says it comes from the user.
+- **A question about what the dispatcher is doing** — read `{{CMD}} dispatcher status` and `{{CMD}} dispatcher logs` first, from PROJECT_PATH: they answer at once and cost the dispatcher no turn.
+{{#codingAgent}}
+
+For what they do not explain, or an exchange of several messages, open a **discussion**: add `--discuss` to your first message. The command prints how to be woken at each answer. `{{CMD}} message close <id>` ends the discussion, and so do 30 minutes without a message.
+{{/codingAgent}}
 
 ### Questions for the user
 

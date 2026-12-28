@@ -128,8 +128,6 @@ export interface AgentAssessment {
   contextTokens?: number;
   contextCompacted?: boolean;
   contextTokensError?: string;
-  // The run used all its wake turns while its background jobs still held work.
-  wakeCapped?: boolean;
 }
 
 export interface AgentAdapter {
@@ -200,7 +198,7 @@ export async function runAgent(
     : usageLimit === undefined
       ? "error"
       : "usage_limit";
-  const exitReason = failed ? failure : assessment.wakeCapped === true ? "wake_cap" : "completed";
+  const exitReason = failed ? failure : "completed";
   const limitResetsAt = usageLimit?.resetsAt?.toISOString() ?? null;
   if (config.sessionFilePath !== undefined) {
     applyCompletion(config.sessionFilePath, {

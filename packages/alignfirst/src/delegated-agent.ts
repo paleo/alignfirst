@@ -8,8 +8,8 @@ const DISPATCHER_READ_COMMANDS = ["status", "stats", "logs"];
 const DISPATCHER_CONTROL_COMMANDS = ["stop", "send"];
 
 /**
- * Refuses the assistant's commands, `code`, `feedback`, `dispatcher`, `assistant guide`, `assistant new` and
- * `assistant resume`, to a delegated coding agent.
+ * Refuses the assistant's commands, `code`, `feedback`, `dispatcher`, `assistant guide`,
+ * `assistant new`, `assistant resume` and `assistant awareness`, to a delegated coding agent.
  */
 export function assertNotDelegatedAgent(
   env: NodeJS.ProcessEnv,
@@ -19,14 +19,18 @@ export function assertNotDelegatedAgent(
   if (env[DELEGATED_AGENT_VARIABLE] !== "1") return;
   const reserved = reservedCommand(command, args);
   if (reserved === undefined) return;
+  const alternative =
+    reserved === "assistant awareness"
+      ? " A coding agent reads its messages with `alignfirst message check`."
+      : "";
   throw new CliError(
-    `Error: this session is a coding agent launched by \`alignfirst code\`. \`alignfirst ${reserved}\` is reserved for the assistant.`,
+    `Error: this session is a coding agent launched by \`alignfirst code\`. \`alignfirst ${reserved}\` is reserved for the assistant.${alternative}`,
   );
 }
 
 function reservedCommand(command: string, args: string[]): string | undefined {
   if (["code", "feedback", "dispatcher"].includes(command)) return command;
-  if (command === "assistant" && ["guide", "new", "resume"].includes(args[0]))
+  if (command === "assistant" && ["guide", "new", "resume", "awareness"].includes(args[0]))
     return `assistant ${args[0]}`;
   return;
 }

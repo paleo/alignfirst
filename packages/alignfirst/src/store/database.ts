@@ -1,9 +1,9 @@
 // The store of the OS account: one SQLite file for every `alignfirst` process.
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { errorMessage } from "../errors.js";
-import { openSqlite, type SqliteDatabase } from "./sqlite.js";
+import { isSqliteError, openSqlite, type SqliteDatabase } from "./sqlite.js";
 
 // Step `n` brings `user_version` from `n` to `n + 1`. No table or column name is a keyword of
 // SQLite. `STRICT` would reject the type name `TIMESTAMP`.
@@ -103,8 +103,45 @@ const MIGRATIONS: readonly string[] = [
 
   ALTER TABLE dispatcher_run ADD COLUMN resolved_profile TEXT;
   ALTER TABLE dispatcher_run ADD COLUMN resolved_model TEXT;`,
+  // `AUTOINCREMENT`: sessions, watches and events hold these IDs after the rows are pruned.
+  `CREATE TABLE discussion (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    opener          TEXT NOT NULL,
+    peer            TEXT NOT NULL,
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_message_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    closed_at       TIMESTAMP,
+    closed_by       TEXT
+  );
+
+  CREATE TABLE message (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    target         TEXT NOT NULL,
+    source         TEXT,
+    source_kind    TEXT NOT NULL,
+    source_project TEXT,
+    source_ticket  TEXT,
+    body           TEXT NOT NULL,
+    reply_to       INTEGER REFERENCES message (id) ON DELETE SET NULL,
+    discussion_id  INTEGER REFERENCES discussion (id),
+    created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at     TIMESTAMP,
+    taken_at       TIMESTAMP,
+    read_at        TIMESTAMP,
+    cancelled_at   TIMESTAMP,
+    receipt_id     INTEGER
+  );
+
+  CREATE INDEX message_target ON message (target, read_at);
+  CREATE INDEX message_reply_to ON message (reply_to);
+  CREATE INDEX message_discussion ON message (discussion_id);
+
+  ALTER TABLE dispatcher_event ADD COLUMN message_id INTEGER;
+  ALTER TABLE dispatcher_event ADD COLUMN discussion_id INTEGER;`,
 ];
 const BUSY_TIMEOUT_MS = 5000;
+// The store holds prompts and messages: only its owner reads it.
+const FILE_MODE = 0o600;
 // The UTC text of SQLite's `CURRENT_TIMESTAMP`.
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
@@ -113,15 +150,19 @@ export async function openStoreDatabase(home: string): Promise<SqliteDatabase> {
   const path = storePath(home);
   try {
     mkdirSync(dirname(path), { recursive: true });
-    return prepareDatabase(await openSqlite(path));
+    return prepareDatabase(await openSqlite(path), path);
   } catch (error) {
-    throw new Error(`The assistant store ${path} cannot be used: ${errorMessage(error)}`, {
-      cause: error,
-    });
+    throw unusableStore(path, error);
   }
 }
 
-/** Runs `action` on the store, then closes it. */
+function unusableStore(path: string, error: unknown): Error {
+  return new Error(`The assistant store ${path} cannot be used: ${errorMessage(error)}`, {
+    cause: error,
+  });
+}
+
+/** Runs `action` on the store, then closes it. A failure of SQLite names the file. */
 export async function withStoreDatabase<T>(
   home: string,
   action: (database: SqliteDatabase) => T | Promise<T>,
@@ -129,6 +170,8 @@ export async function withStoreDatabase<T>(
   const database = await openStoreDatabase(home);
   try {
     return await action(database);
+  } catch (error) {
+    throw isSqliteError(error) ? unusableStore(storePath(home), error) : error;
   } finally {
     database.close();
   }
@@ -140,12 +183,12 @@ export function storePath(home: string): string {
 }
 
 // Closes the connection when it cannot be prepared.
-function prepareDatabase(database: SqliteDatabase): SqliteDatabase {
+function prepareDatabase(database: SqliteDatabase, path: string): SqliteDatabase {
   try {
     database.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     // Off by default under Bun, and without effect inside a transaction.
     database.exec("PRAGMA foreign_keys = ON");
-    migrate(database);
+    migrate(database, path);
     return database;
   } catch (error) {
     database.close();
@@ -154,7 +197,7 @@ function prepareDatabase(database: SqliteDatabase): SqliteDatabase {
 }
 
 // Each step reads the version again in its transaction, so two instances cannot apply it twice.
-function migrate(database: SqliteDatabase): void {
+function migrate(database: SqliteDatabase, path: string): void {
   for (;;) {
     const version = readVersion(database);
     if (version > MIGRATIONS.length) {
@@ -163,6 +206,7 @@ function migrate(database: SqliteDatabase): void {
       );
     }
     if (version === MIGRATIONS.length) return;
+    chmodSync(path, FILE_MODE);
     inTransaction(database, () => {
       if (readVersion(database) !== version) return;
       database.exec(MIGRATIONS[version]);
@@ -177,9 +221,18 @@ function readVersion(database: SqliteDatabase): number {
   return version;
 }
 
-// It does not nest.
+/** Runs `body` under the write lock. It does not nest. */
 export function inTransaction<T>(database: SqliteDatabase, body: () => T): T {
-  database.exec("BEGIN IMMEDIATE");
+  return transact(database, "BEGIN IMMEDIATE", body);
+}
+
+/** Runs the reads of `body` on one state of the store, without the write lock. It does not nest. */
+export function inSnapshot<T>(database: SqliteDatabase, body: () => T): T {
+  return transact(database, "BEGIN", body);
+}
+
+function transact<T>(database: SqliteDatabase, begin: string, body: () => T): T {
+  database.exec(begin);
   try {
     const result = body();
     database.exec("COMMIT");

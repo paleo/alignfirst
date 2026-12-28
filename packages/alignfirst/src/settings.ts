@@ -45,6 +45,7 @@ const ROOT_KEYS = [
   "autoUpdate",
   "preferInstalled",
   "manageSkills",
+  "awareness",
   "code",
   "devServer",
   "project",
@@ -79,6 +80,8 @@ export interface Settings extends LoadedSettings {
   preferInstalled?: boolean;
   /** AlignFirst installs and updates its skills; absent means `true`. */
   manageSkills?: boolean;
+  /** The regular check of assistants and agents; absent means `false`. */
+  awareness?: boolean;
   /** Present when the file holds the section as an object. */
   code?: CodeSettings;
   devServer?: DevServerSettings;
@@ -150,6 +153,14 @@ export type SettingsContext = Pick<
 export function settingsOf(ctx: SettingsContext): Settings {
   ctx.settings ??= loadSettings(ctx);
   return ctx.settings;
+}
+
+/**
+ * The setting `awareness`: the regular check of assistants and agents is enabled. An invalid value,
+ * of which the load has warned, counts as `false`: a guide renders without the check.
+ */
+export function awarenessOf(ctx: SettingsContext): boolean {
+  return settingsOf(ctx).awareness === true;
 }
 
 /** The `code` and `project` settings of the assistant commands; warns when they come from the old file. */
@@ -330,6 +341,7 @@ function loadSettings(ctx: SettingsContext): Settings {
   const autoUpdate = readValue(load, "autoUpdate", boolean, raw.autoUpdate);
   const preferInstalled = readValue(load, "preferInstalled", boolean, raw.preferInstalled);
   const manageSkills = readValue(load, "manageSkills", boolean, raw.manageSkills);
+  const awareness = readValue(load, "awareness", boolean, raw.awareness);
   const code = readCode(load, raw.code);
   const devServer = readSection(load, "devServer", DEV_SERVER_KEYS, raw.devServer);
   const project = readSection(load, "project", PROJECT_KEYS, raw.project);
@@ -342,6 +354,7 @@ function loadSettings(ctx: SettingsContext): Settings {
     ...(autoUpdate === undefined ? {} : { autoUpdate }),
     ...(preferInstalled === undefined ? {} : { preferInstalled }),
     ...(manageSkills === undefined ? {} : { manageSkills }),
+    ...(awareness === undefined ? {} : { awareness }),
     ...(code === undefined ? {} : { code }),
     ...(devServer === undefined ? {} : { devServer: readDevServer(load, devServer) }),
     ...(project === undefined ? {} : { project: root === undefined ? {} : { root } }),
@@ -485,11 +498,9 @@ function readCode(load: FileLoad, raw: unknown): CodeSettings | undefined {
     nonblankString,
     section.fallbackProfile,
   );
-  const quotaCheck = readValue(load, "code.quotaCheck", boolean, section.quotaCheck);
   const profiles = readProfiles(load, section.profiles);
   return {
     ...(fallbackProfile === undefined ? {} : { fallbackProfile }),
-    ...(quotaCheck === undefined ? {} : { quotaCheck }),
     ...(profiles === undefined ? {} : { profiles }),
   };
 }

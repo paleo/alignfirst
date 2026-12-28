@@ -29,13 +29,12 @@ read_when:
 
 ## Harness protocol
 
-A harness runs Pi in RPC mode and keeps it alive while jobs hold the run. The README defines the protocol for authors of other wrappers. Two harnesses implement it, with different policies at the cap of wake turns:
+A harness runs Pi in RPC mode and keeps it alive while jobs hold the run. The README defines the protocol for authors of other wrappers. Two harnesses implement it, with different wake rules:
 
-| Harness | Wake turns | At the cap |
+| Harness | Wake turns | When it wakes Pi |
 | --- | --- | --- |
-| The subagent runner, `packages/pi-jobs/src/pi-process.ts` | 10 | The child pauses. `continue` grants more turns. |
-| The Pi adapter of `alignfirst code`, `packages/alignfirst/src/code/pi-agent.ts`, for an agent | 10 | The last wake turn asks the agent to wrap up, then the run finishes. |
-| The same adapter, for an assistant | Unlimited | None. The assistant also wakes at each ended job, while other jobs run. |
+| The subagent runner, `packages/pi-jobs/src/pi-process.ts` | 10, then the child pauses. `continue` grants more turns. | Once no job runs. |
+| The Pi adapter of `alignfirst code`, `packages/alignfirst/src/code/pi-agent.ts`, for an agent and an assistant alike | Unlimited | At each ended job, even while other jobs run. |
 
 `harness-loop.ts` exists twice, byte for byte: in `packages/pi-jobs/src/` and in `packages/alignfirst/src/code/`. `packages/pi-jobs/test/harness-loop.test.ts` fails when they differ, so edit both together. A shared package would need another npm name, and `alignfirst` cannot depend on a Pi extension without npm installing Pi as its peer.
 

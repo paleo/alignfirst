@@ -158,16 +158,20 @@ describe("assistant new in a dispatcher session", () => {
 });
 
 describe("dispatcher", () => {
-  it("shows a sent message as pending until a turn receives it", async () => {
+  it("shows a sent message as unread, without its text, until a turn takes it", async () => {
     const sent = await run(["dispatcher", "send", "-m", "Skip ticket 7."]);
     expect(sent.code, sent.stderr).toBe(0);
-    expect(await readStatus()).toMatchObject({
+    const status = await readStatus();
+    expect(status).toMatchObject({
       id: dispatcherId,
       startPath: project,
       supervisorPid: null,
-      pendingEvents: [{ kind: "message", body: "Skip ticket 7." }],
+      pendingEvents: [],
+      unreadMessages: [{ source: { kind: "none", address: null, project } }],
       messages: [],
     });
+    const text = await run(["dispatcher", "status"]);
+    expect(`${JSON.stringify(status)}${text.stdout}`).not.toContain("Skip ticket 7.");
   });
 
   // The dispatcher guide tells the event of an earlier run by this number, and bounds a comment by
@@ -197,7 +201,13 @@ describe("dispatcher", () => {
       const turn = (session: number, message: string) => {
         addEvent(database, dispatcherId, "message", message);
         const eventIds = listPendingEvents(database, dispatcherId).map(({ id }) => id);
-        recordTurn(database, session, { sessionId: "s", contextTokens: undefined, eventIds });
+        const endedAt = new Date();
+        recordTurn(database, session, {
+          sessionId: "s",
+          contextTokens: undefined,
+          eventIds,
+          endedAt,
+        });
       };
       const earlier = openSession(database, dispatcherId, undefined);
       turn(earlier, "Earlier request");

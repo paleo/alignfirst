@@ -232,9 +232,9 @@ The harness sets `PI_JOBS_HARNESS=1` in Pi's environment. The extension removes 
 `src/harness-loop.ts` holds the decision rule, without imports. Feed it every stdout record of Pi; it returns what to do next:
 
 - `reply` — answer a dialog request with the given cancelling record. Nobody can answer a dialog in a harness. Pi reads its input only after its extensions' startup handlers, so a harness first sends a command that Pi answers at once, such as `get_state`: a dialog before that answer cannot be answered, and the harness stops Pi.
-- `wake` — send a wake prompt. `last` marks the final allowed wake turn.
+- `wake` — send a wake prompt.
 - `pause` — the cap is reached while notices are held. `grant(turns)` resumes the loop; a run started meanwhile, by a steer, also ends the pause.
-- `finish` — close stdin; Pi shuts down in order and stops its jobs. `capped` reports work still held after the final wake turn.
+- `finish` — close stdin; Pi shuts down in order and stops its jobs.
 
 The loop decides once a run has settled (`agent_settled`) and no run is open (`agent_start`). It waits while `running` is above zero, wakes while `ended` is above zero, and finishes otherwise. A cleared status, or a text that is not the record, counts as zero, so a Pi without this extension behaves as one-shot Pi. The loop takes no decision between a wake prompt and the settlement of its run: Pi runs the recovery of held notices before it opens the run.
 

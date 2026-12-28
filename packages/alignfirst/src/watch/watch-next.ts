@@ -1,11 +1,11 @@
 import { constants } from "node:os";
-import { Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { openActivity } from "../activity.js";
 import { CliError } from "../cli-error.js";
-import type { CommandContext, Output } from "../context.js";
+import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
+import { writeOrFail } from "../output.js";
 import { acquirePidLock, type PidLock } from "../pid-lock.js";
 import {
   type Comparison,
@@ -13,13 +13,13 @@ import {
   type EventDraft,
   failureEvents,
   type Reading,
-  type Snapshot,
 } from "./events.js";
 import { judgeChange } from "./judge.js";
 import { readSource } from "./sources/read-source.js";
 import {
   listWatches,
   prepareOwnerLock,
+  removeEndedWatch,
   updateWatch,
   type WatchEvent,
   type WatchRecord,
@@ -30,6 +30,7 @@ import {
 const MAX_SLEEP_MS = 10_000;
 // The longest delay of a timer: a later deadline re-arms it.
 const MAX_TIMER_MS = 2 ** 31 - 1;
+const PENDING = "the events stay pending";
 const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 export interface NextOptions {
@@ -49,6 +50,7 @@ export async function runWatchNext(ctx: CommandContext, options: NextOptions): P
     kind: "watch",
     owner,
     assistantId: null,
+    agentId: null,
     cwd: ctx.cwd,
     ticket: null,
     sessionFile: null,
@@ -107,7 +109,7 @@ async function pollUntilEvents(
       if (wake === undefined) break;
       await sleep(Math.max(0, wake - Date.now()), undefined, { signal });
     }
-    await writeOrFail(ctx, options.json ? "[]\n" : "No event.\n");
+    await writeOrFail(ctx.stdout, options.json ? "[]\n" : "No event.\n", PENDING);
   } finally {
     deadline.clear();
   }
@@ -146,7 +148,7 @@ export interface PollRound {
 
 /**
  * Polls the watches of an owner once, and leaves the new events in their records. Returns the number
- * of watches.
+ * of watches, with each ended one whose events are not delivered.
  */
 export async function pollWatches(
   ctx: CommandContext,
@@ -155,7 +157,7 @@ export async function pollWatches(
 ): Promise<number> {
   const records = listWatches(ctx.home, owner);
   const now = Date.now();
-  const due = records.filter((record) => all || dueTime(record) <= now);
+  const due = records.filter((record) => !record.ended && (all || dueTime(record) <= now));
   await Promise.all(due.map((record) => pollRecord(ctx, record, signal)));
   return records.length;
 }
@@ -174,19 +176,18 @@ async function pollRecord(
   const polledAt = new Date().toISOString();
   const outcome = await poll(ctx, record, signal);
   if (outcome === undefined) return;
-  const { events, snapshot, failures } = outcome;
+  const { events, snapshot, ended, failures } = outcome;
   updateWatch(ctx.home, {
     ...record,
     snapshot,
+    ended,
     failures,
     polledAt,
     pending: [...record.pending, ...events.map((event) => toEvent(record, event, polledAt))],
   });
 }
 
-interface PollOutcome {
-  events: EventDraft[];
-  snapshot: Snapshot;
+interface PollOutcome extends Comparison {
   failures: number;
 }
 
@@ -197,7 +198,8 @@ async function poll(
   signal: AbortSignal,
 ): Promise<PollOutcome | undefined> {
   try {
-    const context = { env: ctx.env, signal };
+    const { env, home, form } = ctx;
+    const context = { env, home, form, owner: record.owner, signal };
     const reading = await readSource(record.source, record.dir, context, record.snapshot);
     return { ...(await compare(ctx, record, reading, signal)), failures: 0 };
   } catch (error) {
@@ -237,18 +239,20 @@ function toEvent(record: WatchRecord, event: EventDraft, at: string): WatchEvent
 function printPending(ctx: CommandContext, { owner, json }: NextOptions): Promise<boolean> {
   return takePendingEvents(ctx.home, owner, (events, watches) =>
     writeOrFail(
-      ctx,
+      ctx.stdout,
       json
         ? `${JSON.stringify(events, undefined, 2)}\n`
         : `${events.map((event) => `${formatWatchEvent(event)}\n`).join("")}${formatReminder(ctx, watches)}`,
+      PENDING,
     ),
   );
 }
 
 /**
- * Passes the pending events of an owner to `accept`, with the number of its watches, and clears them
- * once it has returned. Returns whether there was any. It reads the records again: a watch removed
- * or replaced during its poll counts as the disk holds it.
+ * Passes the pending events of an owner to `accept`, with the number of its watches that go on. Once
+ * it has returned, clears the events and removes the ended watches. Returns whether there was any
+ * event. It reads the records again: a watch removed or replaced during its poll counts as the disk
+ * holds it.
  */
 export async function takePendingEvents(
   home: string,
@@ -258,9 +262,10 @@ export async function takePendingEvents(
   const records = listWatches(home, owner);
   const events = records.flatMap((record) => record.pending);
   if (events.length === 0) return false;
-  await accept(events, records.length);
+  await accept(events, records.filter((record) => !record.ended).length);
   for (const record of records) {
-    if (record.pending.length > 0) updateWatch(home, { ...record, pending: [] });
+    if (record.ended) removeEndedWatch(home, record);
+    else if (record.pending.length > 0) updateWatch(home, { ...record, pending: [] });
   }
   return true;
 }
@@ -270,31 +275,9 @@ export function formatWatchEvent({ watch, type, summary }: WatchEvent): string {
 }
 
 function formatReminder(ctx: CommandContext, watches: number): string {
+  if (watches === 0) return "No watch remains.\n";
   const remaining = watches === 1 ? "1 watch remains" : `${watches} watches remain`;
   return `${remaining}. Polling resumes with the next \`${ctx.form} watch next\`.\n`;
-}
-
-// A closed reader fails the call, before the events are cleared.
-async function writeOrFail(ctx: CommandContext, text: string): Promise<void> {
-  try {
-    await writeFlushed(ctx.stdout, text);
-  } catch (error) {
-    throw new CliError(
-      `Error: cannot write to the output (${errorMessage(error)}); the events stay pending.`,
-    );
-  }
-}
-
-// Settles once a stream has flushed the text, or with its error. Any other output writes
-// synchronously, so the wait cannot hang on an output that never reports.
-function writeFlushed(output: Output, text: string): Promise<void> {
-  if (!(output instanceof Writable)) {
-    output.write(text);
-    return Promise.resolve();
-  }
-  return new Promise((resolve, reject) => {
-    output.write(text, (error) => (error ? reject(error) : resolve()));
-  });
 }
 
 // The next due time, bounded by the deadline and by the longest sleep. Undefined at the deadline.
@@ -304,6 +287,6 @@ function nextWake(records: WatchRecord[], deadline: number | undefined): number 
   return Math.min(
     now + MAX_SLEEP_MS,
     deadline ?? Number.POSITIVE_INFINITY,
-    ...records.map(dueTime),
+    ...records.filter((record) => !record.ended).map(dueTime),
   );
 }

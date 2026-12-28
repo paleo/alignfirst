@@ -148,7 +148,7 @@ Use the `claude` profile by default, `pi` for code reviews and `agy` for consult
 
 Such an instruction names profiles of `~/.alignfirst/settings.json`, and a missing one fails the launch. The assistant applies it through `--profile`, which outranks the selection of the companion registry.
 
-The instructions may also say what to do when a profile runs out of quota, such as "When `claude` has used 90% of its week, run the protocols on `codex`." With `code.quotaCheck: true` in `~/.alignfirst/settings.json`, the assistant reads the quotas before each protocol run.
+The instructions may also say what to do when a profile runs out of quota, such as "When `claude` has used 90% of its week, run the protocols on `codex`." With `awareness: true` in `~/.alignfirst/settings.json`, the assistant reads the quota warnings before each protocol run.
 
 `~/.alignfirst/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions whose assistant's profile is `<profile>`. A session without an assistant's profile, or with several candidates, gets `ASSISTANTS.md`.
 

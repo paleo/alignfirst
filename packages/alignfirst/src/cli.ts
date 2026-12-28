@@ -38,6 +38,7 @@ import {
 import { runDispatcher } from "./dispatcher/dispatcher-cli.js";
 import { runFeedback } from "./feedback/feedback-cli.js";
 import { runResolvedRelease, STORE_COMMANDS } from "./install/release-resolution.js";
+import { runMessage } from "./message/message-cli.js";
 import { readPackageVersion } from "./package-version.js";
 import { runProject } from "./project/project-cli.js";
 import { resolveProjectConfig } from "./project-config.js";
@@ -82,6 +83,7 @@ const LAZY_CONFIG_COMMANDS = [
   "code",
   "dispatcher",
   "feedback",
+  "message",
   "project",
   "watch",
   "skills",
@@ -214,10 +216,12 @@ Coding agent:
   ${ctx.form} dev [<command>]
   ${ctx.form} plans <command>
   ${ctx.form} watch <command> [<options>]
+  ${ctx.form} message <command> [<options>]
 
 Assistant:
   ${ctx.form} assistant guide [--channel <surface>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
+  ${ctx.form} assistant awareness
   ${ctx.form} assistant new | resume | status | tree [<options>]
   ${ctx.form} dispatcher <command> [<options>]
   ${ctx.form} code <command> [<options>]
@@ -274,6 +278,8 @@ function dispatch(ctx: CommandContext, command: string, args: string[]): number 
       return runDispatcher(ctx, args);
     case "feedback":
       return runFeedback(ctx, args);
+    case "message":
+      return runMessage(ctx, args);
     case "project":
       return runProject(ctx, args);
     case "watch":

@@ -68,6 +68,7 @@ function makeFrontmatter(overrides?: Partial<SessionFrontmatter>): SessionFrontm
     command: "alignfirst code new --protocol spec --ticket 29",
     meta: null,
     assistantId: null,
+    agentId: null,
     owner: null,
     dispatcher: false,
     pid: null,

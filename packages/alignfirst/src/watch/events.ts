@@ -7,7 +7,13 @@ const EXCERPT_MAX_CHARACTERS = 1_000;
 const NO_CHECKS: CheckCounts = { passed: 0, failed: 0, pending: 0 };
 
 // What a source reads, normalized across platforms.
-export type Reading = IssueReading | PullRequestReading | ListReading | OutputReading;
+export type Reading =
+  | IssueReading
+  | PullRequestReading
+  | ListReading
+  | OutputReading
+  | MessageReading
+  | DiscussionReading;
 
 export interface IssueReading {
   kind: "issue";
@@ -73,8 +79,33 @@ export interface OutputReading {
   text: string;
 }
 
+/** What a message watch reports: nothing until an event ends it. */
+export interface MessageReading {
+  kind: "message";
+  end?: EventDraft;
+}
+
+/** The numbers are those of the messages, oldest first. */
+export interface DiscussionReading {
+  kind: "discussion";
+  /** The unread messages of the other side. */
+  unread: number[];
+  /** The messages of the owner that the other side has read; empty without `--reads`. */
+  read: number[];
+  /** The command that prints the unread messages. */
+  checkCommand: string;
+  /** The summary of the closure, once the discussion is closed. */
+  closed?: string;
+}
+
 // What the next comparison needs, never the full content of an issue or a PR/MR.
-export type Snapshot = IssueSnapshot | PullRequestSnapshot | ListSnapshot | OutputReading;
+export type Snapshot =
+  | IssueSnapshot
+  | PullRequestSnapshot
+  | ListSnapshot
+  | OutputReading
+  | MessageSnapshot
+  | DiscussionSnapshot;
 
 export interface IssueSnapshot extends CommentCursor {
   kind: "issue";
@@ -107,9 +138,25 @@ export interface ListSnapshot {
   entries: ListEntry[];
 }
 
+export interface MessageSnapshot {
+  kind: "message";
+}
+
+/**
+ * The highest numbers reported, 0 before the first one. A side reads all its waiting messages at
+ * once, so no message with a lower number is reported later.
+ */
+export interface DiscussionSnapshot {
+  kind: "discussion";
+  lastUnread: number;
+  lastRead: number;
+}
+
 export interface Comparison {
   events: EventDraft[];
   snapshot: Snapshot;
+  /** The source has nothing more to report: the watch ends with these events. */
+  ended?: boolean;
 }
 
 // An event without its watch and its time.
@@ -118,7 +165,8 @@ export interface EventDraft {
   summary: string;
 }
 
-// Without a previous snapshot of the same kind, the reading is a baseline: no event.
+// Without a previous snapshot of the same kind, the reading is a baseline: no event, unless it ends
+// the watch.
 export function compareReading(previous: Snapshot | undefined, reading: Reading): Comparison {
   switch (reading.kind) {
     case "issue":
@@ -129,6 +177,10 @@ export function compareReading(previous: Snapshot | undefined, reading: Reading)
       return compareList(previous?.kind === "list" ? previous : undefined, reading);
     case "output":
       return compareOutput(previous?.kind === "output" ? previous : undefined, reading);
+    case "message":
+      return compareMessage(reading);
+    case "discussion":
+      return compareDiscussion(previous?.kind === "discussion" ? previous : undefined, reading);
   }
 }
 
@@ -313,6 +365,43 @@ function lineDifference(lines: string[], other: string[]): string[] {
     remaining.set(line, count - 1);
     return false;
   });
+}
+
+function compareMessage({ end }: MessageReading): Comparison {
+  const snapshot: MessageSnapshot = { kind: "message" };
+  return end === undefined ? { events: [], snapshot } : { events: [end], snapshot, ended: true };
+}
+
+// The baseline leaves the messages that are unread to the first poll, and holds the past reads.
+function compareDiscussion(
+  previous: DiscussionSnapshot | undefined,
+  { unread, read, checkCommand, closed }: DiscussionReading,
+): Comparison {
+  const baseline: DiscussionSnapshot = {
+    kind: "discussion",
+    lastUnread: 0,
+    lastRead: Math.max(0, ...read),
+  };
+  if (previous === undefined && closed === undefined) return { events: [], snapshot: baseline };
+  const { lastUnread, lastRead } = previous ?? baseline;
+  const events: EventDraft[] = [
+    ...unread
+      .filter((id) => id > lastUnread)
+      .map((id) => ({
+        type: "message",
+        summary: `message ${id} is unread: \`${checkCommand}\` prints it`,
+      })),
+    ...read
+      .filter((id) => id > lastRead)
+      .map((id) => ({ type: "read", summary: `the other side has read message ${id}` })),
+  ];
+  const snapshot: DiscussionSnapshot = {
+    kind: "discussion",
+    lastUnread: Math.max(lastUnread, ...unread),
+    lastRead: Math.max(lastRead, ...read),
+  };
+  if (closed === undefined) return { events, snapshot };
+  return { events: [...events, { type: "closed", summary: closed }], snapshot, ended: true };
 }
 
 function hash(text: string): string {
