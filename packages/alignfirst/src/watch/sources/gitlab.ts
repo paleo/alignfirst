@@ -282,22 +282,26 @@ function mergeRequestState({ state, draft }: GlMergeRequest): PullRequestState {
   return draft ? "draft" : "open";
 }
 
-// The jobs of the head pipeline. A failure allowed to fail passes.
+// The jobs of the head pipeline. The pipeline itself is the one check when it has no job to show: its
+// fork refuses them, or it failed without any. A failure allowed to fail passes.
 async function readChecks(api: ApiTarget, mr: GlMergeRequest): Promise<CheckCounts> {
   const counts: CheckCounts = { passed: 0, failed: 0, pending: 0 };
-  if (mr.head_pipeline === null) return counts;
-  const jobs = await readJobs(api, mr.head_pipeline, mr.project_id);
-  for (const job of jobs) ++counts[jobOutcome(job)];
+  const pipeline = mr.head_pipeline;
+  if (pipeline === null) return counts;
+  const jobs = await readJobs(api, pipeline, mr.project_id);
+  const noJobToShow = jobs === undefined || (jobs.length === 0 && pipeline.status === "failed");
+  const checks = noJobToShow ? [{ status: pipeline.status, allow_failure: false }] : jobs;
+  for (const check of checks) ++counts[jobOutcome(check)];
   return counts;
 }
 
-// GitLab shows the pipeline to the readers of the target project, but its jobs only to those of the
-// fork. When the fork refuses them, the pipeline counts as one job.
+// Undefined when the fork refuses its jobs: GitLab shows the pipeline to the readers of the target
+// project, but its jobs only to those of the fork.
 async function readJobs(
   api: ApiTarget,
   pipeline: GlPipeline,
   targetProjectId: number,
-): Promise<GlJob[]> {
+): Promise<GlJob[] | undefined> {
   try {
     return await readApi(
       api,
@@ -306,8 +310,8 @@ async function readJobs(
     );
   } catch (error) {
     const inFork = pipeline.project_id !== targetProjectId;
-    if (!inFork || !(error instanceof Error) || !REFUSED_CALL.test(error.message)) throw error;
-    return [{ status: pipeline.status, allow_failure: false }];
+    if (inFork && error instanceof Error && REFUSED_CALL.test(error.message)) return;
+    throw error;
   }
 }
 

@@ -187,22 +187,40 @@ describe("source mapping", () => {
     ]);
   });
 
-  it.each([403, 404])(
-    "counts a GitLab pipeline as one check when its fork answers %i",
-    async (status) => {
-      const before = { ...GL_FORK_MR_RESPONSES, [GL_JOBS]: httpError(status) };
-      const pipeline = { ...GL_FORK_MR.head_pipeline, status: "failed" };
-      const events = await addThenNext(
-        "glab",
-        before,
-        { ...before, [GL_MR]: { ...GL_FORK_MR, head_pipeline: pipeline } },
-        ["gitlab", "mr", "5"],
-      );
-      expect(events).toEqual([
-        event("gitlab-mr-5", "checks", "settled: 0 passed, 1 failed, 0 pending"),
-      ]);
-    },
-  );
+  it.each([
+    ["its fork answers 403 for the jobs", 2, httpError(403)],
+    ["its fork answers 404 for the jobs", 2, httpError(404)],
+    ["it has no job, in a fork", 2, []],
+    ["it has no job, in the target project", 1, []],
+  ])("counts a failed GitLab pipeline as one failed check when %s", async (_, project, jobs) => {
+    const pipeline = { ...GL_FORK_MR.head_pipeline, project_id: project };
+    const before = {
+      ...GL_FORK_MR_RESPONSES,
+      [GL_MR]: { ...GL_FORK_MR, head_pipeline: pipeline },
+      [`api projects/${project}/pipelines/90/jobs?per_page=100`]: jobs,
+    };
+    const failed = { ...GL_FORK_MR, head_pipeline: { ...pipeline, status: "failed" } };
+    const events = await addThenNext("glab", before, { ...before, [GL_MR]: failed }, [
+      "gitlab",
+      "mr",
+      "5",
+    ]);
+    expect(events).toEqual([
+      event("gitlab-mr-5", "checks", "settled: 0 passed, 1 failed, 0 pending"),
+    ]);
+  });
+
+  it("counts no check for a GitLab pipeline skipped without a job", async () => {
+    const before = { ...GL_FORK_MR_RESPONSES, [GL_JOBS]: [] };
+    const skipped = { ...GL_FORK_MR.head_pipeline, status: "skipped" };
+    const events = await addThenNext(
+      "glab",
+      before,
+      { ...before, [GL_MR]: { ...GL_FORK_MR, draft: true, head_pipeline: skipped } },
+      ["gitlab", "mr", "5"],
+    );
+    expect(events).toEqual([event("gitlab-mr-5", "state", "back to draft")]);
+  });
 
   it.each([
     ["a fork answers 502", 2, 502],
