@@ -116,45 +116,44 @@ describe("assistant guide validation", () => {
   });
 });
 
-describe("the dispatcher topic", () => {
+describe("the topics of a dispatcher", () => {
+  const TOPICS = ["playbook", "dispatcher"];
+
   it.each([
     ["a dispatcher session", { ...CLAUDE, ...DISPATCHER }],
     ["a caller outside any harness", {}],
-  ])("is served to %s", async (_name, env) => {
+  ])("are served to %s", async (_name, env) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
-    const result = await runGuide(fixture, ["dispatcher"], { env });
-    expect(result.code, result.stderr).toBe(0);
+    for (const topic of TOPICS) {
+      const result = await runGuide(fixture, [topic], { env });
+      expect(result.code, result.stderr).toBe(0);
+    }
   });
 
   it.each([
-    ["an interactive coding-agent session", ["dispatcher"], CLAUDE],
-    [
-      "a non-interactive assistant without the role",
-      ["dispatcher"],
-      { ...CLAUDE, ...NON_INTERACTIVE },
-    ],
-    [
-      "an OpenClaw session",
-      ["--channel", "app", "dispatcher"],
-      { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" },
-    ],
-  ])("is an unknown topic for %s", async (_name, args, env) => {
+    ["an interactive coding-agent session", [], CLAUDE],
+    ["a non-interactive assistant without the role", [], { ...CLAUDE, ...NON_INTERACTIVE }],
+    ["an OpenClaw session", ["--channel", "app"], { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" }],
+  ])("are unknown topics for %s", async (_name, channel, env) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, { project: { root: "~/projects" } });
-    const result = await runGuide(fixture, args, { env });
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain('unknown guide topic "dispatcher"');
-    expect(result.stderr).not.toMatch(/Topics: .*dispatcher/);
+    for (const topic of TOPICS) {
+      const result = await runGuide(fixture, [...channel, topic], { env });
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(`unknown guide topic "${topic}"`);
+      expect(result.stderr).not.toMatch(new RegExp(`Topics: .*${topic}`));
+    }
   });
 });
 
 describe("the entry topics", () => {
-  // A dispatcher reads the playbook in the render of its own guide: it never reads another entry.
-  it.each<[string, NodeJS.ProcessEnv, SessionFacts]>([
-    ["working-session", {}, {}],
-    ["dispatcher", DISPATCHER, { nonInteractive: true, dispatcher: true }],
-  ])("print %s after the playbook", async (topic, env, facts) => {
+  // A dispatcher reads the playbook and its guide in two calls: together, they outgrow one output.
+  it.each<[string, string, NodeJS.ProcessEnv, SessionFacts]>([
+    ["working-session", "after the playbook", {}, {}],
+    ["dispatcher", "alone", DISPATCHER, { nonInteractive: true, dispatcher: true }],
+    ["playbook", "alone", DISPATCHER, { nonInteractive: true, dispatcher: true }],
+  ])("print %s %s", async (topic, place, env, facts) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
     const result = await runGuide(fixture, [topic], { env: { ...CLAUDE, ...env } });
@@ -162,21 +161,21 @@ describe("the entry topics", () => {
     const active: ActiveBlocks = { platform: "codingAgent", harness: "claude", ...facts };
     const playbook = renderGuideTemplate("playbook/playbook.md", active, "alignfirst");
     const guide = renderGuideTemplate(`playbook/${topic}.md`, active, "alignfirst");
-    expect(result.stdout).toBe(`${playbook}\n\n${guide}\n`);
+    expect(result.stdout).toBe(place === "alone" ? `${guide}\n` : `${playbook}\n\n${guide}\n`);
   });
 });
 
 describe("the entry guide of a coding-agent session", () => {
   it.each([
-    ["working-session", "an interactive session", {}],
-    ["working-session", "a non-interactive assistant without the role", NON_INTERACTIVE],
-    ["dispatcher", "a dispatcher session", DISPATCHER],
-  ])("names the %s guide alone for %s", async (topic, _name, env) => {
+    [["working-session"], "an interactive session", {}],
+    [["working-session"], "a non-interactive assistant without the role", NON_INTERACTIVE],
+    [["playbook", "dispatcher"], "a dispatcher session", DISPATCHER],
+  ])("names %j alone, in that order, for %s", async (topics, _name, env) => {
     const fixture = makeFixture();
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
     const result = await runGuide(fixture, [], { env: { ...CLAUDE, ...env } });
     expect(result.code, result.stderr).toBe(0);
-    expect(guideTopicsNamedIn(result.stdout)).toEqual([topic]);
+    expect(guideTopicsNamedIn(result.stdout)).toEqual(topics);
   });
 });
 

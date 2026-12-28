@@ -115,19 +115,20 @@ describe("project config", () => {
         platform: "linear",
         cli: "linear-acme",
         scope: "The team ACME.",
-        statuses: { todo: "Backlog", inProgress: "Doing", review: "In Review" },
+        statuses: { todo: "Backlog", spec: "In Spec", inProgress: "Doing", review: "In Review" },
+        assignees: { spec: "The creator of the ticket.", inProgress: "bob", review: "alice" },
       },
       dispatcher: {
         questionChannel: "Ask in a comment on the ticket.",
         ticketProject: "The Linear project of a ticket names its repository.",
         readyTicket: "In Backlog, with the label `ready`.",
-        signature: "— The dispatcher",
         questionTicket: "In the team ACME, assigned to Alice.",
         feedbackIssue: "In the repository acme/feedback.",
         orangeFlags: ["A change of the billing."],
         instructions: ["Answer in French."],
         maxParallelAssistants: 3,
         autoMerge: true,
+        ownAccount: true,
         maxContextTokens: 150_000,
       },
       assistant: { newTicket: "side" },
@@ -158,12 +159,21 @@ describe("project config", () => {
     [{ schemaVersion: 1, conventions: { ticketIdPattern: "[PRIVATE" } }, "ticketIdPattern"],
     [{ schemaVersion: 1, tracker: { cli: "gh-acme" } }, "/tracker/platform"],
     [{ schemaVersion: 1, tracker: { platform: "github", cli: " " } }, "/tracker/cli"],
+    [
+      { schemaVersion: 1, tracker: { platform: "github", statuses: { spec: " " } } },
+      "/tracker/statuses/spec",
+    ],
+    [
+      { schemaVersion: 1, tracker: { platform: "github", assignees: { review: "" } } },
+      "/tracker/assignees/review",
+    ],
     [{ schemaVersion: 1, dispatcher: { questionChannel: "" } }, "/dispatcher/questionChannel"],
     [
       { schemaVersion: 1, dispatcher: { maxParallelAssistants: 0 } },
       "/dispatcher/maxParallelAssistants",
     ],
     [{ schemaVersion: 1, dispatcher: { maxContextTokens: 0 } }, "/dispatcher/maxContextTokens"],
+    [{ schemaVersion: 1, dispatcher: { ownAccount: "yes" } }, "/dispatcher/ownAccount"],
     [
       { schemaVersion: 1, dispatcher: { orangeFlags: ["Billing.", " "] } },
       "/dispatcher/orangeFlags",
@@ -182,19 +192,15 @@ describe("project config", () => {
     expect(() => validateProjectConfig(value, "config")).not.toThrow("PRIVATE");
   });
 
-  it.each([
-    "questionChannel",
-    "ticketProject",
-    "readyTicket",
-    "signature",
-    "questionTicket",
-    "feedbackIssue",
-  ])("rejects a dispatcher.%s of whitespace alone", (setting) => {
-    const dispatcher = { [setting]: " \n" };
-    expect(() => validateProjectConfig({ schemaVersion: 1, dispatcher }, "config")).toThrow(
-      `/dispatcher/${setting}`,
-    );
-  });
+  it.each(["questionChannel", "ticketProject", "readyTicket", "questionTicket", "feedbackIssue"])(
+    "rejects a dispatcher.%s of whitespace alone",
+    (setting) => {
+      const dispatcher = { [setting]: " \n" };
+      expect(() => validateProjectConfig({ schemaVersion: 1, dispatcher }, "config")).toThrow(
+        `/dispatcher/${setting}`,
+      );
+    },
+  );
 
   it.each([
     ["cli", { cli: ">=1" }],
@@ -208,8 +214,10 @@ describe("project config", () => {
     ["assistant/questionChannel", { assistant: { questionChannel: "Ask." } }],
     ["tracker/typo", { tracker: { platform: "github", typo: true } }],
     ["tracker/statuses/done", { tracker: { platform: "github", statuses: { done: "Done" } } }],
+    ["tracker/assignees/todo", { tracker: { platform: "github", assignees: { todo: "alice" } } }],
     ["dispatcher/typo", { dispatcher: { typo: true } }],
     ["dispatcher/deciders", { dispatcher: { deciders: "Alice." } }],
+    ["dispatcher/signature", { dispatcher: { signature: "— The dispatcher" } }],
   ])("rejects the retired or unknown setting %s", (pointer, settings) => {
     expect(() => validateProjectConfig({ schemaVersion: 1, ...settings }, "config")).toThrow(
       `/${pointer}`,

@@ -24,7 +24,6 @@ const DISPATCHER_LABELS = [
   ["QUESTION_CHANNEL", "questionChannel"],
   ["TICKET_PROJECT", "ticketProject"],
   ["READY_TICKET", "readyTicket"],
-  ["SIGNATURE", "signature"],
   ["QUESTION_TICKET", "questionTicket"],
   ["FEEDBACK_ISSUE", "feedbackIssue"],
 ] as const satisfies [string, keyof DispatcherConfig][];
@@ -72,6 +71,7 @@ function renderTracker(tracker: TrackerConfig): string {
     `Platform: ${onOneLine(platform)}.${launcher}`,
     ...(scope === undefined ? [] : [`Scope: ${onOneLine(scope)}`]),
     ...renderStatuses(tracker),
+    ...renderAssignees(tracker),
   ];
   return ["# Tracker", "", ...lines, ""].join("\n");
 }
@@ -79,12 +79,24 @@ function renderTracker(tracker: TrackerConfig): string {
 function renderStatuses({ statuses = {} }: TrackerConfig): string[] {
   const names = [
     { status: "To do", name: statuses.todo },
+    { status: "Spec", name: statuses.spec },
     { status: "In progress", name: statuses.inProgress },
     { status: "review", name: statuses.review },
   ].flatMap(({ status, name }) =>
     name === undefined ? [] : [`${status} is \`${onOneLine(name)}\``],
   );
   return names.length === 0 ? [] : [`Statuses: ${names.join(", ")}.`];
+}
+
+// The guides cite these lines as "the assignee lines": keep their labels fixed.
+function renderAssignees({ assignees = {} }: TrackerConfig): string[] {
+  return [
+    { label: "Spec assignee", account: assignees.spec },
+    { label: "In progress assignee", account: assignees.inProgress },
+    { label: "Review assignee", account: assignees.review },
+  ].flatMap(({ label, account }) =>
+    account === undefined ? [] : [`${label}: ${onOneLine(account)}`],
+  );
 }
 
 // The labels and the values that the guides read take one line each: a line break in a setting
@@ -124,13 +136,16 @@ function listItems(texts: string[]): string[] {
 
 // Without a limit, no instruction mentions one.
 function dispatcherInstructions(settings: DispatcherSettings): string[] {
-  const { maxParallelAssistants, autoMerge } = settings;
+  const { maxParallelAssistants, autoMerge, ownAccount } = settings;
   const merge = autoMerge
     ? "Merge a finished PR/MR yourself when it raises no orange flag."
     : "Do not merge a PR/MR yourself, unless the user asks you to.";
-  if (maxParallelAssistants === undefined) return [merge];
+  const account = ownAccount
+    ? "The account is your own: sign no comment. A comment from this account is never the user's answer."
+    : "You are a guest on the account: end every comment you write with `— Dispatcher`. A comment from this account without that signature may be the user's.";
+  if (maxParallelAssistants === undefined) return [merge, account];
   const assistants = maxParallelAssistants === 1 ? "assistant" : "assistants";
-  return [`Run at most ${maxParallelAssistants} ${assistants} in parallel.`, merge];
+  return [`Run at most ${maxParallelAssistants} ${assistants} in parallel.`, merge, account];
 }
 
 /** The trimmed guide, or `undefined` when the file is missing or blank. */

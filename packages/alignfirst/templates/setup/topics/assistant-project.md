@@ -61,7 +61,8 @@ The `tracker` section of `alignfirst.json` gives every assistant what it needs t
   "platform": "linear",
   "cli": "linear-acme",
   "scope": "The team `ACME`.",
-  "statuses": { "todo": "Backlog", "inProgress": "Doing", "review": "In Review" }
+  "statuses": { "todo": "Backlog", "spec": "In Spec", "inProgress": "Doing", "review": "In Review" },
+  "assignees": { "spec": "The creator of the ticket.", "review": "alice" }
 }
 ```
 
@@ -70,9 +71,14 @@ The `tracker` section of `alignfirst.json` gives every assistant what it needs t
 | `platform` | Required: `github`, `gitlab`, `linear`, or any other name |
 | `cli` | The launcher that replaces the platform's CLI, such as one that pins an account |
 | `scope` | Where the tickets live on the platform, and what a reader must know before its first command |
-| `statuses` | The names that stand for To do (`todo`), In progress (`inProgress`) and review (`review`) |
+| `statuses` | The names that stand for To do (`todo`), Spec (`spec`), In progress (`inProgress`) and review (`review`) |
+| `assignees` | Who gets a ticket moved to Spec (`spec`), In progress (`inProgress`) or review (`review`): an account, or how to find it |
+
+Spec is the stage that precedes the implementation: the spec or the discussion of a ticket, and their questions. Without `statuses.spec`, a claimed ticket moves to In progress. Without an entry of `assignees` for a status, a ticket moved to it goes to the account that moves it.
 
 Every string is non-blank, and unknown properties are rejected. `{{CMD}} assistant context` prints the section, if any, to every assistant, under `# Tracker`.
+
+An assistant that a dispatcher started reads the `# Tracker` section of the start place and the one of its ticket's project, while the dispatcher reads the first alone. When both projects hold a `tracker` section for one board, they must describe it alike.
 
 ## Dispatcher Settings
 
@@ -82,7 +88,6 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 "dispatcher": {
   "questionChannel": "Ask in a comment on the ticket. Tag the ticket writer.",
   "ticketProject": "The Linear project of a ticket names its repository.",
-  "signature": "— The dispatcher",
   "orangeFlags": ["A change of the billing."],
   "instructions": ["Write your comments in French."],
   "maxParallelAssistants": 2
@@ -93,19 +98,21 @@ No property is required: an empty section lets a dispatcher start. Without the s
 
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `questionChannel` | string | a comment on the ticket | How the dispatcher asks the user a question |
+| `questionChannel` | string | a comment on the ticket | How the dispatcher asks the user a question. A mention that it asks for goes on the comment that opens a thread |
 | `ticketProject` | string | the start place | How to find the project of a ticket |
 | `readyTicket` | string | To do, unassigned, in the current cycle or sprint, not blocked | When a ticket is ready |
-| `signature` | string | none | The text that ends every comment of the dispatcher. A comment that carries it is never a decision |
 | `questionTicket` | string | the tracker of the start place | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |
 | `feedbackIssue` | string | no escalation | Where the dispatcher creates the issue of the pending feedback of its start place |
 | `orangeFlags` | list of strings | none | Criteria that send a PR/MR to human review, for every ticket, whatever its project. They add to the defaults: a complexity increase, a non-trivial change of the database schema or of a public API or interface |
 | `instructions` | list of strings | none | Any other instruction for the dispatcher |
 | `maxParallelAssistants` | integer ≥ 1 | no limit | The most assistants running at the same time |
 | `autoMerge` | boolean | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag. See "Who Can Influence the Work" below |
+| `ownAccount` | boolean | `false` | Whether the account of the tracker's CLI belongs to the dispatcher |
 | `maxContextTokens` | integer ≥ 1 | `200000` | The context size above which the next turn starts a fresh session |
 
 Each ticket in progress runs its own assistant and coding agents on the machine. When writing the section, recommend that the user set `maxParallelAssistants`, and write `2` when the user gives no value.
+
+The dispatcher acts on the board from the account of the tracker's CLI, and `ownAccount` tells whose account it is. By default, the dispatcher is a guest, as when it shares the account of a person. It ends each of its comments with `— Dispatcher`, a signature that no setting changes, and a comment from the account without it may be the user's. With `true`, the account belongs to the dispatcher: it signs no comment, and a comment from the account is never the user's answer.
 
 Nobody answers a non-interactive assistant during its run. It leaves its questions in its report. The dispatcher asks them on the ticket board, as `questionChannel` says.
 
@@ -117,7 +124,6 @@ Nobody answers a non-interactive assistant during its run. It leaves its questio
 QUESTION_CHANNEL: Ask in a comment on the ticket. Tag the ticket writer.
 TICKET_PROJECT: The Linear project of a ticket names its repository.
 READY_TICKET: none.
-SIGNATURE: — The dispatcher
 QUESTION_TICKET: none.
 FEEDBACK_ISSUE: none.
 
@@ -129,6 +135,7 @@ Instructions for the dispatcher:
 
 - Run at most 2 assistants in parallel.
 - Do not merge a PR/MR yourself, unless the user asks you to.
+- You are a guest on the account: end every comment you write with `— Dispatcher`. A comment from this account without that signature may be the user's.
 - Write your comments in French.
 ```
 

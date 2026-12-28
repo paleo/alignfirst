@@ -107,8 +107,8 @@ coding-agent harness also selects the harness-specific text of the guides.
 
 Without a topic, prints the entry guide; with --channel alone, the surface's playbook. When the
 assistant's harness is openclaw, every playbook topic requires --channel, code defaults to
---channel app, and project rejects it. The working-session, channel-handling and dispatcher topics
-print after the playbook.
+--channel app, and project rejects it. The working-session and channel-handling topics print after
+the playbook, which the playbook topic prints alone.
 
 Topics:
   code        The delegation guide for \`${form} code\`.
@@ -118,7 +118,7 @@ Playbook topics, by context:
   thread (openclaw, --channel slack|discord): ${PLAYBOOK_TOPICS.thread.join(", ")}
   app (openclaw, --channel app): ${PLAYBOOK_TOPICS.app.join(", ")}
   codingAgent: ${PLAYBOOK_TOPICS.codingAgent.join(", ")}
-  codingAgent, for a dispatcher session or a caller outside any harness: ${DISPATCHER_TOPIC}
+  codingAgent, for a dispatcher session or a caller outside any harness: ${PLAYBOOK}, ${DISPATCHER_TOPIC}
 `;
 }
 
@@ -168,18 +168,26 @@ function assertChannelUse({ topic, channel }: GuideArgs, platform: Platform): vo
   }
 }
 
-// `ENTRY_TOPIC` is the entry topic of a codingAgent session, chosen from its role.
+// `ENTRY_GUIDES` holds the guide commands that a codingAgent session runs first, in their order.
 function renderEntryGuide(
   active: ActiveBlocks,
   harness: Harness | undefined,
   ctx: CommandContext,
 ): string {
   const entryGuide = renderPlaybookTemplate(PLAYBOOK_ENTRY, active, ctx, {
-    ENTRY_TOPIC: active.dispatcher === true ? DISPATCHER_TOPIC : "working-session",
+    ENTRY_GUIDES: entryTopicsOf(active)
+      .map((topic) => `\`{{CMD}} assistant guide ${topic}\``)
+      .join(", then "),
   });
   const profile = assistantProfileName(assistantSettingsOf(ctx), harness, ctx.env);
   const global = renderGlobalInstructions(ctx.home, active.platform, profile);
   return global === undefined ? entryGuide : `${entryGuide}\n\n${global}`;
+}
+
+// The topics of the role. A dispatcher reads the playbook and its guide in two calls: together,
+// they outgrow one output.
+function entryTopicsOf(active: ActiveBlocks): string[] {
+  return active.dispatcher === true ? [PLAYBOOK, DISPATCHER_TOPIC] : ["working-session"];
 }
 
 // Operators validate profiles through `guide code` outside any session; the app surface serves them.
