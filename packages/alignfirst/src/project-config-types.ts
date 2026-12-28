@@ -102,7 +102,7 @@ export interface DispatcherConfig {
   maxParallelAssistants?: number;
   /** Merge a finished PR/MR that raises no orange flag; defaults to false. */
   autoMerge?: boolean;
-  /** True when the account of the tracker's CLI belongs to the dispatcher; defaults to false. */
+  /** True when the tracker and forge accounts belong to the dispatcher; defaults to false. */
   ownAccount?: boolean;
   /** Above this context size, the next turn starts a fresh session; defaults to 200000. */
   maxContextTokens?: number;

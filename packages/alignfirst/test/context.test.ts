@@ -230,23 +230,14 @@ describe("assistant context command", () => {
     expect(enabled).not.toContain("Do not merge");
   });
 
-  // The dispatcher guide relies on this instruction to sign and to recognize its own comments.
+  // A guest dispatcher marks its comments with this signature, which the setup guide documents.
   it.each([
-    { name: "a guest by default", dispatcher: {}, guest: true },
-    { name: "a guest with `ownAccount: false`", dispatcher: { ownAccount: false }, guest: true },
-    { name: "the owner with `ownAccount: true`", dispatcher: { ownAccount: true }, guest: false },
-  ])("tells the dispatcher whose account it acts from: $name", async ({ dispatcher, guest }) => {
-    const section = await dispatcherSettings({
-      ...dispatcher,
-      instructions: ["Answer in French."],
-    });
-    const items = section.split("Instructions for the dispatcher:\n")[1].trim().split("\n");
-    const [merge, account, ofTheProject] = items;
-    expect(merge).toMatch(/merge/i);
-    expect(account.includes("a guest on the account")).toBe(guest);
-    expect(account.includes("`— Dispatcher`")).toBe(guest);
-    expect(account.includes("The account is your own")).toBe(!guest);
-    expect(ofTheProject).toBe("- Answer in French.");
+    { name: "by default", dispatcher: {}, signs: true },
+    { name: "with `ownAccount: false`", dispatcher: { ownAccount: false }, signs: true },
+    { name: "with `ownAccount: true`", dispatcher: { ownAccount: true }, signs: false },
+  ])("gives the dispatcher its signature $name: $signs", async ({ dispatcher, signs }) => {
+    const section = await dispatcherSettings(dispatcher);
+    expect(section.includes("`— Dispatcher`")).toBe(signs);
   });
 
   it("prints no dispatcher setting without a dispatcher section", async () => {

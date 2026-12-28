@@ -168,7 +168,7 @@
           "type": "boolean"
         },
         "ownAccount": {
-          "description": "True when the account of the tracker's CLI belongs to the dispatcher: it signs no comment, and a comment from that account is never the user's answer. Default: false, for a dispatcher that is a guest, as on the account of a person: it ends each of its comments with `— Dispatcher`, and a comment from that account without this signature may be the user's.",
+          "description": "True when the accounts of the tracker's CLI and of the forge's CLI both belong to the dispatcher: it signs no comment, and a comment from them is never the user's. Default: false, for a dispatcher that is a guest, as on the account of a person: it ends each of its comments with `— Dispatcher`, and a comment from its account without this signature may be the user's.",
           "type": "boolean"
         },
         "maxContextTokens": {

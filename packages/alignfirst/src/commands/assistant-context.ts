@@ -141,7 +141,7 @@ function dispatcherInstructions(settings: DispatcherSettings): string[] {
     ? "Merge a finished PR/MR yourself when it raises no orange flag."
     : "Do not merge a PR/MR yourself, unless the user asks you to.";
   const account = ownAccount
-    ? "The account is your own: sign no comment. A comment from this account is never the user's answer."
+    ? "The account is your own: sign no comment. A comment from this account is never the user's."
     : "You are a guest on the account: end every comment you write with `— Dispatcher`. A comment from this account without that signature may be the user's.";
   if (maxParallelAssistants === undefined) return [merge, account];
   const assistants = maxParallelAssistants === 1 ? "assistant" : "assistants";

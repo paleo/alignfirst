@@ -94,7 +94,7 @@ Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH. W
 
 A slot is free while fewer assistants are queued or running than the instructions for the dispatcher allow, and always when they give no limit. A ticket that waits for an answer or a review holds none.
 
-A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Claim it before you queue its assistant: move it to Spec when `# Tracker` names that status, otherwise to In progress. Its assignee follows "The board" in the playbook.
+A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Claim it before you queue its assistant: move it to Spec when `# Tracker` names that status, otherwise to In progress. A ticket already beyond that status keeps it. Its assignee follows "The board" in the playbook.
 
 ### The watches
 
@@ -136,15 +136,15 @@ This section owns how you ask: the questions an assistant left in its report, yo
 
 A question asked in a comment opens a thread, under these rules:
 
-- **Not posted again.** Post no question that an open thread of the ticket already carries, by its identifier and its title: the assistant repeats its open questions in each report, and the board does not.
+- **Not posted again.** Post no question that the ticket already carries, by its identifier and its title, unless its thread is resolved: the assistant repeats its open questions in each report, and the board does not.
 - **A follow-up.** A question such as `T1.1` is a reply in the thread of its topic, without the question that opens it. On a tracker without threads, it is a new comment.
 - **The mention.** What QUESTION_CHANNEL says about addressing the user, such as a mention, applies to the comment that opens a thread. A reply mentions nobody.
-- **Settled questions.** At the end of a run, whatever its outcome, mark each question that its report gives as settled: add 👌 to the comment of the user that settles it, or 👍 on a platform without 👌, such as GitHub, then resolve the thread, where the tracker allows each. The 👀 of that comment stays. For an answer that came outside the board, resolve the thread alone.
+- **Settled questions.** At the end of a run, whatever its outcome, mark each question that its report gives as settled: add 👌 to the comment of the user that settles it, or 👍 on a platform without 👌, such as GitHub, then resolve the thread, where the tracker allows each. The 👀 of that comment stays. For an answer that came outside the board, resolve the thread alone. A thread stays open while the report asks another of its questions.
 - **An unclear report.** A thread whose question the report neither asks again nor gives as settled stays as it is: you resolve on the word of the assistant alone, and never resume it to ask.
 - **A question of your own.** You decide that a `D` question is settled, once the answer lets its ticket go on. Mark its thread the same way.
-- **A resolved thread.** A comment there is a comment like any other: it gets its 👀 and may resume the assistant. Reopen the thread only to post a follow-up in it, where the tracker allows.
+- **A resolved thread.** A comment there is a comment like any other. Reopen the thread only to post a follow-up in it, where the tracker allows.
 
-Whatever you post that waits for the user's answer is a question of your own, a failure included. Write it as one block, in the language of the ticket, with the identifier and the title in bold:
+Whatever else you post that waits for the user's answer is a question of your own, a failure included. Write it as one block, in the language of the ticket, with the identifier and the title in bold:
 
 ```text
 ❓ D1 - {title}: {the problem in plain words, the options with their consequence}
@@ -163,7 +163,7 @@ Answer a question that a message asks you with the command of its header. Withou
 
 ## Merge gate
 
-Unless the instructions for the dispatcher tell you to merge, a finished PR/MR goes to human review: move the ticket to review and watch it.
+Unless the instructions for the dispatcher tell you to merge, a finished PR/MR goes to human review: move the ticket to review and watch it. So does a PR/MR that has already been there, whatever the instructions: merge it on request only.
 
 **A merge** runs from PROJECT_PATH, on a recorded head commit SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. Then handle the PR/MR as merged.
 
