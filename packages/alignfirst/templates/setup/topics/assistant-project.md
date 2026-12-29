@@ -72,7 +72,7 @@ The `tracker` section of `alignfirst.json` gives every assistant what it needs t
 | `cli` | The launcher that replaces the platform's CLI, such as one that pins an account |
 | `scope` | Where the tickets live on the platform, and what a reader must know before its first command |
 | `statuses` | The names that stand for To do (`todo`), Spec (`spec`), In progress (`inProgress`) and review (`review`). With `spec`, a claimed ticket waits there until its implementation is decided |
-| `assignees` | Who gets a ticket moved to Spec (`spec`), In progress (`inProgress`) or review (`review`): an account, or how to find it. By default, the account that moves it |
+| `assignees` | Who gets a ticket that the work on it moves to Spec (`spec`), In progress (`inProgress`) or review (`review`): an account, or how to find it. By default, the account that moves it |
 
 Every string is non-blank, and unknown properties are rejected. `{{CMD}} assistant context` prints the section, if any, to every assistant, under `# Tracker`.
 

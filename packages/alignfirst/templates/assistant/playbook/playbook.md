@@ -96,7 +96,7 @@ Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code 
 
 **The board** is the tracker and the PR/MRs.
 
-- **The assignee.** A ticket that you claim, or a ticket of your work that you move to a status, goes to your account. When `# Tracker` holds an assignee line for its new status, follow that line instead.
+- **The assignee.** Assign a ticket only at a claim or a move of your own work: as the assignee line of its new status says in `# Tracker`, else to your account.
 - **The moves.** By default, a ticket moves only where a guide says, and never back.
 - **The 👀 reaction.** Add 👀 to each comment or review that you will act on. It is a signal for the user: no decision reads it.
 

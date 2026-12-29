@@ -94,7 +94,7 @@ Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH. W
 
 A slot is free while fewer assistants are queued or running than the instructions for the dispatcher allow, and always when they give no limit. A ticket that waits for an answer or a review holds none.
 
-A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Claim it before you queue its assistant: assign it as "The board" in the playbook says, and move it to Spec when `# Tracker` names that status, otherwise to In progress.
+A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Claim it before you queue its assistant: assign it as "The board" in the playbook says, and move it forward to Spec when `# Tracker` names that status, otherwise to In progress.
 
 ### The watches
 
@@ -170,11 +170,11 @@ The gate decides whether you merge a finished PR/MR or it goes to review. The fi
 
 **The assessment** is one agent run in the ticket's workspace, which must be at the recorded SHA: `{{CMD}} workspace list --json`, run from PROJECT_PATH, gives its path. Otherwise, resume the assistant to push or sync its branch. Launch the run with `{{CMD}} code new`, without a protocol. Its message gives the SHA, the review criteria, and those met at the previous assessment: one stays met until the change that caused it is gone. It asks the agent to assess each criterion on that commit against its base, with evidence, and to change nothing.
 
-**A PR/MR that goes to review.** Move the ticket to review and watch it. Post the met criteria on the PR/MR.
+**A PR/MR that goes to review.** Move the ticket to review and watch it. Post the met criteria on the PR/MR when they change.
 
-**A merge** runs from PROJECT_PATH, on the recorded SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. Never bypass a rule of the platform, as `--admin` does. A command that fails because the head has moved starts the gate again. Otherwise, read the state of the PR/MR. Handle a merged one as merged. Any other goes to review: the platform queued the merge or refused it. Post a refusal only in answer to a request of the user to merge.
+**A merge** runs from PROJECT_PATH, on the recorded SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. Never bypass a rule of the platform, as `--admin` does. When the head has moved, start the gate again. Otherwise, read the state of the PR/MR. Handle a merged one as merged. Any other goes to review: the platform queued the merge or refused it. Post a refusal only in answer to a request of the user to merge.
 
-**A merge on request** skips the steps above. It covers the commit the user saw: the one that the review carries or the request names, else the head at the time of the request. While that commit is the head, record its SHA and merge. After a newer commit, or when you cannot tell, ask the user to confirm the new head.
+**A merge on request** skips steps 2 to 4. It covers the commit the user saw: the one that the review carries or the request names, else the head at the time of the request. While that commit is the head, record its SHA and merge. After a newer commit, or when you cannot tell, ask the user to confirm the new head.
 
 ## The pending feedback
 
