@@ -2,7 +2,7 @@
 
 Prepare usable work files before ticket reservation, request capture, coding delegation, or discussion recording. This procedure needs only PROJECT_PATH, the project's main-worktree path. It needs no ticket, branch, or new worktree.
 
-For explicit companion-only onboarding, start at section 3 under the onboarding authorization, even when existing project plans are usable. That route requires registration and an explicit companion-plans selection independently of the readiness gate below.
+For explicit companion-only onboarding, start at section 3, even when existing project plans are usable: the user's statement that the repository must stay untouched is the approval. That route requires registration and an explicit companion-plans selection independently of the readiness gate below.
 
 ## 1. Check the effective work files
 
