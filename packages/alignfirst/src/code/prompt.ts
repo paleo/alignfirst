@@ -21,7 +21,7 @@ export interface PromptInput {
   newSession: boolean;
   // The session is a dispatcher, which works in turns.
   dispatcher?: boolean;
-  // The setting `awareness`: an agent run is told to check its messages.
+  // The launcher makes the regular check: an agent run is told to check its messages.
   awareness: boolean;
   catchupContent?: string;
   contextContent?: string;
@@ -45,7 +45,7 @@ export function buildPrompt(input: PromptInput): string {
 }
 
 // An assistant reads its guide, which tells it about its messages. An agent reads none, and the
-// setting may change between two runs of its session: every run repeats the notice.
+// setting or the launcher may change between two runs of its session: every run repeats the notice.
 function buildRunContext(input: PromptInput): string | undefined {
   const { role, newSession, harness, awareness, form } = input;
   if (role === "assistant") return newSession ? assistantRunContext(input) : undefined;

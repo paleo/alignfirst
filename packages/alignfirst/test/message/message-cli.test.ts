@@ -312,15 +312,38 @@ describe("message send", () => {
     });
   });
 
-  it("while awareness is off, accepts only a dispatcher, a reply and a discussion", async () => {
-    const { id, discussionId } = await send(ALICE, "--to", BOB_ADDRESS, "--discuss");
-    writeSettings(home, {});
-    expect(await refuseSend(ALICE, "--to", BOB_ADDRESS)).toContain("awareness");
-    // Before the lookup, which would fail too.
-    expect(await refuseSend(CAROL, "--ticket", "7")).toContain("awareness");
-    await send(ALICE, "--to", `assistant:${dispatcherId}`);
-    await send(BOB, "--reply-to", `${id}`);
-    await send(BOB, "--discussion", `${discussionId}`);
+  describe("while awareness is off", () => {
+    it("still accepts a dispatcher, a reply and a discussion", async () => {
+      const { id, discussionId } = await send(ALICE, "--to", BOB_ADDRESS, "--discuss");
+      writeSettings(home, {});
+      await send(ALICE, "--to", `assistant:${dispatcherId}`);
+      await send(BOB, "--reply-to", `${id}`);
+      await send(BOB, "--discussion", `${discussionId}`);
+    });
+
+    // A non-interactive assistant and its agents check their messages whatever the setting.
+    it("still accepts a non-interactive assistant and an agent that it launched", async () => {
+      writeSettings(home, {});
+      startRun({ assistantId: "aaaaaaaa", ticket: "7" });
+      startRun({ kind: "agent", agentId: "bbbbbbbb", owner: ALICE_ADDRESS });
+      expect(await send(CAROL, "--ticket", "7")).toMatchObject({ target: ALICE_ADDRESS });
+      expect(await send(CAROL, "--to", BOB_ADDRESS)).toMatchObject({ target: BOB_ADDRESS });
+    });
+
+    it.each([
+      ["an interactive session", () => CAROL_ADDRESS],
+      ["a dispatcher", () => `assistant:${dispatcherId}`],
+    ])("refuses an agent that %s launched", async (_name, owner) => {
+      writeSettings(home, {});
+      startRun({ kind: "agent", agentId: "bbbbbbbb", owner: owner() });
+      expect(await refuseSend(ALICE, "--to", BOB_ADDRESS)).toContain("awareness");
+    });
+
+    it("refuses an interactive session, and an agent that does not run", async () => {
+      writeSettings(home, {});
+      expect(await refuseSend(ALICE, "--to", CAROL_ADDRESS)).toContain("awareness");
+      expect(await refuseSend(ALICE, "--to", BOB_ADDRESS)).toContain("awareness");
+    });
   });
 });
 

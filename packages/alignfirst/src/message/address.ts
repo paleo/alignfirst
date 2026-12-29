@@ -92,6 +92,24 @@ function runAddress({ kind, assistantId, agentId }: ActivityRecord): string | un
   if (kind === "agent") return agentId ? agentIdentityKey(agentId) : undefined;
 }
 
+/**
+ * Whether the session of this address reads its messages whatever the setting `awareness`. A
+ * dispatcher gets them from its supervisor. Any other non-interactive assistant checks them, and so
+ * does a running agent that it launched.
+ */
+export function readsWhateverSetting(
+  home: string,
+  database: SqliteDatabase,
+  address: string,
+): boolean {
+  if (address.startsWith(ASSISTANT_PREFIX)) return true;
+  if (!address.startsWith(AGENT_PREFIX)) return false;
+  const owner = findRun(home, address)?.owner;
+  return (
+    owner?.startsWith(ASSISTANT_PREFIX) === true && findDispatcherOf(database, owner) === undefined
+  );
+}
+
 /** An address that only a run started by the CLI has: the live registry tells whether it runs. */
 export function isRunAddress(address: string): boolean {
   return address.startsWith(ASSISTANT_PREFIX) || address.startsWith(AGENT_PREFIX);

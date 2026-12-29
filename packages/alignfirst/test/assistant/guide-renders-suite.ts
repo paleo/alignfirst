@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { Platform } from "../../src/assistant/harness.js";
+import { type Platform, resolveAssistantHarness } from "../../src/assistant/harness.js";
 import {
   type ActiveBlocks,
   isSurface,
@@ -310,6 +310,13 @@ function isServed(
   return servedPlaybookTopics({ ...active, surface: channel ?? active.surface }).includes(topic);
 }
 
+// The facts that select the topics of a variant, as `renderTopic` computes them.
 function activeOf({ platform, surface, env }: Variant): ActiveBlocks {
-  return { platform, surface, ...sessionFactsOf(env, platform) };
+  const { harness } = resolveAssistantHarness(env);
+  return {
+    platform,
+    surface,
+    harness: harness === "openclaw" ? undefined : harness,
+    ...sessionFactsOf(env, platform),
+  };
 }

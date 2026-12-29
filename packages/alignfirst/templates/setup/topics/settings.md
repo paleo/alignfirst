@@ -1,6 +1,6 @@
 # Machine Settings
 
-`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the manager of the skills, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root, the sync preferences, the judge of command watches and the awareness check. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi, Antigravity or Grok Build assistant delegates with the built-in defaults of its own harness.
+`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the manager of the skills, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root, the sync preferences, the judge of command watches, the awareness check and the ticket handover. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi, Antigravity or Grok Build assistant delegates with the built-in defaults of its own harness.
 
 This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `alignfirst-openclaw-setup` skill.
 
@@ -13,7 +13,8 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 - `preferInstalled` — `true` sends a package-runner call to the installed CLI; see `{{CMD}} setup guide install`.
 - `manageSkills` — `false` hands the global skills to another tool, such as `npx skills`; absence means `true`. No command writes it. See `{{CMD}} setup guide skills`.
 - `code` — the profiles of the assistant; see "The `code` section" below.
-- `awareness` — `true` enables the regular check of quotas and messages. The guides then tell an assistant to run `{{CMD}} assistant awareness`, each run of a coding agent is told to run `{{CMD}} message check`, and `{{CMD}} message send` accepts every target. Default false: only a message to a dispatcher, a reply and a message of a discussion are sent. The global assistant instructions say what to do with a quota warning; see `{{CMD}} setup guide coding-agent-assistant`.
+- `awareness` — `true` enables the regular check of quotas and messages. The guides then tell an assistant to run `{{CMD}} assistant awareness`, each run of a coding agent is told to run `{{CMD}} message check`, and `{{CMD}} message send` accepts every target. Default false. A non-interactive assistant other than a dispatcher, and the coding agents it launches, check whatever the value. Under `false`, `{{CMD}} message send` accepts only them, a dispatcher, a reply and a message of a discussion. The global assistant instructions say what to do with a quota warning; see `{{CMD}} setup guide coding-agent-assistant`.
+- `ticketHandover` — when an interactive session hands a ticket over. Each handover starts an assistant for the ticket, with a context of its own. `"auto"`, the default: on the user's request, and by itself from its second ticket. `"manual"`: on the user's request only. A Codex session hands none over.
 - `devServer.defaultMaxDurationMinutes` — machine default maximum duration for dev servers, in minutes, an integer from 1 to 525600 (one year). Absence means no limit; a project's `devServer.maxDurationMinutes` overrides it, including with `"unlimited"`.
 - `project.root` — the projects directory, required by the OpenClaw playbook and, under a coding-agent assistant, by project creation, onboarding and removal. `{{CMD}} project` scans it unless `--root` names another directory. `~/` uses the configured home; a relative path resolves against the settings directory.
 - `sync.archiveDays` — the staleness threshold of the automatic archive, in days, above 0; see `{{CMD}} setup guide work-files`. Default 7.
@@ -52,7 +53,7 @@ A command that needs an ignored value fails with the same message, and never fal
 - a real `{{CMD}} dev` start on an ignored `devServer.defaultMaxDurationMinutes` when the project manifest omits `devServer.maxDurationMinutes`;
 - the `{{CMD}} skills` commands on an ignored `manageSkills`.
 
-An ignored `manageSkills` never counts as `true`: `{{CMD}} install`, `{{CMD}} update` and `{{CMD}} uninstall` leave the skills unchanged, with a warning. An ignored `cliVersion` only removes the global pin. An ignored `awareness` counts as `false`. The `Assistant` item of the `{{CMD}} setup status` report lists the ignored parts of `code` and `project`.
+An ignored `manageSkills` never counts as `true`: `{{CMD}} install`, `{{CMD}} update` and `{{CMD}} uninstall` leave the skills unchanged, with a warning. An ignored `cliVersion` only removes the global pin. An ignored `awareness` counts as `false`, and an ignored `ticketHandover` as `"manual"`. The `Assistant` item of the `{{CMD}} setup status` report lists the ignored parts of `code` and `project`.
 
 ## The assistant's harness
 

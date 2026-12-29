@@ -35,15 +35,16 @@ The code, the help, the guides and the docs give each notion one name.
 | user | The person or the team that decides on the work of an assistant. |
 | interactive | Said of an assistant the user talks to in its conversation. |
 | non-interactive | Said of an assistant started by `alignfirst assistant new` or by the supervisor: nobody answers during its run. |
+| handover | An interactive session hands a ticket over to an assistant that it starts for the ticket. |
 | question channel | How a dispatcher asks the user. A non-interactive assistant has none: it leaves its questions in its report. |
 | owner | The caller of the CLI that a run or a watch belongs to. |
 | address | The caller identity of a session, as the target of a message. |
 | source | What the CLI records about the sender of a message: a clue to who speaks, never a proof. |
 | discussion | A record that links two addresses, open or closed. Its messages wake each side. |
-| awareness | The regular check of an assistant: the quota warnings, then its messages. Also the setting that enables it. |
+| awareness | The regular check of an assistant: the quota warnings, then its messages. Also the setting that enables it. A non-interactive assistant other than a dispatcher has it whatever the setting. |
 | entry guide | The page `alignfirst assistant guide` prints without a topic. |
 
-The relation to a dispatcher is said with a verb or a possessive, as in "the assistants it started".
+The relation to a dispatcher or an interactive session takes a verb or a possessive, as in "the assistant it started for the ticket". Only a guide that addresses the interactive session says "the ticket's assistant". Elsewhere the term is ambiguous: during the spec, the interactive session is the assistant on the ticket.
 
 ## Source Structure
 
@@ -58,7 +59,7 @@ Paths are relative to `packages/alignfirst`.
 | `src/commands/assistant-context.ts` | `alignfirst assistant context`, with its sections rendered from `alignfirst.json`. |
 | `src/assistant/assistant-settings.ts`, `src/assistant/dispatcher-settings.ts` | The `assistant` and `dispatcher` sections of `alignfirst.json`. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`. |
-| `src/assistant/awareness.ts` | `alignfirst assistant awareness`. |
+| `src/assistant/awareness.ts`, `src/assistant/caller-awareness.ts` | `alignfirst assistant awareness`, and which caller has awareness. |
 | `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. See [Coding Sessions](assistant-coding-sessions.md). |
 | `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. See [Dispatcher Supervisor](dispatcher-supervisor.md). |
 | `src/message/` | `alignfirst message`: the inbox, the addresses and the render of a message. See [Messages Between Sessions](assistant-messages.md). |
@@ -85,7 +86,9 @@ The assistant commands call the rest of the package in-process: the configuratio
 | `interactive` or `nonInteractive` | `ALIGNFIRST_ASSISTANT_ID`, under `codingAgent`. Always `interactive` under `openclaw`. |
 | Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `playbook` and `dispatcher` topics, and picks them as the entry topics. |
 | Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `playbook` and `dispatcher` topics. |
-| `awareness` | The setting `awareness` of the machine settings. |
+| `awareness` | The setting `awareness` of the machine settings, or a non-interactive assistant other than a dispatcher. |
+| `handover` | An interactive session under `codingAgent`, outside the `codex` harness. It also serves the `ticket-handover` topic. |
+| `autoHandover` | The value `"auto"` of the setting `ticketHandover`. |
 
 `resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). The CLI keeps no record of a session's role: [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.
 

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
-import { awarenessOf, settingsOf } from "../src/settings.js";
+import { awarenessOf, settingsOf, ticketHandoverOf } from "../src/settings.js";
 import { configureGit, git, makeTempDir, runMain, writeSettings } from "./helpers.js";
 
 const dirs: string[] = [];
@@ -81,6 +81,27 @@ describe("the setting awareness", () => {
     expect(awarenessOf(ctx)).toBe(false);
     expect(settingsOf(ctx).code).toEqual({});
     expect(warnings()).toEqual([expect.stringMatching(/quotaCheck.*awareness/s)]);
+  });
+});
+
+describe("the setting ticketHandover", () => {
+  it.each([
+    [{}, "auto"],
+    [{ ticketHandover: "auto" }, "auto"],
+    [{ ticketHandover: "manual" }, "manual"],
+  ])("is a root value, auto by default: %j", (settings, expected) => {
+    const { home } = makeFixture();
+    writeSettings(home, settings);
+    expect(ticketHandoverOf({ home, form: "alignfirst" })).toBe(expected);
+    expect(warnings()).toEqual([]);
+  });
+
+  // A user who wrote the key meant to set it: a fallback to the default would spend tokens unasked.
+  it("counts as manual when it is invalid, with a warning", () => {
+    const { home } = makeFixture();
+    writeSettings(home, { ticketHandover: "never" });
+    expect(ticketHandoverOf({ home, form: "alignfirst" })).toBe("manual");
+    expect(warnings()).toEqual([expect.stringContaining("ticketHandover")]);
   });
 });
 

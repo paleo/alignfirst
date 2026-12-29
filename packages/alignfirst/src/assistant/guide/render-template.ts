@@ -18,10 +18,13 @@ const SURFACE_BLOCKS = {
 } as const satisfies Record<string, Surface>;
 
 // Derived facts: `ocThread` holds on Slack and Discord; `conversation` in an app conversation and
-// under codingAgent; `interactive` unless `nonInteractive` holds.
+// under codingAgent; `interactive` unless `nonInteractive` holds; `handover` when `mayHandOver`
+// holds.
 const OC_THREAD = "ocThread";
 const CONVERSATION = "conversation";
 const AWARENESS = "awareness";
+const HANDOVER = "handover";
+const AUTO_HANDOVER = "autoHandover";
 const SESSION_BLOCKS = ["interactive", "nonInteractive"] as const;
 
 const MARKER = /^\{\{([#/])([A-Za-z]+)\}\}$/;
@@ -44,8 +47,10 @@ export interface ActiveBlocks extends SessionFacts {
   surface?: Surface; // openclaw only
   // codingAgent only. Absent when the harness is unrecognized: every harness block then holds.
   harness?: CodingAgent;
-  // The setting `awareness`.
+  // The session makes the regular check. See `callerAwareness`.
   awareness?: boolean;
+  // The setting `ticketHandover` is "auto".
+  autoHandover?: boolean;
 }
 
 interface OpenBlock {
@@ -53,16 +58,12 @@ interface OpenBlock {
   line: number;
 }
 
-type BlockName =
-  | PlatformBlock
-  | SurfaceBlock
-  | CodingAgent
-  | typeof OC_THREAD
-  | typeof CONVERSATION
-  | typeof AWARENESS
-  | SessionBlock;
+type BlockName = PlatformBlock | SurfaceBlock | CodingAgent | typeof OC_THREAD | AnywhereBlock;
 type PlatformBlock = keyof typeof PLATFORM_BLOCKS;
 type SurfaceBlock = keyof typeof SURFACE_BLOCKS;
+// The blocks that sit anywhere.
+type AnywhereBlock =
+  typeof CONVERSATION | typeof AWARENESS | typeof HANDOVER | typeof AUTO_HANDOVER | SessionBlock;
 type SessionBlock = (typeof SESSION_BLOCKS)[number];
 
 // A non-interactive assistant carries its assistant ID, and a dispatcher the dispatcher variable too.
@@ -121,9 +122,9 @@ export function renderTemplate(
 // A block is `{{#<name>}}` … `{{/<name>}}`, each marker alone on its line, and names a fact. A
 // platform block sits at the top level. A surface block and `ocThread` never sit inside a
 // `codingAgent` block. A harness block sits inside a `codingAgent` block, never inside another
-// harness block. `conversation`, `awareness`, `interactive` and `nonInteractive` sit anywhere. A
-// line is kept when every block around it holds. The runs of empty lines that removed blocks leave
-// collapse to one.
+// harness block. `conversation`, `awareness`, `handover`, `autoHandover`, `interactive` and
+// `nonInteractive` sit anywhere. A line is kept when every block around it holds. The runs of empty
+// lines that removed blocks leave collapse to one.
 export function renderBlocks(text: string, active: ActiveBlocks, templateName: string): string {
   const kept: string[] = [];
   const open: OpenBlock[] = [];
@@ -149,11 +150,22 @@ function isActive(name: BlockName, active: ActiveBlocks): boolean {
   if (name === OC_THREAD) return active.surface === "slack" || active.surface === "discord";
   if (name === CONVERSATION) return active.surface === "app" || active.platform === "codingAgent";
   if (name === AWARENESS) return active.awareness === true;
+  if (name === HANDOVER) return mayHandOver(active);
+  if (name === AUTO_HANDOVER) return active.autoHandover === true;
   if (name === "interactive") return active.nonInteractive !== true;
   if (name === "nonInteractive") return active.nonInteractive === true;
   if (isCodingAgent(name)) return active.harness === undefined || active.harness === name;
   if (isPlatformBlock(name)) return active.platform === PLATFORM_BLOCKS[name];
   return active.surface === SURFACE_BLOCKS[name];
+}
+
+/** An interactive coding-agent session outside Codex: it may hand a ticket over. */
+export function mayHandOver(active: ActiveBlocks): boolean {
+  return (
+    active.platform === "codingAgent" &&
+    active.nonInteractive !== true &&
+    active.harness !== "codex"
+  );
 }
 
 function openBlock(
@@ -187,8 +199,18 @@ function openBlock(
     }
     return { name, line };
   }
-  if (name === CONVERSATION || name === AWARENESS || isSessionBlock(name)) return { name, line };
+  if (isAnywhereBlock(name)) return { name, line };
   throw blockError(templateName, line, `unknown block "${name}"`);
+}
+
+function isAnywhereBlock(name: string): name is AnywhereBlock {
+  return (
+    name === CONVERSATION ||
+    name === AWARENESS ||
+    name === HANDOVER ||
+    name === AUTO_HANDOVER ||
+    isSessionBlock(name)
+  );
 }
 
 function closeBlock(name: string, line: number, open: OpenBlock[], templateName: string): void {
@@ -205,9 +227,7 @@ function isBlockName(name: string): name is BlockName {
     isSurfaceBlock(name) ||
     isCodingAgent(name) ||
     name === OC_THREAD ||
-    name === CONVERSATION ||
-    name === AWARENESS ||
-    isSessionBlock(name)
+    isAnywhereBlock(name)
   );
 }
 

@@ -6,10 +6,10 @@ import { awarenessOf } from "../settings.js";
 import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import {
-  findDispatcherOf,
   findRun,
   isRunAddress,
   type MessageTarget,
+  readsWhateverSetting,
   resolveSource,
   resolveTarget,
   type TargetOption,
@@ -31,9 +31,9 @@ export interface SendRequest {
 /** Stores a message and prints its ID, with what the sender needs to know of its delivery. */
 export function sendMessage(ctx: CommandContext, request: SendRequest): Promise<void> {
   return withStoreDatabase(ctx.home, (database) => {
-    assertWillBeRead(ctx, database, request.target);
     const source = resolveSource(ctx);
     const target = resolveTarget(ctx, database, request.target);
+    assertWillBeRead(ctx, database, request.target, target);
     const { address, dispatcher } = target;
     if (address === source.address) {
       throw new CliError("Error: this message would go to its own sender.");
@@ -63,19 +63,19 @@ export function sendMessage(ctx: CommandContext, request: SendRequest): Promise<
   });
 }
 
-// Without the regular check, only a dispatcher and a session that takes part in the exchange read.
+// Without the setting, only a session that reads whatever its value, or that takes part in the
+// exchange, reads.
 function assertWillBeRead(
   ctx: CommandContext,
   database: SqliteDatabase,
   option: TargetOption,
+  { address }: MessageTarget,
 ): void {
-  if (option.kind === "dispatcher" || option.kind === "reply" || option.kind === "discussion")
-    return;
-  if (option.kind === "to" && findDispatcherOf(database, option.address) !== undefined) return;
-  if (awarenessOf(ctx)) return;
+  if (option.kind === "reply" || option.kind === "discussion") return;
+  if (awarenessOf(ctx) || readsWhateverSetting(ctx.home, database, address)) return;
   throw new CliError(
-    "Error: nobody would read this message: the sessions check their messages when `awareness` " +
-      "is true in ~/.alignfirst/settings.json.",
+    `Error: nobody would read this message: ${address} checks its messages only when ` +
+      "`awareness` is true in ~/.alignfirst/settings.json.",
   );
 }
 

@@ -47,7 +47,7 @@ Every change delegation carries TICKET_ID in the `{{CMD}} code` invocation or me
 
 - A named protocol runs as named.
 - A plan handed over is executed: read the spec next to it when one exists — same directory, same leading letter (`A1-spec.md` for `A2-plan.md`) — then hand the plan's path to the agent, as item 3 of the Spec-Plan-Execute workflow does.
-- A spec handed over is planned in a fresh session, as item 2 of "At or above 160k" launches it, then executed: items 3 and 4 of the same workflow.
+- A spec handed over enters the Spec-Plan-Execute workflow at its Plan step. When the agent session that wrote it cannot be resumed, plan in a fresh session.
 - Otherwise the workflows below apply.
 
 ## Spec-Plan-Execute workflow

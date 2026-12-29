@@ -22,7 +22,7 @@ The role changes these parts of a run:
 | Profile | `--profile`, the project registry selection, the recorded profile, then the assistant's profile and its `defaultAgentProfile` | `--profile`, the recorded profile, then the caller's own profile without its `defaultAgentProfile`, else the built-ins of the caller's harness |
 | Harness | Any | Any but `codex` |
 | Ticket | `--ticket`, inferred from the message, or a side ticket; an optional protocol and catch-up | `--ticket`, or the recorded one; no protocol, no catch-up |
-| Prompt | The project context, then the message. Under the setting `awareness`, a run context names `message check` | A run context, then the message |
+| Prompt | The project context, then the message. When its launcher has awareness, a run context names `message check` | A run context, then the message |
 | Session file | `<stamp>.md` | `<stamp>.assistant.md` |
 
 A resume restores the ID of the session, assistant or agent, from its latest record. The session thus keeps its address and the watches its ID owns. The supervisor alone gives the dispatcher role, in-process (`SupervisedLaunch`). No argument and no variable of the caller gives it, and `assistant resume` refuses the session of a dispatcher.
@@ -44,6 +44,8 @@ The CLI knows the role of a non-interactive run from its environment. It keeps n
 | Interactive coding-agent session, terminal, cron | Run | Served | Served | No role variable |
 | Delegated coding agent | Refused | Refused | Refused | `ALIGNFIRST_DELEGATED_AGENT=1` |
 | OpenClaw session | Refused | `run` refused | Served | The `openclaw` harness |
+
+An interactive coding-agent session hands tickets over: it starts an assistant for a ticket. Each run lives in the background of the session that launched it, and its end wakes that session. The end of a background command does not wake an interactive Codex session, so the guides leave it out: see [Live Evidence](#live-evidence).
 
 Every caller may run the `message` commands. `message check` is refused to a dispatcher session, and `assistant awareness` to a delegated agent: [How Each Session Reads Its Messages](assistant-messages.md#how-each-session-reads-its-messages) gives the reason.
 
@@ -70,5 +72,7 @@ Every caller may run the `message` commands. `message check` is refused to a dis
 | `pi` 1.11.0 | 2026-12-26 | `question` | The ten checks passed after 1m4s: two assistants ended waiting for an answer, and the second, resumed with the answer, ended done. |
 
 The script runs left no watch and no activity record behind.
+
+A check of 2026-12-28, with `codex-cli` 0.180.0, covers an interactive Codex session. It kept a background command alive after its turn. The end of the command woke the idle session only when the launch line ended with `codex queue`.
 
 The `question` run covers two questions: a missing ticket ID, and one that the project's instructions require. No live run covers an assistant on Grok Build, an `agy` assistant in its sandboxed mode, an `agy` resume, or an assistant that relays a product question of its agent. [Dispatcher Supervisor](dispatcher-supervisor.md#live-evidence) holds the runs of a dispatcher.

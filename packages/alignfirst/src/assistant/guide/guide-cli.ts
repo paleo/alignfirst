@@ -19,7 +19,8 @@ import { resolveModels } from "../../code/models.js";
 import { readConfigReport } from "../../commands/config.js";
 import type { CommandContext } from "../../context.js";
 import { PROTOCOLS } from "../../protocols.js";
-import { assistantSettingsOf, awarenessOf, requireProjectRoot } from "../../settings.js";
+import { assistantSettingsOf, requireProjectRoot, ticketHandoverOf } from "../../settings.js";
+import { callerAwareness } from "../caller-awareness.js";
 import { renderCodeGuide } from "./code-guide.js";
 import { renderGlobalInstructions } from "./global-instructions.js";
 import {
@@ -39,6 +40,7 @@ import {
   SPECIAL_TOPICS,
   servedPlaybookTopics,
   surfacesServing,
+  TICKET_HANDOVER_TOPIC,
 } from "./topics.js";
 
 const PROTOCOL_TOPICS: readonly string[] = [...PROTOCOLS, "overview"];
@@ -50,9 +52,9 @@ interface GuideArgs {
   help: boolean;
 }
 
-// Every render reads the setting `awareness`. Only the renders that need them read the `code` and
-// `project` settings: the entry guide, for the assistant's profile, `code`, and those that name the
-// projects root.
+// Every render reads the settings `awareness` and `ticketHandover`. Only the renders that need them
+// read the `code` and `project` settings: the entry guide, for the assistant's profile, `code`, and
+// those that name the projects root.
 export function runAssistantGuide(ctx: CommandContext, args: string[]): number {
   const guideArgs = parseGuideArgs(args);
   if (guideArgs.help) {
@@ -118,6 +120,7 @@ Playbook topics, by context:
   thread (openclaw, --channel slack|discord): ${PLAYBOOK_TOPICS.thread.join(", ")}
   app (openclaw, --channel app): ${PLAYBOOK_TOPICS.app.join(", ")}
   codingAgent: ${PLAYBOOK_TOPICS.codingAgent.join(", ")}
+  codingAgent, for an interactive session outside Codex: ${TICKET_HANDOVER_TOPIC}
   codingAgent, for a dispatcher session or a caller outside any harness: ${PLAYBOOK}, ${DISPATCHER_TOPIC}
 `;
 }
@@ -136,7 +139,8 @@ function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: Command
     platform,
     surface: channel,
     harness: harness === "openclaw" ? undefined : harness,
-    awareness: awarenessOf(ctx),
+    awareness: callerAwareness(ctx),
+    autoHandover: ticketHandoverOf(ctx) === "auto",
     ...sessionFactsOf(ctx.env, platform),
   };
   if (topic === "project") return renderGuideTemplate("project.md", active, ctx.form);
