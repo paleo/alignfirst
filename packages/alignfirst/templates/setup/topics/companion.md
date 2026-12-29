@@ -23,9 +23,9 @@ Obtain the user's authorization for the onboarding. Install global skills only w
 
 ## 2. Register and select
 
-Run the registration from the main worktree. `--dir <path>` chooses the companion directory: by default it lies under `~/.alignfirst/companions/`, and a relative `--dir` resolves there. `--create-dir` creates it immediately; otherwise the first command that writes an item creates it.
+Run the registration from the main worktree. `--dir <path>` chooses the companion directory: by default it lies under `{{ALIGNFIRST_HOME}}/companions/`, and a relative `--dir` resolves there. `--create-dir` creates it immediately; otherwise the first command that writes an item creates it.
 
-The registry is `~/.alignfirst/companions/registry.json`, keyed by main-worktree path under `projects`. Linked worktrees share their main worktree's registration. Registration refuses unsafe overlaps. `--default-location` and `--item` apply to a new or an existing registration, and keep its directory, its other items and its profile selection.
+The registry is `{{ALIGNFIRST_HOME}}/companions/registry.json`, keyed by main-worktree path under `projects`. Linked worktrees share their main worktree's registration. Registration refuses unsafe overlaps. `--default-location` and `--item` apply to a new or an existing registration, and keep its directory, its other items and its profile selection.
 
 The registration's `defaultLocation` applies to every item. An explicit item overrides it, including an explicit `auto`. Without either, the built-in `auto` applies. The items:
 

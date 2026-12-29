@@ -14,7 +14,7 @@ Retired wrappers, settings or state require `{{CMD}} setup guide upgrade-workspa
 
 ## 2. Configure the assistant (recommended)
 
-Without settings, the agent runs with the built-in defaults of the assistant's harness. To configure profiles, write the `code` section of `~/.alignfirst/settings.json`:
+Without settings, the agent runs with the built-in defaults of the assistant's harness. To configure profiles, write the `code` section of `{{ALIGNFIRST_HOME}}/settings.json`:
 
 ```json
 {
@@ -91,7 +91,7 @@ Pi does not need any of these CLIs to run, including when it uses a ChatGPT subs
    ```
 
    For Codex, `npm install -g @openai/codex` under the account's Node is the alternative.
-3. **Configure quota in the Pi profile** in `~/.alignfirst/settings.json`. For example:
+3. **Configure quota in the Pi profile** in `{{ALIGNFIRST_HOME}}/settings.json`. For example:
 
    ```json
    {
@@ -140,17 +140,17 @@ For an OpenClaw Pi deployment, installation and native authentication target the
 
 ### Global assistant instructions
 
-`~/.alignfirst/ASSISTANTS.md` is optional. It holds the developer's instructions to the assistant for every project, such as:
+`{{ALIGNFIRST_HOME}}/ASSISTANTS.md` is optional. It holds the developer's instructions to the assistant for every project, such as:
 
 ```markdown
 Use the `claude` profile by default, `pi` for code reviews and `agy` for consultations.
 ```
 
-Such an instruction names profiles of `~/.alignfirst/settings.json`, and a missing one fails the launch. The assistant applies it through `--profile`, which outranks the selection of the companion registry.
+Such an instruction names profiles of `{{ALIGNFIRST_HOME}}/settings.json`, and a missing one fails the launch. The assistant applies it through `--profile`, which outranks the selection of the companion registry.
 
-The instructions may also say what to do when a profile runs out of quota, such as "When `claude` has used 90% of its week, run the protocols on `codex`." With `awareness: true` in `~/.alignfirst/settings.json`, the assistant reads the quota warnings before each protocol run.
+The instructions may also say what to do when a profile runs out of quota, such as "When `claude` has used 90% of its week, run the protocols on `codex`." With `awareness: true` in `{{ALIGNFIRST_HOME}}/settings.json`, the assistant reads the quota warnings before each protocol run.
 
-`~/.alignfirst/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions whose assistant's profile is `<profile>`. A session without an assistant's profile, or with several candidates, gets `ASSISTANTS.md`.
+`{{ALIGNFIRST_HOME}}/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions whose assistant's profile is `<profile>`. A session without an assistant's profile, or with several candidates, gets `ASSISTANTS.md`.
 
 `{{CMD}} assistant guide` prints the file that applies at the start of every session, and on every activation under OpenClaw. Keep it short: past about 20,000 characters, a harness may truncate it.
 
@@ -158,7 +158,7 @@ Rules for the coding agents stay in each harness's own global files.
 
 ### Feedback
 
-The assistants record what surprised them in AlignFirst, in a project's setup or on the machine, in one list for the OS account. A report on a known entry counts instead of repeating it. An entry is `pending`, `escalated` or `dismissed`, and a new report keeps its state.
+The assistants record what surprised them in AlignFirst, in a project's setup or on the machine, in one list per AlignFirst home. A report on a known entry counts instead of repeating it. An entry is `pending`, `escalated` or `dismissed`, and a new report keeps its state.
 
 `{{CMD}} doctor` prints the number of pending entries, and `{{CMD}} feedback list` the entries. Once an issue exists, `{{CMD}} feedback mark-escalated <id> --issue <url>` records it. The user closes an entry that will not be fixed with `{{CMD}} feedback dismiss <id> --reason "..."`.
 

@@ -1,3 +1,4 @@
+import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { hastenWait } from "../dispatcher/dispatcher-store.js";
@@ -75,7 +76,7 @@ function assertWillBeRead(
   if (awarenessOf(ctx) || readsWhateverSetting(ctx.alignfirstHome, database, address)) return;
   throw new CliError(
     `Error: nobody would read this message: ${address} checks its messages only when ` +
-      "`awareness` is true in ~/.alignfirst/settings.json.",
+      `\`awareness\` is true in ${alignfirstHomeLabel(ctx.alignfirstHome)}/settings.json.`,
   );
 }
 

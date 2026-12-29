@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { parseCommandArgs } from "../parse-args.js";
@@ -48,22 +49,23 @@ async function runRegister(ctx: CommandContext, args: string[]): Promise<number>
       "_sessions accepts companion or auto.",
     OPTION_INDENT,
   );
+  const root = companionsRootLabel(ctx);
   const usage = `Usage: ${ctx.form} companion register [--dir <path>] [--create-dir]
     [--default-location <location>] [--item <name>=<location>]...
 
-Registers the current project in ~/.alignfirst/companions/registry.json as { "dir": <path> },
+Registers the current project in ${root}/registry.json as { "dir": <path> },
 preserving any profile selection. Every item starts on "auto"; --default-location and --item
 change the selections of a new or an existing registration. An existing registration keeps its
 companion directory.
 
-Fails when the companion directory is or contains ~/.alignfirst/companions or the home
+Fails when the companion directory is or contains ${root} or the home
 directory, or when it is, contains or is inside the project or the companion directory of
 another key. Also fails when the selections move the workspace storage while it still holds
 workspace resources or incomplete cleanup.
 
 Options:
   --dir <path>  The companion directory, written as given: absolute, ~/..., or relative to
-                ~/.alignfirst/companions (not to the current directory). Defaults to a name
+                ${root} (not to the current directory). Defaults to a name
                 derived from the project path. On a registered project, fails when it differs
                 from the registered directory.
   --create-dir  Create the companion directory when it is missing. Without it, the commands
@@ -109,6 +111,10 @@ ${itemHelp}
   return 0;
 }
 
+function companionsRootLabel({ alignfirstHome }: CommandContext): string {
+  return `${alignfirstHomeLabel(alignfirstHome)}/companions`;
+}
+
 /** Parses repeated `<name>=<location>` options; the registry shape validates the locations. */
 export function parseItemOptions(
   options: string[],
@@ -146,15 +152,16 @@ function writeSelections(
 }
 
 async function runUnregister(ctx: CommandContext, args: string[]): Promise<number> {
+  const root = companionsRootLabel(ctx);
   const usage = `Usage: ${ctx.form} companion unregister [--remove-dir [--force]]
 
-Removes the companion fields from ~/.alignfirst/companions/registry.json, preserving any
+Removes the companion fields from ${root}/registry.json, preserving any
 profile selection. Keeps its companion directory, unless --remove-dir.
 
 Options:
-  --remove-dir  Also remove the companion directory when it is inside ~/.alignfirst/companions;
+  --remove-dir  Also remove the companion directory when it is inside ${root};
                 keep it otherwise. Fails, with no change, when it is not empty, is or contains
-                ~/.alignfirst/companions, or overlaps the project or another key's directory.
+                ${root}, or overlaps the project or another key's directory.
   --force       With --remove-dir, delete a non-empty companion directory.
 `;
   const { values } = parseCommandArgs(usage, () =>
@@ -187,7 +194,7 @@ Options:
       `Retained runtime: ${path}. Automatic discovery is being removed; preserve this path for manual cleanup.\n`,
     );
   if (removal.keptOutsideRoot)
-    ctx.stdout.write("Kept: it is outside ~/.alignfirst/companions. Remove it by hand.\n");
+    ctx.stdout.write(`Kept: it is outside ${companionsRootLabel(ctx)}. Remove it by hand.\n`);
   return 0;
 }
 

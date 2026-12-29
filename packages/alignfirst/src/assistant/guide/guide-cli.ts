@@ -143,7 +143,7 @@ function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: Command
     autoHandover: ticketHandoverOf(ctx) === "auto",
     ...sessionFactsOf(ctx.env, platform),
   };
-  if (topic === "project") return renderGuideTemplate("project.md", active, ctx.form);
+  if (topic === "project") return renderGuideTemplate("project.md", active, ctx);
   if (topic === undefined) {
     if (channel === undefined) return renderEntryGuide(active, harness, ctx);
     return renderPlaybookTemplate(PLAYBOOK, active, ctx);
@@ -209,7 +209,7 @@ function renderCodeTopic(active: ActiveBlocks, ctx: CommandContext, profile?: st
   });
   return renderCodeGuide({
     active,
-    form: ctx.form,
+    ctx,
     harness: code.harness,
     models: resolveModels(code),
     defaultModel: code.defaultModel,
@@ -250,9 +250,9 @@ function renderPlaybookTemplate(
 ): string {
   const template = `playbook/${name}.md`;
   if (!needsProjectsRoot(name, active)) {
-    return renderGuideTemplate(template, active, ctx.form, values);
+    return renderGuideTemplate(template, active, ctx, values);
   }
-  return renderGuideTemplate(template, active, ctx.form, {
+  return renderGuideTemplate(template, active, ctx, {
     PROJECTS_ROOT: requireProjectRoot(assistantSettingsOf(ctx)).written,
     ...values,
   });

@@ -14,6 +14,8 @@ With the user's approval, as for any global installation, run:
 
 It adds the running release to the store, `~/.alignfirst/install/`, and makes it the default unless the store holds a newer one. It writes the launcher, links it on `PATH`, and enables the two settings below. With `--with-command-skills`, it then installs the command skills of the running release and updates the installed ones; see `{{CMD}} setup guide skills`. Without it, it changes no skill, and its next steps give `alignfirst skills install` while no command skill is installed. It prints the installed version, the launcher path, the recorded runtime and the report of the skills. When another `alignfirst`, or none, comes first on `PATH`, its next step gives the `PATH` line.
 
+The store ignores the variable `ALIGNFIRST_HOME`; see "The AlignFirst home" in `{{CMD}} setup guide settings`.
+
 A repeated `install` repairs the install: it records the runtime again, rewrites the launcher and the link, and, with `--with-command-skills`, updates the skills.
 
 A successful install that links the launcher ends with this prompt, after any `PATH` and skill next steps. `--no-link` and `install <version>` omit it.
@@ -58,7 +60,7 @@ The store installs releases with the runtime's package manager: npm under Node.j
 
 ## Settings
 
-`install` sets two root keys of `~/.alignfirst/settings.json` to `true`, each only when it is absent. An explicit `false` stays.
+`install` sets two root keys of `{{ALIGNFIRST_HOME}}/settings.json` to `true`, each only when it is absent. An explicit `false` stays.
 
 - `autoUpdate` — the installed CLI updates itself in the background, at most once a day. A global pin suspends it.
 - `preferInstalled` — a call through a package runner, such as the runner form of the project files, runs the installed CLI. A prerelease launched through a package runner runs itself.
@@ -77,7 +79,7 @@ A pin selects a release of the store, fetched on first use; see `{{CMD}} setup g
 
 ## Uninstall
 
-`{{CMD}} uninstall` removes the skills that AlignFirst manages, the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, the rest of `~/.alignfirst/` and the shell profile stay. The skills that another tool manages stay too; see `{{CMD}} setup guide skills`.
+`{{CMD}} uninstall` removes the skills that AlignFirst manages, the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, the rest of `{{ALIGNFIRST_HOME}}/` and the shell profile stay. The skills that another tool manages stay too; see `{{CMD}} setup guide skills`.
 
 ## Diagnose
 

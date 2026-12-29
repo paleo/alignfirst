@@ -441,7 +441,7 @@ function warnUnknownRegistrySetting(path: string, key: string): void {
       'The registry now uses "projects" entries with a "dir"; convert paths manually. ' +
       'See "Convert the Companion Registry" in `alignfirst setup guide upgrade`.';
   } else if (path === "" && key === "root") {
-    hint = "Use a symlink at ~/.alignfirst/companions or a per-project dir instead.";
+    hint = 'Make the "companions" directory of the registry a symlink, or use a per-project dir.';
   }
   warnUnknownSetting("companion registry", path, key, hint);
 }

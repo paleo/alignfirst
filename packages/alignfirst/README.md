@@ -31,7 +31,7 @@ alignfirst update
 alignfirst uninstall
 ```
 
-`uninstall` keeps your settings and data under `~/.alignfirst/`.
+`uninstall` keeps your settings and data under `~/.alignfirst/`. The variable `ALIGNFIRST_HOME` names another directory for them, by an absolute path.
 
 ### Pin the version
 

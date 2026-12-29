@@ -11,7 +11,7 @@ import {
   type SessionFacts,
 } from "../../src/assistant/guide/render-template.js";
 import { PLAYBOOK_TOPICS } from "../../src/assistant/guide/topics.js";
-import { writeConfig, writeSettings } from "../helpers.js";
+import { alignfirstHomeOf, writeConfig, writeSettings } from "../helpers.js";
 import {
   addInitialCommit,
   addWorktree,
@@ -28,6 +28,7 @@ const CODING_AGENT_CONFIG = { code: { harness: "claude" } };
 const CLAUDE = { ALIGNFIRST_ASSISTANT_HARNESS: "claude" };
 const NON_INTERACTIVE = { ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" };
 const DISPATCHER = { ...NON_INTERACTIVE, ALIGNFIRST_DISPATCHER: "1" };
+const COMMAND_FORM = { form: "alignfirst", alignfirstHome: alignfirstHomeOf("/home/dev") };
 const GUIDE_CALL = /`alignfirst assistant guide(?: ([a-z-]+))?`/g;
 
 useProjectFixtures();
@@ -36,7 +37,7 @@ describe("renderCodeGuide", () => {
   it("renders the configured model list instead of the defaults", () => {
     const guide = renderCodeGuide({
       active: { platform: "codingAgent" },
-      form: "alignfirst",
+      ctx: COMMAND_FORM,
       harness: "claude",
       models: ["sonnet", "haiku"],
       efforts: [],
@@ -210,8 +211,8 @@ describe("the entry topics", () => {
       autoHandover: true,
       ...facts,
     };
-    const playbook = renderGuideTemplate("playbook/playbook.md", active, "alignfirst");
-    const guide = renderGuideTemplate(`playbook/${topic}.md`, active, "alignfirst");
+    const playbook = renderGuideTemplate("playbook/playbook.md", active, COMMAND_FORM);
+    const guide = renderGuideTemplate(`playbook/${topic}.md`, active, COMMAND_FORM);
     expect(result.stdout).toBe(place === "alone" ? `${guide}\n` : `${playbook}\n\n${guide}\n`);
   });
 });
@@ -246,7 +247,7 @@ describe("the awareness check without the setting", () => {
       renderGuideTemplate(
         "playbook/playbook.md",
         { platform: "codingAgent", harness: "claude", ...facts, awareness: fact },
-        "alignfirst",
+        COMMAND_FORM,
       );
     expect(result.stdout.startsWith(`${playbookWith(awareness)}\n`)).toBe(true);
     expect(playbookWith(!awareness)).not.toBe(playbookWith(awareness));
@@ -591,7 +592,7 @@ function renderHandoverVariant(topic: string, autoHandover: boolean): string {
   return renderGuideTemplate(
     `playbook/${topic}.md`,
     { platform: "codingAgent", harness: "claude", autoHandover },
-    "alignfirst",
+    COMMAND_FORM,
   );
 }
 

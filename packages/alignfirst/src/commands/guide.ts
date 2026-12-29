@@ -50,7 +50,7 @@ export function runGuide(ctx: CommandContext, args: string[]): number {
   const options = parseGuideArgs(ctx, args, usage);
   if (options === undefined) return 0;
   const guide = renderGuide(ctx, options);
-  ctx.stdout.write(`${renderCommandForm(guide, ctx.form).trimEnd()}\n`);
+  ctx.stdout.write(`${renderCommandForm(guide, ctx).trimEnd()}\n`);
   return 0;
 }
 

@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { canonicalPath, type GitContext } from "@alignfirst/workspace/git";
 
 import { openActivity } from "../activity.js";
-import type { AlignfirstHome } from "../alignfirst-home.js";
+import { type AlignfirstHome, alignfirstHomeLabel } from "../alignfirst-home.js";
 import { callerAwareness } from "../assistant/caller-awareness.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
 import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
@@ -1686,7 +1686,7 @@ function renderHelp(
   code: CodeConfig,
   models: readonly string[],
   efforts: readonly string[],
-  { form, cwd }: CodeContext,
+  { form, cwd, alignfirstHome }: CodeContext,
 ): string {
   const { harness: agent, profile, defaultModel, defaultEffort } = code;
   const modelPolicy = describeModelPolicy(models);
@@ -1722,7 +1722,7 @@ Options (new, resume):
                         (e.g. the caller reporting the run's outcome) can use it. A resume keeps the
                         session's key.
 
-Config (~/.alignfirst/settings.json):
+Config (${alignfirstHomeLabel(alignfirstHome)}/settings.json):
   Unknown/obsolete keys are ignored with value-free warnings on stderr. An invalid value, or a
   profile with one, is ignored with a warning; a command that needs it fails, and so does an
   automatic selection while a profile is ignored. Duplicate defaults fail. Settings are never

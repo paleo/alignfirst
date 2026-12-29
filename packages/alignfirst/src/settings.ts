@@ -2,7 +2,7 @@ import { MAX_DEV_DURATION_MINUTES } from "@alignfirst/workspace/config";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
-import type { AlignfirstHome } from "./alignfirst-home.js";
+import { type AlignfirstHome, alignfirstHomeLabel } from "./alignfirst-home.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "./assistant/harness-variables.js";
 import { CliError } from "./cli-error.js";
 import {
@@ -15,6 +15,7 @@ import {
   resolveProfileDirectories,
   retiredCodeSettingHint,
 } from "./code/code-settings.js";
+import type { CommandFormContext } from "./command-form.js";
 import type { CommandContext } from "./context.js";
 import { errorMessage } from "./errors.js";
 import {
@@ -181,11 +182,13 @@ export function ticketHandoverOf(ctx: SettingsContext): TicketHandover {
 export function assistantSettingsOf(ctx: SettingsContext): AssistantSettings {
   const loaded = ctx.assistantSettings !== undefined;
   const { settings, legacy } = loadAssistantSettings(ctx);
-  if (legacy && !loaded)
+  if (legacy && !loaded) {
+    const homeLabel = alignfirstHomeLabel(ctx.alignfirstHome);
     console.warn(
-      `Warning: ~/.alignfirst/${LEGACY_SETTINGS_FILE} is deprecated. Move its content to ` +
-        `~/.alignfirst/${SETTINGS_FILE}: see \`${ctx.form} setup guide upgrade\`.`,
+      `Warning: ${homeLabel}/${LEGACY_SETTINGS_FILE} is deprecated. Move its content to ` +
+        `${homeLabel}/${SETTINGS_FILE}: see \`${ctx.form} setup guide upgrade\`.`,
     );
+  }
   return settings;
 }
 
@@ -336,11 +339,10 @@ function definesAssistantSettings(settings: Settings): boolean {
 }
 
 /** The state of one file load: its diagnostics accumulate in `ignored`. */
-interface FileLoad {
+interface FileLoad extends CommandFormContext {
   path: string;
   /** Expands `~/`. */
   home: string;
-  form: string;
   /** Names the file in the unknown-key warnings. */
   label: string;
   ignored: IgnoredSetting[];
@@ -395,7 +397,8 @@ function loadedFile(load: FileLoad): LoadedSettings {
 }
 
 function newFileLoad(ctx: SettingsContext, path: string, label: string): FileLoad {
-  return { path, home: ctx.home, form: ctx.form, label, ignored: [] };
+  const { home, alignfirstHome, form } = ctx;
+  return { path, home, alignfirstHome, form, label, ignored: [] };
 }
 
 /** The object of the file, or undefined when it is absent or invalid, recorded in `invalidFile`. */
@@ -439,7 +442,7 @@ function warnUnknownSettingOf(load: FileLoad, path: string, key: string): void {
 }
 
 function settingHint(load: FileLoad, path: string, key: string): string | undefined {
-  if (path !== "") return retiredCodeSettingHint(path, key, load.form);
+  if (path !== "") return retiredCodeSettingHint(path, key, load);
   if (key === "platform")
     return (
       "platform is retired: the assistant's harness is resolved at each invocation " +

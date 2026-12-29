@@ -2,7 +2,7 @@
 
 ## The scan
 
-The inventory scans a root directory: `--root`, else `project.root` of `~/.alignfirst/settings.json`, else the working directory. Each child directory is one of these:
+The inventory scans a root directory: `--root`, else `project.root` of `{{ALIGNFIRST_HOME}}/settings.json`, else the working directory. Each child directory is one of these:
 
 - A git main worktree is a project. The scan does not descend into it.
 - A linked worktree is a workspace of its project, listed by directory name under the project's `workspaces`.
@@ -45,7 +45,7 @@ A project whose configuration report fails has an unknown range. Both commands s
 
 ## Companion locations
 
-A project's AlignFirst files may live in its companion directory, the `dir` of its entry in the companion registry `~/.alignfirst/companions/registry.json`. `{{CMD}} project status <path>` gives each location, including `locations.assistantInstructionsFile`. Run `{{CMD}} assistant context` from the selected worktree for its conventions and assistant guide.
+A project's AlignFirst files may live in its companion directory, the `dir` of its entry in the companion registry `{{ALIGNFIRST_HOME}}/companions/registry.json`. `{{CMD}} project status <path>` gives each location, including `locations.assistantInstructionsFile`. Run `{{CMD}} assistant context` from the selected worktree for its conventions and assistant guide.
 
 ## Reported issues
 

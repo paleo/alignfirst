@@ -27,6 +27,11 @@ export function resolveAlignfirstHome(env: NodeJS.ProcessEnv, home: string): Ali
   return { path: resolve(value), fromVariable: true };
 }
 
+/** Names the AlignFirst home in a help text, a guide or a message. */
+export function alignfirstHomeLabel({ path, fromVariable }: AlignfirstHome): string {
+  return fromVariable ? path : "~/.alignfirst";
+}
+
 /** `<home>/.alignfirst`: the default home, and the parent of the install store. */
 export function defaultAlignfirstHome(home: string): string {
   return join(home, ".alignfirst");

@@ -1,7 +1,7 @@
 import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
-import type { AlignfirstHome } from "../alignfirst-home.js";
+import { type AlignfirstHome, alignfirstHomeLabel } from "../alignfirst-home.js";
 import { CliError } from "../cli-error.js";
 import { inspectCliPins } from "../cli-pin.js";
 import type { Profile } from "../code/code-settings.js";
@@ -271,9 +271,8 @@ function detectLegacySignals(ctx: CommandContext, root: string | undefined): Leg
 }
 
 function formerConfigSignals({ alignfirstHome }: CommandContext): LegacySignal[] {
-  const path = join(alignfirstHome.path, FORMER_CONFIG_FILE);
-  if (!existsSync(path)) return [];
-  const signal = alignfirstHome.fromVariable ? path : `~/.alignfirst/${FORMER_CONFIG_FILE}`;
+  if (!existsSync(join(alignfirstHome.path, FORMER_CONFIG_FILE))) return [];
+  const signal = `${alignfirstHomeLabel(alignfirstHome)}/${FORMER_CONFIG_FILE}`;
   return [{ signal, topic: "upgrade" }];
 }
 

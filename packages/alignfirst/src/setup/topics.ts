@@ -88,7 +88,7 @@ export const SETUP_TOPICS: readonly SetupTopic[] = [
     name: "settings",
     title: "Machine Settings",
     description:
-      "The `~/.alignfirst/settings.json` reference: the pin and updates, the assistant profiles, the projects root and the sync preferences.",
+      "The `{{ALIGNFIRST_HOME}}/settings.json` reference: the pin and updates, the assistant profiles, the projects root and the sync preferences.",
   },
   {
     name: "upgrade",
@@ -138,6 +138,7 @@ const TOPIC_ALIASES: Readonly<Record<string, string>> = { "aligndev-settings": "
 export interface SetupTopic {
   name: string;
   title: string;
+  /** May hold the placeholders of `renderCommandForm`. */
   description: string;
 }
 
@@ -145,22 +146,23 @@ export function renderTopic(ctx: CommandContext, name: string): string {
   const target = Object.hasOwn(TOPIC_ALIASES, name) ? TOPIC_ALIASES[name] : name;
   const topic = SETUP_TOPICS.find((candidate) => candidate.name === target);
   if (topic === undefined)
-    throw new CliError(`Unknown setup topic "${name}". Topics:\n${renderTopicList()}`);
+    throw new CliError(`Unknown setup topic "${name}". Topics:\n${renderTopicList(ctx)}`);
   return renderSetupTemplate(ctx, `topics/${topic.name}.md`);
 }
 
-function renderTopicList(): string {
-  return SETUP_TOPICS.map(({ name, description }) => `- \`${name}\` — ${description}`).join("\n");
+function renderTopicList(ctx: CommandContext): string {
+  const list = SETUP_TOPICS.map(({ name, description }) => `- \`${name}\` — ${description}`);
+  return renderCommandForm(list.join("\n"), ctx);
 }
 
 /** Renders every placeholder of the template contract except `{{PROJECT_PATH}}`. */
 export function renderSetupTemplate(ctx: CommandContext, path: string): string {
-  const template = renderCommandForm(readSetupTemplate(path), ctx.form);
+  const template = renderCommandForm(readSetupTemplate(path), ctx);
   const invocation = callerInvocation(ctx);
   const skills = skillsCommand(invocation);
   return template
     .replaceAll(RUNNER_CMD_PLACEHOLDER, () => ctx.runnerForm)
-    .replaceAll(TOPICS_PLACEHOLDER, () => renderTopicList())
+    .replaceAll(TOPICS_PLACEHOLDER, () => renderTopicList(ctx))
     .replaceAll(SKILLS_PLACEHOLDER, () => skills.base)
     .replaceAll(NPX_SKILLS_INSTALL_PLACEHOLDER, () => renderNpxSkillsInstall(skills))
     .replaceAll(SAMPLE_MANIFEST_PLACEHOLDER, () => readSetupTemplate("examples/alignfirst.json"));

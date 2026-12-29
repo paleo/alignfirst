@@ -1,10 +1,26 @@
 # Machine Settings
 
-`~/.alignfirst/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the manager of the skills, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root, the sync preferences, the judge of command watches, the awareness check and the ticket handover. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi, Antigravity or Grok Build assistant delegates with the built-in defaults of its own harness.
+`{{ALIGNFIRST_HOME}}/settings.json` holds the machine-wide settings of AlignFirst: the CLI pin and updates, the manager of the skills, the profiles that tell `{{CMD}} code` which coding agent to launch and how, the dev-server defaults, the projects root, the sync preferences, the judge of command watches, the awareness check and the ticket handover. The file is optional, and so is every key: without profiles, a Claude Code, Codex, Pi, Antigravity or Grok Build assistant delegates with the built-in defaults of its own harness.
 
 This topic is the reference of the file. `{{CMD}} setup guide coding-agent-assistant` holds the setup procedure of a developer's machine; an OpenClaw deployment follows the `alignfirst-openclaw-setup` skill.
 
 Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate` and `preferInstalled` when they are absent, and `{{CMD}} uninstall` removes `preferInstalled`. Both keep the other keys, the file's mode and a symlink.
+
+## The AlignFirst home
+
+The AlignFirst home is the directory that holds the settings file. By default, it is `~/.alignfirst`. The variable `ALIGNFIRST_HOME` names another directory by its absolute path; the CLI expands no `~`. `{{CMD}} doctor` prints the directory in use.
+
+These follow the variable:
+
+- the settings and the global assistant instructions;
+- the assistant store, the watches, and the locks and logs of the dispatchers;
+- the companions and their registry.
+
+These stay per OS account: the installed releases, the launcher, the `PATH` entry, the shell profile and the managed skills. Each AlignFirst home pins its own release through the `cliVersion` of its settings, inside the one store of releases.
+
+The sessions that the CLI launches receive the variable. A profile can neither set nor remove it.
+
+Several AlignFirst homes make separate instances, for separate contexts of one person, such as two organizations. A repository belongs to one instance. People who share a machine use separate OS accounts, because one account shares its logins and files.
 
 ## Root keys
 
@@ -169,7 +185,7 @@ An `agy` profile rejects `configDir`. Antigravity keeps one store under `~/.gemi
 
 ## Selection
 
-The assistant's profile is the enabled profile that describes the session: the `openclaw` profile under OpenClaw, or a profile of the session's coding-agent harness whose `configDir` matches. An exact `configDir` match wins over an omitted one. Among several candidates, the one flagged `default: true` wins; without a flag, the launch fails and lists them. `~/.alignfirst/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions of that profile. Without a profile, or with several candidates left, `ASSISTANTS.md` applies.
+The assistant's profile is the enabled profile that describes the session: the `openclaw` profile under OpenClaw, or a profile of the session's coding-agent harness whose `configDir` matches. An exact `configDir` match wins over an omitted one. Among several candidates, the one flagged `default: true` wins; without a flag, the launch fails and lists them. `{{ALIGNFIRST_HOME}}/ASSISTANTS.<profile>.md`, when it holds text, replaces `ASSISTANTS.md` for the sessions of that profile. Without a profile, or with several candidates left, `ASSISTANTS.md` applies.
 
 Selection for new sessions, help and `guide code`:
 
@@ -218,7 +234,7 @@ A selector that holds `{latest}` is a pattern, in a `modelAliases` target or a `
 
 ### The model memory
 
-The model memory keeps the model list of each harness and profile, so a `{latest}` pattern needs no catalog command at each launch. It lives in the assistant store, `~/.alignfirst/assistant.store.sqlite`: a SQLite file shared by the CLI instances of the OS account, created at the first use. The store also holds the quota readings, the feedback and the state of the dispatchers. It stays local to the machine, because it holds paths and native CLI versions.
+The model memory keeps the model list of each harness and profile, so a `{latest}` pattern needs no catalog command at each launch. It lives in the assistant store, `{{ALIGNFIRST_HOME}}/assistant.store.sqlite`: a SQLite file shared by the CLI processes that use this AlignFirst home, created at the first use. The store also holds the quota readings, the feedback and the state of the dispatchers. It stays local to the machine, because it holds paths and native CLI versions.
 
 A Pi extension can add models, and Pi loads the project extensions from `.pi` in its working directory. So a working directory that holds `.pi` has its own Pi lists. A launch reads the native CLI version (`codex --version`, `pi --version`, `agy --version` or `grok --version`), then resolves from the remembered list. The catalog command runs again when the list is missing, on the first use of a day, after an upgrade of the native CLI or a change of its native directory, and when the list cannot resolve the pattern. When the command fails, the list of the same native directory still serves if it resolves the pattern.
 

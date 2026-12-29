@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -7,9 +7,15 @@ import { resolveAlignfirstHome } from "../src/alignfirst-home.js";
 import { CliError } from "../src/cli-error.js";
 import { makeTempDir, runMain } from "./helpers.js";
 
+const TEMPLATE_DIRECTORY = fileURLToPath(new URL("../templates/", import.meta.url));
 const SOURCE_DIRECTORY = fileURLToPath(new URL("../src/", import.meta.url));
 // Skips `.alignfirst-instructions`, `.alignfirst.json`, a property access and `~/.alignfirst`.
 const PATH_SEGMENT = /(?<!~\/)(?<=["'\x60/])\.alignfirst(?=["'\x60/])/;
+
+// The install store and its lock keep the literal: they ignore the variable.
+const DEFAULT_HOME_LITERAL = /~\/\.alignfirst(?!\/install\b)/;
+// They describe the default itself.
+const DEFAULT_HOME_SENTENCES = ["By default, it is `~/.alignfirst`."];
 
 let base: string;
 let home: string;
@@ -79,12 +85,31 @@ describe("ALIGNFIRST_HOME", () => {
 
   // A path built from the home ignores the variable.
   it("has one source file that writes the path segment of the default home", () => {
-    const files = readdirSync(SOURCE_DIRECTORY, { recursive: true, encoding: "utf8" })
-      .filter((file) => file.endsWith(".ts"))
-      .filter((file) => PATH_SEGMENT.test(readFileSync(join(SOURCE_DIRECTORY, file), "utf8")));
+    const files = readTexts(SOURCE_DIRECTORY)
+      .filter(({ text }) => PATH_SEGMENT.test(text))
+      .map(({ file }) => file);
+    expect(files).toEqual(["alignfirst-home.ts"]);
+  });
+
+  // Under the variable, the literal sends the reader to the wrong directory.
+  it("has one source file, and no template, that names the default home literally", () => {
+    const files = [...readTexts(SOURCE_DIRECTORY), ...readTexts(TEMPLATE_DIRECTORY)]
+      .filter(({ text }) => DEFAULT_HOME_LITERAL.test(withoutAllowedSentences(text)))
+      .map(({ file }) => file);
     expect(files).toEqual(["alignfirst-home.ts"]);
   });
 });
+
+function readTexts(directory: string): { file: string; text: string }[] {
+  return readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .map((path) => ({ file: relative(directory, path), text: readFileSync(path, "utf8") }));
+}
+
+function withoutAllowedSentences(text: string): string {
+  return DEFAULT_HOME_SENTENCES.reduce((rest, sentence) => rest.replaceAll(sentence, ""), text);
+}
 
 function linkToHome(): string {
   const link = join(base, "link");

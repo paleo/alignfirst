@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 
+import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { type ActiveBlocks, renderTemplate } from "../assistant/guide/render-template.js";
 import { platformOf, resolveAssistantHarness } from "../assistant/harness.js";
 import { dispatcherSessionId, resolveCallerIdentity } from "../caller-identity.js";
@@ -62,22 +63,22 @@ export async function runWatch(ctx: CommandContext, args: string[]): Promise<num
       case "next":
         return await nextCommand(ctx, rest);
       case "--guide":
-        assertNoArgument(rest, ctx.form);
+        assertNoArgument(rest, ctx);
         ctx.stdout.write(`${renderWatchGuide(ctx)}\n`);
         return 0;
       case "--help":
       case "-h":
-        ctx.stdout.write(watchUsage(ctx.form));
+        ctx.stdout.write(watchUsage(ctx));
         return 0;
       default:
-        throw new CliError(`Unknown or missing watch command.\n\n${watchUsage(ctx.form)}`);
+        throw new CliError(`Unknown or missing watch command.\n\n${watchUsage(ctx)}`);
     }
   } catch (error) {
     throw toCliError(error);
   }
 }
 
-function watchUsage(form: string): string {
+function watchUsage({ form, alignfirstHome }: CommandContext): string {
   return `Usage:
   ${form} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>])
                     [--repo <owner/name>] [--cli <executable>]
@@ -102,7 +103,7 @@ such as a launcher that selects the account or the workspace. It takes no argume
 
 --judge reports a changed command output only when a one-shot coding agent finds that the change
 meets the condition. Each change costs one run. The judge's profile is --judge-profile, recorded
-with the watch, else watch.judge in ~/.alignfirst/settings.json, else the project's profile for a
+with the watch, else watch.judge in ${alignfirstHomeLabel(alignfirstHome)}/settings.json, else the project's profile for a
 new session. Its model is --judge-model or watch.judge.model, else the profile's smallest. Claude
 Code and Pi judge without tools; Codex, Antigravity and Grok Build keep some tools and hooks
 and can start configured MCP servers.
@@ -129,8 +130,8 @@ Read \`${form} watch --guide\` before using watches.
 `;
 }
 
-function assertNoArgument(args: string[], form: string): void {
-  if (args.length > 0) throw new CliError(`Unexpected argument: ${args[0]}\n\n${watchUsage(form)}`);
+function assertNoArgument(args: string[], ctx: CommandContext): void {
+  if (args.length > 0) throw new CliError(`Unexpected argument: ${args[0]}\n\n${watchUsage(ctx)}`);
 }
 
 function renderWatchGuide(ctx: CommandContext): string {
@@ -139,11 +140,11 @@ function renderWatchGuide(ctx: CommandContext): string {
     platform: platformOf(harness),
     harness: harness === "openclaw" ? undefined : harness,
   };
-  return renderTemplate(readTemplate(GUIDE_TEMPLATE), GUIDE_TEMPLATE, active, ctx.form);
+  return renderTemplate(readTemplate(GUIDE_TEMPLATE), GUIDE_TEMPLATE, active, ctx);
 }
 
 async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
-  const usage = watchUsage(ctx.form);
+  const usage = watchUsage(ctx);
   const { own, filters } = splitFilters(args);
   const { values, positionals } = parseCommandArgs(usage, () =>
     parseArgs({
@@ -463,7 +464,7 @@ async function pollBaseline(
 }
 
 function listCommand(ctx: CommandContext, args: string[]): number {
-  const usage = watchUsage(ctx.form);
+  const usage = watchUsage(ctx);
   const { values } = parseCommandArgs(usage, () =>
     parseArgs({
       args,
@@ -539,7 +540,7 @@ function describeSource(source: WatchSource): string {
 }
 
 function removeCommand(ctx: CommandContext, args: string[]): number {
-  const usage = watchUsage(ctx.form);
+  const usage = watchUsage(ctx);
   const { values, positionals } = parseCommandArgs(usage, () =>
     parseArgs({
       args,
@@ -575,7 +576,7 @@ function removeCommand(ctx: CommandContext, args: string[]): number {
 }
 
 async function nextCommand(ctx: CommandContext, args: string[]): Promise<number> {
-  const usage = watchUsage(ctx.form);
+  const usage = watchUsage(ctx);
   const { values } = parseCommandArgs(usage, () =>
     parseArgs({
       args,
