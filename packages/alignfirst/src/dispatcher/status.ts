@@ -250,7 +250,7 @@ function toRunStatus(run: RunRow, held: boolean, unread: MessageRow[] | undefine
     sessionId: run.assistantSessionId ?? null,
     assistantId: run.assistantId ?? null,
     unreadMessages: unread?.length ?? null,
-    oldestUnreadMessageAt: unread?.at(0)?.createdAt ?? null,
+    oldestUnreadMessageAt: oldestSendOf(unread ?? []) ?? null,
     resumed: run.resumed,
     requestedAt: run.requestedAt,
     profile: run.profile ?? null,
@@ -264,6 +264,12 @@ function toRunStatus(run: RunRow, held: boolean, unread: MessageRow[] | undefine
     outcome: run.outcome ?? null,
     sessionFile: run.sessionFile === undefined ? null : currentSessionPath(run.sessionFile),
   };
+}
+
+// Two senders may store their messages in the reverse order of their dates.
+function oldestSendOf(messages: MessageRow[]): Date | undefined {
+  if (messages.length === 0) return;
+  return new Date(Math.min(...messages.map(({ createdAt }) => createdAt.getTime())));
 }
 
 function toEventStatus({ id, kind, body, createdAt }: EventRow): EventStatus {

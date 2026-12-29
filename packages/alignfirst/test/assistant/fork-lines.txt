@@ -30,7 +30,7 @@ Never wait for a person: their review or answer comes back through whoever start
 
 [working-session, dispatched]
 - **The 👀 reaction.** The dispatcher that started you adds 👀 to each comment and each review of the user. Add none.
-A dispatcher started you. It follows the comments of your ticket, and sends you each new one as a message. Once your report has given your PR/MR, it does the same for its comments and its reviews.
+A dispatcher started you. It follows the comments of your ticket, and sends you each new one as a message. From your first `Outcome: done`, it does the same for the comments and the reviews of your PR/MR.
 
 [project-workspace-setup, interactive]
 On a clean tree, sync without asking: fast-forward onto the remote counterpart, and catch up with the base branch as item 4 below describes, merge commit included. Report what came in, in one line. Uncommitted changes or a remote branch that does not fast-forward end the turn on one message stating what will happen ("I'll commit your changes as WIP, then sync, OK?"). The list below runs on the user's yes. In a workspace you opened or created, the list runs directly.

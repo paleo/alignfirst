@@ -86,7 +86,7 @@ Every message that resumes an assistant, the two above included, ends with this 
 Read the comments of the ticket, and the comments and the reviews of its PR/MR, that you have not read.
 ```
 
-A third command, run from START_PATH too, reaches an assistant during its run: `{{CMD}} message send --ticket <TICKET_ID> --expires 30d --message-file <path>`. The 30 days let the message outlast a wait, until a run of the assistant reads it. The message that sends it a comment or a review of the user:
+A third command, run from START_PATH too, reaches an assistant during its run: `{{CMD}} message send --ticket <TICKET_ID> --expires 1440h --message-file <path>`. These 60 days outlast any wait of yours, until a run of the assistant reads the message. The message that sends it a comment or a review of the user:
 
 ```text
 The user posted {a comment | a review} on {ticket {TICKET_ID} | the PR/MR of ticket {TICKET_ID}}: {URL}

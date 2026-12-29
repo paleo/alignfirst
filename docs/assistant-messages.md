@@ -68,7 +68,7 @@ It closes for both sides when one of them closes it, or after 30 minutes without
 
 A session has awareness when the setting `awareness` is true. A non-interactive assistant other than a dispatcher has it whatever the setting: nothing else reaches it during its run (`callerAwareness`, `src/assistant/caller-awareness.ts`).
 
-During a run, a dispatcher sends the assistant that it started each new comment of its ticket as a message. It does the same for the PR/MR once a report of the assistant has given it. Before it opens its PR/MR, that assistant checks its messages and reads the description of its ticket again. Any other assistant reads the comments again too.
+During a run, a dispatcher sends the assistant that it started each new comment of its ticket as a message. It does the same for the PR/MR from the first `done` of the ticket. Before it opens its PR/MR, that assistant checks its messages and reads the description of its ticket again. Any other assistant reads the comments again too.
 
 Without awareness, no guide and no prompt asks for the check, and nobody would read an unexpected message. While the setting is off, `message send` accepts only a reply, a message of a discussion, and the targets that read whatever the setting (`readsWhateverSetting`, `src/message/address.ts`): a dispatcher, any other non-interactive assistant, and a running agent that the latter launched. An agent that does not run has no known launcher, so the setting decides.
 
