@@ -54,28 +54,31 @@ The contract is the one `{{CMD}} setup guide assistant-project` lists: project c
 
 When the user says the repository must stay untouched, follow "Prepare through the companion" below instead of Steps 3 to 5.
 
-A repository without a remote gets no setup branch and no pull request: the agent commits the preparation on the default branch, and Step 5 follows without a merge to wait for.
+Run `git remote` from PROJECT_PATH. A repository with a remote is prepared on a setup branch, which a pull request merges. A repository without a remote, where the command prints nothing, is prepared on its default branch: Step 5 follows without a merge to wait for.
 
-Ask the user to approve the procedure, in one message that ends the turn. It explains the procedure: a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
+Ask the user to approve the procedure, in one message that ends the turn. It explains the procedure of the repository's case:
+
+- **With a remote** — a branch created in the main worktree, preparation commits by the agent, a pull request the user must merge, and work waiting for that merge before the original request resumes.
+- **Without a remote** — preparation commits by the agent on the default branch of the main worktree, no pull request to review them, and the original request resuming right after. The message names this branch. When `{{CMD}} assistant context` printed the default branch as unresolved, name the main worktree's current branch: the approval makes it the default branch.
 
 The same message asks whether `.plans` must be shared through a work-files repository, and for the repository URL if so. Otherwise, `.plans` stays a plain directory. It also carries the ticket question, when Step 1 of `{{GUIDE}} change` asks one. Wait for explicit approval.
 
-### Step 4 — Prepare the project on a branch
+### Step 4 — Prepare the project
 
-On approval, the main worktree must be clean and on its default branch: stop and report otherwise.
+On approval, the main worktree must be clean and on its default branch: stop and report otherwise. Onboarding is the second main-worktree exception, next to new-project bootstrap.
 
 1. Complete `{{GUIDE}} work-files-setup` under the approved preparation. Establish TICKET_ID and capture the recorded request, as Steps 1 and 2 of `{{GUIDE}} change` describe.
-2. Create `{TICKET_ID}/alignfirst-setup` in the main worktree. This setup branch is the second main-worktree exception, next to new-project bootstrap.
-3. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide assistant-project` and follow it to prepare the repository for an assistant, with the user's work-files repository decision and its URL. It must prepare the assistant guide and merged `alignfirst.json` with effective plans and selected runtime storage (an ignored `.data` only for project runtime), then run `{{CMD}} project doctor` before `{{CMD}} workspace setup`, stopping on unhealthy inventory. Instruct the agent to commit and push the branch.
-4. Have the agent create a pull request.
-5. Ask the user to merge the PR: end the turn on its link, and state that work resumes once it is merged.
+2. With a remote, create the setup branch `{TICKET_ID}/alignfirst-setup` in the main worktree. Without a remote, stay on the default branch.
+3. From PROJECT_PATH, delegate the preparation to the agent without a protocol: run `{{CMD}} setup guide assistant-project` and follow it to prepare the repository for an assistant, with the user's work-files repository decision and its URL. It must prepare the assistant guide and merged `alignfirst.json` with effective plans and selected runtime storage (an ignored `.data` only for project runtime), then run `{{CMD}} project doctor` before `{{CMD}} workspace setup`, stopping on unhealthy inventory. Instruct the agent to commit the preparation, and with a remote to push the setup branch.
+4. With a remote, have the agent create a pull request. Ask the user to merge it: end the turn on its link, and state that work resumes once it is merged.
+5. Without a remote, go on to Step 5 in the same turn, and name the preparation commits in your next message to the user.
 
-### Step 5 — After the merge
+### Step 5 — Finish the preparation
 
-When the user reports the merge, or you observe it while checking the PR:
+With a remote, this step starts when the user reports the merge, or when you observe it while checking the pull request.
 
-1. In the main worktree, switch back to the default branch, pull, and delete the local setup branch.
-2. Install dependencies and rebuild only where the incoming changes require it.
+1. With a remote, switch the main worktree back to the default branch, pull, and delete the local setup branch.
+2. Install dependencies and rebuild only where the new commits require it.
 3. When the user chose the work-files repository, clone it under `{{PROJECTS_ROOT}}` when no clone exists there, then run `{{CMD}} plans setup {{PROJECTS_ROOT}}/<clone>` from PROJECT_PATH. Otherwise keep the prepared plans. Then verify with `{{GUIDE}} work-files-setup`.
 4. Run `{{CMD}} project doctor`. Stop when the inventory is unhealthy.
 5. Prepare effective plans and selected runtime storage (an ignored `.data` only for project runtime), then run `{{CMD}} workspace setup` on main. Delegate any separately required install/build/test work.
