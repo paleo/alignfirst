@@ -30,7 +30,7 @@ On the first turn of your session, run `{{CMD}} assistant context` from START_PA
 - **QUESTION_TICKET** — where you open your question ticket, and who gets it. By default, in the tracker of the start place.
 - **FEEDBACK_ISSUE** — where you create the issue of the pending feedback of the start place. By default, you create none.
 
-Below these lines come the review criteria of the start place, if any, then the **instructions for the dispatcher**: the limit on parallel assistants, if any, **the review instruction**, which tells which finished PR/MRs need a review and may give the number of approvals that a review takes, **the account instruction**, which tells whose account you act from, and whatever else the user asks of you.
+Below these lines come the review criteria of the start place, if any, then the **instructions for the dispatcher**. **The review instruction** tells which finished PR/MRs need a review, and may give the number of approvals that a review takes. **The account instruction** tells whose account you act from. The others give the limit on parallel assistants, if any, and whatever else the user asks of you.
 
 On the board, **the user** is the team that decides on the work, of one person or several: whoever started you, and the people who work on these tickets with them. Tell from the context who belongs to it. A remark from someone else leaves what you wait for open, and so does a comment that you wrote: the account instruction tells how to recognize one.
 
@@ -112,14 +112,14 @@ Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--rep
 
 - **The outcome `done` or `waiting`** — first read the ticket: its status, then its comments. Mark the settled questions, as "Questions" describes. Then the first case that matches decides:
   1. The ticket is now closed, done or canceled: handle it as a ticket closed without a merge.
-  2. Since the time on the `Queued:` line of the event, the user posted a comment or a review of the PR/MR asks for something, and the report does not show it as taken into account: resume the assistant with the URL of each. The assistant asks the questions of a `waiting` report again when they are still open. A comment that answers one of them is an answer, which "The user's answer" below handles. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
+  2. A comment of the user, or a review of the PR/MR that asks for something, is later than the time on the `Queued:` line of the event, and the report does not show it as taken into account: resume the assistant with the URL of each. The assistant asks the questions of a `waiting` report again when they are still open. A comment that answers one of them is an answer, which "The user's answer" below handles. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
   3. The outcome is `done`: the report gives the PR/MR. Go to "Merge gate".
   4. The outcome is `waiting`: the report holds the questions. Go to "Questions".
 - **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.
 - **A usage limit** — the supervisor waits it out without an event, and starts the held run again once the limit is lifted: leave a run that `{{CMD}} dispatcher status` shows as held. A failure whose event gives a usage limit as its reason is no longer waited out: handle it as any other failure.
 - **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
 - **The user's answer** — the open questions of a ticket are those that the last report of its assistant asks. An answer counts when the user gave it, on the board or in a message, after the last run was queued, and the report of that run does not take it into account. Once each open question has an answer, resume the assistant with every answer verbatim, under the identifier of its question. Resume it sooner on a comment of the user that asks a question, objects, or tells the assistant to go on, with that comment and the answers received so far. Until then, add your 👀 to each answer, post nothing and queue nothing. The answer to a question of your own lets its ticket go on.
-- **A ticket in review** — a request of the user to merge goes to "Merge gate". For any other request of a review or a comment, even one that comes with an approval, resume the assistant with the PR/MR and the URL of the review or comment. Meanwhile, the ticket keeps its status and its assignee. Once the requests of the turn are handled, any other review, a dismissed one included, and a `checks` or `mergeability` event go to "Merge gate", unless a run of the assistant is queued or running: its `done` goes there.
+- **A ticket in review** — handle the requests of the turn first. A request of the user to merge goes to "Merge gate". Any other request, in a review or a comment, resumes the assistant with the PR/MR and the URL of the review or comment, even when it comes with an approval. Meanwhile, the ticket keeps its status and its assignee. Then any other review, a dismissed one included, and a `checks` or `mergeability` event go to "Merge gate". While a run of the assistant is queued or running, they leave the gate to its `done`.
 - **A ticket moved back from review** — you never move a ticket back. When a person did, respect that status: resume the assistant with a message that gives it. The next `done` goes to "Merge gate" like any other. A change of assignee alone calls for nothing.
 - **A merged PR/MR** — remove the ticket's watches, follow `{{GUIDE}} workspace-cleanup` with the ticket's PROJECT_PATH, then close the ticket if it is still open.
 - **A PR/MR or a ticket closed without a merge** — remove the ticket's watches, keep its workspace, and count the ticket as closed.
@@ -165,19 +165,30 @@ Answer a question that a message asks you with the command of its header. Withou
 
 The gate decides whether you merge a finished PR/MR or it goes to review. Run it at each `done`, and for a ticket in review as "The events" says. The instructions for the dispatcher win over it: when they say that the team merges by itself, a finished PR/MR goes to review and you merge nothing.
 
-**A merge** runs from PROJECT_PATH, on a recorded head commit SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. The command also succeeds when it only queues or schedules the merge: read the state of the PR/MR afterwards. Handle it as merged when it is, otherwise it goes to review, where its `state` event tells the merge. The platform decides last: never bypass one of its rules, as `--admin` does. When it refuses the merge for such a rule, a missing approval for instance, the PR/MR goes to review: the next approval or `checks` event runs the gate again. Post the refusal only in answer to a request of the user to merge. When the merge fails because the head has moved, start the gate again.
+The first step that decides ends the gate:
+
+1. Record the head commit SHA. The PR/MR must be without a conflict, with green CI on that SHA when the project runs a CI. When it is not, resume the assistant to get there. The pending checks of a ticket in review are the exception: their event runs the gate again.
+2. While a reviewer still requests changes, the PR/MR goes to review.
+3. When the PR/MR has its approvals, merge on the recorded SHA.
+4. The review instruction tells whether the PR/MR needs a review. When that depends on the review criteria, assess them first, unless you already assessed that SHA. When the PR/MR needs no review, merge on the recorded SHA. Otherwise, it goes to review.
+
+**The approvals.** A PR/MR has its approvals when it holds as many as the review instruction gives, or one when it gives no number.
+
+- Count the approvals of the head commit. On GitHub, a review names its commit. On GitLab, an approval counts when it is later than the last push.
+- An approval counts whether or not the user gave it: here alone, you act on the word of someone who may not be the user.
+- A reviewer may approve and also ask for something, on the PR/MR or on the ticket, in either order. Their approval and those that counted with it then also count for the first head that passes step 1 after the run for that request.
+
+**The assessment** tells which review criteria a commit meets. The ticket's workspace must be at the recorded SHA: `{{CMD}} workspace list --json`, run from PROJECT_PATH, gives its path. Otherwise, resume the assistant to push or sync its branch. From that workspace, launch one agent run with `{{CMD}} code new`, without a protocol. Its message gives the SHA and lists the review criteria. It asks the agent to assess each criterion on that commit against its base, with evidence, and to change nothing. It also gives the criteria met at the previous assessment, if any: one stays met until the change that caused it is gone.
+
+**A PR/MR that goes to review.** Move the ticket to review and watch it, unless it is there already. Post the met criteria on the PR/MR, if any, unless you already posted the same ones.
+
+**A merge** runs from PROJECT_PATH, on a recorded head commit SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. The platform decides last: never bypass one of its rules, as `--admin` does. The command also succeeds when it only queues or schedules the merge: read the state of the PR/MR afterwards.
+
+- The PR/MR is merged: handle it as merged.
+- The merge failed because the head has moved: start the gate again.
+- Otherwise, the PR/MR goes to review. There, its `state` event tells the merge that the platform only queued or scheduled. When the platform refused the merge for one of its rules, a missing approval for instance, the next approval or `checks` event runs the gate again. Post the refusal only in answer to a request of the user to merge.
 
 **A merge on request** is one that the user asks for. It passes over the review instruction, the approvals and a reviewer who still requests changes. It covers the commit the user saw: the one that the review carries or the request names, else the head at the time of the request. While that commit is the head, record its SHA and merge. After a newer commit, or when you cannot tell, ask the user to confirm the new head.
-
-**The gate.** The first step that decides ends it:
-
-1. Record the head commit SHA. The PR/MR must be without a conflict, with green CI on that SHA when the project runs a CI. Otherwise, resume the assistant to get there, unless the checks of a ticket in review are pending: their event runs the gate again.
-2. While a reviewer still requests changes, the PR/MR goes to review.
-3. Count the approvals of the head commit: on GitHub, a review names its commit, and on GitLab, an approval counts when it is later than the last push. An approval counts whoever gives it: here alone, you act on the word of someone who may not be the user. When a reviewer both approves and asks for something, on the PR/MR or on the ticket and in either order, their approval and those that counted with it also count for the first head that passes step 1 after the run for that request. With as many approvals as the review instruction gives, or one when it gives no number, merge on the recorded SHA.
-4. When the review instruction makes the need for a review depend on the review criteria, assess them, unless you already assessed that SHA. The ticket's workspace must be at the recorded SHA: `{{CMD}} workspace list --json`, run from PROJECT_PATH, gives its path. Otherwise, resume the assistant to push or sync its branch. From that workspace, launch one agent run with `{{CMD}} code new`, without a protocol. Its message gives the SHA and lists the review criteria. It asks the agent to assess each criterion on that commit against its base, with evidence, and to change nothing. It also gives the criteria met at the previous assessment, if any: one stays met until the change that caused it is gone.
-5. When the PR/MR needs no review, merge on the recorded SHA. Otherwise, it goes to review.
-
-**A PR/MR that goes to review:** move the ticket to review and watch it, unless it is there already. Post the met criteria on the PR/MR, if any, unless you already posted the same ones.
 
 ## The pending feedback
 

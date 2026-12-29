@@ -89,8 +89,7 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
   "questionChannel": "Ask in a comment on the ticket. Tag the ticket writer.",
   "ticketProject": "The Linear project of a ticket names its repository.",
   "review": {
-    "when": ["A change of the billing.", "A change of the permissions."],
-    "approvals": 2
+    "when": ["A change of the billing.", "A change of the permissions."]
   },
   "instructions": ["Write your comments in French."],
   "maxParallelAssistants": 2
@@ -106,8 +105,8 @@ No property is required: an empty section lets a dispatcher start. Without the s
 | `readyTicket` | string | To do, unassigned, in the current cycle or sprint, not blocked | When a ticket is ready |
 | `questionTicket` | string | the tracker of the start place | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |
 | `feedbackIssue` | string | no escalation | Where the dispatcher creates the issue of the pending feedback of its start place |
-| `review.when` | `"always"` or list of strings | `"always"` | Which finished PR/MRs need a review: all of them, or those that meet one of the listed criteria, for every ticket, whatever its project. With an empty list, none needs one |
-| `review.approvals` | integer ≥ 1 | the rules of the platform | The approvals that a PR/MR in review needs before the dispatcher tries to merge it. See "Who Can Influence the Work" below |
+| `review.when` | `"always"` or list of strings | `"always"` | Which finished PR/MRs need a review: all of them, or those that meet one of the listed criteria. An empty list means none. The criteria hold for every ticket, whatever its project |
+| `review.approvals` | integer ≥ 1 | the rules of the platform | The number of approvals that a PR/MR needs before the dispatcher tries to merge it. See "Who Can Influence the Work" below |
 | `instructions` | list of strings | none | Any other instruction for the dispatcher |
 | `maxParallelAssistants` | integer ≥ 1 | no limit | The most assistants running at the same time |
 | `ownAccount` | boolean | `false` | Whether the accounts of the tracker's CLI and of the forge's CLI belong to the dispatcher |
@@ -115,15 +114,16 @@ No property is required: an empty section lets a dispatcher start. Without the s
 
 The dispatcher merges a finished PR/MR that needs no review. One that needs a review waits: the dispatcher merges it once it has its approvals, its CI is green and no reviewer still requests changes.
 
-- An approval counts for the latest commit. Without `approvals`, one approval lets the dispatcher try the merge, and the rules of the platform give the number.
-- A reviewer who approves and also asks for something needs no further approval. The assistant carries out the request, and that approval and those that counted with it still count for the result. The request may be in the review, in a comment on the PR/MR or on the ticket, before or after the approval.
-- A reviewer puts the request in the review, or posts it before approving: the dispatcher merges as soon as the approvals are there, and a later request may come after the merge. A reviewer who wants to see the change first requests changes, or comments without approving.
-- A platform that dismisses stale approvals asks the reviewer to approve again after any fix: its rule applies on top.
-- Where the platform only queues or schedules a merge, as a merge queue does, the ticket waits in review until the merge.
-- A request of the user, such as "merge it", merges without the approvals. When the platform refuses that merge, the dispatcher answers with the refusal.
+- An approval counts for the latest commit.
+- Without `approvals`, the dispatcher tries the merge at each approval, and the rules of the platform give the number.
+- A reviewer may approve and also ask for something, in the review or in a comment on the PR/MR or on the ticket. The assistant carries out the request, and that approval and those that counted with it still count for the result. A request posted after the approval may come too late: the dispatcher merges as soon as the approvals are there.
+- A reviewer who wants to see the change before the merge requests changes, or comments without approving.
+- A platform that dismisses stale approvals still asks the reviewer to approve again after a fix.
+- Where the platform only queues or schedules a merge, as a merge queue does, the ticket stays in review until the merge.
+- "Merge it", from the user, merges without the approvals. When the platform refuses that merge, the dispatcher answers with the refusal.
 - A team that merges by itself says so in `instructions`, as in `"Do not merge a PR/MR yourself: the team merges."`
 
-The list of `when` is complete: the dispatcher adds no criterion of its own. When writing the section, propose these to the user:
+The dispatcher adds no criterion to the list of `when`. When writing the section, propose these to the user:
 
 - More complexity: a new dependency, layer or abstraction, new coupling between modules, or a departure from the existing patterns.
 - A non-trivial change of the database schema.
@@ -135,7 +135,7 @@ The dispatcher acts on the board from the accounts of the tracker's CLI and of t
 
 Nobody answers a non-interactive assistant during its run. It leaves its questions in its report. The dispatcher asks them on the ticket board, as `questionChannel` says.
 
-`{{CMD}} assistant context` prints the section to a dispatcher session and to a caller outside any harness:
+For the example above, `{{CMD}} assistant context` prints this to a dispatcher session and to a caller outside any harness:
 
 ```text
 # Dispatcher Settings
@@ -154,17 +154,19 @@ Review criteria:
 Instructions for the dispatcher:
 
 - Run at most 2 assistants in parallel.
-- A finished PR/MR needs a review when it meets a review criterion. A review takes 2 approvals.
+- A finished PR/MR needs a review when it meets a review criterion.
 - You are a guest on the account: end every comment you write with `— Dispatcher`. A comment from this account without that signature may be the user's.
 - Write your comments in French.
 ```
 
+With `"approvals": 2` in `review`, that instruction ends with `A review takes 2 approvals.`
+
 ## Who Can Influence the Work
 
-An assistant reads the text and the comments of its ticket and of its PR/MR, and nothing checks their author. A dispatcher counts an approval whoever gives it, and tells who the user is from the context: nothing checks either one. Whoever can write there can influence the work. The protection lies outside AlignFirst:
+An assistant reads the text and the comments of its ticket and of its PR/MR, and nothing checks their author. A dispatcher counts every approval of a PR/MR, and tells from the context alone who the user is. Whoever can write on a ticket or a PR/MR can influence the work. The protection lies outside AlignFirst:
 
 - Keep the tracker private.
-- Where an outsider can write on a repository, require the approvals in the rules of the platform. The platform then refuses a merge without a valid approval, whether an outsider's approval or an outsider's "merge it" triggered it. On a public GitHub repository, anyone can submit an approval: GitHub shows it, and does not count it toward the approvals that its own rules require.
+- Where an outsider can write on a repository, require the approvals in the rules of the platform. The platform then refuses a merge without a valid approval, whatever triggered it: an outsider's approval or an outsider's "merge it". On a public GitHub repository, anyone can submit an approval. GitHub shows it without counting it toward the approvals that its own rules require.
 
 No setting makes a public tracker safe. `readyTicket` bounds the tickets that a dispatcher picks up, for instance with a label that the team alone sets. An outsider can still comment on every ticket, and write the text of their own tickets. On GitHub and GitLab, locking the conversation of an issue or of a PR/MR closes its comments to outsiders.
 
