@@ -19,9 +19,8 @@ import {
 
 /** The `message` event of a loop that starts without a request. */
 export const NO_REQUEST = "No request was given: your scope is the tracker.";
-// The line that ends every resume message of a dispatcher, as its guide words it. The messages of a
-// run that a usage limit held may have expired: the assistant then reads on the board what they
-// carried.
+// The line that ends every resume message of a dispatcher, as its guide words it. The dispatcher
+// sends no comment to a run that a usage limit holds: the assistant reads them on the board.
 const RESUME_ENDING =
   "Read the comments of the ticket, and the comments and the reviews of its PR/MR, that you have " +
   "not read.";

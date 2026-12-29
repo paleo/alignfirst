@@ -86,7 +86,7 @@ Every message that resumes an assistant, the two above included, ends with this 
 Read the comments of the ticket, and the comments and the reviews of its PR/MR, that you have not read.
 ```
 
-A third command, run from START_PATH too, reaches an assistant during its run: `{{CMD}} message send --ticket <TICKET_ID> --message-file <path>`. The message that sends it a comment or a review of the user:
+A third command, run from START_PATH too, reaches an assistant during its run: `{{CMD}} message send --ticket <TICKET_ID> --expires 30d --message-file <path>`. The 30 days let the message outlast a wait, until a run of the assistant reads it. The message that sends it a comment or a review of the user:
 
 ```text
 The user posted {a comment | a review} on {ticket {TICKET_ID} | the PR/MR of ticket {TICKET_ID}}: {URL}
@@ -127,16 +127,18 @@ Read `{{CMD}} watch --guide` before your first watch. It holds for you, except `
 
 Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--repo` when a GitHub or GitLab tracker keeps the issue in another repository. Name each watch with its repository, as in `--name app-pr-17`: numbers repeat across repositories.
 
+An `add` that fails stops nothing: go on without the watch, and add it at your next turn. When that `add` fails too, report it as "Questions" describes. The end of each run adds the watches that are still missing. Handle what the read after a late `add` shows as you handle an event.
+
 ### The events
 
 `{{CMD}} dispatcher status` gives the last run of each ticket, with its number and the UTC time at which it was queued. Do nothing for the event of an earlier run: only the outcome of the last run counts.
 
 Add 👀 to each comment and each review of the user, on a ticket of the loop or on its PR/MR, when you first read it: at the claim, at an event or at the end of a run. Add it whatever follows for that comment. This is how the 👀 of "The board" in the playbook applies to you. Your assistants add none.
 
-- **The outcome `done` or `waiting`** — first read the ticket: its status, then its comments. Then read the PR/MR that the report gives or that you watch: its comments, its reviews and its comments on the diff. `{{CMD}} watch --guide` gives the calls, and GitHub needs a separate one for the comments on the diff. At the first `done` of a ticket, add the PR/MR watch before that read, which is the one that the watch guide asks after an `add`. Mark the settled questions, as "Questions" describes. Then the first case that matches decides:
+- **The outcome `done` or `waiting`** — first read the ticket: its status, then its comments. Then read the PR/MR that the report gives or that you watch: its comments, its reviews and its comments on the diff. `{{CMD}} watch --guide` gives the calls, and GitHub needs a separate one for the comments on the diff. Before these reads, add the watches of the ticket that `{{CMD}} watch list` lacks: its PR/MR watch at the first `done`, and any watch whose `add` failed. These reads are then the ones that the watch guide asks after an `add`. Mark the settled questions, as "Questions" describes. Then the first case that matches decides:
   1. The ticket is now closed, done or canceled: handle it as a ticket closed without a merge.
   2. One of these holds: resume the assistant, in one resume that carries both.
-     - **Unread messages.** The line of the ticket in `{{CMD}} dispatcher status` shows unread messages. Resume with the message of a run that left messages unread. When the run of that resume ends with messages still unread, the assistant cannot read its inbox: report it as a failure, as "Questions" describes, and resume no more for them.
+     - **Unread messages.** The line of the ticket in `{{CMD}} dispatcher status` shows unread messages, and when the oldest was sent. Resume with the message of a run that left messages unread. An oldest message sent before the run was queued tells that the run did not read its inbox: report that as a failure, as "Questions" describes, and do not resume for unread messages.
      - **A comment that was not sent.** The user posted a comment or a review since the time on the `Queued:` line of the event, you did not send it in a message, and the report does not show it as taken into account. Resume with the URL of each.
 
      The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
@@ -144,7 +146,7 @@ Add 👀 to each comment and each review of the user, on a ticket of the loop or
   4. The outcome is `waiting`: the report holds the questions. Go to "Questions".
 - **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.
 - **A usage limit** — the supervisor waits it out without an event, and starts the held run again once the limit is lifted: leave a run that `{{CMD}} dispatcher status` shows as held. A failure whose event gives a usage limit as its reason is no longer waited out: handle it as any other failure.
-- **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
+- **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently, apart from the `add` that "The watches" describes. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
 - **A comment or a review of the user** — a `comment` or a `reply` event of a ticket, or a `review`, a `comment` or a `reply` event of its PR/MR. Read it on the board. Then the first case that matches decides:
   1. It was posted before the last run of the ticket was queued: nothing more. The assistant reads it in that run.
   2. It asks something of you, such as a merge: it stays yours to handle.

@@ -1768,6 +1768,31 @@ ${CLAUDE_RESULT}`,
     expect(fake.received().prompt).toBe("more");
   });
 
+  // A resume by hand may fail before its prompt reaches the session, which then still waits for its
+  // comments as messages.
+  it("gives the run context again after a resume by hand that failed", async () => {
+    const record = (name: string, overrides: Partial<SessionFrontmatter>) =>
+      writeInitialSessionFile(
+        join(plans, "_sessions", name),
+        statusFrontmatter({
+          sessionId: "session-1",
+          protocol: null,
+          role: "assistant",
+          assistantId: "1a2b3c4d",
+          ...overrides,
+        }),
+      );
+    record("20260829-120000.assistant.md", { owner: "assistant:0f0f0f0f" });
+    record("20260829-130000.assistant.md", {
+      owner: "claude:caller",
+      status: "failed",
+      startedAt: "2026-08-29T13:00:00.000Z",
+    });
+    const result = await run("assistant", ["resume", "session-1", "-m", "more"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(fake.received().prompt).toMatch(/^## Run context\n.*\nmore$/s);
+  });
+
   // A new ID on resume would lose the messages and the watches of the agent.
   it("gives a coding agent an ID that its records hold and its resumes keep", async () => {
     const started = await run("code", ["new", "-m", "go"]);

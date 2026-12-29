@@ -142,7 +142,7 @@ it.each<[string, Partial<RunRow>, Partial<SessionFrontmatter>, string | undefine
   expect(next.prompt === RUN.prompt).toBe(keepsItsMessage);
 });
 
-// The messages of a run held for more than a day have expired: this line alone covers them. The
+// The dispatcher sends no comment to a held run: this line alone covers those posted meanwhile. The
 // guide words it for every resume, and the supervisor holds a copy.
 it("ends the restart after a usage limit with the ending line of the dispatcher guide", () => {
   const refused = session("failed", "usage_limit");
@@ -150,8 +150,10 @@ it("ends the restart after a usage limit with the ending line of the dispatcher 
     ...refused,
     frontmatter: { ...refused.frontmatter, contextTokens: 9 },
   });
-  const guide = readTemplate("assistant/playbook/dispatcher.md").split("\n");
-  expect(guide).toContain(prompt.split("\n").at(-1));
+  const guide = readTemplate("assistant/playbook/dispatcher.md");
+  const [, ending] = /ends with this line:\n\n```text\n(.+)\n```/.exec(guide) ?? [];
+  expect(ending).toBeDefined();
+  expect(prompt.split("\n").at(-1)).toBe(ending);
 });
 
 // Provider output may hold a credential, and the dispatcher writes on a board.

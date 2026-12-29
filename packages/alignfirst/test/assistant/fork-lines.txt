@@ -30,7 +30,7 @@ Never wait for a person: their review or answer comes back through whoever start
 
 [working-session, dispatched]
 - **The 👀 reaction.** The dispatcher that started you adds 👀 to each comment and each review of the user. Add none.
-A dispatcher started you. It follows the comments of your ticket and of its PR/MR, reviews included, and sends you each new one as a message.
+A dispatcher started you. It follows the comments of your ticket, and sends you each new one as a message. Once your report has given your PR/MR, it does the same for its comments and its reviews.
 
 [project-workspace-setup, interactive]
 On a clean tree, sync without asking: fast-forward onto the remote counterpart, and catch up with the base branch as item 4 below describes, merge commit included. Report what came in, in one line. Uncommitted changes or a remote branch that does not fast-forward end the turn on one message stating what will happen ("I'll commit your changes as WIP, then sync, OK?"). The list below runs on the user's yes. In a workspace you opened or created, the list runs directly.
@@ -48,7 +48,7 @@ Then run the list below. When it commits uncommitted changes as WIP, state it in
 3. With access to the tracker, read the ticket again: its description, and each comment you have not read. Act on what each one calls for. When that changes the branch, go back to 1.
 
 [change-wrap-up, dispatched]
-3. Run `npx -y alignfirst assistant awareness`, and act on what each message calls for. When that changes the branch, go back to 1.
+3. Run `npx -y alignfirst assistant awareness`. With access to the tracker, read the description of the ticket again. Act on what each message and the description call for. When that changes the branch, go back to 1.
 
 [project-rules, interactive]
   Propose capturing it in the assistant-instructions file, ask for confirmation, then have the agent make the edit. The agent creates the file when it is missing.

@@ -186,15 +186,22 @@ function isDirectory(path: string): boolean {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
+// A ticket ID repeats across the projects of an AlignFirst home: a dispatcher reaches the assistants
+// that it started, and no other.
 function findAssistantAddress(ctx: CommandContext, ticket: string): string {
+  const dispatcherId = dispatcherSessionId(ctx.env);
+  const owner = dispatcherId === undefined ? undefined : assistantIdentityKey(dispatcherId);
   const matches = listActivity(ctx.alignfirstHome).flatMap((record) => {
     if (record.kind !== "assistant" || record.ticket !== ticket) return [];
+    if (owner !== undefined && record.owner !== owner) return [];
     const address = runAddress(record);
     return address === undefined ? [] : [{ ...record, address }];
   });
   if (matches.length === 1) return matches[0].address;
   if (matches.length === 0) {
-    throw new CliError(`Error: no non-interactive assistant runs on the ticket ${ticket}.`);
+    const assistant =
+      owner === undefined ? "non-interactive assistant" : "assistant of this dispatcher";
+    throw new CliError(`Error: no ${assistant} runs on the ticket ${ticket}.`);
   }
   throw new CliError(
     [

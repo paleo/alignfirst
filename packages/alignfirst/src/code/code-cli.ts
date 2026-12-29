@@ -1157,7 +1157,7 @@ async function runSession(ctx: CodeContext, launch: SessionLaunch): Promise<numb
       report,
       ticket,
       dispatcher: assistant?.dispatcher ?? false,
-      resumedOutsideSupervisor: isResumedOutsideSupervisor(ctx, previous, supervised),
+      resumedOutsideSupervisor: isResumedOutsideSupervisor(ctx, args, records, supervised),
       sessionFilePath,
       model,
       effort,
@@ -1190,15 +1190,25 @@ function ownerOf(ctx: CodeContext, supervised: SupervisedLaunch | undefined): st
 }
 
 // Only a dispatcher owns an assistant: `assistant new` and `resume` are refused to an assistant on
-// a ticket. A resume by hand records its own caller as the owner, so the next one finds none.
+// a ticket. A resume by hand that succeeded gave the notice. One that failed may not have reached
+// the session, so the next one gives it again.
 function isResumedOutsideSupervisor(
   ctx: CodeContext,
-  previous: SessionRecord | undefined,
+  { resume }: SessionArgs,
+  records: SessionRecord[],
   supervised: SupervisedLaunch | undefined,
 ): boolean {
-  if (ctx.role !== "assistant" || supervised !== undefined) return false;
-  const owner = previous?.frontmatter.owner ?? undefined;
-  return owner !== undefined && isAssistantIdentityKey(owner);
+  if (ctx.role !== "assistant" || supervised !== undefined || resume === undefined) return false;
+  const informed = records.filter(
+    ({ frontmatter }) =>
+      frontmatter.sessionId === resume &&
+      (isDispatched(frontmatter) || frontmatter.status === "succeeded"),
+  );
+  return informed.length > 0 && isDispatched(latestRecord(informed).frontmatter);
+}
+
+function isDispatched({ owner }: SessionFrontmatter): boolean {
+  return owner !== null && isAssistantIdentityKey(owner);
 }
 
 interface RecordedRun {

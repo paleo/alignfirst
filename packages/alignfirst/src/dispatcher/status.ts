@@ -3,7 +3,7 @@ import { currentSessionPath } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { formatLocalTimestamp } from "../format.js";
 import {
-  countReceivableMessages,
+  listReceivableMessages,
   listWaitingMessages,
   type MessageRow,
   type SourceKind,
@@ -113,6 +113,8 @@ export interface RunStatus {
    * whoever sent them. Null while `assistantId` is null.
    */
   unreadMessages: number | null;
+  /** When the oldest of them was sent. Before `requestedAt`, the run did not read its inbox. */
+  oldestUnreadMessageAt: Date | null;
   /** The dispatcher queued a resume. */
   resumed: boolean;
   /** When the run was queued. A run that a usage limit returns to the queue keeps it. */
@@ -175,7 +177,7 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
     toRunStatus(
       run,
       run.phase === "queued" && isHeldBack(waits, runTarget(run)),
-      countUnreadMessages(database, run, now),
+      listUnreadMessages(database, run, now),
     );
   return {
     id,
@@ -232,22 +234,23 @@ function toSessionStatus({ alignfirstHome }: CommandContext, session: SessionRow
 
 // The messages that the assistant of an ended run left unread. Nothing takes them: the resumed
 // assistant reads them from its own inbox.
-function countUnreadMessages(
+function listUnreadMessages(
   database: SqliteDatabase,
   { assistantId }: RunRow,
   now: Date,
-): number | undefined {
+): MessageRow[] | undefined {
   if (assistantId === undefined) return;
-  return countReceivableMessages(database, assistantIdentityKey(assistantId), now);
+  return listReceivableMessages(database, assistantIdentityKey(assistantId), now);
 }
 
-function toRunStatus(run: RunRow, held: boolean, unreadMessages: number | undefined): RunStatus {
+function toRunStatus(run: RunRow, held: boolean, unread: MessageRow[] | undefined): RunStatus {
   return {
     id: run.id,
     ticket: run.ticket,
     sessionId: run.assistantSessionId ?? null,
     assistantId: run.assistantId ?? null,
-    unreadMessages: unreadMessages ?? null,
+    unreadMessages: unread?.length ?? null,
+    oldestUnreadMessageAt: unread?.at(0)?.createdAt ?? null,
     resumed: run.resumed,
     requestedAt: run.requestedAt,
     profile: run.profile ?? null,
@@ -344,14 +347,15 @@ function describeAttempt({ kind, result, reason, attemptedAt }: AttemptStatus): 
   return reason === null ? outcome : `${outcome}, ${reason}`;
 }
 
-// The dispatcher guide compares the number and the queue time with those of an event, and resumes
-// an assistant that left messages unread.
+// The dispatcher guide compares the number and the queue time with those of an event. It resumes an
+// assistant that left messages unread, unless the oldest was sent before the run was queued.
 function describeTicket(run: RunStatus): string {
   const lastRun = `run ${run.id} (queued ${run.requestedAt.toISOString()})`;
   const line = `${run.ticket}: ${lastRun}, ${run.outcome ?? run.phase}, ${describeSessionOf(run)}`;
-  const unread = run.unreadMessages ?? 0;
-  if (unread === 0) return line;
-  return `${line}, ${unread} unread ${unread === 1 ? "message" : "messages"}`;
+  const { unreadMessages: unread, oldestUnreadMessageAt: oldest } = run;
+  if (unread === null || oldest === null) return line;
+  const messages = `${unread} unread ${unread === 1 ? "message" : "messages"}`;
+  return `${line}, ${messages} (oldest sent ${oldest.toISOString()})`;
 }
 
 function describeQueuedRun(run: RunStatus): string {

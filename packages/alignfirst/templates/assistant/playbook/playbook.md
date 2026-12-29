@@ -122,7 +122,7 @@ Run `{{CMD}} assistant awareness` at the start of each turn, a wake included, an
 {{/awareness}}
 {{#dispatched}}
 
-A dispatcher started you. It follows the comments of your ticket and of its PR/MR, reviews included, and sends you each new one as a message.
+A dispatcher started you. It follows the comments of your ticket, and sends you each new one as a message. Once your report has given your PR/MR, it does the same for its comments and its reviews.
 {{/dispatched}}
 
 ## Who "the user" is depends on where the instruction lives

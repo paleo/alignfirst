@@ -214,6 +214,14 @@ describe("message send", () => {
       expect(await refuseSend(TERMINAL, "--ticket", "9")).toContain("9");
     });
 
+    // A ticket ID repeats across the projects of an AlignFirst home.
+    it("reaches, from a dispatcher, only an assistant that this dispatcher started", async () => {
+      startRun({ assistantId: "cccccccc", ticket: "7", cwd: "/elsewhere" });
+      await refuseSend(dispatcherEnv(), "--ticket", "7");
+      startRun({ assistantId: "aaaaaaaa", ticket: "7", owner: `assistant:${dispatcherId}` });
+      expect(await send(dispatcherEnv(), "--ticket", "7")).toMatchObject({ target: ALICE_ADDRESS });
+    });
+
     it("lists the matches when several assistants run on the ticket", async () => {
       startRun({ assistantId: "aaaaaaaa", ticket: "7", cwd: "/first" });
       startRun({ assistantId: "cccccccc", ticket: "7", cwd: "/second" });
