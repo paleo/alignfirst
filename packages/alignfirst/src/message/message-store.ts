@@ -250,25 +250,34 @@ export function countWaitingMessages(database: SqliteDatabase, address: string):
   return row === undefined ? 0 : messageColumn.integer(row, "waiting");
 }
 
+export interface ReceivableCount {
+  receivable: number;
+  /** Those of `receivable` created before the bound. None without a bound. */
+  earlier: number;
+}
+
 /**
- * The number of messages that a check of `address` would print now. With `createdBefore`, only
- * those created earlier count.
+ * The number of messages that a check of `address` would print now, and those of them created
+ * before `bound`. One query counts both, on one state of the store.
  */
 export function countReceivableMessages(
   database: SqliteDatabase,
   address: string,
   now: Date,
-  createdBefore?: Date,
-): number {
-  const bound = createdBefore === undefined ? null : formatStoreTimestamp(createdBefore);
+  bound: Date | undefined,
+): ReceivableCount {
   const row = database.get(
-    `SELECT COUNT(*) AS receivable FROM message WHERE ${RECEIVABLE} AND (? IS NULL OR created_at < ?)`,
+    "SELECT COUNT(*) AS receivable, COUNT(CASE WHEN created_at < ? THEN 1 END) AS earlier " +
+      `FROM message WHERE ${RECEIVABLE}`,
+    bound === undefined ? null : formatStoreTimestamp(bound),
     address,
     formatStoreTimestamp(now),
-    bound,
-    bound,
   );
-  return row === undefined ? 0 : messageColumn.integer(row, "receivable");
+  if (row === undefined) return { receivable: 0, earlier: 0 };
+  return {
+    receivable: messageColumn.integer(row, "receivable"),
+    earlier: messageColumn.integer(row, "earlier"),
+  };
 }
 
 /** The messages that wait for the dispatcher of `address`, oldest first. */

@@ -144,7 +144,7 @@ it.each<[string, Partial<RunRow>, Partial<SessionFrontmatter>, string | undefine
 
 // The dispatcher sends no comment to a held run: this line alone covers those posted meanwhile. Its
 // check also covers the messages of the attempt that the limit cut: the restart gets a new start
-// time, and the status reads a message left unread from before it as a failure. The guide words the
+// time, and the dispatcher resumes for no message left unread from before it. The guide words the
 // line for every resume, and the supervisor holds a copy.
 it("ends the restart after a usage limit with the ending line of the dispatcher guide", () => {
   const refused = session("failed", "usage_limit");

@@ -161,9 +161,9 @@ function hasMeasuredNoResponse({ contextTokens, contextTokensError }: SessionFro
 
 // The agent runs and the background tasks of the assistant ended with its harness. The last line
 // ends every resume message of a dispatcher, as its guide words it. Its check is what lets
-// `dispatcher status` read a message left unread from before a run as a check that failed. The
-// dispatcher sends no comment to a run that a usage limit holds: the assistant reads them on the
-// board.
+// `dispatcher status` read a message left unread from before a run as one that a resume would
+// leave unread again. The dispatcher sends no comment to a run that a usage limit holds: the
+// assistant reads them on the board.
 function composeResumeMessage(form: string): string {
   const notice =
     "A usage limit cut your run short. The agent runs and the background tasks you had launched " +

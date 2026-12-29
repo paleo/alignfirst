@@ -487,6 +487,16 @@ describe("message check", () => {
     expect(stderr).not.toContain("sandbox");
     expect((await listAll())[0].state).toBe("unread");
   });
+
+  // SQLite answers alike for a store that it may not create and for a path that holds no file.
+  it("names no sandbox when the path of the store holds a directory", async () => {
+    const path = storePath(alignfirstHomeOf(home));
+    rmSync(path);
+    mkdirSync(path);
+    const { code, stderr } = await run(BOB, "check");
+    expect(code).toBe(1);
+    expect(stderr).not.toContain("sandbox");
+  });
 });
 
 describe("message cancel", () => {

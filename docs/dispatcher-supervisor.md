@@ -39,7 +39,7 @@ flowchart TD
 
 **Unread messages.** A run may end before its assistant reads a message. A run that ended with a session therefore keeps its assistant ID, and `dispatcher status` counts the messages that wait unread for it. It counts when it is read: a count written into the event of the end would miss a message stored meanwhile. The guide resumes the assistant, which reads its own inbox.
 
-**A missed check.** Every resume message asks for a check of the inbox, the restart after a usage limit included, and a check prints every message that waits. A message that already waited when the run started therefore shows a check that failed or was not made. The status counts those apart, and the guide reports them as a failure: a resume would leave them unread again.
+**A missed check.** Every resume message asks for a check of the inbox, the restart after a usage limit included, and a check prints every message that waits. A message that already waited when the run started therefore shows a check that failed or was not made. The status counts those apart. When no other message waits, the guide queues no resume, which would leave them unread again, and the run goes on to its outcome. A comment never depends on the inbox alone: while messages wait unread, the resume message carries the URL of each comment of the run that the report ignores.
 
 **Queue.** A dispatcher session never starts an assistant itself. `assistant new` and `resume` check the request in its session, so the dispatcher gets a refusal at once, and queue it with its run options. The supervisor starts it within `maxParallelAssistants`, and never runs two of one assistant session together. The engine checks the options again in the child: a refusal there comes back as an event.
 

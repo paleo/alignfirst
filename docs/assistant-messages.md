@@ -77,7 +77,7 @@ Without awareness, no guide and no prompt asks for the check, and nobody would r
 ## Limits
 
 - **A sandbox.** `message check` writes the store. A session whose sandbox forbids that write cannot read its messages. Nothing detects it beforehand: the command fails. Its error tells the session to run it outside the sandbox when its harness allows it, and to stop checking otherwise. Only a refused write gets this order: a lock passes, and the next check tries again.
-- **Late or never.** A session reads at its next check. One that runs a long command, forgets, or was resumed without awareness reads late or never. The expiry and the message watch tell the sender. `dispatcher status` counts the messages that the assistant of an ended run left unread, and its dispatcher resumes it to read them.
-- **A killed check.** A check killed while it prints leaves its messages read, and no command prints them again. The sender sees them as read.
+- **Late or never.** A session reads at its next check. One that runs a long command, forgets, or was resumed without awareness reads late or never. The expiry and the message watch tell the sender. `dispatcher status` counts the messages that the assistant of an ended run left unread, and its dispatcher resumes it to read them, unless all of them [already waited when the run started](dispatcher-supervisor.md).
+- **A check cut short.** A check killed while it prints leaves its messages read, and no command prints them again. So does a failed output when the store refuses to take the mark back. The sender sees them as read.
 - **No interruption.** Nothing pushes a message into a running agent, and nothing wakes an idle session outside a discussion or a watched message.
 - **A malicious session.** Nothing answers it: see [The Source](#the-source).

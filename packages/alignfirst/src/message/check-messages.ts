@@ -11,8 +11,8 @@ import { renderMessage } from "./render-message.js";
 
 /**
  * Marks the unread messages of the caller as read, then prints them. The mark comes first: from
- * there on, nobody cancels them and no other check prints them. Every failure is a `CliError`, and
- * leaves them unread.
+ * there on, nobody cancels them and no other check prints them. Every failure is a `CliError`. A
+ * failed output takes the mark back, unless the store refuses that write too.
  */
 export async function checkMessages(ctx: CommandContext): Promise<void> {
   if (dispatcherSessionId(ctx.env) !== undefined) {
@@ -49,11 +49,9 @@ async function deliver(
 }
 
 // A refused write lasts as long as the session stays in its sandbox. Any other failure may pass,
-// so it carries no order: the next check tries again.
+// so it carries no order: the next check tries again. It cannot tell the state of the messages.
 function describeFailure(error: unknown): string {
-  if (!isStoreWriteRefusal(error)) {
-    return "Error: this session could not read its messages, which stay unread.";
-  }
+  if (!isStoreWriteRefusal(error)) return "Error: this session could not read its messages.";
   return (
     "Error: this session cannot read its messages: it may not write the assistant store, " +
     "probably because it runs in a sandbox. Run this command outside the sandbox when your " +
