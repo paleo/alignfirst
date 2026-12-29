@@ -154,7 +154,7 @@ Once a project's PROJECT_PATH is known, run `{{CMD}} config --json` and `{{CMD}}
 {{#conversation}}
 Run them from the project's session workplace instead when it has one.
 {{/conversation}}
-The configuration report gives `locations.assistantInstructionsFile`, the default branch (`config.conventions.git.defaultBranch`, else the project's instructions or its remote; ask when unclear) and the companion directory. A `# Tracker` section of `{{CMD}} assistant context` gives the tracker's platform, launcher, scope and statuses.
+The configuration report gives `locations.assistantInstructionsFile`, the default branch (`config.conventions.git.defaultBranch`, else the project's instructions or its remote; ask when unclear) and the companion directory. A `# Tracker` section of `{{CMD}} assistant context` gives the tracker's platform, launcher, scope, statuses and assignee lines.
 
 The **work-files gate**: complete `{{GUIDE}} work-files-setup` before a project's first work-files operation in the session. A work-files operation is `{{CMD}} sync`, a `{{CMD}} ticket` command, a request capture, a `{{CMD}} code` run or a recording.
 

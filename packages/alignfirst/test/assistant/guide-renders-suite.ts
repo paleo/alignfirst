@@ -167,7 +167,7 @@ export function describeRenderedGuides(variants: Variant[]): void {
       expect(offenders).toEqual([]);
     });
 
-    // The role of a non-interactive run selects its entry topic and nothing else: a guide that
+    // The role of a non-interactive run selects its entry guides and nothing else: a guide that
     // read it would give two texts to the assistants of one project.
     it("render the same text with and without the dispatcher role, except the entry guide", () => {
       const offenders = renders
@@ -198,12 +198,15 @@ export function describeRenderedGuides(variants: Variant[]): void {
   });
 }
 
-// The run without the role is served every guide of the run with it, except the dispatcher topic.
+// The run without the role is served every guide of the run with it, except the dispatcher guide,
+// and the playbook alone: its `working-session` render starts with that playbook.
 function differsWithoutRole(render: Render, renders: Render[]): boolean {
   const { ALIGNFIRST_DISPATCHER: _role, ...env } = render.variant.env;
-  const counterpart = counterpartOf(render, env, renders);
-  if (counterpart === undefined) return render.args[0] !== "dispatcher";
-  return counterpart.stdout !== render.stdout;
+  const [topic] = render.args;
+  if (topic === "dispatcher") return false;
+  if (topic !== "playbook") return counterpartOf(render, env, renders)?.stdout !== render.stdout;
+  const workingSession = counterpartOf({ ...render, args: ["working-session"] }, env, renders);
+  return workingSession?.stdout.startsWith(`${render.stdout.trimEnd()}\n\n`) !== true;
 }
 
 // The render of the same guide under another environment.

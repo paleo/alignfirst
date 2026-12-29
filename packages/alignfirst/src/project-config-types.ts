@@ -76,8 +76,10 @@ export interface TrackerConfig {
   cli?: string;
   /** Where the tickets live on the platform, and what a reader must know before its first command. */
   scope?: string;
-  /** The names that stand for the three statuses the guides use. */
-  statuses?: { todo?: string; inProgress?: string; review?: string };
+  /** The names that stand for the statuses the guides use; `spec` precedes the implementation. */
+  statuses?: { todo?: string; spec?: string; inProgress?: string; review?: string };
+  /** The account that gets a ticket moved to each status, or how to find it; omit for the mover's. */
+  assignees?: { spec?: string; inProgress?: string; review?: string };
 }
 
 /** Settings of a dispatcher started in this project, whatever the project of a ticket. */
@@ -88,8 +90,6 @@ export interface DispatcherConfig {
   ticketProject?: string;
   /** When a ticket is ready, where it differs from the default. */
   readyTicket?: string;
-  /** The text that ends every comment of the dispatcher. A comment that carries it is never a decision. */
-  signature?: string;
   /** Where the dispatcher opens its question ticket, and who gets it. */
   questionTicket?: string;
   /** Where the dispatcher creates the issue of the pending feedback of its start place; omit to escalate nothing. */
@@ -102,6 +102,8 @@ export interface DispatcherConfig {
   maxParallelAssistants?: number;
   /** Merge a finished PR/MR that raises no orange flag; defaults to false. */
   autoMerge?: boolean;
+  /** True when the tracker and forge accounts belong to the dispatcher; defaults to false. */
+  ownAccount?: boolean;
   /** Above this context size, the next turn starts a fresh session; defaults to 200000. */
   maxContextTokens?: number;
 }

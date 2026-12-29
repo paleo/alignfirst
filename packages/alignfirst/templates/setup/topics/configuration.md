@@ -30,7 +30,7 @@ Keep only the optional fields that apply.
 | `conventions` | Ticket IDs, default branch, branch names, commits, agent attribution | `{{CMD}} setup guide protocols` |
 | `plans` | Work-files repository folder and automatic archival | `{{CMD}} setup guide work-files` |
 | `assistant` | What an assistant does with work without a ticket | `{{CMD}} setup guide assistant-project` |
-| `tracker` | The project's tracker: platform, launcher, scope, statuses | `{{CMD}} setup guide assistant-project` |
+| `tracker` | The project's tracker: platform, launcher, scope, statuses, assignees | `{{CMD}} setup guide assistant-project` |
 | `docmap` | The score threshold and record directories of the documentation check | `{{CMD}} setup guide docmap` |
 | `dispatcher` | The settings and policies of a dispatcher started in the project | `{{CMD}} setup guide assistant-project` |
 | `assistantInstructionsFile` | Deprecated: relative path of an assistant guide not named `ASSISTANTS.md` | `{{CMD}} setup guide upgrade` |

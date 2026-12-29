@@ -62,12 +62,17 @@
           "pattern": "\\S"
         },
         "statuses": {
-          "description": "The names that stand for the three statuses the guides use.",
+          "description": "The names that stand for the statuses the guides use.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "todo": {
               "description": "The status that stands for To do.",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "spec": {
+              "description": "The status that stands for Spec: the stage that precedes the implementation, with the spec or the discussion of a ticket and their questions. Without this property, a claimed ticket moves to In progress.",
               "type": "string",
               "pattern": "\\S"
             },
@@ -78,6 +83,28 @@
             },
             "review": {
               "description": "The status that stands for review.",
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
+        "assignees": {
+          "description": "Who gets a ticket that an assistant or a dispatcher moves to a status. Without an entry for a status, the ticket goes to the account that moves it.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spec": {
+              "description": "The account that gets a ticket moved to Spec, or how to find it, such as \"alice\" or \"The creator of the ticket.\"",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "inProgress": {
+              "description": "The account that gets a ticket moved to In progress, or how to find it.",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "review": {
+              "description": "The account that gets a ticket moved to review, or how to find it.",
               "type": "string",
               "pattern": "\\S"
             }
@@ -102,11 +129,6 @@
         },
         "readyTicket": {
           "description": "When a ticket is ready to dispatch, such as \"In the status Todo, with the label `ready`.\" Without this property, the default applies.",
-          "type": "string",
-          "pattern": "\\S"
-        },
-        "signature": {
-          "description": "The text that ends every comment of the dispatcher. A comment that carries it is never a decision.",
           "type": "string",
           "pattern": "\\S"
         },
@@ -143,6 +165,10 @@
         },
         "autoMerge": {
           "description": "True lets the dispatcher merge a finished pull or merge request that raises no orange flag, such as a new dependency or a schema change. Default: false, which sends every finished pull or merge request to human review.",
+          "type": "boolean"
+        },
+        "ownAccount": {
+          "description": "True when the accounts of the tracker's CLI and of the forge's CLI both belong to the dispatcher: it signs no comment, and a comment from them is never the user's. Default: false, for a dispatcher that is a guest, as on the account of a person: it ends each of its comments with `— Dispatcher`, and a comment from its account without this signature may be the user's.",
           "type": "boolean"
         },
         "maxContextTokens": {

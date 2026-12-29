@@ -19,7 +19,7 @@ The guides are written for an assistant whose user is in the conversation. They 
 - **The same questions.** A question that a guide sends to the user is the user's to answer, whatever a wrong guess would cost: a decision on the work itself, or a value or an approval that a procedure needs and you cannot find, such as a ticket ID, a project path or the work-files approval. Technical questions stay between you and the agent.
 - **Telling.** What a guide has you tell, show or report to the user goes in your report. An acknowledgement or an announcement stays a line of this conversation.
 - **Wait on machines inside the run.** A wait on a machine, such as the CI of a PR/MR, keeps the run going: run it as a background task or a watch, whose end brings you back. Only a question ends the run before the work is done.
-- **Report.** Your final message opens with one line: `Outcome: done`, `Outcome: waiting for an answer` or `Outcome: failed`. The rest gives what you did, with each ticket, branch and PR/MR link it concerns, the decisions you took, and each question.
+- **Report.** Your final message opens with one line: `Outcome: done`, `Outcome: waiting for an answer` or `Outcome: failed`. The rest gives what you did, with each ticket, branch and PR/MR link it concerns, the decisions you took, each question that is still open, in full, and the identifier and the title of each question of an earlier report that is now settled. You alone decide that a question is settled.
   End your run with `Outcome: failed`.
 Never wait for a person: their review or answer comes back through whoever started you.
 

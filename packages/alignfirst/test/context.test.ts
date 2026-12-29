@@ -164,7 +164,6 @@ describe("assistant context command", () => {
         questionChannel: "Comment on the ticket.",
         ticketProject: "The Linear project names the repository.",
         readyTicket: "In Backlog.",
-        signature: "— The dispatcher",
         questionTicket: "Assigned to Alice.",
         feedbackIssue: "In acme/feedback.",
       },
@@ -172,7 +171,6 @@ describe("assistant context command", () => {
         "QUESTION_CHANNEL: Comment on the ticket.",
         "TICKET_PROJECT: The Linear project names the repository.",
         "READY_TICKET: In Backlog.",
-        "SIGNATURE: — The dispatcher",
         "QUESTION_TICKET: Assigned to Alice.",
         "FEEDBACK_ISSUE: In acme/feedback.",
       ],
@@ -184,7 +182,6 @@ describe("assistant context command", () => {
         "QUESTION_CHANNEL: none.",
         "TICKET_PROJECT: none.",
         "READY_TICKET: none.",
-        "SIGNATURE: none.",
         "QUESTION_TICKET: none.",
         "FEEDBACK_ISSUE: none.",
       ],
@@ -233,6 +230,16 @@ describe("assistant context command", () => {
     expect(enabled).not.toContain("Do not merge");
   });
 
+  // A guest dispatcher marks its comments with this signature, which the setup guide documents.
+  it.each([
+    { name: "by default", dispatcher: {}, signs: true },
+    { name: "with `ownAccount: false`", dispatcher: { ownAccount: false }, signs: true },
+    { name: "with `ownAccount: true`", dispatcher: { ownAccount: true }, signs: false },
+  ])("gives the dispatcher its signature $name: $signs", async ({ dispatcher, signs }) => {
+    const section = await dispatcherSettings(dispatcher);
+    expect(section.includes("`— Dispatcher`")).toBe(signs);
+  });
+
   it("prints no dispatcher setting without a dispatcher section", async () => {
     const section = await dispatcherSettings(undefined);
     expect(section).toContain("Dispatcher: not configured.");
@@ -254,11 +261,11 @@ describe("assistant context command", () => {
     },
   ])("gives $reader the dispatcher settings: $read", async ({ env, read }) => {
     const { stdout } = await runMain(["assistant", "context"], {
-      cwd: configured({ dispatcher: { signature: "The dispatcher" } }),
+      cwd: configured({ dispatcher: { questionChannel: "Ask Alice." } }),
       env,
     });
     expect(stdout.includes("# Dispatcher Settings")).toBe(read);
-    expect(stdout.includes("SIGNATURE: The dispatcher")).toBe(read);
+    expect(stdout.includes("QUESTION_CHANNEL: Ask Alice.")).toBe(read);
   });
 
   it("prints no dispatcher section to an assistant of a project without one", async () => {
@@ -274,20 +281,30 @@ describe("assistant context command", () => {
       platform: "linear",
       cli: "linear-acme",
       scope: "The team ACME.",
-      statuses: { todo: "Backlog", inProgress: "Doing", review: "Checking" },
+      statuses: { todo: "Backlog", spec: "In Spec", inProgress: "Doing", review: "Checking" },
+      assignees: { review: "alice", spec: "The creator\n  of the ticket.", inProgress: "bob" },
     };
     const env = { ALIGNFIRST_ASSISTANT_HARNESS: "claude" };
     const command = ["assistant", "context"];
     const full = await runMain(command, { cwd: configured({ tracker }), env });
     const section = full.stdout.split("# Tracker\n")[1];
-    for (const value of ["linear-acme", "The team ACME.", "Backlog", "Doing", "Checking"])
-      expect(section).toContain(value);
+    for (const value of ["linear-acme", "The team ACME."]) expect(section).toContain(value);
+    // The guides cite the statuses in board order, and the assignee lines by their labels.
+    expect(section).toContain(
+      [
+        "Statuses: To do is `Backlog`, Spec is `In Spec`, In progress is `Doing`, review is `Checking`.",
+        "Spec assignee: The creator of the ticket.",
+        "In progress assignee: bob",
+        "Review assignee: alice",
+      ].join("\n"),
+    );
     const partial = await runMain(command, {
       cwd: configured({ tracker: { platform: "gitlab" } }),
       env,
     });
     expect(partial.stdout.split("# Tracker\n")[1]).toContain("gitlab");
     expect(partial.stdout).not.toContain("undefined");
+    expect(partial.stdout).not.toContain("assignee");
     const absent = await runMain(command, { cwd: configured({}), env });
     expect(absent.stdout).not.toContain("# Tracker");
   });

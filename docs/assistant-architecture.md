@@ -83,8 +83,8 @@ The assistant commands call the rest of the package in-process: the configuratio
 | Surface, `slack`, `discord` or `app` | `--channel`, under `openclaw`. |
 | Harness | The assistant's harness, under `codingAgent`. Absent when unrecognized: every harness block then holds. |
 | `interactive` or `nonInteractive` | `ALIGNFIRST_ASSISTANT_ID`, under `codingAgent`. Always `interactive` under `openclaw`. |
-| Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `dispatcher` topic and picks the entry topic. |
-| Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `dispatcher` topic. |
+| Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `playbook` and `dispatcher` topics, and picks them as the entry topics. |
+| Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `playbook` and `dispatcher` topics. |
 | `awareness` | The setting `awareness` of the machine settings. |
 
 `resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). The CLI keeps no record of a session's role: [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.

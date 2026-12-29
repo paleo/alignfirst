@@ -7,6 +7,7 @@ const DEFAULT_MAX_CONTEXT_TOKENS = 200_000;
 // The settings of `alignfirst.json`'s `dispatcher` section, with their defaults.
 export interface DispatcherSettings extends DispatcherConfig {
   autoMerge: boolean;
+  ownAccount: boolean;
   maxContextTokens: number;
 }
 
@@ -19,6 +20,7 @@ export function resolveDispatcherSettings(
   return {
     ...dispatcher,
     autoMerge: dispatcher.autoMerge ?? false,
+    ownAccount: dispatcher.ownAccount ?? false,
     maxContextTokens: dispatcher.maxContextTokens ?? DEFAULT_MAX_CONTEXT_TOKENS,
   };
 }

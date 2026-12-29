@@ -4,18 +4,15 @@ import { type ActiveBlocks, SURFACES, type Surface } from "./render-template.js"
 // without a topic.
 export const PLAYBOOK_ENTRY = "entry";
 
-// `templates/assistant/playbook/playbook.md`, the operating instructions.
+// `templates/assistant/playbook/playbook.md`, the operating instructions. Also the topic that prints
+// them alone, for the readers of the dispatcher guide. See `servedPlaybookTopics`.
 export const PLAYBOOK = "playbook";
 
-// The guide of a dispatcher. See `servedPlaybookTopics`.
+// The guide of a dispatcher, printed without the playbook. See `servedPlaybookTopics`.
 export const DISPATCHER_TOPIC = "dispatcher";
 
-// The topics printed after the playbook.
-export const ENTRY_TOPICS: readonly string[] = [
-  "working-session",
-  "channel-handling",
-  DISPATCHER_TOPIC,
-];
+// The topics printed after the playbook. A dispatcher reads the playbook in a call of its own.
+export const ENTRY_TOPICS: readonly string[] = ["working-session", "channel-handling"];
 
 // The playbook topics each context serves. Every topic is one file of
 // `templates/assistant/playbook/`, shared by the contexts through fact blocks.
@@ -65,7 +62,12 @@ export const SPECIAL_TOPICS: readonly string[] = ["code", "project"];
 
 // Every topic of `alignfirst assistant guide`, whatever the surface and the session.
 export const RUNBOOKS: readonly string[] = [
-  ...new Set([...SPECIAL_TOPICS, ...Object.values(PLAYBOOK_TOPICS).flat(), DISPATCHER_TOPIC]),
+  ...new Set([
+    ...SPECIAL_TOPICS,
+    ...Object.values(PLAYBOOK_TOPICS).flat(),
+    PLAYBOOK,
+    DISPATCHER_TOPIC,
+  ]),
 ];
 
 export type GuideContext = "thread" | "app" | "codingAgent";
@@ -73,11 +75,12 @@ export type GuideContext = "thread" | "app" | "codingAgent";
 // The playbook topics a render serves.
 export function servedPlaybookTopics(active: ActiveBlocks): readonly string[] {
   const topics = PLAYBOOK_TOPICS[guideContextOf(active)];
-  return servesDispatcherTopic(active) ? [...topics, DISPATCHER_TOPIC] : topics;
+  return servesDispatcherTopics(active) ? [...topics, PLAYBOOK, DISPATCHER_TOPIC] : topics;
 }
 
-// A dispatcher session, and a person or a script outside any harness who reads what it follows.
-function servesDispatcherTopic(active: ActiveBlocks): boolean {
+// A dispatcher session, and a person or a script outside any harness who reads what it follows:
+// the playbook, then the dispatcher guide.
+function servesDispatcherTopics(active: ActiveBlocks): boolean {
   if (active.platform !== "codingAgent") return false;
   return active.dispatcher === true || active.outsideHarness === true;
 }

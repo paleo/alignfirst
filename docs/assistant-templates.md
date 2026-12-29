@@ -16,11 +16,11 @@ One set of templates serves four contexts. The `openclaw` platform has three: a 
 
 ## Entry guide, playbook, entry topics
 
-`alignfirst assistant guide` without a topic prints the entry guide, which routes the session to its entry topic: `working-session`, `channel-handling` or `dispatcher`. An entry topic prints the playbook, then the topic, so a session reads its core in two calls. `src/assistant/guide/topics.ts` lists the topics of each context.
+`alignfirst assistant guide` without a topic prints the entry guide, which routes the session to its entry topic: `working-session`, `channel-handling` or `dispatcher`. The first two print after the playbook, so a session reads its core in two calls. A dispatcher runs `playbook` first: the playbook and its guide together outgrow one output, and the size limit bounds each alone. `src/assistant/guide/topics.ts` lists the topics of each context.
 
 Under `codingAgent`, each session gets the one route of its role: `dispatcher` for a dispatcher, `working-session` for any other. The user alone starts a dispatcher. No text may invite an assistant to decide by itself that a situation calls for one.
 
-The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide. It has two readers: a dispatcher, and a caller outside any harness, such as a person at a terminal, who reads what a dispatcher follows. Both get the same render, so the guide holds no session block and no harness block. For every other caller, `dispatcher` is an unknown topic.
+The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide. It has two readers: a dispatcher, and a caller outside any harness, such as a person at a terminal, who reads what a dispatcher follows. Both get the same render, so the guide holds no session block and no harness block. For every other caller, `dispatcher` and `playbook` are unknown topics.
 
 ## Blocks
 
@@ -43,6 +43,7 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | Delivery | "Delivery", `playbook.md` |
 | What a message between sessions is worth | "Messages between sessions", `playbook.md` |
 | No protocol for bootstrap and operational work, no ticket context for operational work | "Tickets and AlignFirst protocols", `playbook.md` |
+| The assignee of a move, and the 👀 reaction | "The board", `playbook.md` |
 | The user of a non-interactive run, and how it asks and tells | "Running without a user", `playbook.md` |
 | Reading a guide in full | The closing line of `entry.md`, and "Runbooks" in `working-session` |
 | The values of work on a ticket, asking for a missing one, the work-files gate, the known-ticket preflight | Step 3, `working-session` |
@@ -111,7 +112,7 @@ A text that an assistant reads says "whoever started you" for the receiver of it
 
 ## Dispatcher prose
 
-Six value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, READY_TICKET, SIGNATURE, QUESTION_TICKET and FEEDBACK_ISSUE. The guide defines each one by its source, a line of the `# Dispatcher Settings` section. Otherwise, a model looks for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
+Five value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET_PROJECT, READY_TICKET, QUESTION_TICKET and FEEDBACK_ISSUE. The guide defines each one by its source, a line of the `# Dispatcher Settings` section. Otherwise, a model looks for a variable of that name. Typeset a token as PROJECT_PATH: bare in prose, bold where it is defined, in backticks only inside a quoted line of output. The words "question channel" appear only where the guide defines QUESTION_CHANNEL.
 
 The guide says once who the user is on a board, in "The start place and its settings". "Turns" says once what a message of the user is. A rule that depends on one of them names it and restates nothing.
 
@@ -123,7 +124,7 @@ A dispatcher never reads the working-session guide, yet it reads the playbook, `
 
 - Write every command as `{{CMD}} …`. It renders the caller's command form.
 - Write a guide call as `{{GUIDE}} <topic>`. Under `openclaw`, it renders with `--channel <surface>`, so the model carries the surface into every later call.
-- The entry guide writes its routes literally, apart from `{{ENTRY_TOPIC}}`.
+- The entry guide writes its routes literally, apart from `{{ENTRY_GUIDES}}`.
 
 `render-template.ts` and `guide-cli.ts` define the placeholders and the renders that hold each one. A test fails on a placeholder left in a rendered guide.
 
@@ -131,7 +132,7 @@ A dispatcher never reads the working-session guide, yet it reads the playbook, `
 
 A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). No test bounds the renders for an unrecognized harness, which hold every harness block. An operator shell receives them, without an output cap, and so does a session whose environment carries the markers of several harnesses. The global assistant instructions that the entry guide appends fall outside the limits too: their author keeps them short.
 
-When a guide reaches its limit, the limit stays. Challenge every other part of the guide. It can often become sharper and more concise, and its instructions more precise at the same time.
+When a guide reaches its limit, the limit stays. Challenge every other part of the guide: it can often become sharper, and its instructions more precise.
 
 The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. The core resolves what a request needs, routes it and holds the go-ahead rule.
 
@@ -148,6 +149,6 @@ A cross-reference depends on where its target lives:
 
 ## Project assistant instructions
 
-`{{CMD}} assistant context` prints the project's conventions, workspace guidance, assistant settings, tracker, dispatcher settings (for a dispatcher) and assistant instructions (`src/commands/assistant-context.ts`). The guides call it once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session). They call it again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started in a repository that is not the project of its task also reads the context of that repository (Step 1 of the working session). Edits go to the file that `locations.assistantInstructionsFile` of `config --json` names. A render reads no project file, so no block depends on one.
+`{{CMD}} assistant context` prints the project's conventions, workspace guidance, assistant settings, tracker, dispatcher settings (for a dispatcher) and assistant instructions (`src/commands/assistant-context.ts`). The guides call it once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session). They call it again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started outside its task's project also reads the context of the repository where it started (Step 1 of the working session). Edits go to the file that `locations.assistantInstructionsFile` of `config --json` names. A render reads no project file, so no block depends on one.
 
 One session can carry several projects. A per-project setting therefore reaches the texts as a line of `assistant context`, which a guide cites by its label.
