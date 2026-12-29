@@ -116,7 +116,8 @@ No property is required: an empty section lets a dispatcher start. Without the s
 The dispatcher merges a finished PR/MR that needs no review. One that needs a review waits: the dispatcher merges it once it has its approvals, its CI is green and no reviewer still requests changes.
 
 - An approval counts for the latest commit. Without `approvals`, one approval lets the dispatcher try the merge, and the rules of the platform give the number.
-- When an approval comes with a request, the assistant carries out the request. That approval and those that counted with it still count for the result, which the dispatcher merges once it has its approvals. A reviewer who wants to see the change first requests changes, or comments without approving.
+- A reviewer who approves and also asks for something needs no further approval. The assistant carries out the request, and that approval and those that counted with it still count for the result. The request may be in the review, in a comment on the PR/MR or on the ticket, before or after the approval.
+- A reviewer puts the request in the review, or posts it before approving: the dispatcher merges as soon as the approvals are there, and a later request may come after the merge. A reviewer who wants to see the change first requests changes, or comments without approving.
 - A platform that dismisses stale approvals asks the reviewer to approve again after any fix: its rule applies on top.
 - A request of the user, such as "merge it", merges without the approvals. When the platform refuses that merge, the dispatcher answers with the refusal.
 - A team that merges by itself says so in `instructions`, as in `"Do not merge a PR/MR yourself: the team merges."`
