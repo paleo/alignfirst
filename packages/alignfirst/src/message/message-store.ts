@@ -250,16 +250,23 @@ export function countWaitingMessages(database: SqliteDatabase, address: string):
   return row === undefined ? 0 : messageColumn.integer(row, "waiting");
 }
 
-/** The number of messages that a check of `address` would print now. */
+/**
+ * The number of messages that a check of `address` would print now. With `createdBefore`, only
+ * those created earlier count.
+ */
 export function countReceivableMessages(
   database: SqliteDatabase,
   address: string,
   now: Date,
+  createdBefore?: Date,
 ): number {
+  const bound = createdBefore === undefined ? null : formatStoreTimestamp(createdBefore);
   const row = database.get(
-    `SELECT COUNT(*) AS receivable FROM message WHERE ${RECEIVABLE}`,
+    `SELECT COUNT(*) AS receivable FROM message WHERE ${RECEIVABLE} AND (? IS NULL OR created_at < ?)`,
     address,
     formatStoreTimestamp(now),
+    bound,
+    bound,
   );
   return row === undefined ? 0 : messageColumn.integer(row, "receivable");
 }

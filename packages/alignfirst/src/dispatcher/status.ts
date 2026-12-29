@@ -113,6 +113,11 @@ export interface RunStatus {
    * whoever sent them. Null while `assistantId` is null.
    */
   unreadMessages: number | null;
+  /**
+   * Those of `unreadMessages` that already waited when the run started: its assistant read none
+   * during the run. Null while `assistantId` is null.
+   */
+  missedMessages: number | null;
   /** The dispatcher queued a resume. */
   resumed: boolean;
   /** When the run was queued. A run that a usage limit returns to the queue keeps it. */
@@ -230,24 +235,38 @@ function toSessionStatus({ alignfirstHome }: CommandContext, session: SessionRow
   };
 }
 
-// The messages that the assistant of an ended run left unread. Nothing takes them: the resumed
-// assistant reads them from its own inbox.
-function countUnreadMessages(
-  database: SqliteDatabase,
-  { assistantId }: RunRow,
-  now: Date,
-): number | undefined {
-  if (assistantId === undefined) return;
-  return countReceivableMessages(database, assistantIdentityKey(assistantId), now);
+interface UnreadCount {
+  unread: number;
+  /** Those that already waited when the run started. */
+  missed: number;
 }
 
-function toRunStatus(run: RunRow, held: boolean, unreadMessages: number | undefined): RunStatus {
+// The messages that the assistant of an ended run left unread. Nothing takes them: the resumed
+// assistant reads them from its own inbox. Every resume message asks for a check, and a check
+// prints every message that waits: one that waited through a whole run shows a check that failed
+// or was not made. A message of the second of the start counts as new: the next run settles it.
+function countUnreadMessages(
+  database: SqliteDatabase,
+  { assistantId, startedAt }: RunRow,
+  now: Date,
+): UnreadCount | undefined {
+  if (assistantId === undefined) return;
+  const address = assistantIdentityKey(assistantId);
+  return {
+    unread: countReceivableMessages(database, address, now),
+    missed:
+      startedAt === undefined ? 0 : countReceivableMessages(database, address, now, startedAt),
+  };
+}
+
+function toRunStatus(run: RunRow, held: boolean, count: UnreadCount | undefined): RunStatus {
   return {
     id: run.id,
     ticket: run.ticket,
     sessionId: run.assistantSessionId ?? null,
     assistantId: run.assistantId ?? null,
-    unreadMessages: unreadMessages ?? null,
+    unreadMessages: count?.unread ?? null,
+    missedMessages: count?.missed ?? null,
     resumed: run.resumed,
     requestedAt: run.requestedAt,
     profile: run.profile ?? null,
@@ -345,13 +364,15 @@ function describeAttempt({ kind, result, reason, attemptedAt }: AttemptStatus): 
 }
 
 // The dispatcher guide compares the number and the queue time with those of an event, and resumes
-// an assistant that left messages unread.
+// an assistant that left messages unread, unless the run missed some: a resume would miss them too.
 function describeTicket(run: RunStatus): string {
   const lastRun = `run ${run.id} (queued ${run.requestedAt.toISOString()})`;
   const line = `${run.ticket}: ${lastRun}, ${run.outcome ?? run.phase}, ${describeSessionOf(run)}`;
   const unread = run.unreadMessages ?? 0;
   if (unread === 0) return line;
-  return `${line}, ${unread} unread ${unread === 1 ? "message" : "messages"}`;
+  const count = `${line}, ${unread} unread ${unread === 1 ? "message" : "messages"}`;
+  const missed = run.missedMessages ?? 0;
+  return missed === 0 ? count : `${count}, ${missed} from before the run`;
 }
 
 function describeQueuedRun(run: RunStatus): string {

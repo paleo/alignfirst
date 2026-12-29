@@ -3,7 +3,7 @@ import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { writeOrFail } from "../output.js";
-import { withStoreDatabase } from "../store/database.js";
+import { isStoreWriteRefusal, withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import { requireAddress } from "./address.js";
 import { markUnread, receiveMessages } from "./message-store.js";
@@ -25,11 +25,7 @@ export async function checkMessages(ctx: CommandContext): Promise<void> {
     await withStoreDatabase(ctx.alignfirstHome, (database) => deliver(ctx, database, address));
   } catch (error) {
     if (error instanceof CliError) throw error;
-    throw new CliError(
-      "Error: this session cannot read its messages, probably because it runs in a sandbox that " +
-        "keeps it from writing the assistant store. Stop checking the messages in this session.\n" +
-        `Reason: ${errorMessage(error)}`,
-    );
+    throw new CliError(`${describeFailure(error)}\nReason: ${errorMessage(error)}`);
   }
 }
 
@@ -50,4 +46,17 @@ async function deliver(
     markUnread(database, received);
     throw error;
   }
+}
+
+// A refused write lasts as long as the session stays in its sandbox. Any other failure may pass,
+// so it carries no order: the next check tries again.
+function describeFailure(error: unknown): string {
+  if (!isStoreWriteRefusal(error)) {
+    return "Error: this session could not read its messages, which stay unread.";
+  }
+  return (
+    "Error: this session cannot read its messages: it may not write the assistant store, " +
+    "probably because it runs in a sandbox. Run this command outside the sandbox when your " +
+    "harness allows it. Otherwise, stop checking the messages in this session."
+  );
 }

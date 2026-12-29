@@ -7,9 +7,9 @@ import {
   ALIGNFIRST_HOME_VARIABLE,
   type AlignfirstHome,
 } from "../alignfirst-home.js";
-import { errorMessage } from "../errors.js";
+import { errorMessage, isNodeError } from "../errors.js";
 import { systemRealPath } from "../system-real-path.js";
-import { isSqliteError, openSqlite, type SqliteDatabase } from "./sqlite.js";
+import { isSqliteError, isSqliteWriteRefusal, openSqlite, type SqliteDatabase } from "./sqlite.js";
 
 // Step `n` brings `user_version` from `n` to `n + 1`. No table or column name is a keyword of
 // SQLite. `STRICT` would reject the type name `TIMESTAMP`.
@@ -153,6 +153,8 @@ const BUSY_TIMEOUT_MS = 5000;
 const FILE_MODE = 0o600;
 // The UTC text of SQLite's `CURRENT_TIMESTAMP`.
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+// What the file system answers to a process that may not write a path.
+const WRITE_REFUSAL_CODES = ["EROFS", "EACCES", "EPERM"];
 
 // Rejects with the file and the reason when the store cannot be used.
 export async function openStoreDatabase(alignfirstHome: AlignfirstHome): Promise<SqliteDatabase> {
@@ -199,6 +201,16 @@ function unusableStore(path: string, error: unknown): Error {
   return new Error(`The assistant store ${path} cannot be used: ${errorMessage(error)}`, {
     cause: error,
   });
+}
+
+/**
+ * Whether a failure of the store means that the process may not write it, as in a sandbox. Such a
+ * failure lasts, unlike a lock.
+ */
+export function isStoreWriteRefusal(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined;
+  if (isSqliteWriteRefusal(cause)) return true;
+  return isNodeError(cause) && WRITE_REFUSAL_CODES.some((code) => code === cause.code);
 }
 
 /** Runs `action` on the store, then closes it. A failure of SQLite names the file. */

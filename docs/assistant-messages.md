@@ -68,7 +68,7 @@ It closes for both sides when one of them closes it, or after 30 minutes without
 
 A session has awareness when the setting `awareness` is true. A non-interactive assistant other than a dispatcher has it whatever the setting: nothing else reaches it during its run (`callerAwareness`, `src/assistant/caller-awareness.ts`).
 
-During a run, a dispatcher sends the assistant that it started each new comment of its ticket as a message. It does the same for the PR/MR of a ticket in review. Before it opens its PR/MR, that assistant checks its messages and reads the description of its ticket again. Any other assistant reads the comments again too.
+During a run, a dispatcher sends the assistant that it started each new comment of its ticket as a message. It does the same for the PR/MR of a ticket in review. That assistant checks its messages at each resume, which the resume message asks for. Before it opens its PR/MR, it checks them and reads the description of its ticket again. Any other assistant reads the comments again too.
 
 Without awareness, no guide and no prompt asks for the check, and nobody would read an unexpected message. While the setting is off, `message send` accepts only a reply, a message of a discussion, and the targets that read whatever the setting (`readsWhateverSetting`, `src/message/address.ts`): a dispatcher, any other non-interactive assistant, and a running agent that the latter launched. An agent that does not run has no known launcher, so the setting decides.
 
@@ -76,7 +76,7 @@ Without awareness, no guide and no prompt asks for the check, and nobody would r
 
 ## Limits
 
-- **A sandbox.** `message check` writes the store. A session whose sandbox forbids that write cannot read its messages. Nothing detects it beforehand: the command fails, and tells the session to stop checking.
+- **A sandbox.** `message check` writes the store. A session whose sandbox forbids that write cannot read its messages. Nothing detects it beforehand: the command fails. Its error tells the session to run it outside the sandbox when its harness allows it, and to stop checking otherwise. Only a refused write gets this order: a lock passes, and the next check tries again.
 - **Late or never.** A session reads at its next check. One that runs a long command, forgets, or was resumed without awareness reads late or never. The expiry and the message watch tell the sender. `dispatcher status` counts the messages that the assistant of an ended run left unread, and its dispatcher resumes it to read them.
 - **A killed check.** A check killed while it prints leaves its messages read, and no command prints them again. The sender sees them as read.
 - **No interruption.** Nothing pushes a message into a running agent, and nothing wakes an idle session outside a discussion or a watched message.

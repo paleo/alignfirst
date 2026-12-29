@@ -77,7 +77,7 @@ Your run was cut short by a stop. The agent runs and the background tasks you ha
 Every message that resumes an assistant, the one above included, ends with this line:
 
 ```text
-Read the comments of the ticket, and the comments and the reviews of its PR/MR, that you have not read.
+Run `{{CMD}} assistant awareness`, then read the comments of the ticket, and the comments and the reviews of its PR/MR, that you have not read.
 ```
 
 When a run is refused for the work files, by the command or in its event, follow `{{GUIDE}} work-files-setup` with START_PATH as PROJECT_PATH, then queue the run again.
@@ -114,7 +114,7 @@ Add 👀 to each comment and each review of the user on a claimed ticket or on i
 
 - **The outcome `done` or `waiting`** — first read the ticket: its status, then its comments. Read its PR/MR too, with its reviews and its comments on the diff. Mark the settled questions, as "Questions" describes. Then the first case that matches decides:
   1. The ticket is now closed, done or canceled: handle it as a ticket closed without a merge.
-  2. The line of the ticket in `{{CMD}} dispatcher status` shows unread messages: resume the assistant to read them. The user posted a comment or a review since the time on the `Queued:` line of the event, you did not send it to the assistant, and the report does not show it as taken into account: resume the assistant with the URL of each. The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
+  2. The line of the ticket in `{{CMD}} dispatcher status` shows unread messages: resume the assistant to read them. When some are from before the run, the assistant does not read its messages: handle that as a failure instead. The user posted a comment or a review since the time on the `Queued:` line of the event, you did not send it to the assistant, and the report does not show it as taken into account: resume the assistant with the URL of each. The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
   3. The outcome is `done`: the report gives the PR/MR. Go to "Merge gate".
   4. The outcome is `waiting`: the report holds the questions. Go to "Questions".
 - **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.

@@ -5,6 +5,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { errorMessage, isNodeError } from "../errors.js";
 
 const SQLITE_RUNTIME_HINT = "The assistant store needs Node.js 22.13 or later, or Bun.";
+// The primary result codes of a refused write. SQLite reports a file that it may not create as one
+// that it cannot open.
+const SQLITE_READONLY = 8;
+const SQLITE_CANTOPEN = 14;
 
 // One import per process, so that concurrent opens share one warning filter.
 let nodeSqlite: Promise<typeof DatabaseSync> | undefined;
@@ -80,6 +84,20 @@ function isSqliteWarning(warning: string | Error, type: unknown): boolean {
 export function isSqliteError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return error.name === "SQLiteError" || (isNodeError(error) && error.code === "ERR_SQLITE_ERROR");
+}
+
+/** Whether SQLite was refused the write of its file, or its creation. */
+export function isSqliteWriteRefusal(error: unknown): boolean {
+  if (!(error instanceof Error) || !isSqliteError(error)) return false;
+  const code = primaryResultCode(error);
+  return code === SQLITE_READONLY || code === SQLITE_CANTOPEN;
+}
+
+// Node gives the result code in `errcode`, Bun in `errno`. An extended code keeps the primary one
+// in its low byte.
+function primaryResultCode(error: Error): number | undefined {
+  const code = "errcode" in error ? error.errcode : "errno" in error ? error.errno : undefined;
+  return typeof code === "number" ? code & 0xff : undefined;
 }
 
 // Both runtimes type the figures as `number | bigint`.
