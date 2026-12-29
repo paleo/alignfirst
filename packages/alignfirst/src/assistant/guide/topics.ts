@@ -1,4 +1,4 @@
-import { type ActiveBlocks, SURFACES, type Surface } from "./render-template.js";
+import { type ActiveBlocks, mayHandOver, SURFACES, type Surface } from "./render-template.js";
 
 // `templates/assistant/playbook/entry.md`, the entry guide: `alignfirst assistant guide` prints it
 // without a topic.
@@ -10,6 +10,9 @@ export const PLAYBOOK = "playbook";
 
 // The guide of a dispatcher, printed without the playbook. See `servedPlaybookTopics`.
 export const DISPATCHER_TOPIC = "dispatcher";
+
+// The runbook of a session that may hand a ticket over. See `servedPlaybookTopics`.
+export const TICKET_HANDOVER_TOPIC = "ticket-handover";
 
 // The topics printed after the playbook. A dispatcher reads the playbook in a call of its own.
 export const ENTRY_TOPICS: readonly string[] = ["working-session", "channel-handling"];
@@ -67,6 +70,7 @@ export const RUNBOOKS: readonly string[] = [
     ...Object.values(PLAYBOOK_TOPICS).flat(),
     PLAYBOOK,
     DISPATCHER_TOPIC,
+    TICKET_HANDOVER_TOPIC,
   ]),
 ];
 
@@ -74,8 +78,11 @@ export type GuideContext = "thread" | "app" | "codingAgent";
 
 // The playbook topics a render serves.
 export function servedPlaybookTopics(active: ActiveBlocks): readonly string[] {
-  const topics = PLAYBOOK_TOPICS[guideContextOf(active)];
-  return servesDispatcherTopics(active) ? [...topics, PLAYBOOK, DISPATCHER_TOPIC] : topics;
+  return [
+    ...PLAYBOOK_TOPICS[guideContextOf(active)],
+    ...(mayHandOver(active) ? [TICKET_HANDOVER_TOPIC] : []),
+    ...(servesDispatcherTopics(active) ? [PLAYBOOK, DISPATCHER_TOPIC] : []),
+  ];
 }
 
 // A dispatcher session, and a person or a script outside any harness who reads what it follows:

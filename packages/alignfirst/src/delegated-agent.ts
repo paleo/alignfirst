@@ -35,7 +35,10 @@ function reservedCommand(command: string, args: string[]): string | undefined {
   return;
 }
 
-/** Refuses `assistant new` and `assistant resume` to an assistant on a ticket, and under OpenClaw. */
+/**
+ * Refuses `assistant new` and `assistant resume` to a non-interactive assistant on a ticket, and
+ * under OpenClaw.
+ */
 export function assertMayStartAssistant(
   env: NodeJS.ProcessEnv,
   command: string,
@@ -44,7 +47,7 @@ export function assertMayStartAssistant(
   if (command !== "assistant" || !["new", "resume"].includes(args[0])) return;
   if (isTicketAssistant(env)) {
     throw new CliError(
-      "Error: this session is an assistant on a ticket: only a dispatcher starts assistants.",
+      "Error: this session is a non-interactive assistant on a ticket: it starts no assistant.",
     );
   }
   if (callerHarness(env) === "openclaw") {

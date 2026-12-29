@@ -20,7 +20,7 @@ One set of templates serves four contexts. The `openclaw` platform has three: a 
 
 Under `codingAgent`, each session gets the one route of its role: `dispatcher` for a dispatcher, `working-session` for any other. The user alone starts a dispatcher. No text may invite an assistant to decide by itself that a situation calls for one.
 
-The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide. It has two readers: a dispatcher, and a caller outside any harness, such as a person at a terminal, who reads what a dispatcher follows. Both get the same render, so the guide holds no session block and no harness block. For every other caller, `dispatcher` and `playbook` are unknown topics.
+The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide. It has two readers: a dispatcher, and a caller outside any harness, such as a person at a terminal, who reads what a dispatcher follows. Both get the same render, so the guide holds no session block and no harness block. For every other caller, `dispatcher` and `playbook` are unknown topics. Only an interactive `codingAgent` session outside Codex gets `ticket-handover`.
 
 ## Blocks
 
@@ -28,11 +28,12 @@ A block keeps its lines only in the renders that hold its fact. `src/assistant/g
 
 - Blocks have no "or": text shared by several harnesses is repeated in each of their blocks.
 - A harness block names its harness, as in "In Antigravity, …", because the render for an unrecognized harness prints every harness block.
+- `handover` and `autoHandover` are no `interactive` fork: Codex gets none of their text. `fork-lines.txt` still lists the `handover` item, which one mode alone holds.
 - Runs of blank lines collapse to one after rendering, which repairs the gaps of dropped blocks, and loses a double blank line of a template.
 
 ## One text for every context
 
-The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Reword a sentence so that every context shares it before duplicating its paragraph. A paragraph is one line. A fact that one context adds to a shared list item therefore takes an indented line of its own. The line sits inside that context's block, right after the item.
+The platforms behave alike, and a guide says a thing once for all of them. A block holds only what its context structurally needs: a surface's tool or sentinel, the thread's starter and takeover, the channel session. Reword a sentence so that every context shares it before duplicating its paragraph. A paragraph is one line. A fact that one context adds to a shared list item therefore takes an indented line, inside that context's block, right after the item.
 
 A rule is stated in one owner section. Other places cite the owner or stay silent.
 
@@ -56,6 +57,7 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | The `[WORKSPACE]` banner | Step 4, `project-workspace-setup` |
 | The push of a base merge | "Updating a branch with the base branch", `project-workspace-setup` |
 | The two cases of a code review | The opening of `code-review` |
+| The ticket handover | `ticket-handover` |
 | The background launch, the completion, and where `alignfirst code` runs | `code.md` |
 | The content of a delegation message | "What the message carries", `code.md` |
 | The stance toward the agent and its proposals | "Managing the agent", `code.md` |
@@ -72,11 +74,11 @@ Three recalls repeat a rule at the point of action, inside their context's block
 
 The OpenClaw wake procedure of `code.md` also keeps its own final-message rule.
 
-Check an edit by rendering each context's guides before and after it. Editing the OpenClaw text requires no scenario run.
+Check an edit by rendering each context's guides before and after. Editing the OpenClaw text requires no scenario run.
 
 ## Step numbers stay aligned
 
-Cross-references cite step numbers, as in "Step 5 of `{{GUIDE}} project-workspace-setup`". When a step differs by context, each context gets its own step under the same number, as Steps 1 and 2 of `working-session` do. The step holds its own content or a one-line skip. Every shared reference then stays valid without renumbering.
+Cross-references cite step numbers, as in "Step 5 of `{{GUIDE}} project-workspace-setup`". When a step differs by context, each context gets its own step under the same number, as Steps 1 and 2 of `working-session` do. The step holds its content or a one-line skip. Every shared reference then stays valid.
 
 ## Prose for a coding agent
 
@@ -92,7 +94,7 @@ The user talks to the `codingAgent` assistant in the session's conversation. Eac
 
 Nobody answers a non-interactive assistant during its run, a turn of a dispatcher included. The guides hold one text, written for the assistant whose user is in the conversation. "Running without a user" in `playbook.md` owns the translation: how the non-interactive reader asks and tells.
 
-A fork on `{{#interactive}}` and `{{#nonInteractive}}` holds an act that differs, never a way to reach the user. It holds only the sentence that differs. The shared sentences sit outside it, each on its own line.
+A fork on `{{#interactive}}` and `{{#nonInteractive}}` holds an act that differs, never a way to reach the user, and only the sentence that differs. The shared sentences sit outside it, each on its own line.
 
 A new fork needs such a reason and its lines in `test/assistant/fork-lines.txt`, which `guide-renders-suite.ts` checks. The nine forks:
 
@@ -130,20 +132,20 @@ A dispatcher never reads the working-session guide, yet it reads the playbook, `
 
 ## Core and runbooks
 
-A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). No test bounds the renders for an unrecognized harness, which hold every harness block. An operator shell receives them, without an output cap, and so does a session whose environment carries the markers of several harnesses. The global assistant instructions that the entry guide appends fall outside the limits too: their author keeps them short.
+A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). No test bounds the renders for an unrecognized harness. An operator shell receives them, without an output cap, and so does a session whose environment carries the markers of several harnesses. The global assistant instructions that the entry guide appends fall outside the limits too: their author keeps them short.
 
-When a guide reaches its limit, the limit stays. Challenge every other part of the guide: it can often become sharper, and its instructions more precise.
+When a guide reaches its limit, the limit stays: sharpen the rest of the guide and its instructions.
 
-The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some sessions need it. The core resolves what a request needs, routes it and holds the go-ahead rule.
+The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some do. The core resolves what a request needs, routes it and holds the go-ahead rule.
 
-Step 4 of `working-session` alone names the runbook of a request. Its "Runbooks" section lists the others, each read at a moment of its own. `change` carries a request that changes code, its workflows included. `code`, the manual of running the agent, is read at session start. `change-wrap-up` holds the guidance of the completion turn.
+Step 4 of `working-session` alone names the runbook of a request. Its "Runbooks" section lists the others, `ticket-handover` included, each read at a moment of its own. `change` carries a request that changes code, its workflows included. `code`, the manual of running the agent, is read at session start. `change-wrap-up` holds the guidance of the completion turn.
 
 A cross-reference depends on where its target lives:
 
 | Target | Form |
 | --- | --- |
 | Another guide | Its command, `{{GUIDE}} <topic>` |
-| A core section, cited from a runbook or `code.md` | Its title, then "in your working-session guide" or "from your working-session guide". The core is already in the session, so the command is left out. |
+| A core section, cited from a runbook or `code.md` | Its title, then "in your working-session guide" or "from your working-session guide". No command: the core is already in the session. |
 | A section of another guide | Its title, then "in `{{GUIDE}} <topic>`" |
 | A section of the same guide | Its title alone |
 
@@ -151,4 +153,4 @@ A cross-reference depends on where its target lives:
 
 `{{CMD}} assistant context` prints the project's conventions, workspace guidance, assistant settings, tracker, dispatcher settings (for a dispatcher) and assistant instructions (`src/commands/assistant-context.ts`). The guides call it once per project and per session, from the session workplace or from PROJECT_PATH (Step 3 of the working session). They call it again from the settled workplace when it differs (Step 7 of `project-workspace-setup`). A `codingAgent` session started outside its task's project also reads the context of the repository where it started (Step 1 of the working session). Edits go to the file that `locations.assistantInstructionsFile` of `config --json` names. A render reads no project file, so no block depends on one.
 
-One session can carry several projects. A per-project setting therefore reaches the texts as a line of `assistant context`, which a guide cites by its label.
+One session can carry several projects, so a per-project setting reaches the texts as a line of `assistant context`, which a guide cites by its label.

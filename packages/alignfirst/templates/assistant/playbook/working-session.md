@@ -25,6 +25,12 @@ Step 4 names the runbook of a request. The others are read at a moment of their 
 - `{{GUIDE}} change-wrap-up` — the completion turn of a run that changed code: the manual test, the review of your own work, the commit and push cadence, versioning, the MR/PR. Read it before you report the change as finished, and when the user brings up acceptance testing.
 - `{{GUIDE}} workspace-cleanup` — every PR/MR you observe merged.
 - `{{GUIDE}} project-rules` — a rule the user asks to retain, or something you learned about the project worth writing down.
+{{#handover}}
+- `{{GUIDE}} ticket-handover` — the user asks, in so many words, to hand a ticket over to an assistant of its own.
+{{#autoHandover}}
+  Read it also when a change brings a second ticket to this session, even once the first one is finished: from then on, you hand tickets over by yourself.
+{{/autoHandover}}
+{{/handover}}
 
 ## Work on a request
 

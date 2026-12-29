@@ -147,6 +147,49 @@ describe("the topics of a dispatcher", () => {
   });
 });
 
+describe("the topic ticket-handover", () => {
+  const TOPIC = "ticket-handover";
+
+  it.each([
+    ["an interactive Claude Code session", CLAUDE],
+    ["a caller outside any harness", {}],
+  ])("is served to %s", async (_name, env) => {
+    const fixture = makeFixture();
+    writeConfig(fixture.home, CODING_AGENT_CONFIG);
+    const result = await runGuide(fixture, [TOPIC], { env });
+    expect(result.code, result.stderr).toBe(0);
+  });
+
+  it.each([
+    ["an interactive Codex session", [], { ALIGNFIRST_ASSISTANT_HARNESS: "codex" }],
+    ["a non-interactive assistant", [], { ...CLAUDE, ...NON_INTERACTIVE }],
+    ["an OpenClaw session", ["--channel", "app"], { ALIGNFIRST_ASSISTANT_HARNESS: "openclaw" }],
+  ])("is an unknown topic for %s", async (_name, channel, env) => {
+    const fixture = makeFixture();
+    writeConfig(fixture.home, { project: { root: "~/projects" } });
+    const result = await runGuide(fixture, [...channel, TOPIC], { env });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(`unknown guide topic "${TOPIC}"`);
+    expect(result.stderr).not.toMatch(new RegExp(`Topics: .*${TOPIC}`));
+  });
+
+  // A guide that ignored the setting would have the session hand tickets over unasked.
+  it("renders without the autoHandover text under the setting manual", async () => {
+    const fixture = makeFixture();
+    writeSettings(fixture.home, { ticketHandover: "manual" });
+    const result = await runGuide(fixture, [TOPIC], { env: CLAUDE });
+    expect(result.code, result.stderr).toBe(0);
+    const render = (autoHandover: boolean) =>
+      renderGuideTemplate(
+        `playbook/${TOPIC}.md`,
+        { platform: "codingAgent", harness: "claude", autoHandover },
+        "alignfirst",
+      );
+    expect(result.stdout).toBe(`${render(false)}\n`);
+    expect(render(true)).not.toBe(render(false));
+  });
+});
+
 describe("the entry topics", () => {
   // A dispatcher reads the playbook and its guide in two calls: together, they outgrow one output.
   it.each<[string, string, NodeJS.ProcessEnv, SessionFacts]>([
@@ -158,7 +201,12 @@ describe("the entry topics", () => {
     writeConfig(fixture.home, CODING_AGENT_CONFIG);
     const result = await runGuide(fixture, [topic], { env: { ...CLAUDE, ...env } });
     expect(result.code, result.stderr).toBe(0);
-    const active: ActiveBlocks = { platform: "codingAgent", harness: "claude", ...facts };
+    const active: ActiveBlocks = {
+      platform: "codingAgent",
+      harness: "claude",
+      autoHandover: true,
+      ...facts,
+    };
     const playbook = renderGuideTemplate("playbook/playbook.md", active, "alignfirst");
     const guide = renderGuideTemplate(`playbook/${topic}.md`, active, "alignfirst");
     expect(result.stdout).toBe(place === "alone" ? `${guide}\n` : `${playbook}\n\n${guide}\n`);
@@ -424,6 +472,28 @@ describe("renderBlocks", () => {
     expect(render({ platform: "codingAgent" })).toBe("");
     expect(render({ platform: "codingAgent", awareness: true })).toBe("Check.\nNested check.");
     expect(render({ platform: "openclaw", surface: "app", awareness: true })).toBe("Check.");
+  });
+
+  it("keeps the handover block for a session that may hand over, and autoHandover on its fact", () => {
+    const text = [
+      "{{#handover}}",
+      "Handover.",
+      "{{#autoHandover}}",
+      "By itself.",
+      "{{/autoHandover}}",
+      "{{/handover}}",
+    ].join("\n");
+    const render = (active: ActiveBlocks) => renderBlocks(text, active, "t.md");
+    const claude: ActiveBlocks = { platform: "codingAgent", harness: "claude" };
+    expect(render(claude)).toBe("Handover.");
+    expect(render({ ...claude, autoHandover: true })).toBe("Handover.\nBy itself.");
+    expect(render({ platform: "codingAgent", autoHandover: true })).toBe("Handover.\nBy itself.");
+    const refused: ActiveBlocks[] = [
+      { platform: "codingAgent", harness: "codex" },
+      { ...claude, nonInteractive: true },
+      { platform: "openclaw", surface: "app" },
+    ];
+    for (const active of refused) expect(render({ ...active, autoHandover: true })).toBe("");
   });
 
   it("keeps exactly one of interactive and nonInteractive, anywhere", () => {

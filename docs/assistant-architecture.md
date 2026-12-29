@@ -35,6 +35,7 @@ The code, the help, the guides and the docs give each notion one name.
 | user | The person or the team that decides on the work of an assistant. |
 | interactive | Said of an assistant the user talks to in its conversation. |
 | non-interactive | Said of an assistant started by `alignfirst assistant new` or by the supervisor: nobody answers during its run. |
+| handover | An interactive session hands a ticket over to an assistant that it starts for the ticket. |
 | question channel | How a dispatcher asks the user. A non-interactive assistant has none: it leaves its questions in its report. |
 | owner | The caller of the CLI that a run or a watch belongs to. |
 | address | The caller identity of a session, as the target of a message. |
@@ -43,7 +44,7 @@ The code, the help, the guides and the docs give each notion one name.
 | awareness | The regular check of an assistant: the quota warnings, then its messages. Also the setting that enables it. |
 | entry guide | The page `alignfirst assistant guide` prints without a topic. |
 
-The relation to a dispatcher is said with a verb or a possessive, as in "the assistants it started".
+The relation to a dispatcher or an interactive session takes a verb or a possessive, as in "the assistant it started for the ticket". "The ticket's assistant" would name two sessions in turn: the interactive session is itself the assistant on the ticket during its spec.
 
 ## Source Structure
 
@@ -86,6 +87,8 @@ The assistant commands call the rest of the package in-process: the configuratio
 | Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `playbook` and `dispatcher` topics, and picks them as the entry topics. |
 | Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `playbook` and `dispatcher` topics. |
 | `awareness` | The setting `awareness` of the machine settings. |
+| `handover` | An interactive session under `codingAgent`, outside the `codex` harness. It also serves the `ticket-handover` topic. |
+| `autoHandover` | The value `"auto"` of the setting `ticketHandover`. |
 
 `resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). The CLI keeps no record of a session's role: [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.
 

@@ -21,6 +21,7 @@ import {
   type Check,
   integerBetween,
   isPlainObject,
+  literal,
   matching,
   nonblankString,
   nonEmptyString,
@@ -46,6 +47,7 @@ const ROOT_KEYS = [
   "preferInstalled",
   "manageSkills",
   "awareness",
+  "ticketHandover",
   "code",
   "devServer",
   "project",
@@ -82,6 +84,8 @@ export interface Settings extends LoadedSettings {
   manageSkills?: boolean;
   /** The regular check of assistants and agents; absent means `false`. */
   awareness?: boolean;
+  /** Whether an interactive session hands tickets over by itself; absent means `"auto"`. */
+  ticketHandover?: TicketHandover;
   /** Present when the file holds the section as an object. */
   code?: CodeSettings;
   devServer?: DevServerSettings;
@@ -89,6 +93,8 @@ export interface Settings extends LoadedSettings {
   sync?: SyncSettings;
   watch?: WatchSettings;
 }
+
+export type TicketHandover = "auto" | "manual";
 
 export interface DevServerSettings {
   defaultMaxDurationMinutes?: number;
@@ -161,6 +167,13 @@ export function settingsOf(ctx: SettingsContext): Settings {
  */
 export function awarenessOf(ctx: SettingsContext): boolean {
   return settingsOf(ctx).awareness === true;
+}
+
+/** The setting `ticketHandover`. An invalid value, of which the load has warned, counts as `"manual"`. */
+export function ticketHandoverOf(ctx: SettingsContext): TicketHandover {
+  const settings = settingsOf(ctx);
+  if (settings.ignored.some(({ property }) => property === "ticketHandover")) return "manual";
+  return settings.ticketHandover ?? "auto";
 }
 
 /** The `code` and `project` settings of the assistant commands; warns when they come from the old file. */
@@ -342,6 +355,12 @@ function loadSettings(ctx: SettingsContext): Settings {
   const preferInstalled = readValue(load, "preferInstalled", boolean, raw.preferInstalled);
   const manageSkills = readValue(load, "manageSkills", boolean, raw.manageSkills);
   const awareness = readValue(load, "awareness", boolean, raw.awareness);
+  const ticketHandover = readValue(
+    load,
+    "ticketHandover",
+    literal("auto", "manual"),
+    raw.ticketHandover,
+  );
   const code = readCode(load, raw.code);
   const devServer = readSection(load, "devServer", DEV_SERVER_KEYS, raw.devServer);
   const project = readSection(load, "project", PROJECT_KEYS, raw.project);
@@ -355,6 +374,7 @@ function loadSettings(ctx: SettingsContext): Settings {
     ...(preferInstalled === undefined ? {} : { preferInstalled }),
     ...(manageSkills === undefined ? {} : { manageSkills }),
     ...(awareness === undefined ? {} : { awareness }),
+    ...(ticketHandover === undefined ? {} : { ticketHandover }),
     ...(code === undefined ? {} : { code }),
     ...(devServer === undefined ? {} : { devServer: readDevServer(load, devServer) }),
     ...(project === undefined ? {} : { project: root === undefined ? {} : { root } }),

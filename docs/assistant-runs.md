@@ -45,6 +45,8 @@ The CLI knows the role of a non-interactive run from its environment. It keeps n
 | Delegated coding agent | Refused | Refused | Refused | `ALIGNFIRST_DELEGATED_AGENT=1` |
 | OpenClaw session | Refused | `run` refused | Served | The `openclaw` harness |
 
+An interactive coding-agent session hands tickets over: it starts an assistant for a ticket. Each run lives in the background of the session that launched it, and its end wakes that session. The guides leave an interactive Codex session out, which the end of a background command does not wake: see [Live Evidence](#live-evidence).
+
 Every caller may run the `message` commands. `message check` is refused to a dispatcher session, and `assistant awareness` to a delegated agent: [How Each Session Reads Its Messages](assistant-messages.md#how-each-session-reads-its-messages) gives the reason.
 
 `main` applies the guards of `src/delegated-agent.ts` before it parses the arguments. A help request passes all of them but `assertNotDelegatedAgent`. The guides each caller gets are in ["Entry guide, playbook, entry topics"](assistant-templates.md#entry-guide-playbook-entry-topics).
@@ -70,5 +72,7 @@ Every caller may run the `message` commands. `message check` is refused to a dis
 | `pi` 1.11.0 | 2026-12-26 | `question` | The ten checks passed after 1m4s: two assistants ended waiting for an answer, and the second, resumed with the answer, ended done. |
 
 The script runs left no watch and no activity record behind.
+
+A check of 2026-12-28, with `codex-cli` 0.180.0, covers an interactive Codex session. It kept a background command alive after its turn. The end of the command woke the idle session only when the launch line ended with `codex queue`.
 
 The `question` run covers two questions: a missing ticket ID, and one that the project's instructions require. No live run covers an assistant on Grok Build, an `agy` assistant in its sandboxed mode, an `agy` resume, or an assistant that relays a product question of its agent. [Dispatcher Supervisor](dispatcher-supervisor.md#live-evidence) holds the runs of a dispatcher.
