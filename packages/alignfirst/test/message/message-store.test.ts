@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   cancelMessage,
   closeDiscussion,
+  countReceivableMessages,
   discussionClosure,
   insertMessage,
   listMessages,
-  listReceivableMessages,
   type MessageRow,
   messageState,
   type NewMessage,
@@ -173,9 +173,9 @@ describe("the unread messages", () => {
     expect(received).toEqual([kept]);
   });
 
-  // A dispatcher resumes an assistant for these messages: one that no check prints would cost a run
-  // that finds nothing.
-  it("are listed as the next check would print them", () => {
+  // A dispatcher resumes an assistant for this count: a message that no check prints would cost a
+  // run that finds nothing.
+  it("are counted as the next check would print them", () => {
     send();
     receive(TARGET, startPlus(0));
     send();
@@ -184,8 +184,7 @@ describe("the unread messages", () => {
     send({ expiresAt: startPlus(MINUTE) });
     send({ target: SENDER });
     const waiting = send({ expiresAt: startPlus(MINUTE + 1000) }).id;
-    const listed = listReceivableMessages(database, TARGET, startPlus(MINUTE));
-    expect(listed.map(({ id }) => id)).toEqual([waiting]);
+    expect(countReceivableMessages(database, TARGET, startPlus(MINUTE))).toBe(1);
     expect(receive(TARGET, startPlus(MINUTE))).toEqual([waiting]);
   });
 });

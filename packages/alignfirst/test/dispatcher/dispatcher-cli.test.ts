@@ -198,12 +198,9 @@ describe("dispatcher", () => {
     expect(text.stdout).toContain(`7: run ${last} (queued ${queuedAt})`);
   });
 
-  // The dispatcher resumes an assistant for a message that reached it after its last check. An
-  // oldest message sent before the run was queued tells it that the run did not read its inbox.
-  it("counts and dates the messages that the assistant of an ended run left unread", async () => {
+  // The dispatcher resumes an assistant for a message that reached it after its last check.
+  it("counts the messages that the assistant of an ended run left unread", async () => {
     const now = new Date();
-    const sentAt = (secondsAgo: number) => new Date(now.getTime() - secondsAgo * 1000);
-    const later = new Date(now.getTime() + 60_000);
     await useStore((database) => {
       const dispatcherSessionId = openSession(database, dispatcherId, undefined);
       const ended = queueRun(database, { dispatcherSessionId, ticket: "7", prompt: "go" });
@@ -214,10 +211,9 @@ describe("dispatcher", () => {
         event: "Assistant run on ticket 7 ended.",
       });
       queueRun(database, { dispatcherSessionId, ticket: "8", prompt: "go" });
-      for (const [createdAt, expiresAt] of [
-        [sentAt(300), sentAt(60)],
-        [sentAt(200), later],
-        [sentAt(100), later],
+      for (const expiresAt of [
+        new Date(now.getTime() + 60_000),
+        new Date(now.getTime() - 60_000),
       ]) {
         insertMessage(
           database,
@@ -228,20 +224,17 @@ describe("dispatcher", () => {
             expiresAt,
             link: undefined,
           },
-          createdAt,
+          now,
         );
       }
     });
-    const oldest = `${sentAt(200).toISOString().slice(0, 19)}.000Z`;
     expect((await readStatus()).tickets).toMatchObject([
-      { ticket: "7", assistantId: "1a2b3c4d", unreadMessages: 2, oldestUnreadMessageAt: oldest },
-      { ticket: "8", assistantId: null, unreadMessages: null, oldestUnreadMessageAt: null },
+      { ticket: "7", assistantId: "1a2b3c4d", unreadMessages: 1 },
+      { ticket: "8", assistantId: null, unreadMessages: null },
     ]);
     const lines = (await run(["dispatcher", "status"])).stdout.split("\n");
-    const line = lines.find((text) => text.startsWith("  7: "));
-    expect(line).toMatch(/\b2 unread messages\b/);
-    expect(line).toContain(oldest);
-    expect(lines.find((text) => text.startsWith("  8: "))).not.toContain("unread");
+    expect(lines.find((line) => line.startsWith("  7: "))).toMatch(/\b1 unread message$/);
+    expect(lines.find((line) => line.startsWith("  8: "))).not.toContain("unread");
   });
 
   // A fresh session reads its request there, and nowhere else.

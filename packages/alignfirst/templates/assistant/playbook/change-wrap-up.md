@@ -72,7 +72,7 @@ Before creating it:
 3. With access to the tracker, read the ticket again: its description, and each comment you have not read. Act on what each one calls for. When that changes the branch, go back to 1.
 {{/undispatched}}
 {{#dispatched}}
-3. Run `{{CMD}} assistant awareness`. With access to the tracker, read the description of the ticket again. Act on what each message and the description call for. When that changes the branch, go back to 1.
+3. Run `{{CMD}} assistant awareness`, and read the description of the ticket again. Act on what each message and the description call for. When that changes the branch, go back to 1.
 {{/dispatched}}
 
 After creating the MR/PR (via `{{CMD}} code`):

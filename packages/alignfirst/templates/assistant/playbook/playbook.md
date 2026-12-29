@@ -102,7 +102,7 @@ Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code 
 - **The 👀 reaction.** Add 👀 to each comment or review that you will act on. It is a signal for the user: no decision reads it.
 {{/undispatched}}
 {{#dispatched}}
-- **The 👀 reaction.** The dispatcher that started you adds 👀 to each comment and each review of the user. Add none.
+- **The 👀 reaction.** Your dispatcher adds it. Add none.
 {{/dispatched}}
 
 ## Feedback
@@ -120,10 +120,6 @@ Your session has no address: it sends messages and receives none.
 
 Run `{{CMD}} assistant awareness` at the start of each turn, a wake included, and before each protocol run. It prints the account limits used at 60% or more, then your new messages.
 {{/awareness}}
-{{#dispatched}}
-
-A dispatcher started you. It follows the comments of your ticket, and sends you each new one as a message. From your first `Outcome: done`, it does the same for the comments and the reviews of your PR/MR.
-{{/dispatched}}
 
 ## Who "the user" is depends on where the instruction lives
 

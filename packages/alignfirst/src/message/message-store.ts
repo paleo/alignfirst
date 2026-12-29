@@ -218,9 +218,9 @@ function markReceived(
   now: Date,
 ): InboxMessage[] {
   const at = formatStoreTimestamp(now);
-  const received = listReceivableMessages(database, address, now).map((message) =>
-    withDiscussion(database, message),
-  );
+  const received = database
+    .all(`SELECT ${MESSAGE_COLUMNS} FROM message WHERE ${RECEIVABLE} ORDER BY id`, address, at)
+    .map((row) => withDiscussion(database, toMessageRow(row)));
   database.run(
     `UPDATE message SET ${mark} = ?, receipt_id = (SELECT MAX(id) FROM message) WHERE ${RECEIVABLE}`,
     at,
@@ -228,21 +228,6 @@ function markReceived(
     at,
   );
   return received;
-}
-
-/** The messages that a check of `address` would print now, oldest first. */
-export function listReceivableMessages(
-  database: SqliteDatabase,
-  address: string,
-  now: Date,
-): MessageRow[] {
-  return database
-    .all(
-      `SELECT ${MESSAGE_COLUMNS} FROM message WHERE ${RECEIVABLE} ORDER BY id`,
-      address,
-      formatStoreTimestamp(now),
-    )
-    .map(toMessageRow);
 }
 
 function withDiscussion(database: SqliteDatabase, message: MessageRow): InboxMessage {
@@ -263,6 +248,20 @@ export function markUnread(database: SqliteDatabase, messages: InboxMessage[]): 
 export function countWaitingMessages(database: SqliteDatabase, address: string): number {
   const row = database.get(`SELECT COUNT(*) AS waiting FROM message WHERE ${WAITING}`, address);
   return row === undefined ? 0 : messageColumn.integer(row, "waiting");
+}
+
+/** The number of messages that a check of `address` would print now. */
+export function countReceivableMessages(
+  database: SqliteDatabase,
+  address: string,
+  now: Date,
+): number {
+  const row = database.get(
+    `SELECT COUNT(*) AS receivable FROM message WHERE ${RECEIVABLE}`,
+    address,
+    formatStoreTimestamp(now),
+  );
+  return row === undefined ? 0 : messageColumn.integer(row, "receivable");
 }
 
 /** The messages that wait for the dispatcher of `address`, oldest first. */
