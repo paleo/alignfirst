@@ -72,7 +72,7 @@ function assertWillBeRead(
   { address }: MessageTarget,
 ): void {
   if (option.kind === "reply" || option.kind === "discussion") return;
-  if (readsWhateverSetting(ctx.home, database, address) || awarenessOf(ctx)) return;
+  if (awarenessOf(ctx) || readsWhateverSetting(ctx.home, database, address)) return;
   throw new CliError(
     `Error: nobody would read this message: ${address} checks its messages only when ` +
       "`awareness` is true in ~/.alignfirst/settings.json.",
