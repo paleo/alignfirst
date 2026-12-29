@@ -63,6 +63,15 @@ describe("a source build on the store of the account home", () => {
     expectRefusedUpgrade(listFeedback({ HOME: join(base, "other"), ALIGNFIRST_HOME: link }));
   });
 
+  it("recognizes it behind a link whose target holds a `..` after another link", () => {
+    createFormerStore();
+    mkdirSync(join(accountHome, "sub"));
+    symlinkSync(join(accountHome, "sub"), join(base, "hop"));
+    const link = join(base, "link");
+    symlinkSync("hop/../.alignfirst", link);
+    expectRefusedUpgrade(listFeedback({ HOME: join(base, "other"), ALIGNFIRST_HOME: link }));
+  });
+
   it("creates the store of another AlignFirst home", () => {
     const other = join(base, "other");
     const result = listFeedback({ ALIGNFIRST_HOME: other });

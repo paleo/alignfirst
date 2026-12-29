@@ -1,5 +1,4 @@
 // The store of the AlignFirst home: one SQLite file for every `alignfirst` process that uses it.
-import { canonicalPath } from "@alignfirst/workspace/git";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -9,6 +8,7 @@ import {
   type AlignfirstHome,
 } from "../alignfirst-home.js";
 import { errorMessage } from "../errors.js";
+import { systemRealPath } from "../system-real-path.js";
 import { isSqliteError, openSqlite, type SqliteDatabase } from "./sqlite.js";
 
 // Step `n` brings `user_version` from `n` to `n + 1`. No table or column name is a keyword of
@@ -190,7 +190,7 @@ function isSourceBuild(): boolean {
 function isAccountStore(path: string): boolean {
   const accountHome = accountAlignfirstHome();
   return (
-    accountHome !== undefined && canonicalPath(path) === canonicalPath(storeFileIn(accountHome))
+    accountHome !== undefined && systemRealPath(path) === systemRealPath(storeFileIn(accountHome))
   );
 }
 

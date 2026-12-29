@@ -32,7 +32,7 @@ The install store is in `~/.alignfirst/install/`, whatever the variable. Each Al
 
 - The value is an absolute path. The CLI expands no `~`, and any other value fails every command.
 - An empty value counts as unset. So does a value that names the default home, also through a link.
-- The AlignFirst home is the real path of the value, with its links followed.
+- The AlignFirst home is the real path of the value, as the operating system resolves it: a `..` after a link starts from the target of the link (`src/system-real-path.ts`).
 
 A release before 0.38 ignores the variable, and would use the default home. The [release resolution](cli-installation.md#release-resolution) therefore hands no call under the variable over to such a release. A pin-exempt call goes on in the running release, and any other call fails.
 
