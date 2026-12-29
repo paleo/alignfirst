@@ -20,13 +20,13 @@ The project pin takes precedence over the global pin.
 
 ## Global pin
 
-It pins `alignfirst` on the machine. Set the root key `cliVersion` in `{{ALIGNFIRST_HOME}}/settings.json`:
+It pins `alignfirst` on the machine, for the AlignFirst home whose settings hold it. Set the root key `cliVersion` in `{{ALIGNFIRST_HOME}}/settings.json`:
 
 ```json
 { "cliVersion": "<version>" }
 ```
 
-A global pin suspends the background update. `{{CMD}} setup guide settings` describes the other keys of the file.
+A global pin suspends the background update of its AlignFirst home. Another home can still update the CLI: the pinned release stays in the store, and the shared skills stay as they are. `{{CMD}} setup guide settings` describes the other keys of the file.
 
 ## Prepare a release
 

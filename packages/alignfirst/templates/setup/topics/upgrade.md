@@ -57,7 +57,7 @@ A user who keeps the runner, such as on native Windows, installs the `npx` varia
 
 ## Keep the Service AlignFirst Home Writable
 
-On an OpenClaw host, the entire service `{{ALIGNFIRST_HOME}}/` tree must stay service-owned and writable: the directory itself, the settings, companions and future descendants. Remove legacy immutable and append-only flags through the "Writable AlignFirst home" section of the admin repository's generated `docs/installations/06-security-hardening.md`. Update the maintenance controls before migrating; older wrappers can restore the retired locks. Every historical migration below preserves this writable state. Protections outside this tree remain unchanged, including Pi's existing writable authentication exception.
+On an OpenClaw host, the entire service `~/.alignfirst/` tree must stay service-owned and writable: the directory itself, the settings, companions and future descendants. Remove legacy immutable and append-only flags through the "Writable AlignFirst home" section of the admin repository's generated `docs/installations/06-security-hardening.md`. Update the maintenance controls before migrating; older wrappers can restore the retired locks. Every historical migration below preserves this writable state. Protections outside this tree remain unchanged, including Pi's existing writable authentication exception.
 
 ## Replace AlignDev with AlignFirst Assistant
 
@@ -83,7 +83,7 @@ Current CLIs read their home files from `{{ALIGNFIRST_HOME}}/` and the companion
 3. Move `companions.json`, from `~/.config/alignfirst/` or `{{ALIGNFIRST_HOME}}/`, to `{{ALIGNFIRST_HOME}}/companions/registry.json`. Remove `root` from it; the registry no longer accepts it.
 4. Remove `~/.config/alignfirst/`, then run `{{CMD}} doctor` in a project that has a companion.
 
-On an OpenClaw host, first apply "Keep the Service AlignFirst Home Writable". The operator moves the files, preserves service ownership and writability throughout `{{ALIGNFIRST_HOME}}/`, removes `infra/openclaw/companions.json` from the admin repository, and re-seeds. Do not restore the old locks.
+On an OpenClaw host, first apply "Keep the Service AlignFirst Home Writable". The operator moves the files, preserves service ownership and writability throughout the service `~/.alignfirst/`, removes `infra/openclaw/companions.json` from the admin repository, and re-seeds. Do not restore the old locks.
 
 ## Rename the AlignDev Settings
 
@@ -97,14 +97,14 @@ On an OpenClaw host, the operator migrates during `update-assistant.md`, in this
 1. In the admin repository, rename `infra/openclaw/aligndev.config.json` to `infra/openclaw/alignfirst.settings.json` and convert its content, and bring `seed.sh`, the inventory and policy helpers, the maintenance and backup scripts and the runbooks to the current template. Commit, pull on the host, and reinstall the maintenance controls as `update-assistant.md` describes.
 2. Apply "Keep the Service AlignFirst Home Writable", including the old settings file.
 3. Install a current `alignfirst` through the npm packages section of `update-assistant.md`.
-4. Remove the old file and re-seed in one `config` window. The seed installs `{{ALIGNFIRST_HOME}}/settings.json` from the admin repository and validates it:
+4. Remove the old file and re-seed in one `config` window. The seed installs the service `~/.alignfirst/settings.json` from the admin repository and validates it:
 
    ```sh
    sudo /usr/local/sbin/alignfirst-assistant-maintenance config -- \
-     bash -c 'rm {{ALIGNFIRST_HOME}}/aligndev.config.json && ~/seed/seed.sh'
+     bash -c 'rm ~/.alignfirst/aligndev.config.json && ~/seed/seed.sh'
    ```
 
-5. Verify service ownership, writability and the absence of immutable or append-only flags throughout `{{ALIGNFIRST_HOME}}/`, with the checks of the "Writable AlignFirst home" section in the generated `docs/installations/06-security-hardening.md`. Maintenance must leave this tree writable.
+5. Verify service ownership, writability and the absence of immutable or append-only flags throughout the service `~/.alignfirst/`, with the checks of the "Writable AlignFirst home" section in the generated `docs/installations/06-security-hardening.md`. Maintenance must leave this tree writable.
 
 ## Convert AlignDev Launch Settings
 

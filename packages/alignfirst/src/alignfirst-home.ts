@@ -1,6 +1,6 @@
 import { canonicalPath } from "@alignfirst/workspace/git";
 import { userInfo } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import { CliError } from "./cli-error.js";
 
@@ -23,8 +23,9 @@ export function resolveAlignfirstHome(env: NodeJS.ProcessEnv, home: string): Ali
   if (value === undefined || value === "") return byDefault;
   if (!isAbsolute(value))
     throw new CliError(`Error: ${ALIGNFIRST_HOME_VARIABLE} must be an absolute path.`);
-  if (canonicalPath(value) === canonicalPath(byDefault.path)) return byDefault;
-  return { path: resolve(value), fromVariable: true };
+  // The path in use is the compared one: `resolve` would drop a `..` without following the link before it.
+  const path = canonicalPath(value);
+  return path === canonicalPath(byDefault.path) ? byDefault : { path, fromVariable: true };
 }
 
 /** Names the AlignFirst home in a help text, a guide or a message. */

@@ -63,13 +63,13 @@ A mutation runs under the store lock. AlignFirst records nothing: the disk is th
 
 ### Release
 
-The skills follow the release of a global `alignfirst` call: the machine pin `cliVersion`, else the default release. A project pin never applies. Another running release leaves the skills alone (`otherReleaseReason` in `management.ts`): `skills install` fails, while `skills update` and `install --with-command-skills` skip. This guards against an older `update` child that runs after a newer release became the default. It also guards against an `install` that keeps a newer default release.
+The skills follow the release of a global `alignfirst` call: the machine pin `cliVersion`, else the default release. The pins of [every AlignFirst home](alignfirst-home.md#two-scopes) count, so two different pins freeze the skills. A project pin never applies. Another running release leaves the skills alone (`otherReleaseReason` in `management.ts`): `skills install` fails, while `skills update` and `install --with-command-skills` skip. This guards against an older `update` child that runs after a newer release became the default. It also guards against an `install` that keeps a newer default release.
 
 ### Locations
 
 A skill is installed when its canonical folder `~/.agents/skills/<name>/` holds a `SKILL.md`. AlignFirst owns that folder: a write replaces it whole when it differs from the shipped text.
 
-Codex, Pi, Grok Build, and the Antigravity App and CLI read `~/.agents/skills/` without links. Grok Build also reads `~/.claude/skills/`, and deduplicates by name. Each Claude directory (`resolveClaudeDirectories` in `locations.ts`) gets a relative symlink `<dir>/skills/<name>` to the canonical folder. Linking replaces anything else at the link path, such as a copy that `npx skills` made in copy mode.
+Codex, Pi, Grok Build, and the Antigravity App and CLI read `~/.agents/skills/` without links. Grok Build also reads `~/.claude/skills/`, and deduplicates by name. Each Claude directory (`resolveClaudeDirectories` in `locations.ts`, with the profiles of all AlignFirst homes) gets a relative symlink `<dir>/skills/<name>` to the canonical folder. Linking replaces anything else at the link path, such as a copy that `npx skills` made in copy mode.
 
 The standalone Antigravity IDE reads `~/.gemini/config/skills/`. The CLI writes nothing there. Removal deletes only the links that `npx skills` left there to the canonical folders.
 
@@ -79,11 +79,11 @@ The standalone Antigravity IDE reads `~/.gemini/config/skills/`. The CLI writes 
 
 | State | Condition | Effect |
 | --- | --- | --- |
-| `disabled` | `manageSkills` is `false` in the `settings.json` of the [AlignFirst home](alignfirst-home.md) | `skills install` and `skills remove` fail; the other flows skip the skills |
+| `disabled` | `manageSkills` is `false` in the `settings.json` of an [AlignFirst home](alignfirst-home.md#two-scopes) of the account | `skills install` and `skills remove` fail; the other flows skip the skills |
 | `conflict` | The `npx skills` lock holds an entry of a managed or retired skill | `skills install` and `skills remove` fail; the other flows leave the skills untouched |
 | `managed` | Otherwise | Every flow applies |
 
-An invalid `manageSkills`, or an unreadable or malformed lock, never counts as `managed`: the `skills` commands fail, the lifecycle steps skip, and `doctor` warns. Only a missing lock counts as absent.
+An invalid `manageSkills`, or an unreadable or malformed lock, never counts as `managed`, in any AlignFirst home: the `skills` commands fail, the lifecycle steps skip, and `doctor` warns. Only a missing lock counts as absent.
 
 In the `managed` state, while no command skill is installed, `skills update` and `doctor` warn with the command to install them. A plain `install` gives it as a next step. This catches a CLI installed without `--with-command-skills`. Once one of the nine is installed, `doctor` reports each missing command skill (`missingCommandSkills` in `skills.ts`).
 

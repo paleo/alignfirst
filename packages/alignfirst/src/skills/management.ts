@@ -2,8 +2,9 @@ import { createCommand, renderCommand } from "@alignfirst/docmap/invocation";
 
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { accountHomes, accountPins } from "../install/account-homes.js";
 import { readDefaultVersion, readInstall, storeOf } from "../install/store.js";
-import { invalidSettingsFile, settingsFilePath, settingsOf } from "../settings.js";
+import { invalidSettingsFile, peekManageSkills, settingsFilePath } from "../settings.js";
 import {
   callerInvocation,
   COMMAND_SKILLS,
@@ -22,29 +23,39 @@ export type SkillsManagement =
 export type UnmanagedState = Exclude<SkillsManagement, { state: "managed" }>;
 
 /**
- * Fails on an invalid `manageSkills`: it never counts as `true`. The settings load has already
- * printed its diagnostic.
+ * The account has one set of skills: `manageSkills: false` in any of its AlignFirst homes holds.
+ * Fails on an invalid value, which never counts as `true`.
  */
 export function skillsManagementOf(ctx: CommandContext): SkillsManagement {
-  const settings = settingsOf(ctx);
-  if (settings.ignored.some(({ property }) => property === "manageSkills"))
-    throw new CliError("Error: manageSkills is invalid, so AlignFirst leaves the skills alone.");
-  if (settings.manageSkills === false) return { state: "disabled", settingsPath: settings.path };
+  const settings = accountHomes(ctx).map((alignfirstHome) => ({
+    path: settingsFilePath(alignfirstHome),
+    manageSkills: peekManageSkills(alignfirstHome),
+  }));
+  const disabling = settings.find(({ manageSkills }) => manageSkills === false);
+  if (disabling !== undefined) return { state: "disabled", settingsPath: disabling.path };
   const lock = readNpxSkillsLock(ctx);
-  return lock.managedEntries.length > 0 ? { state: "conflict", lock } : { state: "managed" };
+  if (lock.managedEntries.length > 0) return { state: "conflict", lock };
+  const unknown = settings.find(({ manageSkills }) => manageSkills === undefined);
+  if (unknown === undefined) return { state: "managed" };
+  throw new CliError(
+    `Error: manageSkills is invalid or unreadable in ${unknown.path}, so AlignFirst leaves the ` +
+      "skills alone.",
+  );
 }
 
 /**
- * The skills follow the release of a global `alignfirst` call: `cliVersion`, else the default
+ * The skills follow the `cliVersion` of the AlignFirst homes of the account, else the default
  * release. Returns why the running release must not write them.
  */
 export function otherReleaseReason(ctx: CommandContext): string | undefined {
-  const pin = settingsOf(ctx).cliVersion;
-  const selected = pin ?? readDefaultVersion(storeOf(ctx.home));
+  const pins = accountPins(ctx);
+  const other = pins.find(({ version }) => version !== ctx.version);
+  if (other !== undefined)
+    return `cliVersion ${other.version} in ${other.path} selects another release than ${ctx.version}`;
+  if (pins.length > 0) return;
+  const selected = readDefaultVersion(storeOf(ctx.home));
   if (selected === undefined || selected === ctx.version) return;
-  return pin === undefined
-    ? `the default release is ${selected}, not ${ctx.version}`
-    : `cliVersion ${pin} selects another release than ${ctx.version}`;
+  return `the default release is ${selected}, not ${ctx.version}`;
 }
 
 /** Why AlignFirst leaves the skills alone. */

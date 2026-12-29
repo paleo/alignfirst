@@ -18,6 +18,16 @@ These follow the variable:
 
 These stay per OS account: the installed releases, the launcher, the `PATH` entry, the shell profile and the managed skills. Each AlignFirst home pins its own release through the `cliVersion` of its settings, inside the one store of releases.
 
+The releases and the skills are shared, so the settings of every AlignFirst home count, whichever one a command runs under:
+
+- `update` keeps each release that a `cliVersion` pins.
+- `manageSkills: false` in one home leaves the skills alone for all.
+- The skills follow the `cliVersion` of the homes, else the default release. Under two different pins, they stay as they are.
+- The skills are linked into the Claude directories of the profiles of all homes.
+- `uninstall` removes the CLI and the managed skills for all homes.
+
+AlignFirst knows another home from the first call of the installed CLI under it, until its directory is deleted.
+
 Several AlignFirst homes make separate instances, for separate contexts of one person, such as two organizations. A repository belongs to one instance: the instances do not coordinate, so two of them could run two dispatchers on it. People who share a machine use separate OS accounts, because one account shares its logins and files.
 
 ## Root keys
@@ -25,7 +35,7 @@ Several AlignFirst homes make separate instances, for separate contexts of one p
 - `cliVersion` — the exact `alignfirst` version required on the machine; see `{{CMD}} setup guide pin`.
 - `autoUpdate` — `true` lets the installed CLI update itself in the background; see `{{CMD}} setup guide install`.
 - `preferInstalled` — `true` sends a package-runner call to the installed CLI; see `{{CMD}} setup guide install`.
-- `manageSkills` — `false` hands the global skills to another tool, such as `npx skills`; absence means `true`. No command writes it. See `{{CMD}} setup guide skills`.
+- `manageSkills` — `false` hands the global skills to another tool, such as `npx skills`; absence means `true`. It holds for the whole OS account. No command writes it. See `{{CMD}} setup guide skills`.
 - `code` — the profiles of the assistant; see "The `code` section" below.
 - `awareness` — `true` enables the regular check of quotas and messages. The guides then tell an assistant to run `{{CMD}} assistant awareness`, each run of a coding agent is told to run `{{CMD}} message check`, and `{{CMD}} message send` accepts every target. Default false. A non-interactive assistant other than a dispatcher, and the coding agents it launches, check whatever the value. Under `false`, `{{CMD}} message send` accepts only them, a dispatcher, a reply and a message of a discussion. The global assistant instructions say what to do with a quota warning; see `{{CMD}} setup guide coding-agent-assistant`.
 - `ticketHandover` — when an interactive session hands a ticket over. Each handover starts an assistant for the ticket, with a context of its own. `"auto"`, the default: on the user's request, and by itself from its second ticket. `"manual"`: on the user's request only. A Codex session hands none over.

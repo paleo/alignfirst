@@ -40,6 +40,8 @@ export interface Store {
   updateLog: string;
   /** Held while a call claims the background update. */
   updateClaim: string;
+  /** The AlignFirst homes other than the default one that use the store. */
+  alignfirstHomes: string;
   /** The store lock, outside the store: it survives the removal of the store. */
   lock: string;
 }
@@ -77,6 +79,7 @@ export function storeOf(home: string): Store {
     lastUpdateCheck: join(root, "last-update-check"),
     updateLog: join(root, "update.log"),
     updateClaim: join(root, "update-claim"),
+    alignfirstHomes: join(root, "alignfirst-homes.json"),
     lock: join(parent, "install.lock"),
   };
 }

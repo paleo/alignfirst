@@ -24,12 +24,20 @@ Paths are relative to `packages/alignfirst`.
 
 The install store is in `~/.alignfirst/install/`, whatever the variable. Each AlignFirst home selects its release in that one store, through the `cliVersion` of its settings.
 
+What is shared obeys the settings of every AlignFirst home of the account (`accountHomes`, `src/install/account-homes.ts`):
+
+- The pruning keeps the release that each `cliVersion` pins.
+- The [managed skills](agent-skills.md#release) obey each `cliVersion` and each `manageSkills`, and are linked into the Claude directories of the profiles of all homes.
+
+The default home cannot find the others by itself. The first store-mode call under the variable therefore records its home in the store (`recordAccountHome`). A home whose directory is deleted holds no settings, so it no longer counts.
+
 ## Resolution
 
 `main` resolves the AlignFirst home once per call, before the release resolution (`src/alignfirst-home.ts`). Every function that builds a path in it takes the result from the command context.
 
 - The value is an absolute path. The CLI expands no `~`, and any other value fails every command.
 - An empty value counts as unset. So does a value that names the default home, also through a link.
+- The AlignFirst home is the real path of the value, with its links followed.
 
 A release before 0.38 ignores the variable, and would use the default home. The [release resolution](cli-installation.md#release-resolution) therefore hands no call under the variable over to such a release. A pin-exempt call goes on in the running release, and any other call fails.
 
@@ -68,11 +76,12 @@ An upgrade of the store is final: an older release refuses the new schema, and a
 
 A source build is a package that holds `src/` beside `dist/`. The release smoke test (`scripts/release-smoke.mjs`) fails when the packed CLI ships `src/`.
 
-The protected store lies under the home that the OS records for the account, whatever `HOME` says. The comparison uses real paths, so it sees through links. Three cases escape it, as accepted limits:
+The protected store lies under the home that the OS records for the account, whatever `HOME` says. The comparison uses real paths, so it sees through links. Four cases escape it, as accepted limits:
 
 - The OS records no home for the account.
 - The account works under a `HOME` that differs from the recorded home. The store under that `HOME` is unprotected.
 - The store is reached through a link whose target does not exist yet.
+- The store is a hard link to the one of the account.
 
 It protects the store alone. A source build still writes the other files of the default home, so a live test needs a directory of its own.
 

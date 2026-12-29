@@ -14,8 +14,13 @@ const PATH_SEGMENT = /(?<!~\/)(?<=["'\x60/])\.alignfirst(?=["'\x60/])/;
 
 // The install store and its lock keep the literal: they ignore the variable.
 const DEFAULT_HOME_LITERAL = /~\/\.alignfirst(?!\/install\b)/;
-// They describe the default itself.
-const DEFAULT_HOME_SENTENCES = ["By default, it is `~/.alignfirst`."];
+const DEFAULT_HOME_TEXTS = [
+  // The default itself.
+  "By default, it is `~/.alignfirst`.",
+  // The home of an OpenClaw service account: its seed ignores the variable.
+  "service `~/.alignfirst/",
+  "rm ~/.alignfirst/aligndev.config.json",
+];
 
 let base: string;
 let home: string;
@@ -58,6 +63,17 @@ describe("resolveAlignfirstHome", () => {
     });
   });
 
+  it("gives the directory that a `..` after a link leads to", () => {
+    mkdirSync(join(base, "elsewhere", "sub"), { recursive: true });
+    symlinkSync(join(base, "elsewhere", "sub"), join(home, "link"));
+    // Without following the link, the path would be the default home.
+    const variable = `${home}/link/../.alignfirst`;
+    expect(resolveAlignfirstHome({ ALIGNFIRST_HOME: variable }, home)).toEqual({
+      path: join(base, "elsewhere", ".alignfirst"),
+      fromVariable: true,
+    });
+  });
+
   it.each(["other", "./other", "~/other"])("refuses the relative value %s", (value) => {
     expect(() => resolveAlignfirstHome({ ALIGNFIRST_HOME: value }, home)).toThrow(CliError);
   });
@@ -94,7 +110,7 @@ describe("ALIGNFIRST_HOME", () => {
   // Under the variable, the literal sends the reader to the wrong directory.
   it("has one source file, and no template, that names the default home literally", () => {
     const files = [...readTexts(SOURCE_DIRECTORY), ...readTexts(TEMPLATE_DIRECTORY)]
-      .filter(({ text }) => DEFAULT_HOME_LITERAL.test(withoutAllowedSentences(text)))
+      .filter(({ text }) => DEFAULT_HOME_LITERAL.test(withoutAllowedTexts(text)))
       .map(({ file }) => file);
     expect(files).toEqual(["alignfirst-home.ts"]);
   });
@@ -107,8 +123,8 @@ function readTexts(directory: string): { file: string; text: string }[] {
     .map((path) => ({ file: relative(directory, path), text: readFileSync(path, "utf8") }));
 }
 
-function withoutAllowedSentences(text: string): string {
-  return DEFAULT_HOME_SENTENCES.reduce((rest, sentence) => rest.replaceAll(sentence, ""), text);
+function withoutAllowedTexts(text: string): string {
+  return DEFAULT_HOME_TEXTS.reduce((rest, allowed) => rest.replaceAll(allowed, ""), text);
 }
 
 function linkToHome(): string {

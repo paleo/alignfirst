@@ -236,8 +236,7 @@ export interface ReleaseSettings {
 
 /** Read without validation warnings: the release that runs the command prints them. */
 export function peekReleaseSettings(alignfirstHome: AlignfirstHome): ReleaseSettings {
-  const path = settingsFilePath(alignfirstHome);
-  const document = existsSync(path) ? parseDocument(path) : { value: {} };
+  const document = peekDocument(alignfirstHome);
   if ("problem" in document) return { autoUpdate: false, preferInstalled: false };
   const { cliVersion, autoUpdate, preferInstalled } = document.value;
   return {
@@ -247,6 +246,19 @@ export function peekReleaseSettings(alignfirstHome: AlignfirstHome): ReleaseSett
     autoUpdate: autoUpdate === true,
     preferInstalled: preferInstalled === true,
   };
+}
+
+/** `manageSkills`, read without validation warnings; undefined when it is invalid or unreadable. */
+export function peekManageSkills(alignfirstHome: AlignfirstHome): boolean | undefined {
+  const document = peekDocument(alignfirstHome);
+  if ("problem" in document) return;
+  const { manageSkills = true } = document.value;
+  return typeof manageSkills === "boolean" ? manageSkills : undefined;
+}
+
+function peekDocument(alignfirstHome: AlignfirstHome): ParsedDocument {
+  const path = settingsFilePath(alignfirstHome);
+  return existsSync(path) ? parseDocument(path) : { value: {} };
 }
 
 export function settingsFilePath(alignfirstHome: AlignfirstHome): string {
@@ -410,7 +422,9 @@ function readDocument(load: FileLoad): Record<string, unknown> | undefined {
   return;
 }
 
-function parseDocument(path: string): { value: Record<string, unknown> } | { problem: string } {
+type ParsedDocument = { value: Record<string, unknown> } | { problem: string };
+
+function parseDocument(path: string): ParsedDocument {
   let value: unknown;
   try {
     value = JSON.parse(readFileSync(path, "utf8"));

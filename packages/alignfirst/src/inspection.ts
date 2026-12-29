@@ -24,6 +24,7 @@ import {
 } from "./skills/locations.js";
 import {
   describeConflict,
+  otherReleaseReason,
   type SkillsManagement,
   skillsManagementOf,
   unmanagedReason,
@@ -67,14 +68,22 @@ export function inspectGlobalSkills(ctx: CommandContext): InspectionLine[] {
   const hasInstall = readInstall(storeOf(ctx.home)) !== undefined;
   if (!hasInstall) return inspectSkillRoots(ctx, hasInstall);
   const management = readManagement(ctx);
-  if (management.state === "managed")
+  if (management.state === "managed") {
+    const otherRelease = otherReleaseReason(ctx);
+    // Another release writes the skills: this one has no text to compare them with, and no fix.
+    if (otherRelease !== undefined)
+      return [
+        { level: "info", text: `managed by another release: ${otherRelease}` },
+        ...inspectSkillRoots(ctx, hasInstall, false),
+      ];
     return [
       { level: "ok", text: `managed by AlignFirst in ${canonicalSkillsRoot(ctx.home)}` },
       ...inspectManagedSkills(ctx),
     ];
+  }
   return [
     describeUnmanaged(ctx, management),
-    ...inspectSkillRoots(ctx, hasInstall, management.state === "conflict"),
+    ...inspectSkillRoots(ctx, hasInstall, management.state !== "conflict"),
   ];
 }
 
@@ -158,12 +167,12 @@ function describeClaudeDirectory(
 function inspectSkillRoots(
   ctx: CommandContext,
   hasInstall: boolean,
-  hasConflict = false,
+  advisesUpdate = true,
 ): InspectionLine[] {
   const roots = resolveSkillRoots(ctx);
-  const update = hasConflict
-    ? undefined
-    : renderCommand(skillsCommand(callerInvocation(ctx)), SKILLS_UPDATE_ARGS);
+  const update = advisesUpdate
+    ? renderCommand(skillsCommand(callerInvocation(ctx)), SKILLS_UPDATE_ARGS)
+    : undefined;
   const alignfirst = findInstalledSkill(roots, "alignfirst");
   const alignfirstLine: InspectionLine =
     alignfirst === undefined
