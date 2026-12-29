@@ -20,7 +20,7 @@ These stay per OS account: the installed releases, the launcher, the `PATH` entr
 
 `{{CMD}} install`, `update`, `uninstall` and `skills` act on the whole OS account, and read only the settings of the AlignFirst home they run under:
 
-- An `update` from one home moves the default release and the skills for all. A `cliVersion` keeps its home on its release.
+- An `update` from one home moves the default release for all. It also refreshes the skills, unless that home pins another release or sets `manageSkills: false`. A `cliVersion` keeps its home on its release.
 - `update` can prune a release that only another home pins, after 30 days without use. The next call under that home fetches it again.
 - `manageSkills` and the Claude directories of the profiles count for the home in use only. Set the same `manageSkills` in each home, and run `{{CMD}} skills update` under each home whose profiles name a Claude directory.
 

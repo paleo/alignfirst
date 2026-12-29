@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -26,7 +34,8 @@ let base: string;
 let home: string;
 
 beforeEach(() => {
-  base = makeTempDir("alignfirst-variable-");
+  // The resolver gives real paths, and the temporary directory may lie behind a link.
+  base = realpathSync(makeTempDir("alignfirst-variable-"));
   home = join(base, "home");
   mkdirSync(home);
 });
