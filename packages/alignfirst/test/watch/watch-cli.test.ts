@@ -9,7 +9,7 @@ import { main } from "../../src/cli.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
 import * as watchStore from "../../src/watch/watch-store.js";
 import { listWatches, ownerDirectory, prepareOwnerLock } from "../../src/watch/watch-store.js";
-import { makeTempDir, runMain, writeSettings } from "../helpers.js";
+import { alignfirstHomeOf, makeTempDir, runMain, writeSettings } from "../helpers.js";
 import { installFakeCli } from "./fake-cli.js";
 
 const PENDING = { watch: "command", type: "changed", summary: "+ y", at: "2026-12-01T10:00:00Z" };
@@ -50,16 +50,16 @@ describe("watch add", () => {
     const path = installed ? fake.path : join(base, "empty");
     const result = await run(["add", "github", "issue", "12", "--owner", "o"], { PATH: path });
     expect(result.code).toBe(1);
-    expect(listWatches(home, "o")).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toEqual([]);
   });
 
   it("keeps an existing watch of the same name", async () => {
     const fake = installFakeCli(base, "gh", { [GH_ISSUE]: ISSUE });
     const env = { PATH: fake.path };
     await run(["add", "github", "issue", "12", "--owner", "o"], env);
-    const [before] = listWatches(home, "o");
+    const [before] = listWatches(alignfirstHomeOf(home), "o");
     expect((await run(["add", "github", "issue", "12", "--owner", "o"], env)).code).toBe(1);
-    expect(listWatches(home, "o")).toEqual([before]);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toEqual([before]);
   });
 
   it("rejects a filter that sets what the watch adds", async () => {
@@ -70,7 +70,7 @@ describe("watch add", () => {
       PATH: fake.path,
     });
     expect(result.code).toBe(1);
-    expect(listWatches(home, "o")).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toEqual([]);
   });
 
   it("requires --owner without a caller identity, and uses the identity otherwise", async () => {
@@ -78,7 +78,9 @@ describe("watch add", () => {
     expect((await run(add)).code).toBe(1);
     const identified = await run(add, { PATH: process.env.PATH, ALIGNFIRST_ASSISTANT_ID: "a1" });
     expect(identified.code).toBe(0);
-    expect(listWatches(home, "assistant:a1").map((record) => record.name)).toEqual(["command"]);
+    expect(
+      listWatches(alignfirstHomeOf(home), "assistant:a1").map((record) => record.name),
+    ).toEqual(["command"]);
   });
 
   it("numbers the unnamed command watches, and refuses a requested name that is taken", async () => {
@@ -86,7 +88,7 @@ describe("watch add", () => {
     for (const command of ["echo x", "echo y", "echo z"])
       expect((await run([...add, command])).code).toBe(0);
     expect((await run([...add, "echo t", "--name", "command"])).code).toBe(1);
-    const names = listWatches(home, "o").map((record) => record.name);
+    const names = listWatches(alignfirstHomeOf(home), "o").map((record) => record.name);
     expect(names.sort()).toEqual(["command", "command-2", "command-3"]);
   });
 
@@ -101,7 +103,7 @@ describe("watch add", () => {
     } finally {
       taken.mockRestore();
     }
-    const runs = listWatches(home, "o").map(({ name, source }) => [name, source]);
+    const runs = listWatches(alignfirstHomeOf(home), "o").map(({ name, source }) => [name, source]);
     expect(runs).toEqual([
       ["command", { kind: "command", run: "echo x" }],
       ["command-2", { kind: "command", run: "echo y" }],
@@ -128,7 +130,7 @@ describe("watch add", () => {
     const command = `${JSON.stringify(process.execPath)} -e "${script}"`;
     const result = await run(["add", "command", "--run", command, "--owner", "o"]);
     expect(result.code).toBe(1);
-    expect(listWatches(home, "o")).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toEqual([]);
   });
 
   it("refuses an owner key whose directory name would exceed a file name", async () => {
@@ -139,7 +141,7 @@ describe("watch add", () => {
 
   it("keeps the records private to their owner", async () => {
     await run(["add", "command", "--run", "echo x", "--owner", "o"]);
-    const directory = ownerDirectory(home, "o");
+    const directory = ownerDirectory(alignfirstHomeOf(home), "o");
     expect(statSync(directory).mode & 0o777).toBe(0o700);
     expect(statSync(join(directory, "command.json")).mode & 0o777).toBe(0o600);
   });
@@ -149,10 +151,10 @@ describe("watch remove", () => {
   it("removes the owner's directory with its last watch, while a watch next runs", async () => {
     await run(["add", "command", "--run", "echo x", "--owner", "o"]);
     await run(["add", "command", "--run", "echo y", "--name", "other", "--owner", "o"]);
-    const lock = acquirePidLock(prepareOwnerLock(home, "o"));
+    const lock = acquirePidLock(prepareOwnerLock(alignfirstHomeOf(home), "o"));
     try {
       expect((await run(["remove", "--all", "--owner", "o"])).code).toBe(0);
-      expect(existsSync(ownerDirectory(home, "o"))).toBe(false);
+      expect(existsSync(ownerDirectory(alignfirstHomeOf(home), "o"))).toBe(false);
     } finally {
       if (lock.kind === "acquired") lock.release();
     }
@@ -193,7 +195,7 @@ describe("watch next", () => {
     editRecord("o", "command", (record) => ({ ...record, pending: [pending] }));
     const result = await run(["next", "--owner", "o", "--json", "--timeout", "1s"]);
     expect(JSON.parse(result.stdout)).toEqual([pending]);
-    expect(listWatches(home, "o")[0].pending).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), "o")[0].pending).toEqual([]);
   });
 
   it("stops a poll still running at the deadline, with its subprocesses", async () => {
@@ -201,13 +203,13 @@ describe("watch next", () => {
     const pidFile = join(base, "pid");
     const slow = `if [ -e ${flag} ]; then sleep 30 & echo $! > ${pidFile}; wait; fi; echo x`;
     await run(["add", "command", "--run", slow, "--owner", "o"]);
-    const [before] = listWatches(home, "o");
+    const [before] = listWatches(alignfirstHomeOf(home), "o");
     writeFileSync(flag, "");
     const startedAt = Date.now();
     const result = await run(["next", "--owner", "o", "--timeout", "1s"]);
     expect(Date.now() - startedAt).toBeLessThan(5_000);
     expect(result).toEqual({ code: 0, stdout: "No event.\n", stderr: "" });
-    expect(listWatches(home, "o")).toEqual([before]);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toEqual([before]);
     expect(await processEnds(Number(readFileSync(pidFile, "utf8")))).toBe(true);
   });
 
@@ -242,7 +244,7 @@ describe("watch next", () => {
       stderr: { write: () => {} },
     });
     expect(code).toBe(1);
-    expect(listWatches(home, "o")[0].pending).toEqual([PENDING]);
+    expect(listWatches(alignfirstHomeOf(home), "o")[0].pending).toEqual([PENDING]);
   });
 
   it("leaves a watch replaced during its poll as the replacement", async () => {
@@ -250,7 +252,7 @@ describe("watch next", () => {
     const next = run(["next", "--owner", "o", "--timeout", "2s"]);
     await replaceWhenStarted(started);
     await next;
-    expect(listWatches(home, "o").map((record) => record.source)).toEqual([
+    expect(listWatches(alignfirstHomeOf(home), "o").map((record) => record.source)).toEqual([
       { kind: "command", run: "echo z" },
     ]);
   });
@@ -265,7 +267,7 @@ describe("watch next", () => {
 
   it("refuses a second call of the same owner while the first one runs", async () => {
     await run(["add", "command", "--run", "echo x", "--owner", "o"]);
-    const lock = acquirePidLock(prepareOwnerLock(home, "o"));
+    const lock = acquirePidLock(prepareOwnerLock(alignfirstHomeOf(home), "o"));
     try {
       const result = await run(["next", "--owner", "o", "--timeout", "1s"]);
       expect(result).toMatchObject({ code: 1, stdout: "" });
@@ -285,7 +287,7 @@ describe("watch next", () => {
     ]);
     rmSync(flag);
     await run(["next", "--owner", "o", "--timeout", "1s"]);
-    expect(listWatches(home, "o")[0].failures).toBe(0);
+    expect(listWatches(alignfirstHomeOf(home), "o")[0].failures).toBe(0);
   });
 
   it("leaves no activity record once it exits", async () => {
@@ -333,9 +335,9 @@ describe("the watches of the inbox", () => {
     await message(BOB, "check");
     const read = await run(["add", "message", "1"], ALICE);
     expect(read).toMatchObject({ code: 0, stdout: expect.stringContaining("read") });
-    expect(listWatches(home, ALICE_ADDRESS)).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), ALICE_ADDRESS)).toEqual([]);
     expect((await run(["add", "message", "1", "--answer"], ALICE)).code).toBe(0);
-    expect(listWatches(home, ALICE_ADDRESS)).toMatchObject([
+    expect(listWatches(alignfirstHomeOf(home), ALICE_ADDRESS)).toMatchObject([
       { name: "message-1", source: { kind: "message", id: 1, answer: true }, intervalMs: 10_000 },
     ]);
   });
@@ -349,7 +351,7 @@ describe("the watches of the inbox", () => {
     const dispatcher = { ...ALICE, ALIGNFIRST_DISPATCHER: "1" };
     const refused = await run(["add", "discussion", "1"], dispatcher);
     expect(refused).toMatchObject({ code: 1, stderr: expect.stringContaining("dispatcher") });
-    expect(watchStore.listOwners(home)).toEqual([]);
+    expect(watchStore.listOwners(alignfirstHomeOf(home))).toEqual([]);
   });
 
   it("reports the messages of the other side, then the closure, and removes itself", async () => {
@@ -358,7 +360,7 @@ describe("the watches of the inbox", () => {
     expect(await nextEvents(BOB)).toEqual([["discussion-1", "message"]]);
     await message(ALICE, "close", "1");
     expect(await nextEvents(BOB)).toEqual([["discussion-1", "closed"]]);
-    expect(listWatches(home, BOB_ADDRESS)).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), BOB_ADDRESS)).toEqual([]);
   });
 
   it("delivers the event of an ended watch without polling it again", async () => {
@@ -373,7 +375,7 @@ describe("the watches of the inbox", () => {
       pending: [closed],
     }));
     expect(await nextEvents(BOB)).toEqual([["discussion-1", "closed"]]);
-    expect(listWatches(home, BOB_ADDRESS)).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), BOB_ADDRESS)).toEqual([]);
   });
 
   it("removes the caller's watch of the discussion that it closes, and no other", async () => {
@@ -383,8 +385,12 @@ describe("the watches of the inbox", () => {
     await run(["add", "discussion", "2"], ALICE);
     await run(["add", "discussion", "1"], BOB);
     await message(ALICE, "close", "1");
-    expect(listWatches(home, ALICE_ADDRESS).map(({ name }) => name)).toEqual(["discussion-2"]);
-    expect(listWatches(home, BOB_ADDRESS).map(({ name }) => name)).toEqual(["discussion-1"]);
+    expect(listWatches(alignfirstHomeOf(home), ALICE_ADDRESS).map(({ name }) => name)).toEqual([
+      "discussion-2",
+    ]);
+    expect(listWatches(alignfirstHomeOf(home), BOB_ADDRESS).map(({ name }) => name)).toEqual([
+      "discussion-1",
+    ]);
   });
 });
 
@@ -438,6 +444,6 @@ function editRecord(
   name: string,
   edit: (record: Record<string, unknown>) => Record<string, unknown>,
 ): void {
-  const path = join(ownerDirectory(home, owner), `${name}.json`);
+  const path = join(ownerDirectory(alignfirstHomeOf(home), owner), `${name}.json`);
   writeFileSync(path, JSON.stringify(edit(JSON.parse(readFileSync(path, "utf8")))));
 }

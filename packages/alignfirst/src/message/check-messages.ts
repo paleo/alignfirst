@@ -22,7 +22,7 @@ export async function checkMessages(ctx: CommandContext): Promise<void> {
   }
   const address = requireAddress(ctx);
   try {
-    await withStoreDatabase(ctx.home, (database) => deliver(ctx, database, address));
+    await withStoreDatabase(ctx.alignfirstHome, (database) => deliver(ctx, database, address));
   } catch (error) {
     if (error instanceof CliError) throw error;
     throw new CliError(

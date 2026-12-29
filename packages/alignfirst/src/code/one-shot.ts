@@ -54,7 +54,7 @@ export async function runOneShotAgent(
   request: OneShotRequest,
 ): Promise<RunResult> {
   const { code, model } = request.profile;
-  const memory = createMemory(ctx.home);
+  const memory = createMemory(ctx.alignfirstHome);
   try {
     const config: RunConfig = {
       role: "agent",
@@ -89,7 +89,7 @@ export function resolveOneShotProfile(
   const settings = assistantSettingsOf(ctx);
   if (choice !== undefined) {
     const selection = { explicit: choice.profile, explicitOrigin: choice.labels.profile };
-    const code = resolveCodeConfig(settings, ctx.env, selection);
+    const code = resolveCodeConfig(settings, ctx, selection);
     const { model, labels } = choice;
     return {
       code,
@@ -98,7 +98,7 @@ export function resolveOneShotProfile(
   }
   const { report, error } = reportDirectory(ctx, cwd);
   if (report === undefined) throw new Error(error ?? `no configuration report for ${cwd}`);
-  const code = resolveCodeConfig(settings, ctx.env, { project: report.assistant });
+  const code = resolveCodeConfig(settings, ctx, { project: report.assistant });
   return { code, model: smallestModel(code) };
 }
 

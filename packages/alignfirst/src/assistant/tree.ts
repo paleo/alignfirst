@@ -70,12 +70,12 @@ export function runAssistantTree(ctx: CommandContext, args: string[]): number {
     },
     strict: true,
   });
-  const activity = listActivity(ctx.home);
+  const activity = listActivity(ctx.alignfirstHome);
   const trees = buildAssistantTrees({
     caller: resolveCallerIdentity(ctx.env)?.key ?? null,
     all: values.all,
     activity,
-    watchCount: (owner) => listWatches(ctx.home, owner).length,
+    watchCount: (owner) => listWatches(ctx.alignfirstHome, owner).length,
     processTable: activity.some(({ kind }) => kind === "assistant")
       ? readProcessTable()
       : undefined,

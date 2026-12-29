@@ -148,10 +148,10 @@ function assertNotBlank(message: string | undefined): void {
 
 async function stopCommand(ctx: CommandContext, args: string[], usage: string): Promise<number> {
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
-  const { id, startPath } = await withStoreDatabase(ctx.home, (database) =>
+  const { id, startPath } = await withStoreDatabase(ctx.alignfirstHome, (database) =>
     requireDispatcher(ctx, database),
   );
-  const lockPath = dispatcherLockPath(ctx.home, id);
+  const lockPath = dispatcherLockPath(ctx.alignfirstHome, id);
   const holder = liveLockHolder(lockPath);
   if (holder === undefined) {
     ctx.stdout.write(`No supervisor runs in ${startPath}.\n`);

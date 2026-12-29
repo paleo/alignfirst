@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { storePath } from "../../src/store/database.js";
 import { createMemory, entryName, type Memory } from "../../src/store/memory.js";
+import { alignfirstHomeOf } from "../helpers.js";
 
 const ENTRY = "harness:codex:models";
 
@@ -24,13 +25,13 @@ function makeHome(): string {
 }
 
 function open(home: string): Memory {
-  const memory = createMemory(home);
+  const memory = createMemory(alignfirstHomeOf(home));
   memories.push(memory);
   return memory;
 }
 
 async function setUpdatedAt(home: string, entry: string, updatedAt: string): Promise<void> {
-  const database = new DatabaseSync(storePath(home));
+  const database = new DatabaseSync(storePath(alignfirstHomeOf(home)));
   try {
     database.prepare("UPDATE store SET updated_at = ? WHERE entry = ?").run(updatedAt, entry);
   } finally {
@@ -40,8 +41,8 @@ async function setUpdatedAt(home: string, entry: string, updatedAt: string): Pro
 
 // Writes a file at the memory's path before any CLI instance opens it.
 function seedFile(home: string, content: Buffer): void {
-  mkdirSync(dirname(storePath(home)), { recursive: true });
-  writeFileSync(storePath(home), content);
+  mkdirSync(dirname(storePath(alignfirstHomeOf(home))), { recursive: true });
+  writeFileSync(storePath(alignfirstHomeOf(home)), content);
 }
 
 describe("memory", () => {
@@ -83,17 +84,17 @@ describe("memory", () => {
 
   it("leaves a file of a newer schema untouched and unavailable", async () => {
     const home = makeHome();
-    mkdirSync(dirname(storePath(home)));
-    const database = new DatabaseSync(storePath(home));
+    mkdirSync(dirname(storePath(alignfirstHomeOf(home))));
+    const database = new DatabaseSync(storePath(alignfirstHomeOf(home)));
     database.exec("PRAGMA user_version = 99");
     database.close();
-    const bytes = readFileSync(storePath(home));
+    const bytes = readFileSync(storePath(alignfirstHomeOf(home)));
 
     const memory = open(home);
     expect(await memory.unavailability()).toBeDefined();
     await memory.write("global", ENTRY, { models: ["a"] });
     expect(await memory.read("global", ENTRY)).toBeUndefined();
-    expect(readFileSync(storePath(home))).toEqual(bytes);
+    expect(readFileSync(storePath(alignfirstHomeOf(home)))).toEqual(bytes);
   });
 
   it("leaves a file that is not a database untouched and unavailable", async () => {
@@ -104,7 +105,7 @@ describe("memory", () => {
     const memory = open(home);
     expect(await memory.unavailability()).toMatch(/\S/);
     await memory.write("global", ENTRY, { models: ["a"] });
-    expect(readFileSync(storePath(home))).toEqual(bytes);
+    expect(readFileSync(storePath(alignfirstHomeOf(home)))).toEqual(bytes);
   });
 
   it("is unavailable without throwing when its directory cannot be created", async () => {

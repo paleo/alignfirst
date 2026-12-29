@@ -7,7 +7,7 @@ import { resolveAssistantHarness } from "../../src/assistant/harness.js";
 import { main } from "../../src/cli.js";
 import { resolveCodeConfig } from "../../src/code/code-config.js";
 import { type AssistantSettings, assistantSettingsOf } from "../../src/settings.js";
-import { makeSink, writeSettings } from "../helpers.js";
+import { launchCallerOf, layoutContextOf, makeSink, writeSettings } from "../helpers.js";
 
 const OPENCLAW = { OPENCLAW_SHELL: "exec" };
 const homes: string[] = [];
@@ -25,7 +25,7 @@ function makeHome(config?: object): string {
 }
 
 function loadSettings(home: string): AssistantSettings {
-  return assistantSettingsOf({ home, form: "alignfirst" });
+  return assistantSettingsOf({ ...layoutContextOf(home), form: "alignfirst" });
 }
 
 describe("OpenClaw settings", () => {
@@ -107,17 +107,17 @@ describe("OpenClaw profile resolution", () => {
         },
       },
     });
-    expect(resolveCodeConfig(loadSettings(home), OPENCLAW).profile).toBe("service");
+    expect(resolveCodeConfig(loadSettings(home), launchCallerOf(OPENCLAW)).profile).toBe("service");
     const config = loadSettings(home);
     const disabled = config.code.profiles?.assistant;
     if (disabled === undefined) throw new Error("missing fixture profile");
     disabled.disabled = true;
-    expect(resolveCodeConfig(config, OPENCLAW).profile).toBe("fallback");
+    expect(resolveCodeConfig(config, launchCallerOf(OPENCLAW)).profile).toBe("fallback");
   });
 
   it("requires code.fallbackProfile or --profile without an openclaw profile", () => {
     const home = makeHome({ code: { profiles: { only: { harness: "pi" } } } });
-    expect(() => resolveCodeConfig(loadSettings(home), OPENCLAW)).toThrow(Error);
+    expect(() => resolveCodeConfig(loadSettings(home), launchCallerOf(OPENCLAW))).toThrow(Error);
   });
 
   it("fails a reference to an openclaw profile", () => {
@@ -131,7 +131,9 @@ describe("OpenClaw profile resolution", () => {
         },
       }),
     );
-    expect(() => resolveCodeConfig(config, {}, { explicit: "assistant" })).toThrow(Error);
+    expect(() => resolveCodeConfig(config, launchCallerOf({}), { explicit: "assistant" })).toThrow(
+      Error,
+    );
   });
 
   it("rejects two enabled openclaw profiles even with a named selection", () => {
@@ -141,13 +143,17 @@ describe("OpenClaw profile resolution", () => {
       second: { harness: "openclaw", defaultAgentProfile: "gone", disabled: true },
     };
     const home = makeHome({ code: { profiles } });
-    expect(resolveCodeConfig(loadSettings(home), {}, { explicit: "ok" }).profile).toBe("ok");
+    expect(
+      resolveCodeConfig(loadSettings(home), launchCallerOf({}), { explicit: "ok" }).profile,
+    ).toBe("ok");
     writeSettings(home, {
       code: {
         profiles: { ...profiles, second: { harness: "openclaw", defaultAgentProfile: "ok" } },
       },
     });
-    expect(() => resolveCodeConfig(loadSettings(home), {}, { explicit: "ok" })).toThrow(Error);
+    expect(() =>
+      resolveCodeConfig(loadSettings(home), launchCallerOf({}), { explicit: "ok" }),
+    ).toThrow(Error);
   });
 
   it("rejects --profile on the project guide", async () => {

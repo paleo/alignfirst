@@ -222,7 +222,7 @@ async function listCommand(ctx: CommandContext, args: string[], usage: string): 
     return 0;
   }
   const address = resolveCallerIdentity(ctx.env)?.key;
-  const rows = await withStoreDatabase(ctx.home, (database) => {
+  const rows = await withStoreDatabase(ctx.alignfirstHome, (database) => {
     if (values.all) return listMessages(database);
     return address === undefined ? [] : listMessagesOf(database, address);
   });
@@ -275,7 +275,7 @@ async function cancelCommand(ctx: CommandContext, args: string[], usage: string)
   const id = parseIdArgument(ctx, args, usage, "a message");
   if (id === undefined) return 0;
   const sender = resolveCallerIdentity(ctx.env)?.key;
-  await withStoreDatabase(ctx.home, (database) => {
+  await withStoreDatabase(ctx.alignfirstHome, (database) => {
     const now = new Date(Date.now());
     if (!cancelMessage(database, id, sender, now)) {
       throw uncancelled(readMessage(database, id), id, sender, now);
@@ -328,7 +328,7 @@ async function closeCommand(ctx: CommandContext, args: string[], usage: string):
   const id = parseIdArgument(ctx, args, usage, "a discussion");
   if (id === undefined) return 0;
   const side = requireAddress(ctx);
-  await withStoreDatabase(ctx.home, (database) => {
+  await withStoreDatabase(ctx.alignfirstHome, (database) => {
     const discussion = requireDiscussion(database, id);
     if (otherSide(discussion, side) === undefined) throw notASide(id);
     const now = new Date(Date.now());
@@ -343,9 +343,9 @@ async function closeCommand(ctx: CommandContext, args: string[], usage: string):
 
 // `watch add --name` gives any name.
 function removeDiscussionWatches(ctx: CommandContext, owner: string, discussionId: number): void {
-  for (const { name, source } of listWatches(ctx.home, owner)) {
+  for (const { name, source } of listWatches(ctx.alignfirstHome, owner)) {
     if (source.kind === "discussion" && source.id === discussionId) {
-      removeWatch(ctx.home, owner, name);
+      removeWatch(ctx.alignfirstHome, owner, name);
     }
   }
 }

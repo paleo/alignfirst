@@ -229,7 +229,7 @@ function resolveTicketId(
   }
   const plans = layoutOf(ctx).locations[".plans"];
   if (flags.side) {
-    assertPlansGate(ctx.cwd, plans, ctx.form, ctx.home);
+    assertPlansGate(ctx.cwd, plans, ctx.form, ctx);
     return { id: flags["dry-run"] ? peekSideTicket(plans.path) : reserveSideTicket(plans.path) };
   }
   const template = ctx.projectConfig?.config.conventions?.git?.branchNameTemplate;
@@ -251,7 +251,7 @@ function resolveTicketId(
 function resolveTicket(ctx: CommandContext, options: TicketOptions): ResolvedTicketDir {
   if (!options.side && !options.dryRun) return openTicketDirectories(ctx, options.id);
   const plans = layoutOf(ctx).locations[".plans"];
-  assertPlansGate(ctx.cwd, plans, ctx.form, ctx.home);
+  assertPlansGate(ctx.cwd, plans, ctx.form, ctx);
   if (!options.dryRun)
     return { id: options.id, dir: join(plans.path, options.id), state: "created", entries: [] };
   return resolveTicketDir(plans.path, options.id, { dryRun: true });
@@ -260,7 +260,7 @@ function resolveTicket(ctx: CommandContext, options: TicketOptions): ResolvedTic
 function openTicketDirectories(ctx: CommandContext, id: string): ResolvedTicketDir {
   const layout = layoutOf(ctx);
   const plans = layout.locations[".plans"];
-  assertPlansGate(ctx.cwd, plans, ctx.form, ctx.home);
+  assertPlansGate(ctx.cwd, plans, ctx.form, ctx);
   const ticket = resolveTicketDir(plans.path, id, { dryRun: false });
   restoreSessionTreeTicket(layout, id);
   return ticket;

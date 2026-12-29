@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import type { AlignfirstHome } from "../../alignfirst-home.js";
 import type { Platform } from "../harness.js";
 import { errorMessage, isNodeError } from "../../errors.js";
 
@@ -11,16 +12,16 @@ interface InstructionsFile {
   content: string;
 }
 
-// The last section of the entry guide, built from `~/.alignfirst/ASSISTANTS.md`, or from
+// The last section of the entry guide, built from the `ASSISTANTS.md` of the AlignFirst home, or from
 // `ASSISTANTS.<profile>.md` in its place when that file holds text. The content never passes
 // through the template renderer, so placeholders and block markers written by the user stay
 // literal.
 export function renderGlobalInstructions(
-  home: string,
+  alignfirstHome: AlignfirstHome,
   platform: Platform,
   profile: string | undefined,
 ): string | undefined {
-  const directory = join(home, ".alignfirst");
+  const directory = alignfirstHome.path;
   const sharedPath = join(directory, "ASSISTANTS.md");
   const profilePath = profileFilePath(directory, profile);
   const file = readFirst(profilePath === undefined ? [sharedPath] : [profilePath, sharedPath]);

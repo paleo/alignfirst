@@ -184,7 +184,7 @@ function renderEntryGuide(
       .join(", then "),
   });
   const profile = assistantProfileName(assistantSettingsOf(ctx), harness, ctx.env);
-  const global = renderGlobalInstructions(ctx.home, active.platform, profile);
+  const global = renderGlobalInstructions(ctx.alignfirstHome, active.platform, profile);
   return global === undefined ? entryGuide : `${entryGuide}\n\n${global}`;
 }
 
@@ -203,7 +203,7 @@ function withCodeSurface(active: ActiveBlocks): ActiveBlocks {
 function renderCodeTopic(active: ActiveBlocks, ctx: CommandContext, profile?: string): string {
   const settings = assistantSettingsOf(ctx);
   const report = readConfigReport(ctx);
-  const code = resolveCodeConfig(settings, ctx.env, {
+  const code = resolveCodeConfig(settings, ctx, {
     project: report.assistant,
     explicit: profile,
   });

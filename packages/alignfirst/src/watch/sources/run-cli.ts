@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { Readable } from "node:stream";
 
+import type { AlignfirstHome } from "../../alignfirst-home.js";
 import { type Check, parseShape } from "../../json-shape.js";
 
 const TIMEOUT_MS = 60_000;
@@ -12,8 +13,8 @@ const MAX_DIAGNOSTIC_CHARACTERS = 500;
 
 export interface PollContext {
   env: NodeJS.ProcessEnv;
-  /** The home that holds the assistant store. */
-  home: string;
+  /** It holds the assistant store. */
+  alignfirstHome: AlignfirstHome;
   /** The owner of the watch. */
   owner: string;
   /** The command form of the CLI. */

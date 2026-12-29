@@ -10,6 +10,7 @@ requireBuiltArtifacts([
 
 export default defineConfig({
   test: {
+    setupFiles: ["../../scripts/test/isolate-alignfirst-home.mjs"],
     include: ["test/integration/**/*.test.ts"],
     testTimeout: 15000,
     hookTimeout: 15000,

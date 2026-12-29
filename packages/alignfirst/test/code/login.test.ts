@@ -8,7 +8,7 @@ import { CODING_AGENTS } from "../../src/code/coding-agent.js";
 import { renderLoginInstructions } from "../../src/code/login.js";
 import { type CodeConfig, resolveCodeConfig } from "../../src/code/code-config.js";
 import { assistantSettingsOf } from "../../src/settings.js";
-import { writeSettings } from "../helpers.js";
+import { launchCallerOf, layoutContextOf, writeSettings } from "../helpers.js";
 
 interface LoginCase {
   name: string;
@@ -124,9 +124,12 @@ describe("login instructions", () => {
       legacy,
       JSON.stringify({ code: { fallbackProfile: "t", profiles: { t: profile } } }),
     );
-    const code = resolveCodeConfig(assistantSettingsOf({ home, form: "alignfirst" }), {
-      HOME: home,
-    });
+    const code = resolveCodeConfig(
+      assistantSettingsOf({ ...layoutContextOf(home), form: "alignfirst" }),
+      launchCallerOf({
+        HOME: home,
+      }),
+    );
     expect(renderLoginInstructions(code, cwd)).toContain(`of \`${legacy}\``);
     warn.mockRestore();
   });
@@ -145,7 +148,10 @@ describe("login instructions", () => {
 
   function resolve(profile: object, env: NodeJS.ProcessEnv): CodeConfig {
     writeSettings(home, { code: { fallbackProfile: "test", profiles: { test: profile } } });
-    return resolveCodeConfig(assistantSettingsOf({ home, form: "alignfirst" }), env);
+    return resolveCodeConfig(
+      assistantSettingsOf({ ...layoutContextOf(home), form: "alignfirst" }),
+      launchCallerOf(env),
+    );
   }
 
   // Runs the command line of the instructions in the administrator's shell.

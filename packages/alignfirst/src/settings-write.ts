@@ -1,6 +1,7 @@
 import { lstatSync, mkdirSync, readFileSync, realpathSync, type Stats, statSync } from "node:fs";
 import { dirname } from "node:path";
 
+import type { AlignfirstHome } from "./alignfirst-home.js";
 import { writeFileAtomically } from "./atomic-write.js";
 import { CliError } from "./cli-error.js";
 import { errorMessage } from "./errors.js";
@@ -10,16 +11,16 @@ import { settingsFilePath } from "./settings.js";
 const PRIVATE_MODE = 0o600;
 
 /**
- * Rewrites root keys of `~/.alignfirst/settings.json`. The other keys keep their value and order;
+ * Rewrites root keys of `settings.json`. The other keys keep their value and order;
  * an absent file starts empty. `mutate` returns whether it changed the document: an unchanged
  * document is not written. The file keeps its mode, a new one is private, and a symlink stays: its
  * target receives the content.
  */
 export function updateSettingsFile(
-  home: string,
+  alignfirstHome: AlignfirstHome,
   mutate: (settings: Record<string, unknown>) => boolean,
 ): void {
-  const target = settingsTarget(settingsFilePath(home));
+  const target = settingsTarget(settingsFilePath(alignfirstHome));
   const settings = target.stats === undefined ? {} : readSettingsObject(target.path);
   if (!mutate(settings)) return;
   mkdirSync(dirname(target.path), { recursive: true });

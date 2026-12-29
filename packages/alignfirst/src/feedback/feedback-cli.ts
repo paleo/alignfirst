@@ -111,12 +111,16 @@ async function addCommand(ctx: CommandContext, args: string[], usage: string): P
   if (values["same-as"] !== undefined) {
     assertReportOptions(values);
     const id = parseId(values["same-as"]);
-    await withStoreDatabase(ctx.home, (database) => addFeedbackReport(database, id, origin));
+    await withStoreDatabase(ctx.alignfirstHome, (database) =>
+      addFeedbackReport(database, id, origin),
+    );
     ctx.stdout.write(`Report added to feedback ${id}.\n`);
     return 0;
   }
   const entry = parseNewFeedback(ctx, values);
-  const id = await withStoreDatabase(ctx.home, (database) => addFeedback(database, entry, origin));
+  const id = await withStoreDatabase(ctx.alignfirstHome, (database) =>
+    addFeedback(database, entry, origin),
+  );
   ctx.stdout.write(`Feedback ${id} added.\n`);
   return 0;
 }
@@ -194,7 +198,7 @@ async function listCommand(ctx: CommandContext, args: string[], usage: string): 
     ctx.stdout.write(usage);
     return 0;
   }
-  const entries = await withStoreDatabase(ctx.home, (database) =>
+  const entries = await withStoreDatabase(ctx.alignfirstHome, (database) =>
     listFeedback(database, { pendingOnly: values.pending, project: readerProject(ctx, database) }),
   );
   ctx.stdout.write(values.json ? renderJson(entries) : renderEntries(entries));
@@ -260,7 +264,9 @@ async function showCommand(ctx: CommandContext, args: string[], usage: string): 
   }
   if (positionals.length !== 1) throw new CliError("Error: show takes exactly one feedback ID.");
   const id = parseId(positionals[0]);
-  const detail = await withStoreDatabase(ctx.home, (database) => readEntry(ctx, database, id));
+  const detail = await withStoreDatabase(ctx.alignfirstHome, (database) =>
+    readEntry(ctx, database, id),
+  );
   ctx.stdout.write(renderDetail(detail));
   return 0;
 }
@@ -317,7 +323,7 @@ async function markEscalatedCommand(
   const ids = parseIds(positionals);
   const issue = nonBlank(values.issue, "--issue");
   if (issue === undefined) throw new CliError("Error: mark-escalated requires --issue <url>.");
-  await withStoreDatabase(ctx.home, (database) =>
+  await withStoreDatabase(ctx.alignfirstHome, (database) =>
     resolveFeedback(database, ids, "escalated", issue),
   );
   ctx.stdout.write(`Escalated: ${ids.join(", ")}.\n`);
@@ -347,7 +353,7 @@ async function dismissCommand(ctx: CommandContext, args: string[], usage: string
   }
   const ids = parseIds(positionals);
   const reason = nonBlank(values.reason, "--reason");
-  await withStoreDatabase(ctx.home, (database) =>
+  await withStoreDatabase(ctx.alignfirstHome, (database) =>
     resolveFeedback(database, ids, "dismissed", reason),
   );
   ctx.stdout.write(`Dismissed: ${ids.join(", ")}.\n`);

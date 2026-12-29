@@ -92,7 +92,7 @@ ${itemHelp}
     defaultLocation: values["default-location"],
     items: parseItemOptions(values.item ?? [], usage),
   };
-  const registration = await registerCompanion(ctx.cwd, ctx.home, {
+  const registration = await registerCompanion(ctx.cwd, ctx, {
     dir: values.dir,
     createDir: values["create-dir"],
     ...selections,
@@ -171,7 +171,7 @@ Options:
   if (printedHelp(ctx, values.help, usage)) return 0;
   const { "remove-dir": removeDir, force } = values;
   if (force && !removeDir) throw new CliError(`--force requires --remove-dir.\n\n${usage}`);
-  const removal = await unregisterCompanion(ctx.cwd, ctx.home, { removeDir, force });
+  const removal = await unregisterCompanion(ctx.cwd, ctx, { removeDir, force });
   ctx.stdout.write(`Unregistered ${removal.key} from ${removal.registry}.\n`);
   if (removal.assistant !== null)
     ctx.stdout.write(

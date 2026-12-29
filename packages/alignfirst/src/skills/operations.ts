@@ -54,7 +54,7 @@ export function refreshSkills(ctx: CommandContext, names: readonly string[]): Sk
   if (!COMMAND_SKILLS.some((name) => isSkillInstalled(ctx.home, name)))
     report.warnings.push(
       `no command skill is installed. Install them: \`${ctx.form} skills install\`, or set ` +
-        `manageSkills: false in ${settingsFilePath(ctx.home)} to keep them out.`,
+        `manageSkills: false in ${settingsFilePath(ctx.alignfirstHome)} to keep them out.`,
     );
   return report;
 }

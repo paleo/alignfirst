@@ -18,6 +18,7 @@ import { shippedSkillVersion } from "../src/skills/shipped.js";
 import {
   configureGit,
   initRepository,
+  layoutContextOf,
   makeCompanionProject,
   makeSink,
   makeTempDir,
@@ -711,7 +712,7 @@ describe("registry warnings", () => {
         "~/gone": { dir: "gone" },
       },
     });
-    expect(strayRegistryKeys(home).sort()).toEqual(["~", "~/app/src", "~/gone"]);
+    expect(strayRegistryKeys(layoutContextOf(home)).sort()).toEqual(["~", "~/app/src", "~/gone"]);
   });
 
   it("groups the keys sharing a companion directory, whatever its spelling", () => {
@@ -723,7 +724,7 @@ describe("registry warnings", () => {
         "~/two": { dir: "~/.alignfirst/companions/shared" },
       },
     });
-    expect(sharedCompanionDirs(home)).toEqual([
+    expect(sharedCompanionDirs(layoutContextOf(home))).toEqual([
       { dir: join(companionsDir(home), "shared"), keys: ["~/one", "~/two"] },
     ]);
   });
@@ -734,7 +735,7 @@ describe("registry warnings", () => {
       projects: { "~/app": { dir: "app" }, "~/one": { dir: "team" }, "~/two": { dir: "team/two" } },
     });
     const team = join(companionsDir(home), "team");
-    expect(nestedCompanionDirs(home)).toEqual([
+    expect(nestedCompanionDirs(layoutContextOf(home))).toEqual([
       { dir: join(team, "two"), keys: ["~/two"], outerDir: team, outerKeys: ["~/one"] },
     ]);
   });
@@ -758,7 +759,7 @@ function lineOf(stdout: string, fragment: string): string | undefined {
 
 function makeContext(home: string, cwd: string, env: NodeJS.ProcessEnv): CommandContext {
   return {
-    home,
+    ...layoutContextOf(home),
     cwd,
     env,
     form: "alignfirst",

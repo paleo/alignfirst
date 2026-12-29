@@ -1,3 +1,4 @@
+import "./test/isolate-alignfirst-home.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -15,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readPackedFilename } from "./npm-pack.mjs";
+import { readPackedFilename, readPackedPaths } from "./npm-pack.mjs";
 import { verifyPackagedWorkspaces } from "./test/packaged-workspace-acceptance.mjs";
 
 const PI_HOST_VERSION = "1.10.0";
@@ -39,6 +40,8 @@ function smokeTestRelease() {
     "Unknown smoke option",
   );
   const [docmap, workspace, alignfirst] = ["docmap", "workspace", "alignfirst"].map(packWorkspace);
+  // The CLI takes a package that holds `src/` for a source build, which upgrades no account store.
+  assert(!alignfirst.paths.some((path) => path.startsWith("src/")), "The CLI ships no src/");
   const cliRoot = disposableInstall("cli", [docmap, workspace, alignfirst]);
   for (const packed of [docmap, workspace, alignfirst]) {
     assert.equal(installedManifest(cliRoot, packed.name).version, packed.version);
@@ -135,7 +138,8 @@ function packWorkspace(directory) {
   const packageRoot = join(repositoryRoot, "packages", directory);
   const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
   const output = runNpm(["pack", "--json", "--pack-destination", installRoot], packageRoot);
-  const filename = readPackedFilename(JSON.parse(output));
+  const report = JSON.parse(output);
+  const filename = readPackedFilename(report);
   if (typeof manifest.version !== "string" || typeof filename !== "string") {
     throw new Error(`Could not pack packages/${directory}.`);
   }
@@ -155,7 +159,7 @@ function packWorkspace(directory) {
         node: process.version,
       })}\n`,
     );
-  return packed;
+  return { ...packed, paths: readPackedPaths(report) };
 }
 
 function disposableInstall(name, packages, host = false) {

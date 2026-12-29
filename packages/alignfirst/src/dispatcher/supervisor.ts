@@ -2,6 +2,7 @@ import { constants } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { openActivity } from "../activity.js";
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import type { DispatcherSettings } from "../assistant/dispatcher-settings.js";
 import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
 import { CliError } from "../cli-error.js";
@@ -159,9 +160,9 @@ export async function runSupervisor(ctx: CommandContext, options: RunOptions): P
     startPath,
     message: options.message ?? NO_REQUEST,
   });
-  return withStoreDatabase(ctx.home, async (database) => {
+  return withStoreDatabase(ctx.alignfirstHome, async (database) => {
     const { id: dispatcherId } = ensureDispatcher(database, startPath);
-    const lock = lockDispatcher(ctx.home, dispatcherId, startPath);
+    const lock = lockDispatcher(ctx.alignfirstHome, dispatcherId, startPath);
     try {
       return await supervise({
         ctx,
@@ -187,8 +188,12 @@ export async function runSupervisor(ctx: CommandContext, options: RunOptions): P
   });
 }
 
-function lockDispatcher(home: string, dispatcherId: string, startPath: string): PidLock {
-  const lock = acquirePidLock(dispatcherLockPath(home, dispatcherId));
+function lockDispatcher(
+  alignfirstHome: AlignfirstHome,
+  dispatcherId: string,
+  startPath: string,
+): PidLock {
+  const lock = acquirePidLock(dispatcherLockPath(alignfirstHome, dispatcherId));
   if (lock.kind === "acquired") return lock;
   throw new CliError(
     `Error: a dispatcher already runs in ${startPath} (pid ${lock.pid ?? "unknown"}).`,
@@ -197,9 +202,9 @@ function lockDispatcher(home: string, dispatcherId: string, startPath: string): 
 
 async function supervise(supervisor: Supervisor): Promise<number> {
   const { ctx, database, dispatcherId, owner } = supervisor;
-  removeSessionLogs(ctx.home, pruneDispatchers(database));
+  removeSessionLogs(ctx.alignfirstHome, pruneDispatchers(database));
   const last = findLastSession(database, dispatcherId);
-  if (last !== undefined) supervisor.logPath = findSessionLog(ctx.home, last);
+  if (last !== undefined) supervisor.logPath = findSessionLog(ctx.alignfirstHome, last);
   const crashed = await repairCrash(supervisor, (run, record) =>
     settleRun(supervisor, run, { session: record, stopped: true }),
   );
@@ -208,7 +213,7 @@ async function supervise(supervisor: Supervisor): Promise<number> {
   // A supervisor that crashed left its attempt planned.
   suspendWait(database, dispatcherId, new Date(Date.now()));
   const newLoop = queueOpening(supervisor);
-  const watchLock = lockWatchOwner(ctx.home, owner);
+  const watchLock = lockWatchOwner(ctx.alignfirstHome, owner);
   const closeActivities = openActivities(supervisor);
   const stopGuard = guardSignals(supervisor);
   try {
@@ -241,13 +246,13 @@ function queueOpening({ database, dispatcherId, options }: Supervisor): boolean 
 function openActivities({ ctx, startPath, dispatcherId, owner }: Supervisor): () => void {
   const place = { agentId: null, cwd: startPath, ticket: null, sessionFile: null };
   const activities = [
-    openActivity(ctx.home, {
+    openActivity(ctx.alignfirstHome, {
       ...place,
       kind: "assistant",
       owner: resolveCallerIdentity(ctx.env)?.key ?? null,
       assistantId: dispatcherId,
     }),
-    openActivity(ctx.home, { ...place, kind: "watch", owner, assistantId: null }),
+    openActivity(ctx.alignfirstHome, { ...place, kind: "watch", owner, assistantId: null }),
   ];
   return () => {
     for (const activity of activities) activity.close();
@@ -549,7 +554,7 @@ async function pollRound(supervisor: Supervisor, all: boolean): Promise<void> {
   const { signal } = supervisor.ending;
   await pollWatches(ctx, owner, { all, signal });
   if (signal.aborted) return;
-  await takePendingEvents(ctx.home, owner, (events) => {
+  await takePendingEvents(ctx.alignfirstHome, owner, (events) => {
     inTransaction(database, () => {
       for (const event of events) {
         addEvent(database, dispatcherId, "watch", formatWatchEvent(event));
@@ -713,7 +718,7 @@ function openNextSession(supervisor: Supervisor): SessionRow {
   const session = readSession(database, id);
   if (session === undefined)
     throw new Error(`the assistant store lost the dispatcher session ${id}`);
-  const log = sessionLogPath(ctx.home, session);
+  const log = sessionLogPath(ctx.alignfirstHome, session);
   if (previous !== undefined)
     print(supervisor, `${describeSessionEnd(previous)}, next log: ${log}`);
   supervisor.logPath = log;

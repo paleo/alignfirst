@@ -201,7 +201,7 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
   };
   // Another call may take the name during the poll, or between the selection and the creation.
   let name = selectName(ctx, owner, source, values.name);
-  while (!createWatch(ctx.home, { ...record, name }))
+  while (!createWatch(ctx.alignfirstHome, { ...record, name }))
     name = selectName(ctx, owner, source, values.name);
   ctx.stdout.write(`Watch ${name} added for ${owner}.\n`);
   return 0;
@@ -380,12 +380,12 @@ function selectName(
       `Error: invalid watch name "${name}": use letters, digits, ".", "_" and "-". Pass --name.`,
     );
   }
-  if (!watchExists(ctx.home, owner, name)) return name;
+  if (!watchExists(ctx.alignfirstHome, owner, name)) return name;
   if (requested !== undefined || source.kind !== "command") {
     throw new CliError(`Error: the watch ${name} exists. Pass another --name.`);
   }
   let number = 2;
-  while (watchExists(ctx.home, owner, `${name}-${number}`)) ++number;
+  while (watchExists(ctx.alignfirstHome, owner, `${name}-${number}`)) ++number;
   return `${name}-${number}`;
 }
 
@@ -449,9 +449,12 @@ async function pollBaseline(
   source: WatchSource,
   owner: string,
 ): Promise<Comparison> {
-  const { env, home, form, cwd } = ctx;
+  const { env, alignfirstHome, form, cwd } = ctx;
   try {
-    return compareReading(undefined, await readSource(source, cwd, { env, home, form, owner }));
+    return compareReading(
+      undefined,
+      await readSource(source, cwd, { env, alignfirstHome, form, owner }),
+    );
   } catch (error) {
     throw new CliError(
       `Error: the first poll failed, so no watch was added: ${errorMessage(error)}`,
@@ -480,8 +483,8 @@ function listCommand(ctx: CommandContext, args: string[]): number {
   if (values.all && values.owner !== undefined) {
     throw new CliError("Error: --all lists every owner: it takes no --owner.");
   }
-  const owners = values.all ? listOwners(ctx.home) : [resolveOwner(ctx, values.owner)];
-  const records = owners.flatMap((owner) => listWatches(ctx.home, owner));
+  const owners = values.all ? listOwners(ctx.alignfirstHome) : [resolveOwner(ctx, values.owner)];
+  const records = owners.flatMap((owner) => listWatches(ctx.alignfirstHome, owner));
   if (values.json) {
     const printed = records.map(({ snapshot: _snapshot, ...record }) => record);
     ctx.stdout.write(`${JSON.stringify(printed, undefined, 2)}\n`);
@@ -494,7 +497,7 @@ function listCommand(ctx: CommandContext, args: string[]): number {
 function renderOwners(ctx: CommandContext, owners: string[]): string {
   if (owners.length === 0) return "No watch.\n";
   return owners
-    .map((owner) => `${owner}:\n${renderWatches(listWatches(ctx.home, owner), "  ")}`)
+    .map((owner) => `${owner}:\n${renderWatches(listWatches(ctx.alignfirstHome, owner), "  ")}`)
     .join("");
 }
 
@@ -558,13 +561,15 @@ function removeCommand(ctx: CommandContext, args: string[]): number {
   }
   const owner = resolveOwner(ctx, values.owner);
   const names = values.all
-    ? listWatches(ctx.home, owner).map((record) => record.name)
+    ? listWatches(ctx.alignfirstHome, owner).map((record) => record.name)
     : positionals;
-  const missing = names.filter((name) => !isWatchName(name) || !watchExists(ctx.home, owner, name));
+  const missing = names.filter(
+    (name) => !isWatchName(name) || !watchExists(ctx.alignfirstHome, owner, name),
+  );
   if (missing.length > 0) {
     throw new CliError(`Error: no watch ${missing.join(", ")} for ${owner}. Nothing was removed.`);
   }
-  for (const name of names) removeWatch(ctx.home, owner, name);
+  for (const name of names) removeWatch(ctx.alignfirstHome, owner, name);
   ctx.stdout.write(names.length === 0 ? "No watch.\n" : `Removed: ${names.join(", ")}.\n`);
   return 0;
 }

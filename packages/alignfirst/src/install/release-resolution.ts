@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { closeSync, openSync, statSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+import { ALIGNFIRST_HOME_VARIABLE } from "../alignfirst-home.js";
 import { CliError, toCliError } from "../cli-error.js";
 import { peekProjectPin } from "../cli-pin.js";
 import type { CommandContext, MainOptions } from "../context.js";
@@ -35,6 +36,8 @@ const NO_UPDATE_COMMANDS = [...STORE_COMMANDS, "skills"];
 // compat(setup-split): remove in v1
 const SETUP_SPLIT_VERSION = "0.28.0-0";
 const SETUP_SPLIT_SUBCOMMANDS = ["guide", "status"];
+/** The first release that honors `ALIGNFIRST_HOME`, with its prereleases. */
+const ALIGNFIRST_HOME_VERSION = "0.38.0-0";
 
 export interface ResolutionInput {
   runningVersion: string;
@@ -78,7 +81,7 @@ export interface HandoverSource {
 export async function runResolvedRelease(source: HandoverSource): Promise<number | undefined> {
   const { ctx } = source;
   const store = storeOf(ctx.home);
-  const settings = peekReleaseSettings(ctx.home);
+  const settings = peekReleaseSettings(ctx.alignfirstHome);
   const installed = isInstalledRelease(ctx.home, source.packageRoot);
   const input: ResolutionInput = {
     runningVersion: ctx.version,
@@ -106,6 +109,7 @@ export async function runResolvedRelease(source: HandoverSource): Promise<number
     if (installed) refreshLastUsed(store, ctx.version);
     return;
   }
+  if (!honorsAlignfirstHome(source, resolution.target)) return;
   if (!(await ensureTarget(store, resolution.target, source))) return;
   refreshLastUsed(store, resolution.target);
   return handOver(store, resolution, source);
@@ -227,6 +231,20 @@ function isPreSplitSetupRead(source: HandoverSource, target: string): boolean {
   const subcommand = source.argv[source.respawned ? 4 : 3];
   if (subcommand === undefined || !SETUP_SPLIT_SUBCOMMANDS.includes(subcommand)) return false;
   return compareVersions(target, SETUP_SPLIT_VERSION) < 0;
+}
+
+/**
+ * An older target ignores `ALIGNFIRST_HOME`: it would read and write the default home. Returns
+ * false when a pin-exempt call goes on with the running release instead.
+ */
+function honorsAlignfirstHome({ ctx, isPinExempt }: HandoverSource, target: string): boolean {
+  if (!ctx.alignfirstHome.fromVariable) return true;
+  if (compareVersions(target, ALIGNFIRST_HOME_VERSION) >= 0) return true;
+  const reason = `alignfirst ${target} ignores ${ALIGNFIRST_HOME_VARIABLE}, supported since 0.38.0`;
+  if (!isPinExempt)
+    throw new CliError(`Error: ${reason}. Select a later release, or unset the variable.`);
+  ctx.stderr.write(`${reason}: alignfirst ${ctx.version} runs this command instead.\n`);
+  return false;
 }
 
 /**

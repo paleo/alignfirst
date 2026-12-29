@@ -36,11 +36,11 @@ interface LoggedSessionStats extends SessionStats {
 }
 
 export async function showStats(ctx: CommandContext, json: boolean): Promise<void> {
-  const stats = await withStoreDatabase(ctx.home, (database) => {
+  const stats = await withStoreDatabase(ctx.alignfirstHome, (database) => {
     const { id } = requireDispatcher(ctx, database);
     return computeStats(listSessions(database, id), listRuns(database, id)).map((session) => ({
       ...session,
-      log: findSessionLog(ctx.home, { id: session.id, dispatcherId: id }) ?? null,
+      log: findSessionLog(ctx.alignfirstHome, { id: session.id, dispatcherId: id }) ?? null,
     }));
   });
   ctx.stdout.write(json ? `${JSON.stringify(stats, undefined, 2)}\n` : renderStats(stats));

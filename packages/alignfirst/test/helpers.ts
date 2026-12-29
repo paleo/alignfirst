@@ -4,9 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 
+import { type AlignfirstHome, resolveAlignfirstHome } from "../src/alignfirst-home.js";
 import { main } from "../src/cli.js";
 import type { CodeOverrides } from "../src/code/code-cli.js";
+import type { LaunchCaller } from "../src/code/code-config.js";
 import type { Input, Output } from "../src/context.js";
+import type { LayoutContext } from "../src/project-layout.js";
 
 export const packageVersion = readPackageVersion();
 
@@ -67,6 +70,20 @@ export async function runMain(args: string[], options: RunOptions): Promise<RunR
 
 export function makeTempDir(prefix = "alignfirst-"): string {
   return mkdtempSync(join(tmpdir(), prefix));
+}
+
+/** The default AlignFirst home of a temporary home. */
+export function alignfirstHomeOf(home: string): AlignfirstHome {
+  return resolveAlignfirstHome({}, home);
+}
+
+export function layoutContextOf(home: string): LayoutContext {
+  return { home, alignfirstHome: alignfirstHomeOf(home) };
+}
+
+/** A launcher on its default AlignFirst home. */
+export function launchCallerOf(env: NodeJS.ProcessEnv): LaunchCaller {
+  return { env, alignfirstHome: alignfirstHomeOf(DEFAULT_HOME) };
 }
 
 export function configureGit(dir: string): void {

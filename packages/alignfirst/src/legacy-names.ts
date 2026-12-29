@@ -66,19 +66,19 @@ export function upgradeCommand(form: string): string {
 }
 
 function detectSettingsFile(ctx: CommandContext): LegacyNameSignal[] {
-  const path = join(ctx.home, ".alignfirst", LEGACY_SETTINGS_FILE);
+  const path = join(ctx.alignfirstHome.path, LEGACY_SETTINGS_FILE);
   if (!existsSync(path)) return [];
   return [{ kind: "settingsFile", path, inUse: loadAssistantSettings(ctx).legacy }];
 }
 
 function detectStore(ctx: CommandContext): LegacyNameSignal[] {
-  const path = join(ctx.home, ".alignfirst", LEGACY_STORE_FILE);
+  const path = join(ctx.alignfirstHome.path, LEGACY_STORE_FILE);
   return existsSync(path) ? [{ kind: "store", path }] : [];
 }
 
 /** Read directly: the layout renames these keys in memory. */
 function detectRegistryEntries(ctx: CommandContext): LegacyNameSignal[] {
-  const path = registryPath(ctx.home);
+  const path = registryPath(ctx.alignfirstHome);
   if (!existsSync(path)) return [];
   let value: unknown;
   try {

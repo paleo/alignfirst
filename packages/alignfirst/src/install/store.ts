@@ -13,6 +13,7 @@ import {
 import { dirname, join, relative, isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { defaultAlignfirstHome } from "../alignfirst-home.js";
 import { writeFileAtomically } from "../atomic-write.js";
 import { CliError } from "../cli-error.js";
 import { isPlainObject } from "../json-shape.js";
@@ -24,7 +25,7 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 const LOCK_DEADLINE_MS = 5 * 60 * 1000;
 const LOCK_POLL_MS = 200;
 
-/** The paths of `~/.alignfirst/install/`. */
+/** The paths of `~/.alignfirst/install/`: one store per OS account, whatever `ALIGNFIRST_HOME`. */
 export interface Store {
   root: string;
   releases: string;
@@ -64,7 +65,7 @@ export interface RuntimeRecord {
 }
 
 export function storeOf(home: string): Store {
-  const parent = join(home, ".alignfirst");
+  const parent = defaultAlignfirstHome(home);
   const root = join(parent, "install");
   return {
     root,

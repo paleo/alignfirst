@@ -23,6 +23,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import type { AlignfirstHome } from "./alignfirst-home.js";
 import { normalizeAssistantInstructionsItem } from "./assistant-instructions-setting.js";
 import { CliError } from "./cli-error.js";
 import type { CommandContext } from "./context.js";
@@ -52,8 +53,8 @@ export const ITEM_NAMES = [
   ".plans",
   "_sessions",
 ] as const;
-// The directory holding the companions and their registry. A symlink there moves them elsewhere.
-const COMPANIONS_ROOT = "~/.alignfirst/companions";
+// Below the AlignFirst home: the companions and their registry.
+const COMPANIONS_DIR = "companions";
 const REGISTRY_FILE = "registry.json";
 const DEFAULT_INSTRUCTIONS_FILE = "ASSISTANTS.md";
 
@@ -191,6 +192,12 @@ interface CompanionEntry extends RegistryEntry {
   dir: string;
 }
 
+/**
+ * The registry and the companions follow the AlignFirst home. The `~` of a registry key or `dir`
+ * stands for the home.
+ */
+export type LayoutContext = Pick<CommandContext, "home" | "alignfirstHome">;
+
 export function layoutOf(ctx: CommandContext): ProjectLayout {
   ctx.layout ??= layoutForSelection(configSelectionOf(ctx));
   return ctx.layout;
@@ -207,7 +214,7 @@ export function readableLayout(ctx: CommandContext): ProjectLayout | undefined {
 
 /** The selected configuration file, located without reading it. */
 export function configSelectionOf(ctx: CommandContext): ConfigSelection {
-  ctx.configSelection ??= selectConfig(ctx.cwd, ctx.home);
+  ctx.configSelection ??= selectConfig(ctx.cwd, ctx);
   return ctx.configSelection;
 }
 
@@ -217,8 +224,8 @@ export function forgetLayout(ctx: CommandContext): void {
   ctx.configSelection = undefined;
 }
 
-export function resolveProjectLayout(cwd: string, home: string): ProjectLayout {
-  return layoutForSelection(selectConfig(cwd, home));
+export function resolveProjectLayout(cwd: string, ctx: LayoutContext): ProjectLayout {
+  return layoutForSelection(selectConfig(cwd, ctx));
 }
 
 export interface ConfigSelection {
@@ -231,29 +238,43 @@ export interface ConfigSelection {
   mainWorktree: string | undefined;
 }
 
-function selectConfig(cwd: string, home: string): ConfigSelection {
-  const registry = readRegistry(home);
+function selectConfig(cwd: string, ctx: LayoutContext): ConfigSelection {
+  const registry = readRegistry(ctx.alignfirstHome);
   const mainWorktree = findMainWorktree(cwd);
-  const realHome = realOrResolved(home);
+  const roots = layoutRootsOf(ctx);
   const entry =
     registry && mainWorktree !== undefined
-      ? findEntry(registry, mainWorktree, realHome)
+      ? findEntry(registry, mainWorktree, roots.realHome)
       : undefined;
-  return selectionForEntry(cwd, { registry, entry, mainWorktree, realHome });
+  return selectionForEntry(cwd, { registry, entry, mainWorktree, roots });
+}
+
+/** The real directories that the paths of the registry start from. */
+interface LayoutRoots {
+  realHome: string;
+  /** A symlink there moves the companions elsewhere. */
+  companionsRoot: string;
+}
+
+function layoutRootsOf({ home, alignfirstHome }: LayoutContext): LayoutRoots {
+  return {
+    realHome: realOrResolved(home),
+    companionsRoot: canonicalPath(join(alignfirstHome.path, COMPANIONS_DIR)),
+  };
 }
 
 interface LayoutSource {
   registry: Registry | undefined;
   entry: RegistryEntry | undefined;
   mainWorktree: string | undefined;
-  realHome: string;
+  roots: LayoutRoots;
 }
 
 function selectionForEntry(
   cwd: string,
-  { registry, entry, mainWorktree, realHome }: LayoutSource,
+  { registry, entry, mainWorktree, roots }: LayoutSource,
 ): ConfigSelection {
-  const companion = registry && entry ? resolveCompanion(registry, entry, realHome) : null;
+  const companion = registry && entry ? resolveCompanion(registry, entry, roots) : null;
   const root = projectRoot(cwd);
   const alignfirst = locateConfigFamily(root, companion);
   return {
@@ -321,10 +342,10 @@ function selectionOriginsFor(
 function resolveCompanion(
   registry: Registry,
   entry: RegistryEntry,
-  realHome: string,
+  roots: LayoutRoots,
 ): CompanionLayout | null {
   if (entry.project.dir === undefined) return null;
-  const dir = companionDir(entry.project.dir, realHome);
+  const dir = companionDir(entry.project.dir, roots);
   const items = effectiveItems(entry.project);
   assertValidItems(registry, items, entry);
   return {
@@ -386,8 +407,8 @@ function profileValue(value: unknown, path: string): string {
   return profile;
 }
 
-function readRegistry(home: string): Registry | undefined {
-  const path = registryPath(home);
+function readRegistry(alignfirstHome: AlignfirstHome): Registry | undefined {
+  const path = registryPath(alignfirstHome);
   if (!pathExists(path)) return;
   let text: string;
   try {
@@ -426,12 +447,12 @@ function warnUnknownRegistrySetting(path: string, key: string): void {
 }
 
 /** Validates the registry file alone, without Git; throws on an invalid one. */
-export function registryFileState(home: string): "absent" | "valid" {
-  return readRegistry(home) === undefined ? "absent" : "valid";
+export function registryFileState(alignfirstHome: AlignfirstHome): "absent" | "valid" {
+  return readRegistry(alignfirstHome) === undefined ? "absent" : "valid";
 }
 
-export function registryPath(home: string): string {
-  return join(home, ".alignfirst", "companions", REGISTRY_FILE);
+export function registryPath(alignfirstHome: AlignfirstHome): string {
+  return join(alignfirstHome.path, COMPANIONS_DIR, REGISTRY_FILE);
 }
 
 function invalidRegistry(path: string, detail: string): CliError {
@@ -476,13 +497,9 @@ function findEntry(
 }
 
 /** A relative `dir` joins the real companions directory, so a symlink there moves it too. */
-function companionDir(dir: string, realHome: string): string {
+function companionDir(dir: string, { realHome, companionsRoot }: LayoutRoots): string {
   if (dir.startsWith("~/") || isAbsolute(dir)) return normalizePath(dir, realHome);
-  return realOrResolved(join(companionsRoot(realHome), dir));
-}
-
-function companionsRoot(realHome: string): string {
-  return normalizePath(COMPANIONS_ROOT, realHome);
+  return realOrResolved(join(companionsRoot, dir));
 }
 
 function effectiveItems({ items = {}, defaultLocation = "auto" }: RegistryProject): ItemSettings {
@@ -702,13 +719,13 @@ export interface CompanionRegistrationOptions {
  */
 export async function registerCompanion(
   cwd: string,
-  home: string,
+  ctx: LayoutContext,
   options: CompanionRegistrationOptions,
 ): Promise<CompanionRegistration> {
   requireMainWorktree(cwd);
-  const path = registryPath(home);
+  const path = registryPath(ctx.alignfirstHome);
   const first = await withCompanionRegistryLock(path, () =>
-    registerCompanionLocked(cwd, home, options),
+    registerCompanionLocked(cwd, ctx, options),
   );
   if ("registration" in first) return first.registration;
   const current = first.storageMoveFrom;
@@ -718,7 +735,7 @@ export async function registerCompanion(
         "The current workspace storage still owns workspace resources or incomplete cleanup. Complete teardown/removal under the current selection before moving workspaceRuntime.",
       );
     return withCompanionRegistryLock(path, () =>
-      registerCompanionLocked(cwd, home, options, current),
+      registerCompanionLocked(cwd, ctx, options, current),
     );
   });
   if ("registration" in second) return second.registration;
@@ -728,16 +745,16 @@ export async function registerCompanion(
 /** The layout that `registerCompanion` would produce with these options, without any change. */
 export function previewCompanionRegistration(
   cwd: string,
-  home: string,
+  ctx: LayoutContext,
   options: CompanionRegistrationOptions,
 ): ProjectLayout {
-  const plan = planRegistration(cwd, home, options);
+  const plan = planRegistration(cwd, ctx, options);
   return layoutForSelection(
     selectionForEntry(cwd, {
       registry: plan.registry,
       entry: { key: plan.entry.key, project: plan.project },
       mainWorktree: plan.mainWorktree,
-      realHome: plan.realHome,
+      roots: plan.roots,
     }),
   );
 }
@@ -751,11 +768,11 @@ type LockedRegistration =
  */
 function registerCompanionLocked(
   cwd: string,
-  home: string,
+  ctx: LayoutContext,
   options: CompanionRegistrationOptions,
   inspected?: WorkspaceStorage,
 ): LockedRegistration {
-  const plan = planRegistration(cwd, home, options);
+  const plan = planRegistration(cwd, ctx, options);
   const { registry, existing, entry } = plan;
   const current = workspaceStorageOf(plan.mainWorktree, existing);
   const selected = workspaceStorageOf(plan.mainWorktree, { ...entry, project: plan.project });
@@ -789,7 +806,7 @@ function registerCompanionLocked(
 
 interface RegistrationPlan {
   mainWorktree: string;
-  realHome: string;
+  roots: LayoutRoots;
   registry: Registry;
   /** The registration holding a companion, before the change. */
   existing: CompanionEntry | undefined;
@@ -801,26 +818,26 @@ interface RegistrationPlan {
 
 function planRegistration(
   cwd: string,
-  home: string,
+  ctx: LayoutContext,
   options: CompanionRegistrationOptions,
 ): RegistrationPlan {
   const mainWorktree = requireMainWorktree(cwd);
-  const realHome = realOrResolved(home);
-  const registry = readRegistry(home) ?? {
-    path: registryPath(home),
+  const roots = layoutRootsOf(ctx);
+  const registry = readRegistry(ctx.alignfirstHome) ?? {
+    path: registryPath(ctx.alignfirstHome),
     projects: {},
     raw: { projects: {} },
   };
-  const registered = findEntry(registry, mainWorktree, realHome);
+  const registered = findEntry(registry, mainWorktree, roots.realHome);
   assertNoCompanionRemoval(registered);
   const existing =
     registered?.project.dir === undefined
       ? undefined
-      : { ...registered, dir: companionDir(registered.project.dir, realHome) };
-  if (existing && options.dir !== undefined) assertRegisteredDir(existing, options.dir, realHome);
-  const entry = existing ?? newEntry(registry, mainWorktree, realHome, options.dir, registered);
+      : { ...registered, dir: companionDir(registered.project.dir, roots) };
+  if (existing && options.dir !== undefined) assertRegisteredDir(existing, options.dir, roots);
+  const entry = existing ?? newEntry(registry, mainWorktree, roots, options.dir, registered);
   const project = selectedProject(registry, entry, options);
-  return { mainWorktree, realHome, registry, existing, entry, project };
+  return { mainWorktree, roots, registry, existing, entry, project };
 }
 
 function selectedProject(
@@ -886,8 +903,8 @@ function requireMainWorktree(cwd: string): string {
   return mainWorktree;
 }
 
-function assertRegisteredDir(entry: CompanionEntry, dirOption: string, realHome: string): void {
-  const dir = companionDir(checkDirOption(dirOption), realHome);
+function assertRegisteredDir(entry: CompanionEntry, dirOption: string, roots: LayoutRoots): void {
+  const dir = companionDir(checkDirOption(dirOption), roots);
   if (dir === entry.dir) return;
   throw new CliError(
     `--dir resolves to ${dir}, but ${entry.key} is registered with the companion directory ` +
@@ -902,16 +919,18 @@ function checkDirOption(dirOption: string): string {
 function newEntry(
   registry: Registry,
   mainWorktree: string,
-  realHome: string,
+  roots: LayoutRoots,
   dirOption: string | undefined,
   registered: RegistryEntry | undefined,
 ): CompanionEntry {
-  const key = registered?.key ?? userPathOf(mainWorktree, realHome);
+  const key = registered?.key ?? userPathOf(mainWorktree, roots.realHome);
   const dirValue =
-    dirOption === undefined ? companionName(mainWorktree, realHome) : checkDirOption(dirOption);
+    dirOption === undefined
+      ? companionName(mainWorktree, roots.realHome)
+      : checkDirOption(dirOption);
   const project: RegistryProject = { ...registered?.project, dir: dirValue };
-  const dir = companionDir(dirValue, realHome);
-  assertCompanionDirBounds(registry, { key, project, dir }, mainWorktree, realHome);
+  const dir = companionDir(dirValue, roots);
+  assertCompanionDirBounds(registry, { key, project, dir }, mainWorktree, roots);
   return { key, project, dir };
 }
 
@@ -941,12 +960,13 @@ function assertCompanionDirBounds(
   registry: Registry,
   { key, dir }: CompanionEntry,
   mainWorktree: string,
-  realHome: string,
+  roots: LayoutRoots,
 ): void {
-  assertNotAncestor(dir, companionsRoot(realHome), "the companions root");
+  const { realHome, companionsRoot } = roots;
+  assertNotAncestor(dir, companionsRoot, "the companions root");
   assertNotAncestor(dir, realHome, "the home directory");
   assertDisjoint(dir, mainWorktree, "the project");
-  for (const [otherDir, keys] of keysByCompanionDir(registry, realHome)) {
+  for (const [otherDir, keys] of keysByCompanionDir(registry, roots)) {
     const others = keys.filter((k) => k !== key).join(", ");
     if (others === "") continue;
     if (otherDir === dir)
@@ -969,11 +989,11 @@ function boundsError(dir: string, relation: string, other: string, label: string
   return new CliError(`The companion directory ${dir} ${relation} ${other}, ${label}.`);
 }
 
-function keysByCompanionDir(registry: Registry, realHome: string): Map<string, string[]> {
+function keysByCompanionDir(registry: Registry, roots: LayoutRoots): Map<string, string[]> {
   const keysByDir = new Map<string, string[]>();
   for (const [key, project] of Object.entries(registry.projects)) {
     if (project.dir === undefined) continue;
-    const dir = companionDir(project.dir, realHome);
+    const dir = companionDir(project.dir, roots);
     keysByDir.set(dir, [...(keysByDir.get(dir) ?? []), key]);
   }
   return keysByDir;
@@ -1009,16 +1029,17 @@ export interface CompanionUnregistration {
  */
 export async function unregisterCompanion(
   cwd: string,
-  home: string,
+  ctx: LayoutContext,
   options: { removeDir: boolean; force: boolean },
 ): Promise<CompanionUnregistration> {
-  const path = registryPath(home);
+  const path = registryPath(ctx.alignfirstHome);
   const claim = { pid: process.pid, token: randomUUID() };
   const mainWorktree = requireMainWorktree(cwd);
   let original: string | undefined;
   const key = await withCompanionRegistryLock(path, () => {
-    const registry = readRegistry(home);
-    const entry = registry && findEntry(registry, requireMainWorktree(cwd), realOrResolved(home));
+    const registry = readRegistry(ctx.alignfirstHome);
+    const entry =
+      registry && findEntry(registry, requireMainWorktree(cwd), realOrResolved(ctx.home));
     if (!registry || !entry) throw new CliError(`${mainWorktree} is not registered in ${path}.`);
     if (entry.project.dir === undefined)
       throw new CliError(`${entry.key} has no companion in ${path}.`);
@@ -1031,19 +1052,19 @@ export async function unregisterCompanion(
     return entry.key;
   });
   try {
-    const layout = resolveProjectLayout(cwd, home);
+    const layout = resolveProjectLayout(cwd, ctx);
     const state = await withWorkspaceState(layout.storage, (inspected) => inspected);
     if (state.requiresCleanup)
       throw new CliError(
         "Companion still owns workspace resources or incomplete cleanup. Complete teardown/removal under the current selection before unregistering, including with --force.",
       );
     const removal = await withCompanionRegistryLock(path, () => {
-      const registry = readRegistry(home);
+      const registry = readRegistry(ctx.alignfirstHome);
       if (registry?.projects[key]?.removalClaim?.token !== claim.token)
         throw new CliError("Companion removal ownership lost.");
       return planCompanionUnregistration(
         cwd,
-        home,
+        ctx,
         options,
         state.retainedWorktrees.map(
           (worktree) => resolveWorkspaceStorage(layout.storage, worktree).runtimeDir,
@@ -1052,7 +1073,7 @@ export async function unregisterCompanion(
     });
     if (removal.removed) rmSync(removal.dir, { recursive: true, force: true });
     await withCompanionRegistryLock(path, () => {
-      const registry = readRegistry(home);
+      const registry = readRegistry(ctx.alignfirstHome);
       if (registry?.projects[key]?.removalClaim?.token !== claim.token)
         throw new CliError("Companion removal ownership lost.");
       const projects = { ...registry.raw.projects };
@@ -1070,7 +1091,7 @@ export async function unregisterCompanion(
     return removal;
   } finally {
     await withCompanionRegistryLock(path, () => {
-      const registry = readRegistry(home);
+      const registry = readRegistry(ctx.alignfirstHome);
       if (registry?.projects[key]?.removalClaim?.token !== claim.token) return;
       const raw = { ...registry.raw.projects[key] };
       delete raw.removalClaim;
@@ -1090,27 +1111,26 @@ export async function unregisterCompanion(
 
 function planCompanionUnregistration(
   cwd: string,
-  home: string,
+  ctx: LayoutContext,
   { removeDir, force }: { removeDir: boolean; force: boolean },
   retainedRuntimePaths: string[],
 ): CompanionUnregistration {
   const mainWorktree = requireMainWorktree(cwd);
-  const realHome = realOrResolved(home);
-  const path = registryPath(home);
-  const registry = readRegistry(home);
-  const entry = registry && findEntry(registry, mainWorktree, realHome);
+  const roots = layoutRootsOf(ctx);
+  const path = registryPath(ctx.alignfirstHome);
+  const registry = readRegistry(ctx.alignfirstHome);
+  const entry = registry && findEntry(registry, mainWorktree, roots.realHome);
   if (!registry || entry === undefined)
     throw new CliError(`${mainWorktree} is not registered in ${path}.`);
   if (entry.project.dir === undefined)
     throw new CliError(`${entry.key} has no companion in ${path}.`);
-  const dir = companionDir(entry.project.dir, realHome);
+  const dir = companionDir(entry.project.dir, roots);
   const companionEntry = { ...entry, dir };
   const entries = pathExists(dir) ? readdirSync(dir) : undefined;
-  const root = companionsRoot(realHome);
-  if (removeDir) assertNotAncestor(dir, root, "the companions root");
-  const deletable = removeDir && isSameOrInside(dir, root);
+  if (removeDir) assertNotAncestor(dir, roots.companionsRoot, "the companions root");
+  const deletable = removeDir && isSameOrInside(dir, roots.companionsRoot);
   if (deletable)
-    assertRemovableDir(registry, companionEntry, entries, { force, mainWorktree, realHome });
+    assertRemovableDir(registry, companionEntry, entries, { force, mainWorktree, roots });
   const assistant = entry.project.assistant ?? null;
   const removed = deletable && entries !== undefined;
   return {
@@ -1132,12 +1152,15 @@ function assertNoCompanionRemoval(entry: RegistryEntry | undefined): void {
 }
 
 /** Called inside the selected runtime lock. It only reads the companion registry. */
-export function assertCompanionLifecycleAdmission(home: string, selected: ProjectLayout): void {
-  const registry = readRegistry(home);
-  const realHome = realOrResolved(home);
-  const entry = registry && findEntry(registry, selected.storage.mainWorktree, realHome);
+export function assertCompanionLifecycleAdmission(
+  ctx: LayoutContext,
+  selected: ProjectLayout,
+): void {
+  const registry = readRegistry(ctx.alignfirstHome);
+  const roots = layoutRootsOf(ctx);
+  const entry = registry && findEntry(registry, selected.storage.mainWorktree, roots.realHome);
   assertNoCompanionRemoval(entry);
-  const current = registry && entry ? resolveCompanion(registry, entry, realHome) : null;
+  const current = registry && entry ? resolveCompanion(registry, entry, roots) : null;
   if (
     current?.dir !== selected.companion?.dir ||
     ITEM_NAMES.some((item) => current?.items[item] !== selected.companion?.items[item])
@@ -1151,9 +1174,9 @@ function assertRemovableDir(
   registry: Registry,
   entry: CompanionEntry,
   entries: string[] | undefined,
-  { force, mainWorktree, realHome }: { force: boolean; mainWorktree: string; realHome: string },
+  { force, mainWorktree, roots }: { force: boolean; mainWorktree: string; roots: LayoutRoots },
 ): void {
-  assertCompanionDirBounds(registry, entry, mainWorktree, realHome);
+  assertCompanionDirBounds(registry, entry, mainWorktree, roots);
   const { dir } = entry;
   if (force || entries === undefined || entries.length === 0) return;
   throw new CliError(
@@ -1163,10 +1186,10 @@ function assertRemovableDir(
 }
 
 /** The registry keys that name no git main worktree: they match nothing. */
-export function strayRegistryKeys(home: string): string[] {
-  const registry = readRegistry(home);
+export function strayRegistryKeys(ctx: LayoutContext): string[] {
+  const registry = readRegistry(ctx.alignfirstHome);
   if (registry === undefined) return [];
-  const realHome = realOrResolved(home);
+  const realHome = realOrResolved(ctx.home);
   return Object.keys(registry.projects).filter((key) => {
     const path = normalizePath(key, realHome);
     return !existsSync(path) || findMainWorktree(path) !== path;
@@ -1174,10 +1197,10 @@ export function strayRegistryKeys(home: string): string[] {
 }
 
 /** The companion directories shared by several registry keys, with those keys. */
-export function sharedCompanionDirs(home: string): { dir: string; keys: string[] }[] {
-  const registry = readRegistry(home);
+export function sharedCompanionDirs(ctx: LayoutContext): { dir: string; keys: string[] }[] {
+  const registry = readRegistry(ctx.alignfirstHome);
   if (registry === undefined) return [];
-  return [...keysByCompanionDir(registry, realOrResolved(home))]
+  return [...keysByCompanionDir(registry, layoutRootsOf(ctx))]
     .filter(([, keys]) => keys.length > 1)
     .map(([dir, keys]) => ({ dir, keys }));
 }
@@ -1190,10 +1213,10 @@ export interface NestedCompanionDir {
 }
 
 /** The companion directories inside another companion directory of the registry. */
-export function nestedCompanionDirs(home: string): NestedCompanionDir[] {
-  const registry = readRegistry(home);
+export function nestedCompanionDirs(ctx: LayoutContext): NestedCompanionDir[] {
+  const registry = readRegistry(ctx.alignfirstHome);
   if (registry === undefined) return [];
-  const dirs = [...keysByCompanionDir(registry, realOrResolved(home))];
+  const dirs = [...keysByCompanionDir(registry, layoutRootsOf(ctx))];
   return dirs.flatMap(([dir, keys]) =>
     dirs
       .filter(([outerDir]) => outerDir !== dir && isSameOrInside(dir, outerDir))

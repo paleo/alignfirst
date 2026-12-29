@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import { errorMessage } from "../errors.js";
 
-export function readMachineId(home: string): string {
-  const path = join(home, ".alignfirst", "machine-id");
+export function readMachineId(alignfirstHome: AlignfirstHome): string {
+  const path = join(alignfirstHome.path, "machine-id");
   try {
     const id = readOrCreateMachineId(path).trim();
     if (id === "") throw new Error("file is empty");

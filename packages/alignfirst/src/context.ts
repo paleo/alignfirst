@@ -1,5 +1,6 @@
 import type { Invocation, InvocationCommand, LaunchEvidence } from "@alignfirst/docmap/invocation";
 import type { WorkspaceCommands } from "@alignfirst/workspace";
+import type { AlignfirstHome } from "./alignfirst-home.js";
 import type { CodeOverrides } from "./code/code-cli.js";
 import type { ResolvedProjectConfig } from "./project-config-types.js";
 import type { ConfigSelection, ProjectLayout } from "./project-layout.js";
@@ -41,7 +42,9 @@ export interface CommandContext extends Streams {
   workspaceCommands?: WorkspaceCommands;
   cwd: string;
   env: NodeJS.ProcessEnv;
+  /** Holds the install store and the skills, and expands `~/`. */
   home: string;
+  alignfirstHome: AlignfirstHome;
   stdin: Input;
   /** How the caller launched this CLI, for the commands it runs. */
   form: string;

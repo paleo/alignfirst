@@ -19,7 +19,15 @@ import {
   nestedCompanionDirs,
   strayRegistryKeys,
 } from "../src/project-layout.js";
-import { configureGit, git, initRepository, makeTempDir, writeRegistry } from "./helpers.js";
+import {
+  alignfirstHomeOf,
+  configureGit,
+  git,
+  initRepository,
+  layoutContextOf,
+  makeTempDir,
+  writeRegistry,
+} from "./helpers.js";
 
 const dirs: string[] = [];
 const sharedDirs: string[] = [];
@@ -36,7 +44,7 @@ afterAll(() => {
 describe("project layout", () => {
   it("resolves every item in the project without a registry", () => {
     const { home, project } = makeHome();
-    const layout = resolveProjectLayout(project, home);
+    const layout = resolveProjectLayout(project, layoutContextOf(home));
     expect(layout.companion).toBeNull();
     expect(layout.assistant).toBeNull();
     expect(layout.locations[".plans"]).toEqual({
@@ -59,7 +67,7 @@ describe("project layout", () => {
         },
       },
     });
-    const layout = resolveProjectLayout(project, home);
+    const layout = resolveProjectLayout(project, layoutContextOf(home));
     expect(layout.assistant).toEqual({ profile: "work" });
     expect(layout.companion?.items._sessions).toBe("companion");
     expect(warn).not.toHaveBeenCalled();
@@ -77,7 +85,7 @@ describe("project layout", () => {
         },
       },
     });
-    const layout = resolveProjectLayout(project, home);
+    const layout = resolveProjectLayout(project, layoutContextOf(home));
     expect(layout.assistant).toEqual({ profile: "new" });
     expect(layout.companion?.items._sessions).toBe("auto");
   });
@@ -94,7 +102,7 @@ describe("project layout", () => {
     });
     const nested = join(project, "packages", "app");
     mkdirSync(nested, { recursive: true });
-    expect(resolveProjectLayout(nested, home).locations.alignfirst).toEqual({
+    expect(resolveProjectLayout(nested, layoutContextOf(home)).locations.alignfirst).toEqual({
       path: join(project, "alignfirst.jsonc"),
       in: "project",
       exists: true,
@@ -102,20 +110,20 @@ describe("project layout", () => {
     const linked = join(home, "linked");
     git(project, "worktree", "add", "--quiet", "-b", "feature", linked);
     writeFileSync(join(linked, "alignfirst.json"), '{"schemaVersion":1}');
-    expect(resolveProjectLayout(linked, home).locations.alignfirst.path).toBe(
+    expect(resolveProjectLayout(linked, layoutContextOf(home)).locations.alignfirst.path).toBe(
       join(linked, "alignfirst.json"),
     );
     writeRegistry(home, { projects: { "~/projects/app": { dir: "app" } } });
-    expect(() => resolveProjectLayout(project, home)).toThrow();
+    expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow();
     rmSync(join(companion, "alignfirst.json"));
-    expect(resolveProjectLayout(project, home).locations.alignfirst.path).toBe(
+    expect(resolveProjectLayout(project, layoutContextOf(home)).locations.alignfirst.path).toBe(
       join(companion, "alignfirst.jsonc"),
     );
     writeRegistry(home, {
       projects: { "~/projects/app": { dir: "app", items: { alignfirst: "project" } } },
     });
     writeFileSync(join(project, "alignfirst.json"), '{"schemaVersion":1}');
-    expect(() => resolveProjectLayout(project, home)).toThrow();
+    expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow();
   });
 
   it("does not interpret the obsolete registry item as a family selection", () => {
@@ -128,16 +136,18 @@ describe("project layout", () => {
     writeRegistry(home, {
       projects: { "~/projects/app": { dir: "app", items: { ".alignfirst.json": "project" } } },
     });
-    expect(resolveProjectLayout(project, home).locations.alignfirst.in).toBe("companion");
+    expect(resolveProjectLayout(project, layoutContextOf(home)).locations.alignfirst.in).toBe(
+      "companion",
+    );
     expect(warn).toHaveBeenCalled();
   });
 
   it("retains broken config links as selected failures rather than absence", () => {
     const { home, project } = makeHome();
     symlinkSync(join(project, "missing"), join(project, "alignfirst.jsonc"));
-    expect(() => resolveProjectLayout(project, home)).toThrow();
+    expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow();
     writeFileSync(join(project, "alignfirst.json"), '{"schemaVersion":1}');
-    expect(() => resolveProjectLayout(project, home)).toThrow();
+    expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow();
   });
 
   it("warns at every settings level, redacts map keys and leaves the registry unchanged", () => {
@@ -158,8 +168,8 @@ describe("project layout", () => {
         [`~/${secret}`]: { assistant: { profile: "other", extra: secret } },
       },
     });
-    const before = readFileSync(registryPath(home), "utf-8");
-    const layout = resolveProjectLayout(project, home);
+    const before = readFileSync(registryPath(alignfirstHomeOf(home)), "utf-8");
+    const layout = resolveProjectLayout(project, layoutContextOf(home));
     expect(layout.assistant).toEqual({ profile: "work" });
     expect(layout.companion?.items.docs).toBe("project");
     expect(layout.companion?.items).not.toHaveProperty("extra");
@@ -176,17 +186,17 @@ describe("project layout", () => {
       expect(warnings).toContain(field);
     expect(warnings).not.toContain(secret);
     expect(warnings).not.toContain("~/projects/app");
-    expect(readFileSync(registryPath(home), "utf-8")).toBe(before);
+    expect(readFileSync(registryPath(alignfirstHomeOf(home)), "utf-8")).toBe(before);
   });
 
   it("ignores obsolete paths even when projects is absent, but still requires projects", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { home, project } = makeHome();
     writeRegistry(home, { paths: { "~/projects/app": { docs: true } } });
-    expect(() => resolveProjectLayout(project, home)).toThrow();
+    expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow();
     expect(warn).toHaveBeenCalled();
     writeRegistry(home, { paths: "PRIVATE", projects: {} });
-    expect(resolveProjectLayout(project, home).companion).toBeNull();
+    expect(resolveProjectLayout(project, layoutContextOf(home)).companion).toBeNull();
   });
 
   it("does not treat project-map keys or supported item names as unknown settings", () => {
@@ -209,7 +219,7 @@ describe("project layout", () => {
         "/other/path": { assistant: { profile: "work" } },
       },
     });
-    expect(resolveProjectLayout(project, home).companion).not.toBeNull();
+    expect(resolveProjectLayout(project, layoutContextOf(home)).companion).not.toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -224,7 +234,7 @@ describe("project layout", () => {
         },
       },
     });
-    const layout = resolveProjectLayout(project, home);
+    const layout = resolveProjectLayout(project, layoutContextOf(home));
     expect(layout.companion?.items.assistantInstructionsFile).toBe("project");
     expect(layout.companion?.items).not.toHaveProperty("developerInstructions");
     expect(warn).toHaveBeenCalled();
@@ -243,10 +253,12 @@ describe("project layout", () => {
           },
         },
       });
-      const before = readFileSync(registryPath(home), "utf8");
-      expect(() => resolveProjectLayout(project, home)).toThrow("assistantInstructionsFile");
+      const before = readFileSync(registryPath(alignfirstHomeOf(home)), "utf8");
+      expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow(
+        "assistantInstructionsFile",
+      );
       expect(warn).toHaveBeenCalled();
-      expect(readFileSync(registryPath(home), "utf8")).toBe(before);
+      expect(readFileSync(registryPath(alignfirstHomeOf(home)), "utf8")).toBe(before);
     },
   );
 
@@ -258,8 +270,8 @@ describe("project layout", () => {
       { dir: "app", items: { _sessions: "companion" } },
     ]) {
       writeRegistry(home, { extra: "PRIVATE", projects: { "~/projects/app": entry } });
-      expect(() => resolveProjectLayout(project, home)).toThrow();
-      expect(() => resolveProjectLayout(project, home)).not.toThrow("PRIVATE");
+      expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow();
+      expect(() => resolveProjectLayout(project, layoutContextOf(home))).not.toThrow("PRIVATE");
     }
     expect(warn).toHaveBeenCalled();
   });
@@ -291,9 +303,9 @@ describe("project layout", () => {
       ],
       ["a relative key", JSON.stringify({ projects: { "p/q": { dir: "q" } } })],
     ])("rejects %s", (_case, content) => {
-      writeFileSync(registryPath(shared.home), content);
-      expect(() => resolveProjectLayout(shared.project, shared.home)).toThrow(
-        registryPath(shared.home),
+      writeFileSync(registryPath(alignfirstHomeOf(shared.home)), content);
+      expect(() => resolveProjectLayout(shared.project, layoutContextOf(shared.home))).toThrow(
+        registryPath(alignfirstHomeOf(shared.home)),
       );
     });
   });
@@ -304,7 +316,7 @@ describe("project layout", () => {
     git(project, "worktree", "add", "--quiet", "-b", "feature", linked);
     const alias = join(root, "alias");
     symlinkSync(project, alias);
-    const baseline = resolveProjectLayout(linked, home);
+    const baseline = resolveProjectLayout(linked, layoutContextOf(home));
     symlinkSync(join(root, "missing-plans"), join(linked, ".plans"));
     writeRegistry(home, {
       projects: {
@@ -313,9 +325,11 @@ describe("project layout", () => {
       },
     });
     const before = readdirSync(join(home, ".alignfirst", "companions"));
-    const layout = resolveProjectLayout(linked, home);
+    const layout = resolveProjectLayout(linked, layoutContextOf(home));
     expect(layout.assistant).toEqual({ profile: "unprovisioned-profile" });
-    expect(resolveProjectLayout(project, home).assistant).toEqual(layout.assistant);
+    expect(resolveProjectLayout(project, layoutContextOf(home)).assistant).toEqual(
+      layout.assistant,
+    );
     expect(layout.companion).toBeNull();
     expect(layout.locations).toEqual({
       ...baseline.locations,
@@ -323,16 +337,16 @@ describe("project layout", () => {
       _sessions: { path: join(linked, ".plans"), in: "project", exists: true },
     });
     expect(separateSessionTree(layout)).toBeUndefined();
-    expect(sharedCompanionDirs(home)).toEqual([]);
-    expect(nestedCompanionDirs(home)).toEqual([]);
-    expect(strayRegistryKeys(home)).toEqual(["~/gone"]);
+    expect(sharedCompanionDirs(layoutContextOf(home))).toEqual([]);
+    expect(nestedCompanionDirs(layoutContextOf(home))).toEqual([]);
+    expect(strayRegistryKeys(layoutContextOf(home))).toEqual(["~/gone"]);
     expect(readdirSync(join(home, ".alignfirst", "companions"))).toEqual(before);
   });
 
   it("expands a ~/ key against the home directory and joins a relative dir to the companions", () => {
     const { home, project } = makeHome();
     writeRegistry(home, { projects: { "~/projects/app": { dir: "team/app" } } });
-    const layout = resolveProjectLayout(project, home);
+    const layout = resolveProjectLayout(project, layoutContextOf(home));
     expect(layout.companion).toEqual({
       dir: join(home, ".alignfirst", "companions", "team", "app"),
       exists: false,
@@ -363,7 +377,7 @@ describe("project layout", () => {
         },
       },
     });
-    const layout = resolveProjectLayout(linked, home);
+    const layout = resolveProjectLayout(linked, layoutContextOf(home));
     expect(layout.assistant).toEqual({ profile: "work" });
     expect(layout.companion?.dir).toBe(join(home, ".alignfirst", "companions", "projects_app"));
     expect(layout.locations.docs.path).toBe(
@@ -376,14 +390,14 @@ describe("project layout", () => {
     const { home, project } = makeHome();
     const ancestor = { dir: "projects", items: { docs: "companion" } };
     writeRegistry(home, { projects: { "~/projects": ancestor } });
-    expect(resolveProjectLayout(project, home).companion).toBeNull();
+    expect(resolveProjectLayout(project, layoutContextOf(home)).companion).toBeNull();
     writeRegistry(home, {
       projects: {
         "~/projects": ancestor,
         [project]: { dir: "app", items: { ".plans": "project" } },
       },
     });
-    const companion = resolveProjectLayout(project, home).companion;
+    const companion = resolveProjectLayout(project, layoutContextOf(home)).companion;
     expect(companion?.key).toBe(project);
     expect(companion?.items).toMatchObject({ docs: "auto", ".plans": "project" });
   });
@@ -392,10 +406,10 @@ describe("project layout", () => {
     const { root, home, project } = makeHome();
     symlinkSync(join(home, "projects"), join(root, "linked-projects"));
     writeRegistry(home, { projects: { "~/projects/ap": { dir: "ap" } } });
-    expect(resolveProjectLayout(project, home).companion).toBeNull();
+    expect(resolveProjectLayout(project, layoutContextOf(home)).companion).toBeNull();
     const key = join(root, "linked-projects", "app");
     writeRegistry(home, { projects: { [key]: { dir: "app" } } });
-    expect(resolveProjectLayout(project, home).companion?.key).toBe(key);
+    expect(resolveProjectLayout(project, layoutContextOf(home)).companion?.key).toBe(key);
   });
 
   it("resolves a ~/ dir against the real home directory", () => {
@@ -403,7 +417,7 @@ describe("project layout", () => {
     const linkedHome = join(root, "linked-home");
     symlinkSync(home, linkedHome);
     writeRegistry(home, { projects: { "~/projects/app": { dir: "~/companions/app" } } });
-    expect(resolveProjectLayout(project, linkedHome).companion?.dir).toBe(
+    expect(resolveProjectLayout(project, layoutContextOf(linkedHome)).companion?.dir).toBe(
       join(home, "companions", "app"),
     );
   });
@@ -412,10 +426,12 @@ describe("project layout", () => {
     const { root, home, project } = makeHome();
     const target = join(root, "srv", "app-companion");
     writeRegistry(home, { projects: { "~/projects/app": { dir: join(root, "link") } } });
-    expect(resolveProjectLayout(project, home).companion?.dir).toBe(join(root, "link"));
+    expect(resolveProjectLayout(project, layoutContextOf(home)).companion?.dir).toBe(
+      join(root, "link"),
+    );
     mkdirSync(target, { recursive: true });
     symlinkSync(target, join(root, "link"));
-    expect(resolveProjectLayout(project, home).companion).toMatchObject({
+    expect(resolveProjectLayout(project, layoutContextOf(home)).companion).toMatchObject({
       dir: target,
       exists: true,
     });
@@ -429,7 +445,7 @@ describe("project layout", () => {
     symlinkSync(elsewhere, join(home, ".alignfirst", "companions"));
     writeRegistry(home, { projects: { "~/projects/app": { dir: "projects_app" } } });
     expect(existsSync(join(elsewhere, "registry.json"))).toBe(true);
-    expect(resolveProjectLayout(project, home).companion?.dir).toBe(
+    expect(resolveProjectLayout(project, layoutContextOf(home)).companion?.dir).toBe(
       join(elsewhere, "projects_app"),
     );
   });
@@ -458,7 +474,7 @@ describe("project layout", () => {
     writeFileSync(join(companion, "DEVELOPERS.md"), "companion\n");
     writeFileSync(join(project, "DEVELOPERS.md"), "project\n");
     mkdirSync(join(project, "docs"));
-    const { locations } = resolveProjectLayout(project, home);
+    const { locations } = resolveProjectLayout(project, layoutContextOf(home));
     expect(locations.alignfirst).toEqual({
       path: join(companion, "alignfirst.json"),
       in: "companion",
@@ -493,7 +509,7 @@ describe("project layout", () => {
         },
       },
     });
-    const separate = resolveProjectLayout(project, home).locations;
+    const separate = resolveProjectLayout(project, layoutContextOf(home)).locations;
     expect(separate[".plans"].path).toBe(join(project, ".plans"));
     expect(separate._sessions).toEqual({
       path: join(companion, ".plans"),
@@ -504,7 +520,7 @@ describe("project layout", () => {
     writeRegistry(home, {
       projects: { "~/projects/app": { dir: "projects_app", items: { _sessions: "auto" } } },
     });
-    const shared = resolveProjectLayout(project, home).locations;
+    const shared = resolveProjectLayout(project, layoutContextOf(home)).locations;
     expect(shared._sessions).toEqual(shared[".plans"]);
   });
 
@@ -513,7 +529,7 @@ describe("project layout", () => {
     writeRegistry(home, {
       projects: { "~/projects/app": { dir: "projects_app", items: { _sessions: "companion" } } },
     });
-    expect(() => resolveProjectLayout(project, home)).toThrow();
+    expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow();
   });
 
   it("applies registration defaults before explicit auto/project exceptions and session safety", () => {
@@ -531,7 +547,7 @@ describe("project layout", () => {
         },
       },
     });
-    const layout = resolveProjectLayout(project, home);
+    const layout = resolveProjectLayout(project, layoutContextOf(home));
     expect(layout.locations.alignfirst.in).toBe("project");
     expect(layout.locations.docs.in).toBe("project");
     expect(layout.locations._sessions.path).toBe(join(companion, ".plans"));
@@ -548,7 +564,7 @@ describe("project layout", () => {
         "~/projects/app": { dir: "app", defaultLocation: "companion", items: { ".plans": "auto" } },
       },
     });
-    expect(() => resolveProjectLayout(project, home)).toThrow();
+    expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow();
     writeRegistry(home, {
       projects: {
         "~/projects/app": {
@@ -563,13 +579,15 @@ describe("project layout", () => {
         },
       },
     });
-    const automatic = resolveProjectLayout(project, home);
+    const automatic = resolveProjectLayout(project, layoutContextOf(home));
     expect(automatic.locations._sessions).toEqual(automatic.locations[".plans"]);
     expect(automatic.locations.workspaceRuntime.path).toBe(join(project, ".data"));
     expect(automatic.locations.workspaceRuntime.in).toBe("project");
     expect(automatic.selectionOrigins.workspaceRuntime).toBe("item");
     mkdirSync(join(companion, ".data"), { recursive: true });
-    expect(resolveProjectLayout(project, home).locations.workspaceRuntime.in).toBe("project");
+    expect(resolveProjectLayout(project, layoutContextOf(home)).locations.workspaceRuntime.in).toBe(
+      "project",
+    );
     expect(automatic.locations.assistantInstructionsFile).toEqual({
       path: join(companion, "ASSISTANTS.md"),
       in: "companion",
@@ -580,7 +598,7 @@ describe("project layout", () => {
         "~/projects/app": { defaultLocation: "companion", assistant: { profile: "work" } },
       },
     });
-    expect(() => resolveProjectLayout(project, home)).toThrow();
+    expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow();
   });
 
   it("defaults instructions to ASSISTANTS.md and rejects lexical escapes from the selected root", () => {
@@ -591,20 +609,26 @@ describe("project layout", () => {
     const set = (assistantInstructionsFile: string) =>
       writeFileSync(config, JSON.stringify({ schemaVersion: 1, assistantInstructionsFile }));
     writeFileSync(join(project, "DEVELOPERS.md"), "not discovered");
-    expect(resolveProjectLayout(project, home).locations.assistantInstructionsFile).toEqual({
+    expect(
+      resolveProjectLayout(project, layoutContextOf(home)).locations.assistantInstructionsFile,
+    ).toEqual({
       path: join(project, "ASSISTANTS.md"),
       in: "project",
       exists: false,
     });
     set("guides/development.md");
-    expect(resolveProjectLayout(project, home).locations.assistantInstructionsFile).toEqual({
+    expect(
+      resolveProjectLayout(project, layoutContextOf(home)).locations.assistantInstructionsFile,
+    ).toEqual({
       path: join(project, "guides/development.md"),
       in: "project",
       exists: false,
     });
     for (const path of ["../outside.md", join(root, "absolute.md"), "  "]) {
       set(path);
-      expect(() => resolveProjectLayout(project, home)).toThrow("assistantInstructionsFile");
+      expect(() => resolveProjectLayout(project, layoutContextOf(home))).toThrow(
+        "assistantInstructionsFile",
+      );
     }
     set("escape/guide.md");
     writeRegistry(home, {
@@ -615,7 +639,9 @@ describe("project layout", () => {
         },
       },
     });
-    expect(resolveProjectLayout(project, home).locations.assistantInstructionsFile).toEqual({
+    expect(
+      resolveProjectLayout(project, layoutContextOf(home)).locations.assistantInstructionsFile,
+    ).toEqual({
       path: join(companion, "escape/guide.md"),
       in: "companion",
       exists: false,
@@ -631,8 +657,8 @@ describe("project layout", () => {
     writeRegistry(home, {
       projects: { "~/projects/bare.git": { dir: "bare" }, "~/projects/plain": { dir: "plain" } },
     });
-    expect(resolveProjectLayout(bare, home).companion).toBeNull();
-    expect(resolveProjectLayout(plain, home).companion).toBeNull();
+    expect(resolveProjectLayout(bare, layoutContextOf(home)).companion).toBeNull();
+    expect(resolveProjectLayout(plain, layoutContextOf(home)).companion).toBeNull();
   });
 });
 

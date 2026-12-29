@@ -62,7 +62,13 @@ import type { RunConfig } from "../../src/code/run-agent.js";
 import { listActivity } from "../../src/activity.js";
 import { storePath } from "../../src/store/database.js";
 import { createMemory, type Memory } from "../../src/store/memory.js";
-import { makeSink, writeConfig, writeRegistry, writeSettings } from "../helpers.js";
+import {
+  alignfirstHomeOf,
+  makeSink,
+  writeConfig,
+  writeRegistry,
+  writeSettings,
+} from "../helpers.js";
 import {
   addInitialCommit,
   addWorktree,
@@ -369,7 +375,9 @@ describe("status", () => {
       }),
     ).toBe(1);
     expect(stderr.text()).toContain(settingsPath);
-    expect(listSessionRecords(join(dir, ".plans"), readMachineId(dir))).toHaveLength(1);
+    expect(
+      listSessionRecords(join(dir, ".plans"), readMachineId(alignfirstHomeOf(dir))),
+    ).toHaveLength(1);
     warn.mockRestore();
   });
 
@@ -411,7 +419,11 @@ describe("status", () => {
   it("omits an echoed Result marker while running and leaves the file untouched", async () => {
     writeInitialSessionFile(
       sessionFilePath,
-      statusFrontmatter({ status: "running", pid: process.pid, machineId: readMachineId(dir) }),
+      statusFrontmatter({
+        status: "running",
+        pid: process.pid,
+        machineId: readMachineId(alignfirstHomeOf(dir)),
+      }),
     );
     appendTranscript(sessionFilePath, `internal transcript${RESULT_MARKER}\nnot final\n`);
     const before = readFileSync(sessionFilePath, "utf8");
@@ -429,7 +441,11 @@ describe("status", () => {
   it("returns the reconciled result instead of a stale running echoed marker", async () => {
     writeInitialSessionFile(
       sessionFilePath,
-      statusFrontmatter({ status: "running", pid: 2147483647, machineId: readMachineId(dir) }),
+      statusFrontmatter({
+        status: "running",
+        pid: 2147483647,
+        machineId: readMachineId(alignfirstHomeOf(dir)),
+      }),
     );
     appendTranscript(sessionFilePath, `${RESULT_MARKER}\nnot final\n`);
     const output = await status([sessionFilePath, "--result"]);
@@ -444,7 +460,11 @@ describe("status", () => {
     const completedPath = join(dir, ".plans", "1", "_sessions", "20260829-115529.md");
     writeInitialSessionFile(
       runningPath,
-      statusFrontmatter({ status: "running", pid: 2147483647, machineId: readMachineId(dir) }),
+      statusFrontmatter({
+        status: "running",
+        pid: 2147483647,
+        machineId: readMachineId(alignfirstHomeOf(dir)),
+      }),
     );
     const target = [".plans/1/_sessions/20260829-115529.running.md"];
     expect(await status(target)).toContain("sessionFile: .plans/1/_sessions/20260829-115529.md\n");
@@ -572,7 +592,7 @@ describe("quota", () => {
   }
 
   function ageReadings(home: string, minutes: number): void {
-    const database = new DatabaseSync(storePath(home));
+    const database = new DatabaseSync(storePath(alignfirstHomeOf(home)));
     try {
       database
         .prepare("UPDATE store SET updated_at = datetime('now', ?)")
@@ -629,7 +649,7 @@ describe("quota", () => {
     const reader = vi.fn<QuotaReader>().mockResolvedValue(report("reading 2"));
     reader.mockResolvedValueOnce(report("reading 1"));
     await runQuota(home, [], reader);
-    const database = new DatabaseSync(storePath(home));
+    const database = new DatabaseSync(storePath(alignfirstHomeOf(home)));
     try {
       database.exec("UPDATE store SET payload = json_remove(payload, '$.limits')");
     } finally {
@@ -669,7 +689,7 @@ describe("quota", () => {
 
   it("reads natively at each call when the store cannot be used", async () => {
     const home = makeHome({ code: { harness: "claude" } });
-    writeFileSync(storePath(home), "not a database\n".repeat(200));
+    writeFileSync(storePath(alignfirstHomeOf(home)), "not a database\n".repeat(200));
     const reader = vi.fn<QuotaReader>().mockResolvedValue(report("current limits"));
     for (let call = 0; call < 2; ++call) {
       const { code, stdout } = await runQuota(home, [], reader);
@@ -715,7 +735,7 @@ describe("models", () => {
         },
       },
     });
-    memory = createMemory(home);
+    memory = createMemory(alignfirstHomeOf(home));
   });
 
   afterEach(() => memory.close());
@@ -798,15 +818,15 @@ describe("models", () => {
   });
 
   it.each<[string, (home: string) => Memory]>([
-    ["cannot be opened", (home) => createMemory(join(home, "file"))],
+    ["cannot be opened", (home) => createMemory(alignfirstHomeOf(join(home, "file")))],
     [
       "fails at the first read",
       (home) => {
-        mkdirSync(dirname(storePath(home)), { recursive: true });
-        const database = new DatabaseSync(storePath(home));
+        mkdirSync(dirname(storePath(alignfirstHomeOf(home))), { recursive: true });
+        const database = new DatabaseSync(storePath(alignfirstHomeOf(home)));
         database.exec("PRAGMA user_version = 1");
         database.close();
-        return createMemory(home);
+        return createMemory(alignfirstHomeOf(home));
       },
     ],
   ])("refuses to refresh with a memory that %s", async (_name, open) => {
@@ -1090,7 +1110,7 @@ describe("launches", () => {
   }
 
   function newest(): SessionRecord {
-    return listSessionRecords(plans, readMachineId(home)).reduce((a, b) =>
+    return listSessionRecords(plans, readMachineId(alignfirstHomeOf(home))).reduce((a, b) =>
       a.frontmatter.startedAt >= b.frontmatter.startedAt ? a : b,
     );
   }
@@ -1246,7 +1266,7 @@ describe("launches", () => {
       expect(result.code).toBe(1);
       expect(result.stderr).toContain("code.profiles.broken");
       expect(result.stderr).toContain(path);
-      expect(listSessionRecords(plans, readMachineId(home))).toEqual([]);
+      expect(listSessionRecords(plans, readMachineId(alignfirstHomeOf(home)))).toEqual([]);
       expectOneWarning(path);
     });
   });
@@ -1598,7 +1618,7 @@ ${CLAUDE_RESULT}`,
   }
 
   function records(): SessionRecord[] {
-    return listSessionRecords(plans, readMachineId(home));
+    return listSessionRecords(plans, readMachineId(alignfirstHomeOf(home)));
   }
 
   function newest(): SessionRecord {
@@ -1759,7 +1779,7 @@ ${CLAUDE_RESULT}`,
       ticket: "7",
       sessionFile: started.path.replace(/\.md$/, ".running.md"),
     });
-    expect(listActivity(home)).toEqual([]);
+    expect(listActivity(alignfirstHomeOf(home))).toEqual([]);
   });
 
   it("completes code new and resume when the activity registry cannot be written", async () => {

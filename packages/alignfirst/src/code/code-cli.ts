@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { canonicalPath, type GitContext } from "@alignfirst/workspace/git";
 
 import { openActivity } from "../activity.js";
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import { callerAwareness } from "../assistant/caller-awareness.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
 import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
@@ -220,7 +221,7 @@ async function withCodeContext(
   role: RunRole,
   action: (codeCtx: CodeContext) => Promise<number>,
 ): Promise<number> {
-  const memory = createMemory(ctx.home);
+  const memory = createMemory(ctx.alignfirstHome);
   try {
     return await action(codeContextOf(ctx, memory, role));
   } catch (error) {
@@ -257,7 +258,7 @@ async function runCodeCommand(ctx: CodeContext, tokens: string[]): Promise<numbe
   }
   if (command.kind === "models") return await showModels(ctx, settings, command);
   if (command.kind === "quota") return await showQuota(ctx, settings, command);
-  const code = resolveCodeConfig(settings, ctx.env, {
+  const code = resolveCodeConfig(settings, ctx, {
     project: readReport(ctx).assistant,
     explicit: command.profile,
   });
@@ -312,7 +313,7 @@ function prepareLaunch(
   const assistant =
     ctx.role === "agent" ? undefined : assistantLaunch(args, previous, ctx.form, supervised);
   const agentId = ctx.role === "agent" ? launchedAgentId(previous) : undefined;
-  const code = resolveCodeConfig(settings, ctx.env, {
+  const code = resolveCodeConfig(settings, ctx, {
     project: report.assistant,
     explicit: args.profile,
     recorded: previous?.frontmatter.profile,
@@ -513,7 +514,7 @@ export async function probeLimit(ctx: CommandContext, target: RunTarget): Promis
   const args = { ...target, noTicket: false, message: PROBE_PROMPT };
   const { code } = prepareLaunch({ ...ctx, role: "assistant" }, args);
   const result = await runOneShotAgent(ctx, {
-    cwd: probeDirectory(ctx.home),
+    cwd: probeDirectory(ctx.alignfirstHome),
     prompt: PROBE_PROMPT,
     profile: { code, model: target.model },
     signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
@@ -531,8 +532,8 @@ export async function probeLimit(ctx: CommandContext, target: RunTarget): Promis
 
 // A harness applies the project settings of its directory, which may redirect its requests with
 // the login of the account. Another local user could write them in a shared temporary directory.
-function probeDirectory(home: string): string {
-  const dir = join(home, ".alignfirst", "probe");
+function probeDirectory(alignfirstHome: AlignfirstHome): string {
+  const dir = join(alignfirstHome.path, "probe");
   mkdirSync(dir, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   return dir;
 }
@@ -645,7 +646,7 @@ function sessionTreeOf(report: ConfigReport, ctx: CommandContext): SessionTree {
   return {
     cwd: realpathSync(ctx.cwd),
     sessionsDir: report.locations._sessions.path,
-    machineId: readMachineId(ctx.home),
+    machineId: readMachineId(ctx.alignfirstHome),
   };
 }
 
@@ -1133,7 +1134,7 @@ async function runSession(ctx: CodeContext, launch: SessionLaunch): Promise<numb
   const activity =
     supervised?.turn === true
       ? undefined
-      : openActivity(ctx.home, {
+      : openActivity(ctx.alignfirstHome, {
           kind: ctx.role,
           owner,
           assistantId: assistant?.id ?? null,
@@ -1255,7 +1256,7 @@ async function runRecordedSession(run: RecordedRun): Promise<number> {
 
 function reserveSideTicket(ctx: CodeContext): string {
   const plans = layoutOf(ctx).locations[".plans"];
-  assertPlansGate(ctx.cwd, plans, ctx.form, ctx.home);
+  assertPlansGate(ctx.cwd, plans, ctx.form, ctx);
   return reserveSideTicketDir(plans.path);
 }
 

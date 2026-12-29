@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ensureDispatcher } from "../../src/dispatcher/dispatcher-store.js";
 import { openStoreDatabase, storePath } from "../../src/store/database.js";
-import { makeTempDir, runMain } from "../helpers.js";
+import { alignfirstHomeOf, makeTempDir, runMain } from "../helpers.js";
 import { makeRepository, useProjectFixtures } from "../project/fixtures.js";
 
 // A path outside any repository: the report has no project.
@@ -41,7 +41,7 @@ async function list(): Promise<object[]> {
 }
 
 function useDatabase<T>(action: (database: DatabaseSync) => T): T {
-  const database = new DatabaseSync(storePath(home));
+  const database = new DatabaseSync(storePath(alignfirstHomeOf(home)));
   try {
     return action(database);
   } finally {
@@ -114,7 +114,7 @@ describe("feedback in a dispatcher session", () => {
   beforeEach(async () => {
     start = makeRepository(home, "start");
     other = makeRepository(home, "other");
-    const database = await openStoreDatabase(home);
+    const database = await openStoreDatabase(alignfirstHomeOf(home));
     try {
       const { id } = ensureDispatcher(database, start);
       dispatcher = { ALIGNFIRST_ASSISTANT_ID: id, ALIGNFIRST_DISPATCHER: "1" };

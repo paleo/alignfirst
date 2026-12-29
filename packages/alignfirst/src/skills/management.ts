@@ -67,7 +67,7 @@ export function describeConflict(
   return [
     `${lock.path} tracks ${lock.managedEntries.join(", ")}, so npx skills updates them.`,
     ...migration,
-    `To keep npx skills, set "manageSkills": false in ${settingsFilePath(ctx.home)}.`,
+    `To keep npx skills, set "manageSkills": false in ${settingsFilePath(ctx.alignfirstHome)}.`,
   ].join("\n");
 }
 

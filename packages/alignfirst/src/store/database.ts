@@ -1,7 +1,13 @@
-// The store of the OS account: one SQLite file for every `alignfirst` process.
-import { chmodSync, mkdirSync } from "node:fs";
+// The store of the AlignFirst home: one SQLite file for every `alignfirst` process that uses it.
+import { canonicalPath } from "@alignfirst/workspace/git";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import {
+  accountAlignfirstHome,
+  ALIGNFIRST_HOME_VARIABLE,
+  type AlignfirstHome,
+} from "../alignfirst-home.js";
 import { errorMessage } from "../errors.js";
 import { isSqliteError, openSqlite, type SqliteDatabase } from "./sqlite.js";
 
@@ -139,6 +145,8 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE dispatcher_event ADD COLUMN message_id INTEGER;
   ALTER TABLE dispatcher_event ADD COLUMN discussion_id INTEGER;`,
 ];
+const STORE_FILE = "assistant.store.sqlite";
+const PACKAGE_ROOT = new URL("../..", import.meta.url);
 const BUSY_TIMEOUT_MS = 5000;
 // The store holds prompts and messages: only its owner reads it.
 const FILE_MODE = 0o600;
@@ -146,14 +154,44 @@ const FILE_MODE = 0o600;
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
 // Rejects with the file and the reason when the store cannot be used.
-export async function openStoreDatabase(home: string): Promise<SqliteDatabase> {
-  const path = storePath(home);
+export async function openStoreDatabase(alignfirstHome: AlignfirstHome): Promise<SqliteDatabase> {
+  const path = storePath(alignfirstHome);
   try {
+    if (!existsSync(path)) assertMayUpgrade(path);
     mkdirSync(dirname(path), { recursive: true });
     return prepareDatabase(await openSqlite(path), path);
   } catch (error) {
     throw unusableStore(path, error);
   }
+}
+
+/**
+ * A build that runs from its source checkout never creates or upgrades the store of the account
+ * home: the installed release would refuse the new schema. `found` is absent for a missing file.
+ */
+function assertMayUpgrade(path: string, found?: number): void {
+  if (!isSourceBuild() || !isAccountStore(path)) return;
+  const state =
+    found === undefined
+      ? "no store yet"
+      : `schema version ${found}; this build needs ${MIGRATIONS.length}`;
+  throw new Error(
+    "a build that runs from its source checkout never upgrades the store of the account's " +
+      `AlignFirst home (${state}). Set ${ALIGNFIRST_HOME_VARIABLE} to another directory.`,
+  );
+}
+
+/** The published package holds no `src/`. */
+function isSourceBuild(): boolean {
+  return ["src/cli.ts", "dist/cli.js"].every((path) => existsSync(new URL(path, PACKAGE_ROOT)));
+}
+
+/** Whether a link, or a `HOME` that leads there, makes `path` the store of the account home. */
+function isAccountStore(path: string): boolean {
+  const accountHome = accountAlignfirstHome();
+  return (
+    accountHome !== undefined && canonicalPath(path) === canonicalPath(storeFileIn(accountHome))
+  );
 }
 
 function unusableStore(path: string, error: unknown): Error {
@@ -164,22 +202,25 @@ function unusableStore(path: string, error: unknown): Error {
 
 /** Runs `action` on the store, then closes it. A failure of SQLite names the file. */
 export async function withStoreDatabase<T>(
-  home: string,
+  alignfirstHome: AlignfirstHome,
   action: (database: SqliteDatabase) => T | Promise<T>,
 ): Promise<T> {
-  const database = await openStoreDatabase(home);
+  const database = await openStoreDatabase(alignfirstHome);
   try {
     return await action(database);
   } catch (error) {
-    throw isSqliteError(error) ? unusableStore(storePath(home), error) : error;
+    throw isSqliteError(error) ? unusableStore(storePath(alignfirstHome), error) : error;
   } finally {
     database.close();
   }
 }
 
-// <home>/.alignfirst/assistant.store.sqlite
-export function storePath(home: string): string {
-  return join(home, ".alignfirst", "assistant.store.sqlite");
+export function storePath(alignfirstHome: AlignfirstHome): string {
+  return storeFileIn(alignfirstHome.path);
+}
+
+function storeFileIn(directory: string): string {
+  return join(directory, STORE_FILE);
 }
 
 // Closes the connection when it cannot be prepared.
@@ -206,6 +247,7 @@ function migrate(database: SqliteDatabase, path: string): void {
       );
     }
     if (version === MIGRATIONS.length) return;
+    assertMayUpgrade(path, version);
     chmodSync(path, FILE_MODE);
     inTransaction(database, () => {
       if (readVersion(database) !== version) return;

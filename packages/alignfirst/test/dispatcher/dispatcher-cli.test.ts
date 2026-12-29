@@ -19,7 +19,7 @@ import { isProcessGone } from "../../src/process-probe.js";
 import { openStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
 import { installFakeAgent } from "../code/stand-ins.js";
-import { makeTempDir, runMain, writeConfig } from "../helpers.js";
+import { alignfirstHomeOf, makeTempDir, runMain, writeConfig } from "../helpers.js";
 import { makeRepository, useProjectFixtures } from "../project/fixtures.js";
 
 const TICKET_ASSISTANT = { ALIGNFIRST_ASSISTANT_ID: "0f0f0f0f" };
@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 async function useStore<T>(action: (database: SqliteDatabase) => T): Promise<T> {
-  const database = await openStoreDatabase(home);
+  const database = await openStoreDatabase(alignfirstHomeOf(home));
   try {
     return action(database);
   } finally {
@@ -165,6 +165,7 @@ describe("dispatcher", () => {
     expect(status).toMatchObject({
       id: dispatcherId,
       startPath: project,
+      alignfirstHome: join(home, ".alignfirst"),
       supervisorPid: null,
       pendingEvents: [],
       unreadMessages: [{ source: { kind: "none", address: null, project } }],
@@ -231,7 +232,10 @@ describe("dispatcher", () => {
   // A dispatcher reads there what happened to an earlier session of its loop.
   it("gives a dispatcher session the latest lines of its log, and those of an earlier one", async () => {
     const log = (session: number, lines: string[]) =>
-      appendToLog(sessionLogPath(home, { id: session, dispatcherId }), `${lines.join("\n")}\n`);
+      appendToLog(
+        sessionLogPath(alignfirstHomeOf(home), { id: session, dispatcherId }),
+        `${lines.join("\n")}\n`,
+      );
     const [earlier, current] = await useStore((database) => {
       const first = openSession(database, dispatcherId, undefined);
       endSession(database, first, "stopped");

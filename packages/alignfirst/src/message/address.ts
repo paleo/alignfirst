@@ -3,6 +3,7 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { type ActivityRecord, listActivity } from "../activity.js";
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import {
   agentIdentityKey,
   assistantIdentityKey,
@@ -77,13 +78,19 @@ export function resolveSource(ctx: CommandContext): MessageSource {
     kind: dispatcherSessionId(ctx.env) === undefined ? (identity?.kind ?? "none") : "dispatcher",
     address,
     project: findMainWorktree(ctx.cwd),
-    ticket: address === undefined ? undefined : (findRun(ctx.home, address)?.ticket ?? undefined),
+    ticket:
+      address === undefined
+        ? undefined
+        : (findRun(ctx.alignfirstHome, address)?.ticket ?? undefined),
   };
 }
 
 /** The live run that has this address, an assistant's or an agent's. */
-export function findRun(home: string, address: string): ActivityRecord | undefined {
-  return listActivity(home).find((record) => runAddress(record) === address);
+export function findRun(
+  alignfirstHome: AlignfirstHome,
+  address: string,
+): ActivityRecord | undefined {
+  return listActivity(alignfirstHome).find((record) => runAddress(record) === address);
 }
 
 function runAddress({ kind, assistantId, agentId }: ActivityRecord): string | undefined {
@@ -98,13 +105,13 @@ function runAddress({ kind, assistantId, agentId }: ActivityRecord): string | un
  * does a running agent that it launched.
  */
 export function readsWhateverSetting(
-  home: string,
+  alignfirstHome: AlignfirstHome,
   database: SqliteDatabase,
   address: string,
 ): boolean {
   if (address.startsWith(ASSISTANT_PREFIX)) return true;
   if (!address.startsWith(AGENT_PREFIX)) return false;
-  const owner = findRun(home, address)?.owner;
+  const owner = findRun(alignfirstHome, address)?.owner;
   return (
     owner?.startsWith(ASSISTANT_PREFIX) === true && findDispatcherOf(database, owner) === undefined
   );
@@ -161,7 +168,7 @@ function dispatcherTarget(
   if (dispatcher !== undefined) return { address: assistantIdentityKey(dispatcher.id), dispatcher };
   const known = listDispatchers(database).map(
     ({ id, startPath: place }) =>
-      `  ${id}  ${place}  supervisor ${supervisorPid(ctx.home, id) === undefined ? "not running" : "running"}`,
+      `  ${id}  ${place}  supervisor ${supervisorPid(ctx.alignfirstHome, id) === undefined ? "not running" : "running"}`,
   );
   throw new CliError(
     [
@@ -177,7 +184,7 @@ function isDirectory(path: string): boolean {
 }
 
 function findAssistantAddress(ctx: CommandContext, ticket: string): string {
-  const matches = listActivity(ctx.home).flatMap((record) => {
+  const matches = listActivity(ctx.alignfirstHome).flatMap((record) => {
     if (record.kind !== "assistant" || record.ticket !== ticket) return [];
     const address = runAddress(record);
     return address === undefined ? [] : [{ ...record, address }];
@@ -209,7 +216,7 @@ function findAgentAddress(ctx: CommandContext, sessionFile: string): string {
     );
   }
   const address = agentIdentityKey(agentId);
-  if (findRun(ctx.home, address) !== undefined) return address;
+  if (findRun(ctx.alignfirstHome, address) !== undefined) return address;
   throw new CliError(
     `Error: the run of ${sessionFile} has ended: this machine runs no ${address}.`,
   );

@@ -13,7 +13,9 @@ import { requireDispatcher } from "./start-place.js";
  */
 export async function queueAssistantRun(ctx: CommandContext, tokens: string[]): Promise<number> {
   try {
-    await withStoreDatabase(ctx.home, (database) => queueCheckedRun(ctx, database, tokens));
+    await withStoreDatabase(ctx.alignfirstHome, (database) =>
+      queueCheckedRun(ctx, database, tokens),
+    );
     return 0;
   } catch (error) {
     throw toCliError(error);

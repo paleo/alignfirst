@@ -3,7 +3,14 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { awarenessOf, settingsOf, ticketHandoverOf } from "../src/settings.js";
-import { configureGit, git, makeTempDir, runMain, writeSettings } from "./helpers.js";
+import {
+  configureGit,
+  git,
+  layoutContextOf,
+  makeTempDir,
+  runMain,
+  writeSettings,
+} from "./helpers.js";
 
 const dirs: string[] = [];
 let warn: MockInstance<typeof console.warn>;
@@ -59,7 +66,7 @@ describe("the setting awareness", () => {
   ])("is a root boolean, false by default: %j", (settings, expected) => {
     const { home } = makeFixture();
     writeSettings(home, settings);
-    expect(awarenessOf({ home, form: "alignfirst" })).toBe(expected);
+    expect(awarenessOf({ ...layoutContextOf(home), form: "alignfirst" })).toBe(expected);
     expect(warnings()).toEqual([]);
   });
 
@@ -71,13 +78,13 @@ describe("the setting awareness", () => {
     const result = await runMain(["assistant", "guide", "project"], { cwd: project, home, env });
     expect(result.code, result.stderr).toBe(0);
     expect(warnings()).toEqual([expect.stringContaining("awareness")]);
-    expect(awarenessOf({ home, form: "alignfirst" })).toBe(false);
+    expect(awarenessOf({ ...layoutContextOf(home), form: "alignfirst" })).toBe(false);
   });
 
   it("ignores the former key code.quotaCheck, with a warning that names the new key", () => {
     const { home } = makeFixture();
     writeSettings(home, { code: { quotaCheck: true } });
-    const ctx = { home, form: "alignfirst" };
+    const ctx = { ...layoutContextOf(home), form: "alignfirst" };
     expect(awarenessOf(ctx)).toBe(false);
     expect(settingsOf(ctx).code).toEqual({});
     expect(warnings()).toEqual([expect.stringMatching(/quotaCheck.*awareness/s)]);
@@ -92,7 +99,7 @@ describe("the setting ticketHandover", () => {
   ])("is a root value, auto by default: %j", (settings, expected) => {
     const { home } = makeFixture();
     writeSettings(home, settings);
-    expect(ticketHandoverOf({ home, form: "alignfirst" })).toBe(expected);
+    expect(ticketHandoverOf({ ...layoutContextOf(home), form: "alignfirst" })).toBe(expected);
     expect(warnings()).toEqual([]);
   });
 
@@ -100,7 +107,7 @@ describe("the setting ticketHandover", () => {
   it("counts as manual when it is invalid, with a warning", () => {
     const { home } = makeFixture();
     writeSettings(home, { ticketHandover: "never" });
-    expect(ticketHandoverOf({ home, form: "alignfirst" })).toBe("manual");
+    expect(ticketHandoverOf({ ...layoutContextOf(home), form: "alignfirst" })).toBe("manual");
     expect(warnings()).toEqual([expect.stringContaining("ticketHandover")]);
   });
 });

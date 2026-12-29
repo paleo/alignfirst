@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import {
   type DispatcherSettings,
   resolveDispatcherSettings,
@@ -42,7 +43,7 @@ export function requireDispatcher(ctx: CommandContext, database: SqliteDatabase)
 
 /** The dispatcher settings of START_PATH, wherever the command runs. */
 export function startPlaceSettings(ctx: CommandContext, startPath: string): DispatcherSettings {
-  const layout = resolveProjectLayout(startPath, ctx.home);
+  const layout = resolveProjectLayout(startPath, ctx);
   const settings = resolveDispatcherSettings(resolveProjectConfig(layout)?.config);
   if (settings !== undefined) return settings;
   throw new CliError(
@@ -53,13 +54,16 @@ export function startPlaceSettings(ctx: CommandContext, startPath: string): Disp
 }
 
 /** The pid of the supervisor that runs the dispatcher; undefined when none does. */
-export function supervisorPid(home: string, dispatcherId: string): number | undefined {
-  return liveLockHolder(dispatcherLockPath(home, dispatcherId))?.pid;
+export function supervisorPid(
+  alignfirstHome: AlignfirstHome,
+  dispatcherId: string,
+): number | undefined {
+  return liveLockHolder(dispatcherLockPath(alignfirstHome, dispatcherId))?.pid;
 }
 
 /** The path of the supervisor's lock. Its parent directory exists on return. */
-export function dispatcherLockPath(home: string, dispatcherId: string): string {
-  const path = join(home, ".alignfirst", "dispatchers", dispatcherId);
+export function dispatcherLockPath(alignfirstHome: AlignfirstHome, dispatcherId: string): string {
+  const path = join(alignfirstHome.path, "dispatchers", dispatcherId);
   mkdirSync(dirname(path), { recursive: true });
   return path;
 }

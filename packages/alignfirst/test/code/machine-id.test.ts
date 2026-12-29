@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readMachineId } from "../../src/code/machine-id.js";
+import { alignfirstHomeOf } from "../helpers.js";
 
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof FileSystem>();
@@ -32,16 +33,16 @@ describe("readMachineId", () => {
   });
 
   it("creates a UUID once and returns the same identity on later reads", () => {
-    const id = readMachineId(home);
+    const id = readMachineId(alignfirstHomeOf(home));
     expect(id).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
     expect(readFileSync(path, "utf8")).toBe(id);
-    expect(readMachineId(home)).toBe(id);
+    expect(readMachineId(alignfirstHomeOf(home))).toBe(id);
   });
 
   it("keeps an existing identity and trims surrounding whitespace", () => {
     mkdirSync(join(home, ".alignfirst"));
     writeFileSync(path, "  existing-installation\n");
-    expect(readMachineId(home)).toBe("existing-installation");
+    expect(readMachineId(alignfirstHomeOf(home))).toBe("existing-installation");
     expect(readFileSync(path, "utf8")).toBe("  existing-installation\n");
   });
 
@@ -52,7 +53,7 @@ describe("readMachineId", () => {
       original(path, "winner");
       return original(file, ...args);
     });
-    expect(readMachineId(home)).toBe("winner");
+    expect(readMachineId(alignfirstHomeOf(home))).toBe("winner");
     expect(readFileSync(path, "utf8")).toBe("winner");
     expect(tempFiles()).toEqual([]);
   });
@@ -60,20 +61,20 @@ describe("readMachineId", () => {
   it("reports an empty identity without replacing it", () => {
     mkdirSync(join(home, ".alignfirst"));
     writeFileSync(path, " \n");
-    expect(() => readMachineId(home)).toThrow(path);
+    expect(() => readMachineId(alignfirstHomeOf(home))).toThrow(path);
     expect(readFileSync(path, "utf8")).toBe(" \n");
   });
 
   it("names an unreadable identity path", () => {
     mkdirSync(path, { recursive: true });
-    expect(() => readMachineId(home)).toThrow(path);
+    expect(() => readMachineId(alignfirstHomeOf(home))).toThrow(path);
   });
 
   it("names the identity path and removes the temporary file when publishing fails", () => {
     vi.mocked(linkSync).mockImplementationOnce(() => {
       throw Object.assign(new Error("link failed"), { code: "EIO" });
     });
-    expect(() => readMachineId(home)).toThrow(path);
+    expect(() => readMachineId(alignfirstHomeOf(home))).toThrow(path);
     expect(tempFiles()).toEqual([]);
   });
 

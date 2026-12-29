@@ -21,7 +21,14 @@ import { assertCompanionLifecycleAdmission, resolveProjectLayout } from "../src/
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { configureGit, initRepository, makeTempDir, runMain, writeRegistry } from "./helpers.js";
+import {
+  configureGit,
+  initRepository,
+  layoutContextOf,
+  makeTempDir,
+  runMain,
+  writeRegistry,
+} from "./helpers.js";
 
 const dirs: string[] = [];
 
@@ -321,7 +328,7 @@ describe("companion register", () => {
     expect((await runMain(["workspace", "teardown"], { cwd: project, home })).code).toBe(0);
     const moved = await runMain(move, { cwd: project, home });
     expect(moved.code, moved.stderr).toBe(0);
-    expect(resolveProjectLayout(project, home).storage.in).toBe("companion");
+    expect(resolveProjectLayout(project, layoutContextOf(home)).storage.in).toBe("companion");
   });
 });
 
@@ -347,7 +354,7 @@ describe("companion unregister", () => {
       expect(refused.code).toBe(1);
       expect(existsSync(companion)).toBe(true);
     }
-    const runtime = resolveProjectLayout(project, home).storage.runtimeDir;
+    const runtime = resolveProjectLayout(project, layoutContextOf(home)).storage.runtimeDir;
     expect((await runMain(["workspace", "teardown"], { cwd: project, home })).code).toBe(0);
     const removed = await runMain(["companion", "unregister"], { cwd: project, home });
     expect(removed.code, removed.stderr).toBe(0);
@@ -394,7 +401,7 @@ describe("companion unregister", () => {
       projects: { "~/projects/app": { dir: "projects_app", defaultLocation: "companion" } },
     });
     const storage = resolveWorkspaceStorage(
-      resolveProjectLayout(project, home).storage,
+      resolveProjectLayout(project, layoutContextOf(home)).storage,
       join(project, "..", "missing"),
     );
     const runtime = await claimRuntime(storage);
@@ -446,7 +453,7 @@ describe("companion unregister", () => {
     writeRegistry(home, {
       projects: { "~/projects/app": { dir: "projects_app", defaultLocation: "companion" } },
     });
-    const layout = resolveProjectLayout(project, home);
+    const layout = resolveProjectLayout(project, layoutContextOf(home));
     const storage = resolveWorkspaceStorage(layout.storage, join(project, "..", "missing"));
     const runtime = await claimRuntime(storage);
     if (!runtime) throw new Error("Expected external runtime");
@@ -456,7 +463,7 @@ describe("companion unregister", () => {
     expect(removed.code, removed.stderr).toBe(0);
     await expect(
       claimRuntimeDisposal(storage, runtime.generation, () =>
-        assertCompanionLifecycleAdmission(home, layout),
+        assertCompanionLifecycleAdmission(layoutContextOf(home), layout),
       ),
     ).rejects.toThrow();
     expect(readFileSync(join(storage.registryDir, "workspaces.json"), "utf8")).toBe(before);
@@ -469,7 +476,7 @@ describe("companion unregister", () => {
     writeRegistry(home, {
       projects: { "~/projects/app": { dir: "projects_app", defaultLocation: "companion" } },
     });
-    const storage = resolveProjectLayout(project, home).storage;
+    const storage = resolveProjectLayout(project, layoutContextOf(home)).storage;
     let release!: () => void;
     let entered!: () => void;
     const barrier = new Promise<void>((resolve) => {

@@ -5,7 +5,14 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { main } from "../../src/cli.js";
 import { readMachineId } from "../../src/code/machine-id.js";
-import { configureGit, initRepository, makeSink, writeConfig, writeRegistry } from "../helpers.js";
+import {
+  alignfirstHomeOf,
+  configureGit,
+  initRepository,
+  makeSink,
+  writeConfig,
+  writeRegistry,
+} from "../helpers.js";
 
 const dirs: string[] = [];
 
@@ -34,7 +41,7 @@ describe("coding launch plans gate", () => {
       const sessions = join(companion, ".plans", "_sessions");
       mkdirSync(sessions, { recursive: true });
       const file = join(sessions, "stale.md");
-      const contents = `---\nagent: pi\nprofile: test\nsessionId: stale\nstatus: running\npid: 2147483647\nmachineId: ${readMachineId(home)}\nstartedAt: 2026-01-01T00:00:00.000Z\ncwd: ${project}\n---\n\nkeep\n`;
+      const contents = `---\nagent: pi\nprofile: test\nsessionId: stale\nstatus: running\npid: 2147483647\nmachineId: ${readMachineId(alignfirstHomeOf(home))}\nstartedAt: 2026-01-01T00:00:00.000Z\ncwd: ${project}\n---\n\nkeep\n`;
       writeFileSync(file, contents);
       const run = async (args: string[]) => {
         const stdout = makeSink();

@@ -30,12 +30,13 @@ function readsMessages({ env }: CommandContext): boolean {
 
 // Never fails: what prevents the readings takes one line.
 async function quotaWarnings(ctx: CommandContext): Promise<string[]> {
-  const memory = createMemory(ctx.home);
+  const memory = createMemory(ctx.alignfirstHome);
   try {
     const quotas = await readProfileQuotas(
       {
         cwd: ctx.cwd,
         env: ctx.env,
+        alignfirstHome: ctx.alignfirstHome,
         memory,
         quotaReader: ctx.codeOverrides?.quotaReader ?? readQuota,
       },

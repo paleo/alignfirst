@@ -3,7 +3,7 @@ import { basename, dirname, join, relative } from "node:path";
 
 import { CliError } from "../cli-error.js";
 import { gitBuffer, gitOutput, linkedMainWorktree, optionalRepositoryId } from "../git.js";
-import { type ItemLocation, resolveProjectLayout } from "../project-layout.js";
+import { type ItemLocation, type LayoutContext, resolveProjectLayout } from "../project-layout.js";
 
 export const ARCHIVES_DIR = "_archives";
 
@@ -20,11 +20,11 @@ export function assertPlansGate(
   cwd: string,
   location: ItemLocation,
   form: string,
-  home: string,
+  ctx: LayoutContext,
 ): Stats {
   assertPlansNotProjectTracked(cwd, location, form);
   const stats = assertUsablePlans(location, form);
-  assertMainWorktreePlans(cwd, location, form, home);
+  assertMainWorktreePlans(cwd, location, form, ctx);
   return stats;
 }
 
@@ -84,11 +84,11 @@ function assertMainWorktreePlans(
   cwd: string,
   location: ItemLocation,
   form: string,
-  home: string,
+  ctx: LayoutContext,
 ): void {
   const mainWorktree = linkedMainWorktree(cwd);
   if (mainWorktree === undefined) return;
-  const main = resolveProjectLayout(mainWorktree, home).locations[".plans"];
+  const main = resolveProjectLayout(mainWorktree, ctx).locations[".plans"];
   assertPlansNotProjectTracked(mainWorktree, main, form);
   assertUsablePlans(main, form);
   const target = realpathSync(location.path);

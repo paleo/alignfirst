@@ -9,8 +9,9 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { type AlignfirstHome, resolveAlignfirstHome } from "./alignfirst-home.js";
 import { runAssistant } from "./assistant/assistant-cli.js";
-import { CliError } from "./cli-error.js";
+import { CliError, toPrefixedCliError } from "./cli-error.js";
 import { assertPinnedVersion } from "./cli-pin.js";
 import { runCode } from "./code/code-cli.js";
 import { runCompanion } from "./commands/companion.js";
@@ -29,7 +30,7 @@ import { runDevCommand, runWorkspaceCommand } from "./commands/workspace.js";
 import { runTicket } from "./commands/ticket.js";
 import { runUninstall } from "./commands/uninstall.js";
 import { runUpdate } from "./commands/update.js";
-import type { CommandContext, MainOptions } from "./context.js";
+import type { CommandContext, MainOptions, Output } from "./context.js";
 import {
   assertMayStartAssistant,
   assertMayUseDispatcher,
@@ -100,6 +101,14 @@ const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 export async function main(options?: MainOptions): Promise<number> {
   const argv = options?.argv ?? process.argv;
   const env = options?.env ?? process.env;
+  const stderr = options?.stderr ?? process.stderr;
+  const home = options?.home ?? env.HOME ?? env.USERPROFILE ?? homedir();
+  let alignfirstHome: AlignfirstHome;
+  try {
+    alignfirstHome = resolveAlignfirstHome(env, home);
+  } catch (error) {
+    return reportCliError(stderr, toPrefixedCliError(error));
+  }
   const evidence = options?.evidence ?? {
     ...readLaunchEvidence(),
     env,
@@ -114,10 +123,11 @@ export async function main(options?: MainOptions): Promise<number> {
   const ctx: CommandContext = {
     cwd: options?.cwd ?? process.cwd(),
     env,
-    home: options?.home ?? env.HOME ?? env.USERPROFILE ?? homedir(),
+    home,
+    alignfirstHome,
     stdin: options?.stdin ?? process.stdin,
     stdout: options?.stdout ?? process.stdout,
-    stderr: options?.stderr ?? process.stderr,
+    stderr,
     form: invocationForm.withArgs,
     runnerForm: runnerForm.base,
     invocation,
@@ -170,10 +180,14 @@ export async function main(options?: MainOptions): Promise<number> {
     const code = await dispatch(ctx, command, args);
     return code;
   } catch (error) {
-    if (!(error instanceof CliError)) throw error;
-    ctx.stderr.write(`${error.message}\n`);
-    return 1;
+    return reportCliError(stderr, error);
   }
+}
+
+function reportCliError(stderr: Output, error: unknown): number {
+  if (!(error instanceof CliError)) throw error;
+  stderr.write(`${error.message}\n`);
+  return 1;
 }
 
 function isSettingsExempt(command: string, args: string[]): boolean {

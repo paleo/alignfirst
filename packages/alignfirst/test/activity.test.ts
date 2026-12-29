@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { listActivity, openActivity } from "../src/activity.js";
-import { makeTempDir } from "./helpers.js";
+import { alignfirstHomeOf, makeTempDir } from "./helpers.js";
 
 // Above the Linux pid limit: probing it fails with ESRCH.
 const DEAD_PID = 2147483647;
@@ -36,7 +36,7 @@ it("drops and deletes the record of an exited process, and keeps the current one
       startedAt: "2026-01-01T00:00:00.000Z",
     }),
   );
-  const activity = openActivity(home, {
+  const activity = openActivity(alignfirstHomeOf(home), {
     kind: "watch",
     owner: "live",
     assistantId: null,
@@ -46,7 +46,7 @@ it("drops and deletes the record of an exited process, and keeps the current one
     sessionFile: null,
   });
 
-  expect(listActivity(home).map((record) => [record.owner, record.pid])).toEqual([
+  expect(listActivity(alignfirstHomeOf(home)).map((record) => [record.owner, record.pid])).toEqual([
     ["live", process.pid],
   ]);
   expect(existsSync(stale)).toBe(false);
@@ -61,7 +61,7 @@ it("returns a no-op handle when the activity path cannot be created", () => {
   mkdirSync(join(home, ".alignfirst"), { recursive: true });
   writeFileSync(join(home, ".alignfirst", "activity"), "not a directory\n");
 
-  const activity = openActivity(home, {
+  const activity = openActivity(alignfirstHomeOf(home), {
     kind: "agent",
     owner: "live",
     assistantId: null,
@@ -78,7 +78,7 @@ it("ignores cleanup failures when the activity directory becomes unwritable", ()
   const home = makeTempDir("alignfirst-activity-");
   homes.push(home);
   const directory = join(home, ".alignfirst", "activity");
-  const activity = openActivity(home, {
+  const activity = openActivity(alignfirstHomeOf(home), {
     kind: "agent",
     owner: "live",
     assistantId: null,

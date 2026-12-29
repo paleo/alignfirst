@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import { CliError, toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
@@ -137,7 +138,7 @@ async function setUpInstall(
   const { defaultVersion, entry, skills } = await withStoreLock(store, () => {
     // First: an invalid settings file fails before any change to the store. Without a complete
     // install, both settings have no effect.
-    enableInstalledCli(ctx.home);
+    enableInstalledCli(ctx.alignfirstHome);
     if (!hasRelease(store, ctx.version)) announceAddition(ctx, store, ctx.version);
     addReleaseUnderLock(store, ctx.version, runtime, ctx.env, { skipSignatureCheck });
     const current = readDefaultVersion(store);
@@ -197,8 +198,8 @@ function linkPathEntry(ctx: CommandContext, store: Store, noLink: boolean): stri
 }
 
 /** Each key only when it is absent: an explicit `false` stays. */
-function enableInstalledCli(home: string): void {
-  updateSettingsFile(home, (settings) => {
+function enableInstalledCli(alignfirstHome: AlignfirstHome): void {
+  updateSettingsFile(alignfirstHome, (settings) => {
     const absent = ENABLED_SETTINGS.filter((key) => !Object.hasOwn(settings, key));
     for (const key of absent) settings[key] = true;
     return absent.length > 0;
