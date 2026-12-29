@@ -98,7 +98,7 @@ No property is required: an empty section lets a dispatcher start. Without the s
 
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `questionChannel` | string | a comment on the ticket | How the dispatcher asks the user a question. A mention goes on the comment that opens a thread, never on a reply |
+| `questionChannel` | string | a comment on the ticket | How the dispatcher asks the user a question. A mention comes once per topic, on its first comment |
 | `ticketProject` | string | the start place | How to find the project of a ticket |
 | `readyTicket` | string | To do, unassigned, in the current cycle or sprint, not blocked | When a ticket is ready |
 | `questionTicket` | string | the tracker of the start place | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |

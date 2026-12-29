@@ -137,7 +137,7 @@ This section owns how you ask: the questions an assistant left in its report, yo
 Each comment that asks a question opens a thread:
 
 - **Once.** Post no question that the ticket already carries. A follow-up such as `T1.1` is a reply in the thread of its topic, without the question that opens it.
-- **The mention.** A mention that QUESTION_CHANNEL asks for goes in the comment that opens a thread, never in a reply.
+- **The mention.** A mention that QUESTION_CHANNEL asks for comes once per topic, on its first comment.
 - **Settled.** The assistant alone decides that its questions are settled. For each one that its report gives as settled, add 👌 to the answer of the user, or 👍 where the platform has no 👌, then resolve the thread. Do the same for a question of your own once its answer lets its ticket go on.
 
 Whatever else you post that waits for the user's answer is a question of your own, a failure included. Write it as one block, in the language of the ticket, with the identifier and the title in bold:
