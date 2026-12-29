@@ -105,6 +105,19 @@ describe("buildPrompt", () => {
     expect(buildPrompt({ ...RESUMED, role: "assistant", harness: "agy", message })).toBe(message);
   });
 
+  // Such a session does not read its guide again: it would wait for comments that nobody sends.
+  it("opens the resume of a dispatched session outside its supervisor with a run context", () => {
+    const prompt = buildPrompt({
+      ...RESUMED,
+      role: "assistant",
+      resumedOutsideSupervisor: true,
+      message: "Here is the answer.",
+    });
+    expect(prompt).toMatch(
+      /^## Run context\n\n\S.*\n\n## Current instruction\n\nHere is the answer\.$/s,
+    );
+  });
+
   it("tells a new Codex session to wait for its jobs before ending its turn", () => {
     const prompt = buildPrompt({ ...RESUMED, newSession: true, harness: "codex", message: "Go." });
     expect(prompt).toMatch(/## Run context\n\n.*wait for each one you started/);

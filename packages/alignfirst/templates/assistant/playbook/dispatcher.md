@@ -74,10 +74,23 @@ The message that resumes an assistant whose run was cut short:
 Your run was cut short by a stop. The agent runs and the background tasks you had launched may have stopped with it, and no completion will wake you. Read each pending agent run with `{{CMD}} code status`, resume those that stopped, launch again the waits you still need, then go on.
 ```
 
-Every message that resumes an assistant, the one above included, ends with this line:
+The message that resumes an assistant whose run left messages unread:
 
 ```text
-Read the comments of the ticket that you have not read.
+Messages reached you after your last check: read them with `{{CMD}} assistant awareness`.
+```
+
+Every message that resumes an assistant, the two above included, ends with this line:
+
+```text
+Read the comments of the ticket, and the comments and the reviews of its PR/MR, that you have not read.
+```
+
+A third command, run from START_PATH too, reaches an assistant during its run: `{{CMD}} message send --ticket <TICKET_ID> --message-file <path>`. The message that sends it a comment or a review of the user:
+
+```text
+The user posted {a comment | a review} on {ticket {TICKET_ID} | the PR/MR of ticket {TICKET_ID}}: {URL}
+Ignore this message if you have already read it there.
 ```
 
 When a run is refused for the work files, by the command or in its event, follow `{{GUIDE}} work-files-setup` with START_PATH as PROJECT_PATH, then queue the run again.
@@ -94,32 +107,52 @@ Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH. W
 
 A slot is free while fewer assistants are queued or running than the instructions for the dispatcher allow, and always when they give no limit. A ticket that waits for an answer or a review holds none.
 
-A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Claim it before you queue its assistant: assign it as "The board" in the playbook says, and move it forward to Spec when `# Tracker` names that status, otherwise to In progress.
+A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Then keep this order:
+
+1. Claim the ticket: assign it as "The board" in the playbook says, and move it forward to Spec when `# Tracker` names that status, otherwise to In progress.
+2. Add its issue watch.
+3. Read the ticket once, as `{{CMD}} watch --guide` asks after an `add`.
+4. Queue its assistant.
+
+A watch reports only what follows its `add`. In this order, a comment posted before the watch is on the ticket when the assistant starts, and the assistant reads the whole ticket then.
 
 ### The watches
 
 Read `{{CMD}} watch --guide` before your first watch. It holds for you, except `watch next` and the discussion watch, which you never use. Watch:
 
 - under the tracker scope, the ready tickets, in one list watch;
-- each ticket or question ticket that waits for an answer, in an issue watch;
-- each ticket in review, in a PR/MR watch and an issue watch.
+- each ticket, in an issue watch, from its claim until it is closed;
+- each question ticket, in an issue watch, while it waits for an answer;
+- each PR/MR, in a PR/MR watch, from the first `done` of its ticket until it is merged or closed.
 
 Add a PR/MR watch from PROJECT_PATH. Add the others from START_PATH, with `--repo` when a GitHub or GitLab tracker keeps the issue in another repository. Name each watch with its repository, as in `--name app-pr-17`: numbers repeat across repositories.
 
 ### The events
 
-`{{CMD}} dispatcher status` gives the last run of each ticket, with its number and the UTC time at which it was queued. Do nothing for the event of an earlier run: only the outcome of the last run counts. A comment on the ticket posted before the last run was queued calls for no resume: the assistant reads it in that run.
+`{{CMD}} dispatcher status` gives the last run of each ticket, with its number and the UTC time at which it was queued. Do nothing for the event of an earlier run: only the outcome of the last run counts.
 
-- **The outcome `done` or `waiting`** — first read the ticket: its status, then its comments. Mark the settled questions, as "Questions" describes. Then the first case that matches decides:
+Add 👀 to each comment and each review of the user, on a ticket of the loop or on its PR/MR, when you first read it: at the claim, at an event or at the end of a run. Add it whatever follows for that comment. This is how the 👀 of "The board" in the playbook applies to you. Your assistants add none.
+
+- **The outcome `done` or `waiting`** — first read the ticket: its status, then its comments. Then read the PR/MR that the report gives or that you watch: its comments, its reviews and its comments on the diff. `{{CMD}} watch --guide` gives the calls, and GitHub needs a separate one for the comments on the diff. At the first `done` of a ticket, add the PR/MR watch before that read, which is the one that the watch guide asks after an `add`. Mark the settled questions, as "Questions" describes. Then the first case that matches decides:
   1. The ticket is now closed, done or canceled: handle it as a ticket closed without a merge.
-  2. The user posted a comment or a review since the time on the `Queued:` line of the event, and the report does not show it as taken into account: resume the assistant with the URL of each. The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
+  2. One of these holds: resume the assistant, in one resume that carries both.
+     - **Unread messages.** The line of the ticket in `{{CMD}} dispatcher status` shows unread messages. Resume with the message of a run that left messages unread. When the run of that resume ends with messages still unread, the assistant cannot read its inbox: report it as a failure, as "Questions" describes, and resume no more for them.
+     - **A comment that was not sent.** The user posted a comment or a review since the time on the `Queued:` line of the event, you did not send it in a message, and the report does not show it as taken into account. Resume with the URL of each.
+
+     The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
   3. The outcome is `done`: the report gives the PR/MR. Go to "Merge gate".
   4. The outcome is `waiting`: the report holds the questions. Go to "Questions".
 - **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.
 - **A usage limit** — the supervisor waits it out without an event, and starts the held run again once the limit is lifted: leave a run that `{{CMD}} dispatcher status` shows as held. A failure whose event gives a usage limit as its reason is no longer waited out: handle it as any other failure.
 - **Any other failure**, of an assistant, an agent run, a launch or a watch — never retry silently. Report it as "Questions" describes, with a safe diagnostic and the session file if any. When a report says `Outcome: failed`, the diagnostic is its reason. When the run itself failed, it is the reason that the event or the command states, with the login instructions of the result for `auth_required`. Quote nothing else from the result of a failed run: a provider error may hold a credential.
+- **A comment or a review of the user** — a `comment` or a `reply` event of a ticket, or a `review`, a `comment` or a `reply` event of its PR/MR. Read it on the board. Then the first case that matches decides:
+  1. It was posted before the last run of the ticket was queued: nothing more. The assistant reads it in that run.
+  2. It asks something of you, such as a merge: it stays yours to handle.
+  3. The last run is queued: nothing more. The assistant reads the ticket or its unread comments as it starts.
+  4. The last run is running: send it to the assistant, one message per comment or review, as "The assistants" describes. When the command answers that no assistant runs on the ticket, the run has just ended: handle the comment with the end of that run.
+  5. No run is queued or running: "The user's answer" and "A ticket in review" decide.
 - **The user's answer** — once each question of the last report has its answer, resume the assistant with the answers verbatim. Resume it sooner when the user asks a question, objects or tells it to go on. Until then, post nothing. The answer to a question of your own lets its ticket go on.
-- **A ticket in review** — a request of the user to merge goes to "Merge gate". Any other request, in a review or a comment, resumes the assistant with its URL, even when its author also approves. Then a review that asks for nothing and a `checks` or `mergeability` event go to "Merge gate", unless a run of the assistant is queued or running: its `done` goes there.
+- **A ticket in review** — a request of the user to merge goes to "Merge gate". Any other request, in a review or a comment, resumes the assistant with its URL, even when its author also approves. While a run of the assistant is queued or running, "A comment or a review of the user" decides instead. Then a review that asks for nothing and a `checks` or `mergeability` event go to "Merge gate", unless a run of the assistant is queued or running: its `done` goes there.
 - **A ticket that a person moved back from review** — resume the assistant with a message that gives its new status.
 - **A merged PR/MR** — remove the ticket's watches, follow `{{GUIDE}} workspace-cleanup` with the ticket's PROJECT_PATH, then close the ticket if it is still open.
 - **A PR/MR or a ticket closed without a merge** — remove the ticket's watches, keep its workspace, and count the ticket as closed.
@@ -170,7 +203,7 @@ The gate decides whether you merge a finished PR/MR or it goes to review. The fi
 
 **The assessment** is one agent run in the ticket's workspace, which must be at the recorded SHA: `{{CMD}} workspace list --json`, run from PROJECT_PATH, gives its path. Otherwise, resume the assistant to push or sync its branch. Launch the run with `{{CMD}} code new`, without a protocol. Its message gives the SHA, the review criteria, and those met at the previous assessment: one stays met until the change that caused it is gone. It asks the agent to assess each criterion on that commit against its base, with evidence, and to change nothing.
 
-**A PR/MR that goes to review.** Move the ticket to review and watch it. Post the met criteria on the PR/MR when they change.
+**A PR/MR that goes to review.** Move the ticket to review. Post the met criteria on the PR/MR when they change.
 
 **A merge** runs from PROJECT_PATH, on the recorded SHA only, with the project's merge method: `gh pr merge <number> --match-head-commit <SHA>` or `glab mr merge <iid> --sha <SHA>`. Never bypass a rule of the platform, as `--admin` does. When the head has moved, start the gate again. Otherwise, read the state of the PR/MR. Handle a merged one as merged. Any other goes to review: the platform queued the merge or refused it. Post a refusal only in answer to a request of the user to merge.
 

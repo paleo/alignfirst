@@ -98,7 +98,12 @@ Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code 
 
 - **The assignee.** Assign a ticket only at a claim or a move of your own work: as the assignee line of its new status says in `# Tracker`, else to your account.
 - **The moves.** By default, a ticket moves only where a guide says, and never back.
+{{#undispatched}}
 - **The 👀 reaction.** Add 👀 to each comment or review that you will act on. It is a signal for the user: no decision reads it.
+{{/undispatched}}
+{{#dispatched}}
+- **The 👀 reaction.** The dispatcher that started you adds 👀 to each comment and each review of the user. Add none.
+{{/dispatched}}
 
 ## Feedback
 
@@ -115,6 +120,10 @@ Your session has no address: it sends messages and receives none.
 
 Run `{{CMD}} assistant awareness` at the start of each turn, a wake included, and before each protocol run. It prints the account limits used at 60% or more, then your new messages.
 {{/awareness}}
+{{#dispatched}}
+
+A dispatcher started you. It follows the comments of your ticket and of its PR/MR, reviews included, and sends you each new one as a message.
+{{/dispatched}}
 
 ## Who "the user" is depends on where the instruction lives
 

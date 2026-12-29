@@ -848,6 +848,7 @@ describe("role variables of the child environment", () => {
     ALIGNFIRST_AGENT_ID: "caller",
     ALIGNFIRST_ASSISTANT_ID: "caller",
     ALIGNFIRST_DISPATCHER: "1",
+    ALIGNFIRST_DISPATCHED: "1",
   };
 
   function roleVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -855,15 +856,17 @@ describe("role variables of the child environment", () => {
   }
 
   it.each([
-    [false, { ALIGNFIRST_ASSISTANT_ID: "1a2b3c4d" }],
-    [true, { ALIGNFIRST_ASSISTANT_ID: "1a2b3c4d", ALIGNFIRST_DISPATCHER: "1" }],
+    ["on a ticket", { dispatcher: false, dispatched: false }, {}],
+    ["a dispatcher", { dispatcher: true, dispatched: false }, { ALIGNFIRST_DISPATCHER: "1" }],
+    ["dispatched", { dispatcher: false, dispatched: true }, { ALIGNFIRST_DISPATCHED: "1" }],
   ])(
-    "gives an assistant its identity, the dispatcher role only when started with it (%s)",
-    (dispatcher, expected) => {
+    "gives an assistant its identity, and only the role that its launch carries (%s)",
+    (_label, role, variables) => {
+      const expected = { ALIGNFIRST_ASSISTANT_ID: "1a2b3c4d", ...variables };
       const home = makeHome(profileConfig({ harness: "claude", env: ROLE_VARIABLES }));
       const code = resolveCodeConfig(load(home), launchCallerOf(ROLE_VARIABLES), {
         explicit: "test",
-        assistant: { id: "1a2b3c4d", dispatcher },
+        assistant: { id: "1a2b3c4d", ...role },
       });
       expect(roleVariables(code.childEnv)).toEqual(expected);
     },
@@ -886,7 +889,7 @@ describe("role variables of the child environment", () => {
 });
 
 describe("assistant profile", () => {
-  const ASSISTANT = { id: "1a2b3c4d", dispatcher: false };
+  const ASSISTANT = { id: "1a2b3c4d", dispatcher: false, dispatched: false };
 
   // Following the delegation would start the assistant under the agent's account.
   it("takes the caller's own profile without following its defaultAgentProfile", () => {

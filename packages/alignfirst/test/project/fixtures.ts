@@ -96,6 +96,7 @@ export async function runAlignfirst(
     ALIGNFIRST_AGENT_ID: _agentId,
     ALIGNFIRST_ASSISTANT_ID: _assistantId,
     ALIGNFIRST_DISPATCHER: _dispatcher,
+    ALIGNFIRST_DISPATCHED: _dispatched,
     ...baseEnv
   } = process.env;
   const env = { ...baseEnv, HOME: home };

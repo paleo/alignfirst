@@ -18,7 +18,7 @@ The role changes these parts of a run:
 
 | Part | `agent` | `assistant` |
 | --- | --- | --- |
-| Required environment layer | `ALIGNFIRST_DELEGATED_AGENT=1` and `ALIGNFIRST_AGENT_ID=<id>` | `ALIGNFIRST_ASSISTANT_ID=<id>`, and `ALIGNFIRST_DISPATCHER=1` for a turn of the dispatcher supervisor |
+| Required environment layer | `ALIGNFIRST_DELEGATED_AGENT=1` and `ALIGNFIRST_AGENT_ID=<id>` | `ALIGNFIRST_ASSISTANT_ID=<id>`. The dispatcher supervisor adds `ALIGNFIRST_DISPATCHER=1` for a turn, and `ALIGNFIRST_DISPATCHED=1` for an assistant on a ticket |
 | Profile | `--profile`, the project registry selection, the recorded profile, then the assistant's profile and its `defaultAgentProfile` | `--profile`, the recorded profile, then the caller's own profile without its `defaultAgentProfile`, else the built-ins of the caller's harness |
 | Harness | Any | Any but `codex` |
 | Ticket | `--ticket`, inferred from the message, or a side ticket; an optional protocol and catch-up | `--ticket`, or the recorded one; no protocol, no catch-up |
@@ -29,7 +29,7 @@ A resume restores the ID of the session, assistant or agent, from its latest rec
 
 A `codex` profile fails for an assistant: `codex exec` exits when its turn ends, which kills the background runs an assistant depends on. The other harnesses keep the session alive while its background work runs: see [Coding Agents](assistant-coding-sessions.md#coding-agents).
 
-The run context tells a new assistant that it runs non-interactively, that its final message is its report to whoever started it, and to follow `alignfirst assistant guide`. It tells a dispatcher that it works in turns.
+The run context tells a new assistant that it runs non-interactively, that its final message is its report to whoever started it, and to follow `alignfirst assistant guide`. It tells a dispatcher that it works in turns. A resumed assistant has no run context, with one exception: a session that a dispatcher ran, resumed outside its supervisor. It does not read its guide again, so its prompt says that nobody sends it the comments of its ticket.
 
 Each group reads the records of its own role, and a session of the other role fails with the name of the command that serves it. Older releases take the newest `<stamp>.md` as the latest agent run. The `.assistant` infix keeps an assistant run out of that lookup, also on another machine that shares the work files.
 
@@ -40,7 +40,7 @@ The CLI knows the role of a non-interactive run from its environment. It keeps n
 | Caller | `assistant new`, `resume` | `dispatcher run`, `stop`, `send` | `dispatcher status`, `stats`, `logs` | Known from |
 | --- | --- | --- | --- | --- |
 | Dispatcher session | Queued | Refused | Served | `ALIGNFIRST_DISPATCHER=1` |
-| Another non-interactive assistant | Refused | Refused | Refused | `ALIGNFIRST_ASSISTANT_ID` alone |
+| Another non-interactive assistant | Refused | Refused | Refused | `ALIGNFIRST_ASSISTANT_ID`, without `ALIGNFIRST_DISPATCHER=1` |
 | Interactive coding-agent session, terminal, cron | Run | Served | Served | No role variable |
 | Delegated coding agent | Refused | Refused | Refused | `ALIGNFIRST_DELEGATED_AGENT=1` |
 | OpenClaw session | Refused | `run` refused | Served | The `openclaw` harness |

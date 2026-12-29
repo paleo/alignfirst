@@ -1,5 +1,9 @@
 import { isOutsideHarness, type Platform } from "../harness.js";
-import { ASSISTANT_ID_VARIABLE, DISPATCHER_VARIABLE } from "../harness-variables.js";
+import {
+  ASSISTANT_ID_VARIABLE,
+  DISPATCHED_VARIABLE,
+  DISPATCHER_VARIABLE,
+} from "../harness-variables.js";
 import { CODING_AGENTS, type CodingAgent } from "../../code/coding-agent.js";
 import { type CommandFormContext, renderCommandForm } from "../../command-form.js";
 import { readTemplate } from "../../templates.js";
@@ -18,14 +22,14 @@ const SURFACE_BLOCKS = {
 } as const satisfies Record<string, Surface>;
 
 // Derived facts: `ocThread` holds on Slack and Discord; `conversation` in an app conversation and
-// under codingAgent; `interactive` unless `nonInteractive` holds; `handover` when `mayHandOver`
-// holds.
+// under codingAgent; `interactive` unless `nonInteractive` holds; `undispatched` unless `dispatched`
+// holds; `handover` when `mayHandOver` holds.
 const OC_THREAD = "ocThread";
 const CONVERSATION = "conversation";
 const AWARENESS = "awareness";
 const HANDOVER = "handover";
 const AUTO_HANDOVER = "autoHandover";
-const SESSION_BLOCKS = ["interactive", "nonInteractive"] as const;
+const SESSION_BLOCKS = ["interactive", "nonInteractive", "dispatched", "undispatched"] as const;
 
 const MARKER = /^\{\{([#/])([A-Za-z]+)\}\}$/;
 
@@ -38,6 +42,8 @@ export interface SessionFacts {
   nonInteractive?: boolean;
   // A turn of a dispatcher, a non-interactive run too. No block depends on it.
   dispatcher?: boolean;
+  // A dispatcher started the assistant on its ticket and follows its comments.
+  dispatched?: boolean;
   // No harness runs the caller, and the caller is no assistant. No block depends on it.
   outsideHarness?: boolean;
 }
@@ -67,13 +73,16 @@ type AnywhereBlock =
 type SessionBlock = (typeof SESSION_BLOCKS)[number];
 
 // A non-interactive assistant carries its assistant ID, and a dispatcher the dispatcher variable too.
+// An assistant that a dispatcher started carries the dispatched variable instead.
 export function sessionFactsOf(env: NodeJS.ProcessEnv, platform: Platform): SessionFacts {
   if (platform !== "codingAgent") return {};
   const assistantId = env[ASSISTANT_ID_VARIABLE];
   const nonInteractive = assistantId !== undefined && assistantId !== "";
+  const dispatcher = nonInteractive && env[DISPATCHER_VARIABLE] === "1";
   return {
     nonInteractive,
-    dispatcher: nonInteractive && env[DISPATCHER_VARIABLE] === "1",
+    dispatcher,
+    dispatched: nonInteractive && !dispatcher && env[DISPATCHED_VARIABLE] === "1",
     outsideHarness: !nonInteractive && isOutsideHarness(env),
   };
 }
@@ -123,9 +132,9 @@ export function renderTemplate(
 // A block is `{{#<name>}}` … `{{/<name>}}`, each marker alone on its line, and names a fact. A
 // platform block sits at the top level. A surface block and `ocThread` never sit inside a
 // `codingAgent` block. A harness block sits inside a `codingAgent` block, never inside another
-// harness block. `conversation`, `awareness`, `handover`, `autoHandover`, `interactive` and
-// `nonInteractive` sit anywhere. A line is kept when every block around it holds. The runs of empty
-// lines that removed blocks leave collapse to one.
+// harness block. `conversation`, `awareness`, `handover`, `autoHandover`, `interactive`,
+// `nonInteractive`, `dispatched` and `undispatched` sit anywhere. A line is kept when every block
+// around it holds. The runs of empty lines that removed blocks leave collapse to one.
 export function renderBlocks(text: string, active: ActiveBlocks, templateName: string): string {
   const kept: string[] = [];
   const open: OpenBlock[] = [];
@@ -155,6 +164,8 @@ function isActive(name: BlockName, active: ActiveBlocks): boolean {
   if (name === AUTO_HANDOVER) return active.autoHandover === true;
   if (name === "interactive") return active.nonInteractive !== true;
   if (name === "nonInteractive") return active.nonInteractive === true;
+  if (name === "dispatched") return active.dispatched === true;
+  if (name === "undispatched") return active.dispatched !== true;
   if (isCodingAgent(name)) return active.harness === undefined || active.harness === name;
   if (isPlatformBlock(name)) return active.platform === PLATFORM_BLOCKS[name];
   return active.surface === SURFACE_BLOCKS[name];

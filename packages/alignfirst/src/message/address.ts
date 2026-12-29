@@ -8,6 +8,7 @@ import {
   agentIdentityKey,
   assistantIdentityKey,
   dispatcherSessionId,
+  isAssistantIdentityKey,
   resolveCallerIdentity,
 } from "../caller-identity.js";
 import { CliError } from "../cli-error.js";
@@ -109,17 +110,19 @@ export function readsWhateverSetting(
   database: SqliteDatabase,
   address: string,
 ): boolean {
-  if (address.startsWith(ASSISTANT_PREFIX)) return true;
+  if (isAssistantIdentityKey(address)) return true;
   if (!address.startsWith(AGENT_PREFIX)) return false;
-  const owner = findRun(alignfirstHome, address)?.owner;
+  const owner = findRun(alignfirstHome, address)?.owner ?? undefined;
   return (
-    owner?.startsWith(ASSISTANT_PREFIX) === true && findDispatcherOf(database, owner) === undefined
+    owner !== undefined &&
+    isAssistantIdentityKey(owner) &&
+    findDispatcherOf(database, owner) === undefined
   );
 }
 
 /** An address that only a run started by the CLI has: the live registry tells whether it runs. */
 export function isRunAddress(address: string): boolean {
-  return address.startsWith(ASSISTANT_PREFIX) || address.startsWith(AGENT_PREFIX);
+  return isAssistantIdentityKey(address) || address.startsWith(AGENT_PREFIX);
 }
 
 export function resolveTarget(
@@ -153,7 +156,7 @@ export function findDispatcherOf(
   database: SqliteDatabase,
   address: string,
 ): DispatcherRow | undefined {
-  if (!address.startsWith(ASSISTANT_PREFIX)) return;
+  if (!isAssistantIdentityKey(address)) return;
   return readDispatcher(database, address.slice(ASSISTANT_PREFIX.length));
 }
 

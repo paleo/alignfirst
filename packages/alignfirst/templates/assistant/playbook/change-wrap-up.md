@@ -68,7 +68,12 @@ Before creating it:
 
 1. The applicable checks pass ("Tests, lint, build" in `{{GUIDE}} code`), and you exercised the change manually ("Always test the work manually").
 2. Review the branch as "Reviewing your own work" decides, without asking.
+{{#undispatched}}
 3. With access to the tracker, read the ticket again: its description, and each comment you have not read. Act on what each one calls for. When that changes the branch, go back to 1.
+{{/undispatched}}
+{{#dispatched}}
+3. Run `{{CMD}} assistant awareness`, and act on what each message calls for. When that changes the branch, go back to 1.
+{{/dispatched}}
 
 After creating the MR/PR (via `{{CMD}} code`):
 

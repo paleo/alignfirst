@@ -9,6 +9,7 @@ import {
   renderBlocks,
   renderGuideTemplate,
   type SessionFacts,
+  sessionFactsOf,
 } from "../../src/assistant/guide/render-template.js";
 import { PLAYBOOK_TOPICS } from "../../src/assistant/guide/topics.js";
 import { alignfirstHomeOf, writeConfig, writeSettings } from "../helpers.js";
@@ -562,6 +563,39 @@ describe("renderBlocks", () => {
     ]);
   });
 
+  // A render without either line leaves an assistant without the rule on the comments of its ticket.
+  it("keeps exactly one of dispatched and undispatched, anywhere", () => {
+    const text = [
+      "{{#dispatched}}",
+      "Dispatched.",
+      "{{/dispatched}}",
+      "{{#codingAgent}}",
+      "{{#claude}}",
+      "{{#dispatched}}",
+      "Nested dispatched.",
+      "{{/dispatched}}",
+      "{{/claude}}",
+      "{{/codingAgent}}",
+      "{{#undispatched}}",
+      "Undispatched.",
+      "{{/undispatched}}",
+    ].join("\n");
+    const render = (active: ActiveBlocks) => renderBlocks(text, active, "t.md").split("\n");
+    const assistant = { platform: "codingAgent", harness: "claude", nonInteractive: true } as const;
+    expect(render({ ...assistant, dispatched: true })).toEqual([
+      "Dispatched.",
+      "Nested dispatched.",
+    ]);
+    for (const active of [
+      { platform: "openclaw", surface: "app" },
+      { platform: "codingAgent", harness: "claude" },
+      assistant,
+      { ...assistant, dispatcher: true },
+    ] as const) {
+      expect(render(active)).toEqual(["Undispatched."]);
+    }
+  });
+
   it.each([
     ["an unknown block", "{{#teams}}\nx\n{{/teams}}"],
     [
@@ -577,6 +611,20 @@ describe("renderBlocks", () => {
     ["a stray closing marker", "{{#oc}}\nx\n{{/codingAgent}}"],
   ])("rejects %s", (_name, text) => {
     expect(() => renderBlocks(text, { platform: "openclaw" }, "playbook/t.md")).toThrow(Error);
+  });
+});
+
+// A fact that held for an interactive session would silently drop its re-read of the ticket.
+describe("sessionFactsOf", () => {
+  const DISPATCHED = { ...NON_INTERACTIVE, ALIGNFIRST_DISPATCHED: "1" };
+
+  it.each<[string, NodeJS.ProcessEnv, "codingAgent" | "openclaw", boolean]>([
+    ["an assistant that a dispatcher started", DISPATCHED, "codingAgent", true],
+    ["a session without an assistant ID", { ALIGNFIRST_DISPATCHED: "1" }, "codingAgent", false],
+    ["a dispatcher", { ...DISPATCHED, ALIGNFIRST_DISPATCHER: "1" }, "codingAgent", false],
+    ["an OpenClaw session", DISPATCHED, "openclaw", false],
+  ])("tells whether %s is dispatched", (_name, env, platform, dispatched) => {
+    expect(sessionFactsOf(env, platform).dispatched === true).toBe(dispatched);
   });
 });
 

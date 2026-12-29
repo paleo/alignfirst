@@ -19,6 +19,12 @@ import {
 
 /** The `message` event of a loop that starts without a request. */
 export const NO_REQUEST = "No request was given: your scope is the tracker.";
+// The line that ends every resume message of a dispatcher, as its guide words it. The messages of a
+// run that a usage limit held may have expired: the assistant then reads on the board what they
+// carried.
+const RESUME_ENDING =
+  "Read the comments of the ticket, and the comments and the reviews of its PR/MR, that you have " +
+  "not read.";
 
 export interface TurnMessageInput {
   form: string;
@@ -95,6 +101,7 @@ function interruptedRun({ form, run, session }: RunEndInput): RunEnd {
   return {
     outcome: "interrupted",
     assistantSessionId: sessionId,
+    assistantId: session?.frontmatter.assistantId ?? undefined,
     event: [
       `${nameRun(run)} was interrupted: the supervisor stopped during the run.`,
       sessionId === undefined
@@ -109,6 +116,7 @@ function refusedRun({ run, stderr }: RunEndInput): RunEnd {
   return {
     outcome: "failed",
     assistantSessionId: undefined,
+    assistantId: undefined,
     event: [
       `${nameRun(run)} was refused at its launch.`,
       diagnostic === "" ? "It left no diagnostic." : diagnostic,
@@ -117,13 +125,14 @@ function refusedRun({ run, stderr }: RunEndInput): RunEnd {
 }
 
 function endedRun({ form, startPath, run }: RunEndInput, session: ReconciledSession): RunEnd {
-  const { status, sessionId } = session.frontmatter;
+  const { status, sessionId, assistantId } = session.frontmatter;
   const succeeded = status === "succeeded";
   const outcome = (succeeded ? readOutcome(session.result) : undefined) ?? "failed";
   const file = quoteArgument(displayPath(startPath, session.path));
   return {
     outcome,
     assistantSessionId: sessionId ?? undefined,
+    assistantId: assistantId ?? undefined,
     event: [
       // The supervisor prints the first line alone.
       `${nameRun(run)} ended with the outcome ${outcome}${succeeded ? "" : `, ${describeFailure(session)}`}.`,
@@ -158,12 +167,12 @@ function hasMeasuredNoResponse({ contextTokens, contextTokensError }: SessionFro
 
 // The agent runs and the background tasks of the assistant ended with its harness.
 function composeResumeMessage(form: string): string {
-  return (
+  const notice =
     "A usage limit cut your run short. The agent runs and the background tasks you had launched " +
     "may have stopped with it, and no completion will wake you. Read each pending agent run with " +
     `\`${form} code status\`, resume those that stopped, launch again the waits you still need, ` +
-    "then go on."
-  );
+    "then go on.";
+  return `${notice}\n\n${RESUME_ENDING}`;
 }
 
 /**
@@ -186,6 +195,7 @@ export function describeAbandonedRun(run: RunRow, reason: string): RunEnd {
   return {
     outcome: "failed",
     assistantSessionId: undefined,
+    assistantId: undefined,
     event: [
       `${nameRun(run)} ended with the outcome failed: the wait for its usage limit was given up.`,
       `Last attempt: ${reason}`,

@@ -13,6 +13,7 @@ import {
   type RunEndInput,
   takeUpRun,
 } from "../../src/dispatcher/turn-message.js";
+import { readTemplate } from "../../src/templates.js";
 
 const REPORT = "Outcome: done\n\nThe PR is open.";
 const RUN: RunRow = {
@@ -20,6 +21,7 @@ const RUN: RunRow = {
   dispatcherSessionId: 1,
   ticket: "7",
   assistantSessionId: undefined,
+  assistantId: undefined,
   resumed: false,
   prompt: "go",
   profile: undefined,
@@ -83,6 +85,21 @@ it.each<[string, Partial<RunEndInput>, string, string]>([
   expect(end.event).toContain(fact);
 });
 
+// Without it, the status cannot count the messages that the assistant left unread.
+it.each<[string, ReconciledSession, boolean]>([
+  ["that ended", session("succeeded", "completed", REPORT, "1a2b3c4d"), false],
+  ["that a stop cut short", session("failed", "terminated", undefined, "1a2b3c4d"), true],
+])("gives the assistant ID of the session of a run %s", (_name, ended, stopped) => {
+  const end = describeRunEnd({
+    form: "alignfirst",
+    startPath: "/project",
+    run: RUN,
+    session: ended,
+    stopped,
+  });
+  expect(end.assistantId).toBe("1a2b3c4d");
+});
+
 // The queue time bounds the dispatcher's read of the ticket: a run may wait for a slot.
 it("gives the queue time of a run that ended, in UTC", () => {
   const end = describeRunEnd({
@@ -125,6 +142,18 @@ it.each<[string, Partial<RunRow>, Partial<SessionFrontmatter>, string | undefine
   expect(next.prompt === RUN.prompt).toBe(keepsItsMessage);
 });
 
+// The messages of a run held for more than a day have expired: this line alone covers them. The
+// guide words it for every resume, and the supervisor holds a copy.
+it("ends the restart after a usage limit with the ending line of the dispatcher guide", () => {
+  const refused = session("failed", "usage_limit");
+  const { prompt } = takeUpRun("alignfirst", RUN, {
+    ...refused,
+    frontmatter: { ...refused.frontmatter, contextTokens: 9 },
+  });
+  const guide = readTemplate("assistant/playbook/dispatcher.md").split("\n");
+  expect(guide).toContain(prompt.split("\n").at(-1));
+});
+
 // Provider output may hold a credential, and the dispatcher writes on a board.
 it.each([
   [
@@ -161,6 +190,7 @@ function session(
   status: SessionFrontmatter["status"],
   exitReason: string,
   result?: string,
+  assistantId: string | null = null,
 ): ReconciledSession {
   return {
     path: "/project/.plans/7/_sessions/s-7.md",
@@ -178,7 +208,7 @@ function session(
       effort: null,
       command: "",
       meta: null,
-      assistantId: null,
+      assistantId,
       agentId: null,
       owner: null,
       dispatcher: false,

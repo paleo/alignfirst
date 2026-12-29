@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   addEvent,
+  endRun,
   endSession,
   ensureDispatcher,
   findDispatcher,
@@ -15,6 +16,7 @@ import {
   recordTurn,
 } from "../../src/dispatcher/dispatcher-store.js";
 import { appendToLog, sessionLogPath } from "../../src/dispatcher/session-log.js";
+import { insertMessage } from "../../src/message/message-store.js";
 import { isProcessGone } from "../../src/process-probe.js";
 import { openStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
@@ -194,6 +196,45 @@ describe("dispatcher", () => {
     ]);
     const text = await run(["dispatcher", "status"]);
     expect(text.stdout).toContain(`7: run ${last} (queued ${queuedAt})`);
+  });
+
+  // The dispatcher resumes an assistant for a message that reached it after its last check.
+  it("counts the messages that the assistant of an ended run left unread", async () => {
+    const now = new Date();
+    await useStore((database) => {
+      const dispatcherSessionId = openSession(database, dispatcherId, undefined);
+      const ended = queueRun(database, { dispatcherSessionId, ticket: "7", prompt: "go" });
+      endRun(database, dispatcherId, ended, {
+        outcome: "done",
+        assistantSessionId: "s-7",
+        assistantId: "1a2b3c4d",
+        event: "Assistant run on ticket 7 ended.",
+      });
+      queueRun(database, { dispatcherSessionId, ticket: "8", prompt: "go" });
+      for (const expiresAt of [
+        new Date(now.getTime() + 60_000),
+        new Date(now.getTime() - 60_000),
+      ]) {
+        insertMessage(
+          database,
+          {
+            target: "assistant:1a2b3c4d",
+            source: { kind: "none", address: undefined, project: undefined, ticket: undefined },
+            body: "A comment.",
+            expiresAt,
+            link: undefined,
+          },
+          now,
+        );
+      }
+    });
+    expect((await readStatus()).tickets).toMatchObject([
+      { ticket: "7", assistantId: "1a2b3c4d", unreadMessages: 1 },
+      { ticket: "8", assistantId: null, unreadMessages: null },
+    ]);
+    const lines = (await run(["dispatcher", "status"])).stdout.split("\n");
+    expect(lines.find((line) => line.startsWith("  7: "))).toMatch(/\b1 unread message$/);
+    expect(lines.find((line) => line.startsWith("  8: "))).not.toContain("unread");
   });
 
   // A fresh session reads its request there, and nowhere else.

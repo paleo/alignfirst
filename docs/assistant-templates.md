@@ -20,7 +20,7 @@ One set of templates serves four contexts. The `openclaw` platform has three: a 
 
 Under `codingAgent`, each session gets the one route of its role: `dispatcher` for a dispatcher, `working-session` for any other. The user alone starts a dispatcher. No text may invite an assistant to decide by itself that a situation calls for one.
 
-The dispatcher role has no block. Its text lives in `dispatcher.md`, which stands without the working-session guide. It has two readers: a dispatcher, and a caller outside any harness, such as a person at a terminal, who reads what a dispatcher follows. Both get the same render, so the guide holds no session block and no harness block. For every other caller, `dispatcher` and `playbook` are unknown topics. Only an interactive `codingAgent` session outside Codex gets `ticket-handover`.
+The text of a dispatcher lives in `dispatcher.md`, which stands without the working-session guide. It has two readers: a dispatcher, and a caller outside any harness, such as a person at a terminal, who reads what a dispatcher follows. Both get the same render, so the guide holds no session block and no harness block.
 
 ## Blocks
 
@@ -29,6 +29,7 @@ A block keeps its lines only in the renders that hold its fact. `src/assistant/g
 - Blocks have no "or": text shared by several harnesses is repeated in each of their blocks.
 - A harness block names its harness, as in "In Antigravity, …", because the render for an unrecognized harness prints every harness block.
 - `handover` and `autoHandover` are not `interactive` forks: Codex gets none of their text. `fork-lines.txt` still lists their lines, which no non-interactive render holds.
+- `undispatched` holds wherever `dispatched` does not, OpenClaw and the dispatcher included.
 - Runs of blank lines collapse to one after rendering, which repairs the gaps of dropped blocks, and loses a double blank line of a template.
 
 ## One text for every context
@@ -52,7 +53,7 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | `sync` | "Work files and documentation", `working-session` |
 | The ticket of a change, and of any work that arrives without one | Step 1, `change` |
 | The request capture | Step 2, `change` |
-| The re-read of the ticket before the PR/MR | "Merge/Pull requests", `change-wrap-up` |
+| The re-read of the ticket or the message check before the PR/MR | "Merge/Pull requests", `change-wrap-up` |
 | Workspace setup before any other action | The opening of `project-workspace-setup` |
 | The `[WORKSPACE]` banner | Step 4, `project-workspace-setup` |
 | The push of a base merge | "Updating a branch with the base branch", `project-workspace-setup` |
@@ -61,8 +62,8 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | The background launch, the completion, and where `alignfirst code` runs | `code.md` |
 | The content of a delegation message | "What the message carries", `code.md` |
 | The stance toward the agent and its proposals | "Managing the agent", `code.md` |
-| The read of a ticket at the end of a run | "The events", `dispatcher.md` |
-| The line that ends a resume message | "The assistants", `dispatcher.md` |
+| The read of a ticket at the end of a run, and the dispatcher's 👀 | "The events", `dispatcher.md` |
+| The line that ends a resume message | "The assistants", `dispatcher.md`, copied in `composeResumeMessage` |
 
 A numbered sequence keeps a bare command at its place when the order matters. Its explanation and its condition live in the owner.
 
@@ -74,7 +75,7 @@ Three recalls repeat a rule at the point of action, inside their context's block
 
 The OpenClaw wake procedure of `code.md` also keeps its own final-message rule.
 
-Check an edit by rendering each context's guides before and after. Editing the OpenClaw text requires no scenario run.
+Check an edit by rendering each context's guides before and after.
 
 ## Step numbers stay aligned
 
@@ -110,7 +111,9 @@ A new fork needs such a reason and its lines in `test/assistant/fork-lines.txt`,
 | `change-wrap-up`, after the PR/MR | The report is delivered only once the run ends, after the CI. |
 | `project-rules`, a learned rule | A proposal must not keep a finished run waiting. |
 
-A text that an assistant reads says "whoever started you" for the receiver of its report: a dispatcher, a person or an automation started it.
+`fork-lines.txt` also lists the forks on `{{#dispatched}}`: its dispatcher adds the 👀 for the assistant, and sends it the new comments.
+
+A text that an assistant reads says "whoever started you" for the receiver of its report: a dispatcher, a person or an automation.
 
 ## Dispatcher prose
 

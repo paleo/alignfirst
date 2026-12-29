@@ -250,6 +250,20 @@ export function countWaitingMessages(database: SqliteDatabase, address: string):
   return row === undefined ? 0 : messageColumn.integer(row, "waiting");
 }
 
+/** The number of messages that a check of `address` would print now. */
+export function countReceivableMessages(
+  database: SqliteDatabase,
+  address: string,
+  now: Date,
+): number {
+  const row = database.get(
+    `SELECT COUNT(*) AS receivable FROM message WHERE ${RECEIVABLE}`,
+    address,
+    formatStoreTimestamp(now),
+  );
+  return row === undefined ? 0 : messageColumn.integer(row, "receivable");
+}
+
 /** The messages that wait for the dispatcher of `address`, oldest first. */
 export function listWaitingMessages(database: SqliteDatabase, address: string): MessageRow[] {
   return database

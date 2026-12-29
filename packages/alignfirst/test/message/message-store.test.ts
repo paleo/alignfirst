@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   cancelMessage,
   closeDiscussion,
+  countReceivableMessages,
   discussionClosure,
   insertMessage,
   listMessages,
@@ -170,6 +171,21 @@ describe("the unread messages", () => {
     const kept = send({ expiresAt: startPlus(MINUTE + 1000) }).id;
     const received = receive(TARGET, startPlus(MINUTE));
     expect(received).toEqual([kept]);
+  });
+
+  // A dispatcher resumes an assistant for this count: a message that no check prints would cost a
+  // run that finds nothing.
+  it("are counted as the next check would print them", () => {
+    send();
+    receive(TARGET, startPlus(0));
+    send();
+    takeMessages(database, TARGET, startPlus(0));
+    cancelMessage(database, send().id, undefined, startPlus(0));
+    send({ expiresAt: startPlus(MINUTE) });
+    send({ target: SENDER });
+    const waiting = send({ expiresAt: startPlus(MINUTE + 1000) }).id;
+    expect(countReceivableMessages(database, TARGET, startPlus(MINUTE))).toBe(1);
+    expect(receive(TARGET, startPlus(MINUTE))).toEqual([waiting]);
   });
 });
 
