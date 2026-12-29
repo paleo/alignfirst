@@ -93,7 +93,7 @@ AlignFirst reads the `npx skills` lock and never writes it. An entry whose key n
 
 The diagnostic lists the conflicting entries and gives two commands: `npx skills remove` of the source `paleo/alignfirst`, then the `alignfirst skills install` of the same skills. The removal targets the source, so it also removes `alignfirst-openclaw-setup`. A managed name installed from another repository stays, and so does its conflict. When the reinstall would fail after the removal, the diagnostic gives the reason and its fix instead.
 
-To keep `npx skills` instead, set `"manageSkills": false` in that `settings.json`. After a migration, following the `--discover` tip of `npx skills update` for these skills brings the conflict back.
+To keep `npx skills` instead, set `"manageSkills": false` in the same `settings.json`. After a migration, following the `--discover` tip of `npx skills update` for these skills brings the conflict back.
 
 ## Frontmatter Contract
 

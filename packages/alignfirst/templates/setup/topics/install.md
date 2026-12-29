@@ -79,7 +79,7 @@ A pin selects a release of the store, fetched on first use; see `{{CMD}} setup g
 
 ## Uninstall
 
-`{{CMD}} uninstall` removes the skills that AlignFirst manages, the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, the rest of `{{ALIGNFIRST_HOME}}/` and the shell profile stay. The skills that another tool manages stay too; see `{{CMD}} setup guide skills`.
+`{{CMD}} uninstall` removes the skills that AlignFirst manages, the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, the other files of `{{ALIGNFIRST_HOME}}/` and the shell profile stay. The skills that another tool manages stay too; see `{{CMD}} setup guide skills`.
 
 ## Diagnose
 

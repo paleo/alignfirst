@@ -17,7 +17,7 @@ Its users are agents, so `--help` and the guides are the user reference: the pla
 - [Dispatcher Supervisor](dispatcher-supervisor.md) — `alignfirst dispatcher run`: the turns, the events, the sessions and the log.
 - [Dispatcher Waits](dispatcher-waits.md) — the retries of a failed turn, and the wait for a usage limit.
 - [Messages Between Sessions](assistant-messages.md) — `alignfirst message`: the addresses, the inbox, the discussions and the awareness check.
-- [AlignFirst Home](alignfirst-home.md) — the directory of the settings and the store.
+- [AlignFirst Home](alignfirst-home.md) — the directory of the settings and the state, and `ALIGNFIRST_HOME`.
 
 ## Vocabulary
 

@@ -53,7 +53,7 @@ The CLI creates a missing companion before the spawn ([Companion Directories](co
 
 ## The Child Environment
 
-`buildAgentEnv` (`code/run-agent.ts`) builds the agent's environment in layers, in the order of the setup topic `settings` ("Agent environment"). It starts from the caller environment without what a package launcher injected, removes the profile's `unset`, and applies its `env` and its directory selection. It then strips every harness's markers and session variables, and the harness and role variables of AlignFirst with `ALIGNFIRST_HOME`. The required layer comes last: the adapter's values, the role variables of the run, and [`ALIGNFIRST_HOME`](alignfirst-home.md#propagation). A profile can therefore change neither the role nor the AlignFirst home.
+`buildAgentEnv` (`code/run-agent.ts`) builds the agent's environment in layers, in the order of the setup topic `settings` ("Agent environment"). It starts from the caller environment without what a package launcher injected, removes the profile's `unset`, and applies its `env` and its directory selection. It then strips every harness's markers and session variables, the harness and role variables of AlignFirst, and `ALIGNFIRST_HOME`. The required layer comes last: the adapter's values, the role variables of the run and the [AlignFirst home of the launcher](alignfirst-home.md#propagation). Only this layer therefore sets a role variable or `ALIGNFIRST_HOME`.
 
 Some variables of the caller pass through on purpose:
 

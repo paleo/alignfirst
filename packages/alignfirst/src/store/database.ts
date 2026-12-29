@@ -176,8 +176,8 @@ function assertMayUpgrade(path: string, found?: number): void {
       ? "no store yet"
       : `schema version ${found}; this build needs ${MIGRATIONS.length}`;
   throw new Error(
-    "a build that runs from its source checkout never upgrades the store of the account's " +
-      `AlignFirst home (${state}). Set ${ALIGNFIRST_HOME_VARIABLE} to another directory.`,
+    "a build that runs from its source checkout never creates or upgrades the store of the " +
+      `account's AlignFirst home (${state}). Set ${ALIGNFIRST_HOME_VARIABLE} to another directory.`,
   );
 }
 

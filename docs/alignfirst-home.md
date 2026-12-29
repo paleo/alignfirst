@@ -29,19 +29,18 @@ The install store is in `~/.alignfirst/install/`, whatever the variable. Each Al
 `main` resolves the AlignFirst home once per call, before the release resolution (`src/alignfirst-home.ts`). Every function that builds a path in it takes the result from the command context.
 
 - The value is an absolute path. The CLI expands no `~`, and any other value fails every command.
-- A value that names the default home counts as unset, also through a link.
-- An empty value counts as unset.
+- An empty value counts as unset. So does a value that names the default home, also through a link.
 
-A release before 0.38 ignores the variable, and would use the default home. The [release resolution](cli-installation.md#release-resolution) therefore never hands a call under the variable over to such a release.
+A release before 0.38 ignores the variable, and would use the default home. The [release resolution](cli-installation.md#release-resolution) therefore hands no call under the variable over to such a release. A pin-exempt call goes on in the running release, and any other call fails.
 
 ## Propagation
 
-A session that the CLI launches receives the variable only when the AlignFirst home of its launcher came from it. `buildAgentEnv` (`src/code/run-agent.ts`) removes the inherited value, and the required layer sets the resolved one. A profile can neither set nor remove it. The other child processes of the CLI inherit their environment unchanged.
+A session that the CLI launches receives the variable only when the AlignFirst home of its launcher came from it. `buildAgentEnv` (`src/code/run-agent.ts`) removes the inherited value, and the required layer sets the resolved one. A profile can neither set nor remove it. The other child processes of the CLI inherit the variable as it is.
 
 The rule has three consequences:
 
-- A user who never sets the variable never meets it. A wrapper or a test that isolates through `HOME` alone works.
-- In a session that has the variable, it wins over `HOME`. A wrapper that isolates through `HOME` also unsets it.
+- A user who never sets the variable never meets it. A wrapper or a test that isolates through `HOME` alone keeps working.
+- In a session that has the variable, it wins over `HOME`. A wrapper that isolates through `HOME` must unset it too. The suites and the scripts of this repository do so through `scripts/test/isolate-alignfirst-home.mjs`.
 - An agent whose profile sets another `HOME`, under a launcher on its default home, uses the default home of its own `HOME`.
 
 ### From the Shell to the CLI
@@ -67,10 +66,12 @@ Each harness must pass the variable on to the commands of its agent. On 2026-12-
 
 An upgrade of the store is final: an older release refuses the new schema, and a running dispatcher then stops. A source build, which runs from its checkout, therefore refuses to create or upgrade the store of the account's default home (`assertMayUpgrade`, `src/store/database.ts`). It opens a store that already has its schema.
 
-The safeguard takes the home that the OS records for the account, whatever `HOME` says. It compares real paths, so it sees through links. It does nothing in these cases:
+A source build is a package that holds `src/` beside `dist/`. The release smoke test (`scripts/release-smoke.mjs`) fails when the packed CLI ships `src/`.
+
+The protected store lies under the home that the OS records for the account, whatever `HOME` says. The comparison uses real paths, so it sees through links. Three cases escape it, as accepted limits:
 
 - The OS records no home for the account.
-- The session's `HOME` differs from the recorded home. This limit is accepted.
+- The account works under a `HOME` that differs from the recorded home. The store under that `HOME` is unprotected.
 - The store is reached through a link whose target does not exist yet.
 
 It protects the store alone. A source build still writes the other files of the default home, so a live test needs a directory of its own.
@@ -89,7 +90,7 @@ alignfirst doctor
 ```
 
 1. **The directory.** It is new for each test. Its companion registry is empty.
-2. **The settings.** Write a `settings.json` in it, or copy the existing one. In a copy, a relative `configDir` resolves against the new directory.
+2. **The settings.** Write a `settings.json` in it, or copy the existing one. In a copy, a relative path resolves against the new directory, and a `cliVersion` other than the version of the build fails most commands.
 3. **The build, first on `PATH`.** The agents then call it too. `node_modules/.bin` does not serve: the CLI removes it from the front of the `PATH` of the sessions it launches. They would then call the installed release.
 4. **The check.** `doctor` names the build on its `CLI` line, and the directory with `ALIGNFIRST_HOME` on its `AlignFirst home` line.
 5. **The projects.** Work on scratch projects only.
@@ -98,5 +99,5 @@ A test of `install`, `update`, `uninstall` or `skills` also needs a throwaway `H
 
 ## Limits
 
-- **One instance per repository.** Each AlignFirst home has its own store and its own dispatcher locks. Two homes can therefore run two dispatchers on one start place.
-- **Session records.** The machine identity belongs to the AlignFirst home. A session record written under another one counts as the record of another machine, so a stale `running` record is never sealed from here.
+- **One AlignFirst home per repository.** Each AlignFirst home has its own store and its own dispatcher locks, so nothing stops two homes from running two dispatchers on one start place.
+- **Session records.** The machine identity belongs to the AlignFirst home, so a session record written under another home counts as the record of another machine. When its process dies and leaves it `running`, only its own home [seals it](assistant-coding-sessions.md#the-session-file).

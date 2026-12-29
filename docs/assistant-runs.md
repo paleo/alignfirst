@@ -57,7 +57,7 @@ Every caller may run the `message` commands. `message check` is refused to a dis
 
 ## Live Registry
 
-`src/activity.ts` keeps one record per long command, under `activity/` in the [AlignFirst home](alignfirst-home.md): the runs of `code` and `assistant`, the dispatcher supervisor and `watch next`. A record of a run carries its assistant ID or its agent ID, where `message send` finds a running session. The registry is best-effort, so it never blocks, fails or alters a run. A reader deletes a record whose process is conclusively gone, with the probe that seals stale session files.
+`src/activity.ts` keeps one record per running long command, under `activity/` in the [AlignFirst home](alignfirst-home.md): the runs of `code` and `assistant`, the dispatcher supervisor and `watch next`. A record of a run carries its assistant ID or its agent ID, where `message send` finds a running session. The registry is best-effort, so it never blocks, fails or alters a run. A reader deletes a record whose process is conclusively gone, with the probe that seals stale session files.
 
 `alignfirst assistant tree` (`src/assistant/tree.ts`) builds, from these records and the stored watches, the tree of the assistants that a caller started. Each assistant hangs under the owner that started it. The tree counts only what the CLI launched: a harness's native subagents and background commands are invisible to it.
 

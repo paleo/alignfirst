@@ -8,7 +8,7 @@ Only two commands rewrite the settings file. `{{CMD}} install` adds `autoUpdate`
 
 ## The AlignFirst home
 
-The AlignFirst home is the directory that holds the settings file. By default, it is `~/.alignfirst`. The variable `ALIGNFIRST_HOME` names another directory by its absolute path; the CLI expands no `~`. `{{CMD}} doctor` prints the directory in use.
+The AlignFirst home is the directory that holds the settings file. By default, it is `~/.alignfirst`. The variable `ALIGNFIRST_HOME` names another directory by its absolute path, without `~`. Set it in the environment of each shell or service that runs the CLI. The sessions that the CLI launches then receive it, and a profile can neither set nor remove it. `{{CMD}} doctor` prints the directory in use.
 
 These follow the variable:
 
@@ -18,9 +18,7 @@ These follow the variable:
 
 These stay per OS account: the installed releases, the launcher, the `PATH` entry, the shell profile and the managed skills. Each AlignFirst home pins its own release through the `cliVersion` of its settings, inside the one store of releases.
 
-The sessions that the CLI launches receive the variable. A profile can neither set nor remove it.
-
-Several AlignFirst homes make separate instances, for separate contexts of one person, such as two organizations. A repository belongs to one instance. People who share a machine use separate OS accounts, because one account shares its logins and files.
+Several AlignFirst homes make separate instances, for separate contexts of one person, such as two organizations. A repository belongs to one instance: the instances do not coordinate, so two of them could run two dispatchers on it. People who share a machine use separate OS accounts, because one account shares its logins and files.
 
 ## Root keys
 
