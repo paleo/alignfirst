@@ -44,7 +44,7 @@ The code, the help, the guides and the docs give each notion one name.
 | awareness | The regular check of an assistant: the quota warnings, then its messages. Also the setting that enables it. |
 | entry guide | The page `alignfirst assistant guide` prints without a topic. |
 
-The relation to a dispatcher or an interactive session takes a verb or a possessive, as in "the assistant it started for the ticket". Only a guide that addresses the interactive session says "the ticket's assistant". Elsewhere, the term would name two sessions in turn: the interactive session is itself the assistant on the ticket during its spec.
+The relation to a dispatcher or an interactive session takes a verb or a possessive, as in "the assistant it started for the ticket". Only a guide that addresses the interactive session says "the ticket's assistant". Elsewhere the term is ambiguous: during the spec, the interactive session is the assistant on the ticket.
 
 ## Source Structure
 

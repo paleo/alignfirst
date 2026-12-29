@@ -28,7 +28,7 @@ A block keeps its lines only in the renders that hold its fact. `src/assistant/g
 
 - Blocks have no "or": text shared by several harnesses is repeated in each of their blocks.
 - A harness block names its harness, as in "In Antigravity, …", because the render for an unrecognized harness prints every harness block.
-- `handover` and `autoHandover` are no `interactive` fork: Codex gets none of their text. `fork-lines.txt` still lists the `handover` item, which one mode alone holds.
+- `handover` and `autoHandover` are not `interactive` forks: Codex gets none of their text. `fork-lines.txt` still lists their lines, which no non-interactive render holds.
 - Runs of blank lines collapse to one after rendering, which repairs the gaps of dropped blocks, and loses a double blank line of a template.
 
 ## One text for every context

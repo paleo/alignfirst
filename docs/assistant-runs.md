@@ -45,7 +45,7 @@ The CLI knows the role of a non-interactive run from its environment. It keeps n
 | Delegated coding agent | Refused | Refused | Refused | `ALIGNFIRST_DELEGATED_AGENT=1` |
 | OpenClaw session | Refused | `run` refused | Served | The `openclaw` harness |
 
-An interactive coding-agent session hands tickets over: it starts an assistant for a ticket. Each run lives in the background of the session that launched it, and its end wakes that session. The guides leave an interactive Codex session out, which the end of a background command does not wake: see [Live Evidence](#live-evidence).
+An interactive coding-agent session hands tickets over: it starts an assistant for a ticket. Each run lives in the background of the session that launched it, and its end wakes that session. The end of a background command does not wake an interactive Codex session, so the guides leave it out: see [Live Evidence](#live-evidence).
 
 Every caller may run the `message` commands. `message check` is refused to a dispatcher session, and `assistant awareness` to a delegated agent: [How Each Session Reads Its Messages](assistant-messages.md#how-each-session-reads-its-messages) gives the reason.
 
