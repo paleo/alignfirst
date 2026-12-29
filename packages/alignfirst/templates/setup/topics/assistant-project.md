@@ -119,6 +119,7 @@ The dispatcher merges a finished PR/MR that needs no review. One that needs a re
 - A reviewer who approves and also asks for something needs no further approval. The assistant carries out the request, and that approval and those that counted with it still count for the result. The request may be in the review, in a comment on the PR/MR or on the ticket, before or after the approval.
 - A reviewer puts the request in the review, or posts it before approving: the dispatcher merges as soon as the approvals are there, and a later request may come after the merge. A reviewer who wants to see the change first requests changes, or comments without approving.
 - A platform that dismisses stale approvals asks the reviewer to approve again after any fix: its rule applies on top.
+- Where the platform only queues or schedules a merge, as a merge queue does, the ticket waits in review until the merge.
 - A request of the user, such as "merge it", merges without the approvals. When the platform refuses that merge, the dispatcher answers with the refusal.
 - A team that merges by itself says so in `instructions`, as in `"Do not merge a PR/MR yourself: the team merges."`
 
