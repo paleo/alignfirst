@@ -14,7 +14,7 @@ import {
 import { dispatcherLockPath } from "../../src/dispatcher/start-place.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
 import { storePath, withStoreDatabase } from "../../src/store/database.js";
-import type { SqliteDatabase } from "../../src/store/sqlite.js";
+import { openSqlite, type SqliteDatabase } from "../../src/store/sqlite.js";
 import { readTemplate } from "../../src/templates.js";
 import { alignfirstHomeOf, makeTempDir, runMain, writeSettings } from "../helpers.js";
 import { makeRepository, useProjectFixtures } from "../project/fixtures.js";
@@ -61,6 +61,19 @@ afterEach(() => {
 
 function useStore<T>(action: (database: SqliteDatabase) => T): Promise<T> {
   return withStoreDatabase(alignfirstHomeOf(home), action);
+}
+
+/** Gives the store the schema version of another release, and returns the one it had. */
+async function setSchemaVersion(version: number): Promise<number> {
+  const database = await openSqlite(storePath(alignfirstHomeOf(home)));
+  try {
+    const previous = database.get("PRAGMA user_version")?.user_version;
+    if (typeof previous !== "number") throw new Error("the store has no schema version");
+    database.exec(`PRAGMA user_version = ${version}`);
+    return previous;
+  } finally {
+    database.close();
+  }
 }
 
 function run(env: NodeJS.ProcessEnv, ...args: string[]) {
@@ -460,6 +473,29 @@ describe("message check", () => {
     expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
     expect(stderr).toContain("sandbox");
     expect((await listAll())[0].state).toBe("unread");
+  });
+
+  // A session that reads of a sandbox may stop checking for good, and a lock or a release
+  // mismatch passes.
+  it("names no sandbox when the store fails for another reason than a refused write", async () => {
+    await send(ALICE, "--to", BOB_ADDRESS);
+    const version = await setSchemaVersion(99);
+    const { code, stdout, stderr } = await run(BOB, "check").finally(() =>
+      setSchemaVersion(version),
+    );
+    expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(stderr).not.toContain("sandbox");
+    expect((await listAll())[0].state).toBe("unread");
+  });
+
+  // SQLite answers alike for a store that it may not create and for a path that holds no file.
+  it("names no sandbox when the path of the store holds a directory", async () => {
+    const path = storePath(alignfirstHomeOf(home));
+    rmSync(path);
+    mkdirSync(path);
+    const { code, stderr } = await run(BOB, "check");
+    expect(code).toBe(1);
+    expect(stderr).not.toContain("sandbox");
   });
 });
 

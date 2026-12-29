@@ -13,7 +13,9 @@ import {
   listRuns,
   openSession,
   queueRun,
+  readRun,
   recordTurn,
+  startRun,
 } from "../../src/dispatcher/dispatcher-store.js";
 import { appendToLog, sessionLogPath } from "../../src/dispatcher/session-log.js";
 import { insertMessage } from "../../src/message/message-store.js";
@@ -74,6 +76,21 @@ async function readStatus() {
   const result = await run(["dispatcher", "status", "--json"]);
   expect(result.code, result.stderr).toBe(0);
   return JSON.parse(result.stdout);
+}
+
+/** Stores a message for the assistant `1a2b3c4d`, as a dispatcher does for a comment. */
+function sendComment(database: SqliteDatabase, sentAt: Date, expiresAt: Date): void {
+  insertMessage(
+    database,
+    {
+      target: "assistant:1a2b3c4d",
+      source: { kind: "none", address: undefined, project: undefined, ticket: undefined },
+      body: "A comment.",
+      expiresAt,
+      link: undefined,
+    },
+    sentAt,
+  );
 }
 
 describe("assistant new in a dispatcher session", () => {
@@ -215,17 +232,7 @@ describe("dispatcher", () => {
         new Date(now.getTime() + 60_000),
         new Date(now.getTime() - 60_000),
       ]) {
-        insertMessage(
-          database,
-          {
-            target: "assistant:1a2b3c4d",
-            source: { kind: "none", address: undefined, project: undefined, ticket: undefined },
-            body: "A comment.",
-            expiresAt,
-            link: undefined,
-          },
-          now,
-        );
+        sendComment(database, now, expiresAt);
       }
     });
     expect((await readStatus()).tickets).toMatchObject([
@@ -235,6 +242,32 @@ describe("dispatcher", () => {
     const lines = (await run(["dispatcher", "status"])).stdout.split("\n");
     expect(lines.find((line) => line.startsWith("  7: "))).toMatch(/\b1 unread message$/);
     expect(lines.find((line) => line.startsWith("  8: "))).not.toContain("unread");
+  });
+
+  // A resume would leave unread again what a whole run left unread: the guide reads these words.
+  // A message of the second of the start may follow it, so it counts as new.
+  it("tells apart the unread messages that already waited when the run started", async () => {
+    await useStore((database) => {
+      const dispatcherSessionId = openSession(database, dispatcherId, undefined);
+      const ended = queueRun(database, { dispatcherSessionId, ticket: "7", prompt: "go" });
+      startRun(database, ended);
+      endRun(database, dispatcherId, ended, {
+        outcome: "done",
+        assistantSessionId: "s-7",
+        assistantId: "1a2b3c4d",
+        event: "Assistant run on ticket 7 ended.",
+      });
+      const start = readRun(database, ended)?.startedAt?.getTime();
+      if (start === undefined) throw new Error("the run has no start time");
+      for (const sentAt of [start - 60_000, start, start + 60_000]) {
+        sendComment(database, new Date(sentAt), new Date(start + 3_600_000));
+      }
+    });
+    expect((await readStatus()).tickets).toMatchObject([
+      { ticket: "7", unreadMessages: 3, missedMessages: 1 },
+    ]);
+    const lines = (await run(["dispatcher", "status"])).stdout.split("\n");
+    expect(lines.find((line) => line.startsWith("  7: "))).toMatch(/, 1 from before the run$/);
   });
 
   // A fresh session reads its request there, and nowhere else.

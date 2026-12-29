@@ -37,7 +37,7 @@ The pair of a run is stored when it is queued (`resolved_profile`, `resolved_mod
 | Its record has no context size, and no reason for it: no response came. | Unchanged, with the same message. The run did nothing, and its native conversation may not exist. |
 | Nothing in its record tells whether a response came. Grok Build never measures the context size, and Pi reports a size of zero for a refused request. | It resumes the session, since the run may have worked. |
 
-The message of a resume ends as every resume message of the dispatcher guide does: the assistant reads the comments that it has not read. A held run is queued, and the dispatcher sends a comment to a running assistant only. The board alone holds the comments posted during the wait.
+The message of a resume ends as every resume message of the dispatcher guide does: the assistant checks its messages and reads the comments that it has not read. A held run is queued, and the dispatcher sends a comment to a running assistant only. The board alone holds the comments posted during the wait.
 
 **Probe.** A refused turn leaves its message in the native conversation that it resumes. During a wait, the supervisor therefore tests the limit with a probe, `dispatcher __probe`. It sends one short prompt through the [one-shot run](watch-architecture.md#the-judge), on the harness, the profile and the model of the wait. It runs from a private directory of the [AlignFirst home](alignfirst-home.md), where no other user can write the project settings of the harness. It has no role in its prompt and no session file, and Claude Code keeps no native session of it. The supervisor reads no quota: a reading cannot tell that a turn will pass.
 

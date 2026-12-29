@@ -142,8 +142,10 @@ it.each<[string, Partial<RunRow>, Partial<SessionFrontmatter>, string | undefine
   expect(next.prompt === RUN.prompt).toBe(keepsItsMessage);
 });
 
-// The dispatcher sends no comment to a held run: this line alone covers those posted meanwhile. The
-// guide words it for every resume, and the supervisor holds a copy.
+// The dispatcher sends no comment to a held run: this line alone covers those posted meanwhile. Its
+// check also covers the messages of the attempt that the limit cut: the restart gets a new start
+// time, and the dispatcher resumes for no message left unread from before it. The guide words the
+// line for every resume, and the supervisor holds a copy.
 it("ends the restart after a usage limit with the ending line of the dispatcher guide", () => {
   const refused = session("failed", "usage_limit");
   const { prompt } = takeUpRun("alignfirst", RUN, {
@@ -153,7 +155,7 @@ it("ends the restart after a usage limit with the ending line of the dispatcher 
   const guide = readTemplate("assistant/playbook/dispatcher.md");
   const [, ending] = /ends with this line:\n\n```text\n(.+)\n```/.exec(guide) ?? [];
   expect(ending).toBeDefined();
-  expect(prompt.split("\n").at(-1)).toBe(ending);
+  expect(prompt.split("\n").at(-1)).toBe(ending?.replaceAll("{{CMD}}", "alignfirst"));
 });
 
 // Provider output may hold a credential, and the dispatcher writes on a board.

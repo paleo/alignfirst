@@ -184,7 +184,8 @@ describe("the unread messages", () => {
     send({ expiresAt: startPlus(MINUTE) });
     send({ target: SENDER });
     const waiting = send({ expiresAt: startPlus(MINUTE + 1000) }).id;
-    expect(countReceivableMessages(database, TARGET, startPlus(MINUTE))).toBe(1);
+    const { receivable } = countReceivableMessages(database, TARGET, startPlus(MINUTE), undefined);
+    expect(receivable).toBe(1);
     expect(receive(TARGET, startPlus(MINUTE))).toEqual([waiting]);
   });
 });

@@ -19,11 +19,6 @@ import {
 
 /** The `message` event of a loop that starts without a request. */
 export const NO_REQUEST = "No request was given: your scope is the tracker.";
-// The line that ends every resume message of a dispatcher, as its guide words it. The dispatcher
-// sends no comment to a run that a usage limit holds: the assistant reads them on the board.
-const RESUME_ENDING =
-  "Read the comments of the ticket, and the comments and the reviews of its PR/MR, that you have " +
-  "not read.";
 
 export interface TurnMessageInput {
   form: string;
@@ -164,14 +159,21 @@ function hasMeasuredNoResponse({ contextTokens, contextTokensError }: SessionFro
   return contextTokens === null && contextTokensError === null;
 }
 
-// The agent runs and the background tasks of the assistant ended with its harness.
+// The agent runs and the background tasks of the assistant ended with its harness. The last line
+// ends every resume message of a dispatcher, as its guide words it. Its check is what lets
+// `dispatcher status` read a message left unread from before a run as one that a resume would
+// leave unread again. The dispatcher sends no comment to a run that a usage limit holds: the
+// assistant reads them on the board.
 function composeResumeMessage(form: string): string {
   const notice =
     "A usage limit cut your run short. The agent runs and the background tasks you had launched " +
     "may have stopped with it, and no completion will wake you. Read each pending agent run with " +
     `\`${form} code status\`, resume those that stopped, launch again the waits you still need, ` +
     "then go on.";
-  return `${notice}\n\n${RESUME_ENDING}`;
+  const ending =
+    `Run \`${form} assistant awareness\`, then read the comments of the ticket, and the comments ` +
+    "and the reviews of its PR/MR, that you have not read.";
+  return `${notice}\n\n${ending}`;
 }
 
 /**
