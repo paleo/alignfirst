@@ -21,6 +21,8 @@ import {
   useProjectFixtures,
 } from "../project/fixtures.js";
 
+// What the supervisor of a dispatcher adds to the environment of an assistant that it runs.
+const DISPATCHED = { ALIGNFIRST_DISPATCHED: "1" };
 export const CODING_AGENT_VARIANTS: Variant[] = [
   { platform: "codingAgent", label: "codingAgent claude", env: { CLAUDECODE: "1" } },
   { platform: "codingAgent", label: "codingAgent codex", env: { CODEX_THREAD_ID: "thread" } },
@@ -34,6 +36,11 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
   },
   {
     platform: "codingAgent",
+    label: "codingAgent claude non-interactive dispatched",
+    env: { CLAUDECODE: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ...DISPATCHED },
+  },
+  {
+    platform: "codingAgent",
     label: "codingAgent claude non-interactive dispatcher",
     env: { CLAUDECODE: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ALIGNFIRST_DISPATCHER: "1" },
   },
@@ -41,6 +48,11 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
     platform: "codingAgent",
     label: "codingAgent pi non-interactive",
     env: { PI_CODING_AGENT: "true", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent pi non-interactive dispatched",
+    env: { PI_CODING_AGENT: "true", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ...DISPATCHED },
   },
   {
     platform: "codingAgent",
@@ -58,6 +70,11 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
   },
   {
     platform: "codingAgent",
+    label: "codingAgent agy non-interactive dispatched",
+    env: { ANTIGRAVITY_AGENT: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ...DISPATCHED },
+  },
+  {
+    platform: "codingAgent",
     label: "codingAgent agy non-interactive dispatcher",
     env: {
       ANTIGRAVITY_AGENT: "1",
@@ -69,6 +86,11 @@ export const CODING_AGENT_VARIANTS: Variant[] = [
     platform: "codingAgent",
     label: "codingAgent grok non-interactive",
     env: { GROK_AGENT: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4" },
+  },
+  {
+    platform: "codingAgent",
+    label: "codingAgent grok non-interactive dispatched",
+    env: { GROK_AGENT: "1", ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ...DISPATCHED },
   },
   {
     platform: "codingAgent",
@@ -178,9 +200,10 @@ export function describeRenderedGuides(variants: Variant[]): void {
     });
 
     // The guides hold one text: a line that one mode alone holds gives its assistant another act
-    // than the other's, so each such line is a reviewed entry of the inventory.
+    // than the other's, so each such line is a reviewed entry of the inventory. So is a line that
+    // an assistant holds only with, or only without, a dispatcher that follows its comments.
     it.each(variants.filter(isNonInteractiveAssistant))(
-      "differ from their interactive renders by the inventoried lines alone ($label)",
+      "differ from their interactive and dispatched renders by the inventoried lines alone ($label)",
       (variant) => {
         const inventory = readFileSync(FORK_LINES, "utf-8");
         expect(formatInventory(forkLinesOf(variant, renders))).toBe(inventory);
@@ -221,23 +244,42 @@ function counterpartOf(
   );
 }
 
+// A dispatched variant has no interactive counterpart: its undispatched one compares with it.
 function isNonInteractiveAssistant({ env }: Variant): boolean {
-  return env.ALIGNFIRST_ASSISTANT_ID !== undefined && env.ALIGNFIRST_DISPATCHER === undefined;
+  return (
+    env.ALIGNFIRST_ASSISTANT_ID !== undefined &&
+    env.ALIGNFIRST_DISPATCHER === undefined &&
+    env.ALIGNFIRST_DISPATCHED === undefined
+  );
 }
 
-// The lines that one mode alone holds, by guide and mode, for a non-interactive variant and its
-// interactive counterpart.
+// The lines that one mode alone holds, by guide and mode, for a non-interactive variant against
+// its interactive counterpart, then against its dispatched one.
 function forkLinesOf(variant: Variant, renders: Render[]): Map<string, Set<string>> {
-  const { ALIGNFIRST_ASSISTANT_ID: _id, ...env } = variant.env;
+  const { ALIGNFIRST_ASSISTANT_ID: _id, ...interactiveEnv } = variant.env;
+  const dispatchedEnv = { ...variant.env, ...DISPATCHED };
   const linesBySection = new Map<string, Set<string>>();
   for (const render of renders.filter((render) => render.variant === variant)) {
-    const counterpart = counterpartOf(render, env, renders);
-    if (counterpart === undefined) throw new Error(`${nameOf(render)} has no interactive render`);
     const guide = render.args[0] ?? "entry";
-    addOwnLines(linesBySection, `${guide}, interactive`, counterpart, render);
-    addOwnLines(linesBySection, `${guide}, non-interactive`, render, counterpart);
+    const interactive = requireCounterpart(render, interactiveEnv, renders, "interactive");
+    addOwnLines(linesBySection, `${guide}, interactive`, interactive, render);
+    addOwnLines(linesBySection, `${guide}, non-interactive`, render, interactive);
+    const dispatched = requireCounterpart(render, dispatchedEnv, renders, "dispatched");
+    addOwnLines(linesBySection, `${guide}, undispatched`, render, dispatched);
+    addOwnLines(linesBySection, `${guide}, dispatched`, dispatched, render);
   }
   return linesBySection;
+}
+
+function requireCounterpart(
+  render: Render,
+  env: NodeJS.ProcessEnv,
+  renders: Render[],
+  mode: string,
+): Render {
+  const counterpart = counterpartOf(render, env, renders);
+  if (counterpart === undefined) throw new Error(`${nameOf(render)} has no ${mode} render`);
+  return counterpart;
 }
 
 function addOwnLines(

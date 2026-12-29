@@ -1591,7 +1591,7 @@ describe("assistant runs", () => {
     fake = installFakeAgent(
       base,
       "claude",
-      `printf '%s\\n' "id=\${ALIGNFIRST_ASSISTANT_ID-}" "dispatcher=\${ALIGNFIRST_DISPATCHER-}" "delegated=\${ALIGNFIRST_DELEGATED_AGENT-}" "agent=\${ALIGNFIRST_AGENT_ID-}" > ${quote(join(bin, "role.txt"))}
+      `printf '%s\\n' "id=\${ALIGNFIRST_ASSISTANT_ID-}" "dispatcher=\${ALIGNFIRST_DISPATCHER-}" "dispatched=\${ALIGNFIRST_DISPATCHED-}" "delegated=\${ALIGNFIRST_DELEGATED_AGENT-}" "agent=\${ALIGNFIRST_AGENT_ID-}" > ${quote(join(bin, "role.txt"))}
 cat "$HOME"/.alignfirst/activity/*.json > ${quote(join(bin, "activity.json"))}
 ${CLAUDE_RESULT}`,
     );
@@ -1734,7 +1734,9 @@ ${CLAUDE_RESULT}`,
       CLAUDE_CODE_SESSION_ID: "other-caller",
     });
     expect(resumed.code, resumed.stderr).toBe(0);
-    expect(received("role.txt")).toBe(`id=${assistantId}\ndispatcher=\ndelegated=\nagent=\n`);
+    expect(received("role.txt")).toBe(
+      `id=${assistantId}\ndispatcher=\ndispatched=\ndelegated=\nagent=\n`,
+    );
     expect(newest().frontmatter).toMatchObject({
       role: "assistant",
       assistantId,
@@ -1743,13 +1745,63 @@ ${CLAUDE_RESULT}`,
     });
   });
 
+  // The session keeps the guide of a dispatched assistant, which waits for its comments as messages.
+  it("opens the first resume by hand of a dispatched session with a run context", async () => {
+    writeInitialSessionFile(
+      join(plans, "_sessions", "20260829-120000.assistant.md"),
+      statusFrontmatter({
+        sessionId: "session-1",
+        protocol: null,
+        role: "assistant",
+        assistantId: "1a2b3c4d",
+        owner: "assistant:0f0f0f0f",
+      }),
+    );
+    const resume = () => run("assistant", ["resume", "session-1", "-m", "more"]);
+
+    const first = await resume();
+    expect(first.code, first.stderr).toBe(0);
+    expect(fake.received().prompt).toMatch(/^## Run context\n.*\nmore$/s);
+
+    const second = await resume();
+    expect(second.code, second.stderr).toBe(0);
+    expect(fake.received().prompt).toBe("more");
+  });
+
+  // A resume by hand may fail before its prompt reaches the session, which then still waits for its
+  // comments as messages.
+  it("gives the run context again after a resume by hand that failed", async () => {
+    const record = (name: string, overrides: Partial<SessionFrontmatter>) =>
+      writeInitialSessionFile(
+        join(plans, "_sessions", name),
+        statusFrontmatter({
+          sessionId: "session-1",
+          protocol: null,
+          role: "assistant",
+          assistantId: "1a2b3c4d",
+          ...overrides,
+        }),
+      );
+    record("20260829-120000.assistant.md", { owner: "assistant:0f0f0f0f" });
+    record("20260829-130000.assistant.md", {
+      owner: "claude:caller",
+      status: "failed",
+      startedAt: "2026-08-29T13:00:00.000Z",
+    });
+    const result = await run("assistant", ["resume", "session-1", "-m", "more"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(fake.received().prompt).toMatch(/^## Run context\n.*\nmore$/s);
+  });
+
   // A new ID on resume would lose the messages and the watches of the agent.
   it("gives a coding agent an ID that its records hold and its resumes keep", async () => {
     const started = await run("code", ["new", "-m", "go"]);
     expect(started.code, started.stderr).toBe(0);
     const { agentId } = newest().frontmatter;
     expect(agentId).toMatch(/^[0-9a-f]{8}$/);
-    expect(received("role.txt")).toBe(`id=\ndispatcher=\ndelegated=1\nagent=${agentId}\n`);
+    expect(received("role.txt")).toBe(
+      `id=\ndispatcher=\ndispatched=\ndelegated=1\nagent=${agentId}\n`,
+    );
     expect(JSON.parse(received("activity.json"))).toMatchObject({ kind: "agent", agentId });
 
     const resumed = await run("code", ["resume", "session-1", "-m", "more"]);

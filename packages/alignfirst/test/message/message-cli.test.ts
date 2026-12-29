@@ -15,6 +15,7 @@ import { dispatcherLockPath } from "../../src/dispatcher/start-place.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
 import { storePath, withStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
+import { readTemplate } from "../../src/templates.js";
 import { alignfirstHomeOf, makeTempDir, runMain, writeSettings } from "../helpers.js";
 import { makeRepository, useProjectFixtures } from "../project/fixtures.js";
 
@@ -212,6 +213,29 @@ describe("message send", () => {
       startRun({ kind: "agent", agentId: "bbbbbbbb", ticket: "7" });
       expect(await send(TERMINAL, "--ticket", "7")).toMatchObject({ target: ALICE_ADDRESS });
       expect(await refuseSend(TERMINAL, "--ticket", "9")).toContain("9");
+    });
+
+    // A ticket ID repeats across the projects of an AlignFirst home.
+    it("reaches, from a dispatcher, only an assistant that this dispatcher started", async () => {
+      startRun({ assistantId: "cccccccc", ticket: "7", cwd: "/elsewhere" });
+      await refuseSend(dispatcherEnv(), "--ticket", "7");
+      startRun({ assistantId: "aaaaaaaa", ticket: "7", owner: `assistant:${dispatcherId}` });
+      expect(await send(dispatcherEnv(), "--ticket", "7")).toMatchObject({ target: ALICE_ADDRESS });
+    });
+
+    // A dispatcher runs this command as its guide writes it: a value that the CLI refuses stops
+    // every relay of a comment.
+    it("accepts the command that the dispatcher guide gives for a comment", async () => {
+      const guide = readTemplate("assistant/playbook/dispatcher.md");
+      const [, command] = /`\{\{CMD\}\} message (send --ticket [^`]+)`/.exec(guide) ?? [];
+      expect(command).toBeDefined();
+      const file = join(base, "comment.md");
+      writeFileSync(file, "The user posted a comment.");
+      const args = command.replace("<TICKET_ID>", "7").replace("<path>", file).split(" ");
+      startRun({ assistantId: "aaaaaaaa", ticket: "7", owner: `assistant:${dispatcherId}` });
+      const result = await run(dispatcherEnv(), ...args);
+      expect(result.code, result.stderr).toBe(0);
+      expect((await listAll()).at(-1)).toMatchObject({ target: ALICE_ADDRESS });
     });
 
     it("lists the matches when several assistants run on the ticket", async () => {

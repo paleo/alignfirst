@@ -9,7 +9,11 @@ import { openActivity } from "../activity.js";
 import { type AlignfirstHome, alignfirstHomeLabel } from "../alignfirst-home.js";
 import { callerAwareness } from "../assistant/caller-awareness.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
-import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
+import {
+  assistantIdentityKey,
+  isAssistantIdentityKey,
+  resolveCallerIdentity,
+} from "../caller-identity.js";
 import { toCliError } from "../cli-error.js";
 import { type ConfigReport, readConfigReport } from "../commands/config.js";
 import { runContext } from "../commands/context.js";
@@ -380,7 +384,8 @@ function describeRole(role: RunRole): string {
 }
 
 // A new assistant gets a fresh identity. A resumed one keeps its own, so it keeps its watches. A
-// turn of a dispatcher has the identity of the dispatcher, in every session.
+// turn of a dispatcher has the identity of the dispatcher, in every session. An assistant that the
+// supervisor runs on a ticket is dispatched, new or resumed.
 function assistantLaunch(
   args: SessionArgs,
   previous: SessionRecord | undefined,
@@ -388,7 +393,8 @@ function assistantLaunch(
   supervised?: SupervisedLaunch,
 ): AssistantLaunch {
   if (supervised?.turn === true) return turnLaunch(args, previous, supervised.dispatcherId);
-  if (previous === undefined) return { id: createRunnerId(), dispatcher: false };
+  const dispatched = supervised !== undefined;
+  if (previous === undefined) return { id: createRunnerId(), dispatcher: false, dispatched };
   const { assistantId, dispatcher } = previous.frontmatter;
   if (dispatcher) {
     throw new Error(
@@ -401,7 +407,7 @@ function assistantLaunch(
         "`alignfirst assistant new`.",
     );
   }
-  return { id: assistantId, dispatcher: false };
+  return { id: assistantId, dispatcher: false, dispatched };
 }
 
 function turnLaunch(
@@ -417,7 +423,7 @@ function turnLaunch(
       );
     }
   }
-  return { id: dispatcherId, dispatcher: true };
+  return { id: dispatcherId, dispatcher: true, dispatched: false };
 }
 
 function createRunnerId(): string {
@@ -1151,6 +1157,7 @@ async function runSession(ctx: CodeContext, launch: SessionLaunch): Promise<numb
       report,
       ticket,
       dispatcher: assistant?.dispatcher ?? false,
+      resumedOutsideSupervisor: isResumedOutsideSupervisor(ctx, args, records, supervised),
       sessionFilePath,
       model,
       effort,
@@ -1182,6 +1189,28 @@ function ownerOf(ctx: CodeContext, supervised: SupervisedLaunch | undefined): st
   return resolveCallerIdentity(ctx.env)?.key ?? null;
 }
 
+// Only a dispatcher owns an assistant: `assistant new` and `resume` are refused to an assistant on
+// a ticket. A resume by hand that succeeded gave the notice. One that failed may not have reached
+// the session, so the next one gives it again.
+function isResumedOutsideSupervisor(
+  ctx: CodeContext,
+  { resume }: SessionArgs,
+  records: SessionRecord[],
+  supervised: SupervisedLaunch | undefined,
+): boolean {
+  if (ctx.role !== "assistant" || supervised !== undefined || resume === undefined) return false;
+  const informed = records.filter(
+    ({ frontmatter }) =>
+      frontmatter.sessionId === resume &&
+      (isDispatched(frontmatter) || frontmatter.status === "succeeded"),
+  );
+  return informed.length > 0 && isDispatched(latestRecord(informed).frontmatter);
+}
+
+function isDispatched({ owner }: SessionFrontmatter): boolean {
+  return owner !== null && isAssistantIdentityKey(owner);
+}
+
 interface RecordedRun {
   args: SessionArgs;
   code: CodeConfig;
@@ -1189,6 +1218,7 @@ interface RecordedRun {
   report: ConfigReport;
   ticket: string | undefined;
   dispatcher: boolean;
+  resumedOutsideSupervisor: boolean;
   sessionFilePath: string;
   model: string | undefined;
   effort: string | undefined;
@@ -1219,6 +1249,7 @@ async function runRecordedSession(run: RecordedRun): Promise<number> {
     report: run.report,
     ticket: run.ticket,
     dispatcher: run.dispatcher,
+    resumedOutsideSupervisor: run.resumedOutsideSupervisor,
     awareness: callerAwareness(ctx),
     cwd: ctx.cwd,
     sessionFilePath,
@@ -1583,6 +1614,7 @@ export interface RunInput {
   report: ConfigReport;
   ticket: string | undefined;
   dispatcher?: boolean;
+  resumedOutsideSupervisor?: boolean;
   // The launcher makes the regular check. See `callerAwareness`.
   awareness: boolean;
   cwd: string;
@@ -1608,6 +1640,7 @@ export function buildRunConfig(input: RunInput): RunConfig {
       message: args.message,
       newSession: args.resume === undefined,
       dispatcher: input.dispatcher,
+      resumedOutsideSupervisor: input.resumedOutsideSupervisor,
       awareness: input.awareness,
       catchupContent: input.catchupContent,
       contextContent: input.contextContent,

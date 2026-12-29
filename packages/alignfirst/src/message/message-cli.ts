@@ -83,7 +83,8 @@ A terminal, a cron and OpenClaw have none: they send messages, and receive no an
 
 send stores a message for one target:
   --dispatcher <path>     the dispatcher whose start place is the main worktree of <path>;
-  --ticket <id>           the non-interactive assistant that runs on this ticket, in any project;
+  --ticket <id>           the non-interactive assistant that runs on this ticket, in any project.
+                          A dispatcher reaches only an assistant that it started;
   --agent <session-file>  the coding agent of this session file, while its run lasts;
   --to <address>          this address, whether its session runs or not;
   --reply-to <id>         the sender of a message that you received;

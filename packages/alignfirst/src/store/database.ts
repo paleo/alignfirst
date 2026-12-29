@@ -144,6 +144,7 @@ const MIGRATIONS: readonly string[] = [
 
   ALTER TABLE dispatcher_event ADD COLUMN message_id INTEGER;
   ALTER TABLE dispatcher_event ADD COLUMN discussion_id INTEGER;`,
+  "ALTER TABLE dispatcher_run ADD COLUMN assistant_id TEXT;",
 ];
 const STORE_FILE = "assistant.store.sqlite";
 const PACKAGE_ROOT = new URL("../..", import.meta.url);

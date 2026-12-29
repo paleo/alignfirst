@@ -10,6 +10,8 @@ export const AGENT_ID_VARIABLE = "ALIGNFIRST_AGENT_ID";
 export const ASSISTANT_ID_VARIABLE = "ALIGNFIRST_ASSISTANT_ID";
 // Set to `1` in the environment of a turn of `dispatcher run`.
 export const DISPATCHER_VARIABLE = "ALIGNFIRST_DISPATCHER";
+// Set to `1` in the environment of an assistant that the supervisor of a dispatcher runs on a ticket.
+export const DISPATCHED_VARIABLE = "ALIGNFIRST_DISPATCHED";
 // The variables that give a child its role. The required layer of the child environment alone
 // sets them.
 export const ROLE_VARIABLES = [
@@ -17,4 +19,5 @@ export const ROLE_VARIABLES = [
   AGENT_ID_VARIABLE,
   ASSISTANT_ID_VARIABLE,
   DISPATCHER_VARIABLE,
+  DISPATCHED_VARIABLE,
 ] as const;

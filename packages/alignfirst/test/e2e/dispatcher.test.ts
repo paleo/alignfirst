@@ -101,6 +101,8 @@ describe("dispatcher run", () => {
       const { id } = readStatus();
       const byKey = run(["assistant", "status", "--meta", "run-7"]);
       expect(byKey).toContain(`owner: assistant:${id}\n`);
+      // Without it, the assistant reads the guide of an assistant that no dispatcher follows.
+      expect(received(1).dispatched).toBe("1");
       expect(prompt(1)).toContain(REQUEST);
       expect(prompt(2)).toContain("ticket 7");
       const report = /assistant status (\S+) --result/.exec(prompt(2))?.[1];
@@ -123,7 +125,15 @@ describe("dispatcher run", () => {
         supervisorPid: null,
         session: { endReason: "stopped" },
         tickets: [
-          { ticket: "7", phase: "ended", outcome: "interrupted", sessionId: "assistant-1" },
+          {
+            ticket: "7",
+            phase: "ended",
+            outcome: "interrupted",
+            sessionId: "assistant-1",
+            // From the session file of the run, for the count of its unread messages.
+            assistantId: expect.stringMatching(/^[0-9a-f]{8}$/),
+            unreadMessages: 0,
+          },
         ],
         runningRuns: [],
         pendingEvents: [{ kind: "assistant" }],
@@ -737,8 +747,8 @@ interface FakeRoles {
 
 /**
  * A `claude` that answers by its role. It keeps the prompt of each turn of the dispatcher, and the
- * prompt and the arguments of each run of an assistant, whose number is `$run`. A run that keeps
- * no session is a probe.
+ * prompt, the arguments and the dispatched variable of each run of an assistant, whose number is
+ * `$run`. A run that keeps no session is a probe.
  */
 function installFakeClaude(roles: FakeRoles): void {
   const promptFile = join(base, "bin", "claude-prompt.txt");
@@ -765,6 +775,7 @@ run=1
 while [ -e ${quote(base)}/run-$run.txt ]; do run=$((run + 1)); done
 cp ${quote(promptFile)} ${quote(base)}/run-$run.txt
 cp ${quote(argsFile)} ${quote(base)}/run-$run-args.txt
+printf %s "$ALIGNFIRST_DISPATCHED" > ${quote(base)}/run-$run-dispatched.txt
 ${roles.assistant}
 fi`,
   );
@@ -772,10 +783,11 @@ fi`,
 }
 
 /** What the run of an assistant received, by its number. */
-function received(run: number): { prompt: string; args: string[] } {
+function received(run: number): { prompt: string; args: string[]; dispatched: string } {
   return {
     prompt: readFileSync(join(base, `run-${run}.txt`), "utf8"),
     args: readFileSync(join(base, `run-${run}-args.txt`), "utf8").split("\n"),
+    dispatched: readFileSync(join(base, `run-${run}-dispatched.txt`), "utf8"),
   };
 }
 

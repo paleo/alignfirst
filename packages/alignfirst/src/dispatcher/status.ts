@@ -2,7 +2,12 @@ import { assistantIdentityKey } from "../caller-identity.js";
 import { currentSessionPath } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { formatLocalTimestamp } from "../format.js";
-import { listWaitingMessages, type MessageRow, type SourceKind } from "../message/message-store.js";
+import {
+  countReceivableMessages,
+  listWaitingMessages,
+  type MessageRow,
+  type SourceKind,
+} from "../message/message-store.js";
 import { describeSource } from "../message/render-message.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { withStoreDatabase } from "../store/database.js";
@@ -101,6 +106,13 @@ export interface RunStatus {
   ticket: string;
   /** The session of the assistant; null for a new assistant until its run ends or is held. */
   sessionId: string | null;
+  /** The assistant ID of the run. Null until the run has ended with a session. */
+  assistantId: string | null;
+  /**
+   * The messages that wait unread for `assistant:<assistantId>`, counted when the status is read,
+   * whoever sent them. Null while `assistantId` is null.
+   */
+  unreadMessages: number | null;
   /** The dispatcher queued a resume. */
   resumed: boolean;
   /** When the run was queued. A run that a usage limit returns to the queue keeps it. */
@@ -158,8 +170,13 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
   const waits = listOpenWaits(database, id).flatMap((wait) =>
     pid === undefined ? withoutSupervisor(wait) : wait,
   );
+  const now = new Date(Date.now());
   const toStatus = (run: RunRow) =>
-    toRunStatus(run, run.phase === "queued" && isHeldBack(waits, runTarget(run)));
+    toRunStatus(
+      run,
+      run.phase === "queued" && isHeldBack(waits, runTarget(run)),
+      countUnreadMessages(database, run, now),
+    );
   return {
     id,
     startPath,
@@ -213,11 +230,24 @@ function toSessionStatus({ alignfirstHome }: CommandContext, session: SessionRow
   };
 }
 
-function toRunStatus(run: RunRow, held: boolean): RunStatus {
+// The messages that the assistant of an ended run left unread. Nothing takes them: the resumed
+// assistant reads them from its own inbox.
+function countUnreadMessages(
+  database: SqliteDatabase,
+  { assistantId }: RunRow,
+  now: Date,
+): number | undefined {
+  if (assistantId === undefined) return;
+  return countReceivableMessages(database, assistantIdentityKey(assistantId), now);
+}
+
+function toRunStatus(run: RunRow, held: boolean, unreadMessages: number | undefined): RunStatus {
   return {
     id: run.id,
     ticket: run.ticket,
     sessionId: run.assistantSessionId ?? null,
+    assistantId: run.assistantId ?? null,
+    unreadMessages: unreadMessages ?? null,
     resumed: run.resumed,
     requestedAt: run.requestedAt,
     profile: run.profile ?? null,
@@ -314,10 +344,14 @@ function describeAttempt({ kind, result, reason, attemptedAt }: AttemptStatus): 
   return reason === null ? outcome : `${outcome}, ${reason}`;
 }
 
-// The dispatcher guide compares the number and the queue time with those of an event.
+// The dispatcher guide compares the number and the queue time with those of an event, and resumes
+// an assistant that left messages unread.
 function describeTicket(run: RunStatus): string {
   const lastRun = `run ${run.id} (queued ${run.requestedAt.toISOString()})`;
-  return `${run.ticket}: ${lastRun}, ${run.outcome ?? run.phase}, ${describeSessionOf(run)}`;
+  const line = `${run.ticket}: ${lastRun}, ${run.outcome ?? run.phase}, ${describeSessionOf(run)}`;
+  const unread = run.unreadMessages ?? 0;
+  if (unread === 0) return line;
+  return `${line}, ${unread} unread ${unread === 1 ? "message" : "messages"}`;
 }
 
 function describeQueuedRun(run: RunStatus): string {

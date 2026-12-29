@@ -81,6 +81,7 @@ function runRow(
     dispatcherSessionId,
     ticket,
     assistantSessionId,
+    assistantId: undefined,
     resumed,
     prompt: "go",
     profile: undefined,

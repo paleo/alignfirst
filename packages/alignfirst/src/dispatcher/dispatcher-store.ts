@@ -68,6 +68,8 @@ export interface RunRow {
   ticket: string;
   /** The session that the run resumes, then the one it had. */
   assistantSessionId: string | undefined;
+  /** The assistant ID of the run. Undefined until the run has ended with a session. */
+  assistantId: string | undefined;
   /** The dispatcher queued a resume. */
   resumed: boolean;
   prompt: string;
@@ -371,6 +373,8 @@ export interface RunEnd {
   outcome: RunOutcome;
   /** Undefined when the run got no session: the row keeps the one it resumed. */
   assistantSessionId: string | undefined;
+  /** Undefined when the run got no session: the row keeps the one it has. */
+  assistantId: string | undefined;
   /** The body of the `assistant` event that tells the end. */
   event: string;
 }
@@ -380,14 +384,16 @@ export function endRun(
   database: SqliteDatabase,
   dispatcherId: string,
   id: number,
-  { outcome, assistantSessionId, event }: RunEnd,
+  { outcome, assistantSessionId, assistantId, event }: RunEnd,
 ): void {
   inTransaction(database, () => {
     database.run(
       "UPDATE dispatcher_run SET phase = 'ended', outcome = ?, ended_at = CURRENT_TIMESTAMP, " +
-        "assistant_session_id = COALESCE(?, assistant_session_id) WHERE id = ?",
+        "assistant_session_id = COALESCE(?, assistant_session_id), " +
+        "assistant_id = COALESCE(?, assistant_id) WHERE id = ?",
       outcome,
       assistantSessionId ?? null,
+      assistantId ?? null,
       id,
     );
     addEvent(database, dispatcherId, "assistant", event);
@@ -725,6 +731,7 @@ function toRunRow(row: StoreRow): RunRow {
     dispatcherSessionId: integer(row, "dispatcher_session_id"),
     ticket: text(row, "ticket"),
     assistantSessionId: optional(row, "assistant_session_id", text),
+    assistantId: optional(row, "assistant_id", text),
     resumed: integer(row, "resumed") === 1,
     prompt: text(row, "prompt"),
     profile: optional(row, "profile", text),

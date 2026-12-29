@@ -35,6 +35,10 @@ export function assistantIdentityKey(assistantId: string): string {
   return `assistant:${assistantId}`;
 }
 
+export function isAssistantIdentityKey(key: string): boolean {
+  return key.startsWith(assistantIdentityKey(""));
+}
+
 /** `agent:<id>`, the caller identity key of a coding agent that `alignfirst code` launched. */
 export function agentIdentityKey(agentId: string): string {
   return `agent:${agentId}`;

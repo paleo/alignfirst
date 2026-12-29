@@ -11,6 +11,7 @@ import { HARNESSES } from "./harness.js";
 import {
   ASSISTANT_HARNESS_VARIABLE,
   ASSISTANT_ID_VARIABLE,
+  DISPATCHED_VARIABLE,
   DISPATCHER_VARIABLE,
 } from "./harness-variables.js";
 import { runAssistantTree } from "./tree.js";
@@ -100,8 +101,9 @@ agy and grok. Under pi, it requires @alignfirst/pi-jobs in the Pi installation;
 \`${ctx.form} doctor\` checks it for each pi profile. codex is refused: \`codex exec\` exits when its
 turn ends, which kills the background runs an assistant depends on.
 
-The environment of the assistant carries ${ASSISTANT_ID_VARIABLE}, its identity, and
-${DISPATCHER_VARIABLE}=1 for a dispatcher: the CLI knows the role of a session from them. Only
+The environment of the assistant carries ${ASSISTANT_ID_VARIABLE}, its identity,
+${DISPATCHER_VARIABLE}=1 for a dispatcher, and ${DISPATCHED_VARIABLE}=1 for an assistant that a
+dispatcher started: the CLI knows the role of a session from them. Only
 \`${ctx.form} dispatcher run\` starts a dispatcher. new and resume are refused to a coding agent
 launched by \`${ctx.form} code\`, to an assistant started by new, and under OpenClaw.
 

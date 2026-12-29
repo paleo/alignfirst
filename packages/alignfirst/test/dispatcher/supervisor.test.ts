@@ -50,6 +50,7 @@ function runRow(assistantSessionId: string | undefined, index: number): RunRow {
     dispatcherSessionId: 1,
     ticket: "7",
     assistantSessionId,
+    assistantId: undefined,
     resumed: assistantSessionId !== undefined,
     prompt: "go",
     profile: undefined,

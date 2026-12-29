@@ -10,6 +10,13 @@ const RUN_CONTEXT =
   "and background command still running. Before ending your turn, wait for each one you started " +
   "and check its result.";
 
+// A session resumed by hand does not read its guide again, which says that a dispatcher sends it the
+// comments of its ticket.
+const OUTSIDE_SUPERVISOR_NOTICE =
+  "No dispatcher runs you in this run, so nobody sends you the comments of your ticket. Read them " +
+  "yourself, on the ticket and on its PR/MR, before you open or update the PR/MR, and add 👀 to " +
+  "each one that you will act on.";
+
 export type Protocol = (typeof PROTOCOLS)[number];
 
 export interface PromptInput {
@@ -21,6 +28,8 @@ export interface PromptInput {
   newSession: boolean;
   // The session is a dispatcher, which works in turns.
   dispatcher?: boolean;
+  // A dispatcher ran the session, and this resume runs outside its supervisor.
+  resumedOutsideSupervisor?: boolean;
   // The launcher makes the regular check: an agent run is told to check its messages.
   awareness: boolean;
   catchupContent?: string;
@@ -44,11 +53,15 @@ export function buildPrompt(input: PromptInput): string {
   return sections.join("\n\n");
 }
 
-// An assistant reads its guide, which tells it about its messages. An agent reads none, and the
-// setting or the launcher may change between two runs of its session: every run repeats the notice.
+// An assistant reads its guide, which tells it about its messages: its resume gets a run context
+// only when it leaves the supervisor of its dispatcher. An agent reads no guide, and the setting or
+// the launcher may change between two runs of its session: every run repeats the notice.
 function buildRunContext(input: PromptInput): string | undefined {
   const { role, newSession, harness, awareness, form } = input;
-  if (role === "assistant") return newSession ? assistantRunContext(input) : undefined;
+  if (role === "assistant") {
+    if (newSession) return assistantRunContext(input);
+    return input.resumedOutsideSupervisor === true ? OUTSIDE_SUPERVISOR_NOTICE : undefined;
+  }
   const paragraphs = [
     ...(newSession && harness === "codex" ? [RUN_CONTEXT] : []),
     ...(awareness ? [messagesNotice(form)] : []),

@@ -8,6 +8,7 @@ import {
   agentIdentityKey,
   assistantIdentityKey,
   dispatcherSessionId,
+  isAssistantIdentityKey,
   resolveCallerIdentity,
 } from "../caller-identity.js";
 import { CliError } from "../cli-error.js";
@@ -109,17 +110,19 @@ export function readsWhateverSetting(
   database: SqliteDatabase,
   address: string,
 ): boolean {
-  if (address.startsWith(ASSISTANT_PREFIX)) return true;
+  if (isAssistantIdentityKey(address)) return true;
   if (!address.startsWith(AGENT_PREFIX)) return false;
-  const owner = findRun(alignfirstHome, address)?.owner;
+  const owner = findRun(alignfirstHome, address)?.owner ?? undefined;
   return (
-    owner?.startsWith(ASSISTANT_PREFIX) === true && findDispatcherOf(database, owner) === undefined
+    owner !== undefined &&
+    isAssistantIdentityKey(owner) &&
+    findDispatcherOf(database, owner) === undefined
   );
 }
 
 /** An address that only a run started by the CLI has: the live registry tells whether it runs. */
 export function isRunAddress(address: string): boolean {
-  return address.startsWith(ASSISTANT_PREFIX) || address.startsWith(AGENT_PREFIX);
+  return isAssistantIdentityKey(address) || address.startsWith(AGENT_PREFIX);
 }
 
 export function resolveTarget(
@@ -153,7 +156,7 @@ export function findDispatcherOf(
   database: SqliteDatabase,
   address: string,
 ): DispatcherRow | undefined {
-  if (!address.startsWith(ASSISTANT_PREFIX)) return;
+  if (!isAssistantIdentityKey(address)) return;
   return readDispatcher(database, address.slice(ASSISTANT_PREFIX.length));
 }
 
@@ -183,15 +186,22 @@ function isDirectory(path: string): boolean {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
+// A ticket ID repeats across the projects of an AlignFirst home: a dispatcher reaches the assistants
+// that it started, and no other.
 function findAssistantAddress(ctx: CommandContext, ticket: string): string {
+  const dispatcherId = dispatcherSessionId(ctx.env);
+  const owner = dispatcherId === undefined ? undefined : assistantIdentityKey(dispatcherId);
   const matches = listActivity(ctx.alignfirstHome).flatMap((record) => {
     if (record.kind !== "assistant" || record.ticket !== ticket) return [];
+    if (owner !== undefined && record.owner !== owner) return [];
     const address = runAddress(record);
     return address === undefined ? [] : [{ ...record, address }];
   });
   if (matches.length === 1) return matches[0].address;
   if (matches.length === 0) {
-    throw new CliError(`Error: no non-interactive assistant runs on the ticket ${ticket}.`);
+    const assistant =
+      owner === undefined ? "non-interactive assistant" : "assistant of this dispatcher";
+    throw new CliError(`Error: no ${assistant} runs on the ticket ${ticket}.`);
   }
   throw new CliError(
     [

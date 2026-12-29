@@ -85,13 +85,14 @@ The assistant commands call the rest of the package in-process: the configuratio
 | Surface, `slack`, `discord` or `app` | `--channel`, under `openclaw`. |
 | Harness | The assistant's harness, under `codingAgent`. Absent when unrecognized: every harness block then holds. |
 | `interactive` or `nonInteractive` | `ALIGNFIRST_ASSISTANT_ID`, under `codingAgent`. Always `interactive` under `openclaw`. |
-| Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `playbook` and `dispatcher` topics, and picks them as the entry topics. |
+| Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `playbook` and `dispatcher` topics, its entry topics. |
+| `dispatched` or `undispatched` | `ALIGNFIRST_DISPATCHED=1`, on a non-interactive run without the dispatcher role. |
 | Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `playbook` and `dispatcher` topics. |
 | `awareness` | The setting `awareness` of the machine settings, or a non-interactive assistant other than a dispatcher. |
 | `handover` | An interactive session under `codingAgent`, outside the `codex` harness. It also serves the `ticket-handover` topic. |
 | `autoHandover` | The value `"auto"` of the setting `ticketHandover`. |
 
-`resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). The CLI keeps no record of a session's role: [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.
+`resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.
 
 The entry guide and `assistant guide project` are the only `openclaw` renders without a surface. The `watch --guide` render shares the renderer without the session facts. `test/assistant/guide-renders-suite.ts` renders the guides of each kind of assistant.
 

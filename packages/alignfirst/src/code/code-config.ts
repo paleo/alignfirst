@@ -10,6 +10,7 @@ import {
   AGENT_ID_VARIABLE,
   ASSISTANT_ID_VARIABLE,
   DELEGATED_AGENT_VARIABLE,
+  DISPATCHED_VARIABLE,
   DISPATCHER_VARIABLE,
 } from "../assistant/harness-variables.js";
 import type { CommandContext } from "../context.js";
@@ -90,6 +91,8 @@ export interface ProfileSelection {
 export interface AssistantLaunch {
   id: string;
   dispatcher: boolean;
+  // The supervisor of a dispatcher runs the assistant on a ticket.
+  dispatched: boolean;
 }
 
 export interface NamedProfile<T extends Profile = Profile> {
@@ -150,6 +153,7 @@ function requiredVariables(
     ...common,
     [ASSISTANT_ID_VARIABLE]: assistant.id,
     ...(assistant.dispatcher ? { [DISPATCHER_VARIABLE]: "1" } : {}),
+    ...(assistant.dispatched ? { [DISPATCHED_VARIABLE]: "1" } : {}),
   };
 }
 

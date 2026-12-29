@@ -98,7 +98,12 @@ Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code 
 
 - **The assignee.** Assign a ticket only at a claim or a move of your own work: as the assignee line of its new status says in `# Tracker`, else to your account.
 - **The moves.** By default, a ticket moves only where a guide says, and never back.
+{{#undispatched}}
 - **The 👀 reaction.** Add 👀 to each comment or review that you will act on. It is a signal for the user: no decision reads it.
+{{/undispatched}}
+{{#dispatched}}
+- **The 👀 reaction.** Your dispatcher adds it. Add none.
+{{/dispatched}}
 
 ## Feedback
 
