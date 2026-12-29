@@ -111,7 +111,7 @@ A new fork needs such a reason and its lines in `test/assistant/fork-lines.txt`,
 | `change-wrap-up`, after the PR/MR | The report is delivered only once the run ends, after the CI. |
 | `project-rules`, a learned rule | A proposal must not keep a finished run waiting. |
 
-`fork-lines.txt` also lists the forks on `{{#dispatched}}`: its dispatcher adds the 👀 for the assistant, and sends it the new comments.
+`fork-lines.txt` also lists the forks on `{{#dispatched}}`: the 👀 of the dispatcher, and the message check of `change-wrap-up`.
 
 A text that an assistant reads says "whoever started you" for the receiver of its report: a dispatcher, a person or an automation.
 

@@ -94,7 +94,7 @@ Once per project and per session, run `{{CMD}} conventions` from PROJECT_PATH. W
 
 A slot is free while fewer assistants are queued or running than the instructions for the dispatcher allow, and always when they give no limit. A ticket that waits for an answer or a review holds none.
 
-A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Claim it before you queue its assistant: assign it as "The board" in the playbook says, and move it forward to Spec when `# Tracker` names that status, otherwise to In progress.
+A resume waits for no slot: queue it as you handle its event. Once every event is handled, fill the free slots with the tickets of the scope that can start, as the tracker shows them now. Read a ticket again just before you claim it, and skip it when it is now assigned to another account, done, blocked or, under the tracker scope, no longer ready. Claim it: assign it as "The board" in the playbook says, and move it forward to Spec when `# Tracker` names that status, otherwise to In progress. Then add its issue watch, then queue its assistant.
 
 ### The watches
 
@@ -114,7 +114,7 @@ Add 👀 to each comment and each review of the user on a claimed ticket or on i
 
 - **The outcome `done` or `waiting`** — first read the ticket: its status, then its comments. Read its PR/MR too, with its reviews and its comments on the diff. Mark the settled questions, as "Questions" describes. Then the first case that matches decides:
   1. The ticket is now closed, done or canceled: handle it as a ticket closed without a merge.
-  2. The line of the ticket in `{{CMD}} dispatcher status` shows unread messages: resume the assistant to read them, unless all are from before the run, which a resume would leave unread again. The user posted a comment or a review since the time on the `Queued:` line of the event, the report does not show it as taken into account, and either you did not send it to the assistant or the line shows unread messages: resume the assistant with the URL of each. The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
+  2. The line of the ticket in `{{CMD}} dispatcher status` shows unread messages: resume the assistant to read them, unless all are from before the run, which a resume would leave unread again. The user posted a comment or a review since the time on the `Queued:` line of the event, and the report does not show it as taken into account: resume the assistant with the URL of each. A comment that you sent to the assistant counts only when the assistant has unread messages. One resume serves both the messages and the comments. The assistant asks the questions of a `waiting` report again when they are still open. A comment that asks something of you, such as a merge, calls for no resume: it stays yours to handle.
   3. The outcome is `done`: the report gives the PR/MR. Go to "Merge gate".
   4. The outcome is `waiting`: the report holds the questions. Go to "Questions".
 - **An interruption** — a stop of the supervisor cut the run short. Resume the session that the event names, with the message of a run cut short, or start the assistant again when it names none.
