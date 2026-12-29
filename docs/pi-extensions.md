@@ -81,7 +81,7 @@ node scripts/assistant-live-acceptance.mjs --run --profile <name> [--scenario <w
     [--model <model>] [--effort <level>] [--long-wait <duration>]
 ```
 
-It runs a non-interactive assistant of any harness, with a profile of `~/.alignfirst/settings.json`, in disposable Git projects, through a shim of this repository's build. It keeps the real `HOME`, with the installed harness, its login and, for Pi, the installed `@alignfirst/pi-jobs`. The session files stay in the printed directory.
+It runs a non-interactive assistant of any harness in disposable Git projects, through a shim of this repository's build. The [AlignFirst home](alignfirst-home.md) is a throwaway directory with a copy of the account's `settings.json`, which holds the profile. The script keeps the real `HOME`, with the installed harness, its login and, for Pi, the installed `@alignfirst/pi-jobs`. The session files stay in the printed directory.
 
 | Scenario | What passes | Cost |
 | --- | --- | --- |
@@ -90,4 +90,4 @@ It runs a non-interactive assistant of any harness, with a profile of `~/.alignf
 
 ### Manual checks
 
-Use a disposable `HOME`, disposable Pi settings and session directories, and explicitly loaded extensions. Leave the installed extensions and the global trust and settings untouched, and keep credentials out of test discovery. Link `auth.json` as the live script does: a copy would refresh an OAuth token on its own and invalidate the user's login.
+A check that runs `alignfirst` follows [Live Test of a Development Build](alignfirst-home.md#live-test-of-a-development-build). For Pi, use a disposable `HOME`, disposable Pi settings and session directories, and explicitly loaded extensions. Leave the installed extensions and the global trust and settings untouched, and keep credentials out of test discovery. Link `auth.json` as the live script does: a copy would refresh an OAuth token on its own and invalidate the user's login.

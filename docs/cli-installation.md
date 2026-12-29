@@ -9,7 +9,7 @@ read_when:
 
 # CLI Installation
 
-The CLI installs npm releases of itself in a store, `~/.alignfirst/install/`, and runs the default one through a launcher on `PATH`. Each call then resolves the release that runs it, and may hand over to another release of the store.
+The CLI installs npm releases of itself in a store, `~/.alignfirst/install/`, and runs the default one through a launcher on `PATH`. The OS account has one store, whatever the [AlignFirst home](alignfirst-home.md). Each call then resolves the release that runs it, and may hand over to another release of the store.
 
 `alignfirst setup guide install` holds the usage: the `PATH` entry, the shell profile, the runtime, the signature check, the pruning rules and the diagnosis. The code lives in `packages/alignfirst/src/install/`, and the commands in `src/commands/install.ts`, `update.ts` and `uninstall.ts`. Each command also manages the skills: [agent-skills.md](agent-skills.md) describes that engine.
 
@@ -54,7 +54,10 @@ flowchart TD
   differs -- no --> launched
   differs -- yes --> presplit{"setup guide or setup status, with a target before 0.28.0-0?"}
   presplit -- yes --> launched
-  presplit -- no --> present{"Target in the store?"}
+  presplit -- no --> honors{"AlignFirst home from the variable, with a target before 0.38.0-0?"}
+  honors -- "yes, pin-exempt call" --> launched
+  honors -- "yes, other call" --> refusal["Fails, naming the target and the variable"]
+  honors -- no --> present{"Target in the store?"}
   present -- yes --> handover["Hands over to the target"]
   present -- no --> add["Adds the target"]
   add -- added --> handover
@@ -62,7 +65,7 @@ flowchart TD
   add -- "fails, other call" --> failure["Fails, naming the install command"]
 ```
 
-The [CLI version pin](companion-directories.md#cli-version-pin) defines the pins. The resolution reads them and the settings before the release that runs the command is known, through quiet readers (`peekReleaseSettings`, `peekProjectPin`). An invalid value counts as absent, and the release that runs the command reports it.
+The [CLI version pin](companion-directories.md#cli-version-pin) defines the pins. The resolution reads them and the settings of the AlignFirst home in use before the release that runs the command is known. Its readers are quiet (`peekReleaseSettings`, `peekProjectPin`). An invalid value counts as absent, and the release that runs the command reports it.
 
 ## Contract between releases
 

@@ -126,6 +126,7 @@ A dispatcher never reads the working-session guide, yet it reads the playbook, `
 
 - Write every command as `{{CMD}} …`. It renders the caller's command form.
 - Write a guide call as `{{GUIDE}} <topic>`. Under `openclaw`, it renders with `--channel <surface>`, so the model carries the surface into every later call.
+- Write the [AlignFirst home](alignfirst-home.md) as `{{ALIGNFIRST_HOME}}`. The literal `~/.alignfirst` serves only for the install store.
 - The entry guide writes its routes literally, apart from `{{ENTRY_GUIDES}}`.
 
 `render-template.ts` and `guide-cli.ts` define the placeholders and the renders that hold each one. A test fails on a placeholder left in a rendered guide.

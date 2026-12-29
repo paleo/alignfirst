@@ -101,7 +101,7 @@ The `--timeout` deadline and a termination signal abort the running polls alike.
 
 ## Records
 
-A record is `<home>/.alignfirst/watches/<owner>/<name>.json`, the owner key percent-encoded. The locks of `watch next` lie in `watches/.locks/`. `src/assistant/tree.ts` counts the records of an owner.
+A record is `watches/<owner>/<name>.json` in the [AlignFirst home](alignfirst-home.md), the owner key percent-encoded. The locks of `watch next` lie in `watches/.locks/`. `src/assistant/tree.ts` counts the records of an owner.
 
 The commands and `watch next` write the same records without a shared lock. A write after a poll first checks that the record on disk keeps its `id`. A watch removed during a poll, or added again under its name, stays as the user left it.
 

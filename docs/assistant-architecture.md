@@ -17,6 +17,7 @@ Its users are agents, so `--help` and the guides are the user reference: the pla
 - [Dispatcher Supervisor](dispatcher-supervisor.md) — `alignfirst dispatcher run`: the turns, the events, the sessions and the log.
 - [Dispatcher Waits](dispatcher-waits.md) — the retries of a failed turn, and the wait for a usage limit.
 - [Messages Between Sessions](assistant-messages.md) — `alignfirst message`: the addresses, the inbox, the discussions and the awareness check.
+- [AlignFirst Home](alignfirst-home.md) — the directory of the settings and the store.
 
 ## Vocabulary
 
@@ -65,8 +66,8 @@ Paths are relative to `packages/alignfirst`.
 | `src/message/` | `alignfirst message`: the inbox, the addresses and the render of a message. See [Messages Between Sessions](assistant-messages.md). |
 | `src/delegated-agent.ts` | The guards that refuse a command to a session by its role. |
 | `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. See [Assistant Runs](assistant-runs.md). |
-| `src/settings.ts` | `~/.alignfirst/settings.json`. |
-| `src/store/` | The SQLite store of the OS account. See [The Assistant Store](#the-assistant-store). |
+| `src/settings.ts` | The `settings.json` of the AlignFirst home. |
+| `src/store/` | The SQLite store of the AlignFirst home. See [The Assistant Store](#the-assistant-store). |
 | `src/feedback/` | `alignfirst feedback`. |
 | `src/project/` | `alignfirst project`. |
 | `src/legacy-names.ts` | The detector of the former names. |
@@ -106,17 +107,17 @@ Only a dispatcher acts on the dispatcher settings, so only its session gets thei
 
 `code new` and `code resume` set `ALIGNFIRST_DELEGATED_AGENT=1` in the required layer of the agent's environment, which a profile cannot change. Under it, the CLI refuses the commands reserved for the assistant (`assertNotDelegatedAgent`). `ALIGNFIRST_AGENT_ID` sits beside it, and gives the agent its [caller identity](assistant-runs.md#caller-identity).
 
-Delegated agents run the test suites. Every test helper and script that spawns the built CLI therefore removes the variable from the child environment, or starts from a clean one.
+Delegated agents run the test suites. Every test helper and script that spawns the built CLI therefore removes the variable from the child environment, or starts from a clean one. `scripts/test/isolate-alignfirst-home.mjs` likewise drops `ALIGNFIRST_HOME` for the suites.
 
 ## Settings
 
-`src/settings.ts` loads `~/.alignfirst/settings.json` for the whole CLI. The setup topic `settings` (`templates/setup/topics/settings.md`) is the reference of its keys and its validation.
+`src/settings.ts` loads the `settings.json` of the [AlignFirst home](alignfirst-home.md) for the whole CLI. The setup topic `settings` (`templates/setup/topics/settings.md`) is the reference of its keys and its validation.
 
 The checks of the `code` section sit at two levels. A load checks each property and each profile alone, and ignores an invalid one with a warning (`codingProfileProblem`, `src/code/code-settings.ts`). A selection checks what needs every profile or the resolved harness (`resolveCodeConfig`, `src/code/code-config.ts`). A command that needs an ignored value fails.
 
 ## The Assistant Store
 
-`<home>/.alignfirst/assistant.store.sqlite` is one SQLite file for the invocations of the OS account. `store/sqlite.ts` is the only module that knows the two runtimes: `node:sqlite` under Node.js, `bun:sqlite` under Bun. Node.js has `node:sqlite` without a flag from 22.13, while the package's `engines` is `>=22.11.0`: a command that needs the store fails below that version.
+`assistant.store.sqlite` is one SQLite file for the invocations that share an [AlignFirst home](alignfirst-home.md). `store/sqlite.ts` is the only module that knows the two runtimes: `node:sqlite` under Node.js, `bun:sqlite` under Bun. Node.js has `node:sqlite` without a flag from 22.13, while the package's `engines` is `>=22.11.0`: a command that needs the store fails below that version.
 
 `store/database.ts` opens the file and brings it to the current schema. A schema change is a new step at the end of `MIGRATIONS`. An older CLI refuses a file of a later schema and leaves it untouched.
 
@@ -129,7 +130,7 @@ A command reaches the store in one of two ways:
 
 `Memory` keeps rebuildable values in the table `store`, keyed by `realm` and `entry`, with a JSON `payload`. These conventions bind a new attribute:
 
-- `realm` is `global` for a row of the OS account. A project row would take `project:{project-path}`.
+- `realm` is `global` for a row that belongs to no project. A project row would take `project:{project-path}`.
 - `entry` is written as a Redis key: `type:id` pairs, then the attribute, such as `harness:{harness}:profile:{profile}:models`.
 - The payload's shape belongs to the attribute.
 - A migration may delete the rows of a rebuildable attribute, such as the model lists, instead of converting them.

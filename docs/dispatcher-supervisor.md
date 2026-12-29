@@ -25,7 +25,7 @@ flowchart TD
 
 **Children.** The engine serves one run per process: it installs the signal handlers of the process and exits with the run. The supervisor therefore starts each turn, each probe and each assistant as a child process of the CLI, in its own release ([Contract between releases](cli-installation.md#contract-between-releases)). A turn and an assistant print their session file, and a probe a JSON line. The supervisor learns the rest from the exit code.
 
-**Identity.** The start place identifies the dispatcher, and a pid lock admits one supervisor there. The dispatcher keeps one ID across its sessions, so its watches and its assistants stay its own. The supervisor holds the activity record of the dispatcher, and `assistant tree` shows it between the turns too.
+**Identity.** The start place identifies the dispatcher, and a pid lock admits one supervisor there [per AlignFirst home](alignfirst-home.md#limits). The dispatcher keeps one ID across its sessions, so its watches and its assistants stay its own. The supervisor holds the activity record of the dispatcher, and `assistant tree` shows it between the turns too.
 
 **Loop and sessions.** A loop runs from a request to an `Outcome: done`, over one or several dispatcher sessions. The supervisor opens a session as it starts, and each turn resumes it. The next turn opens a fresh one when the context has outgrown `maxContextTokens` or was compacted by the harness. No summary is carried over: the first message of the fresh session names `dispatcher status`, which gives the state and the messages of the loop.
 
@@ -45,7 +45,7 @@ A pid read from disk may belong to an unrelated process by then. `dispatcher sto
 
 ## Log
 
-`dispatcher status` gives the state of a dispatcher. Its log tells what happened. Each dispatcher session has one file, `<home>/.alignfirst/dispatcher-logs/<dispatcher>/<session>.log` (`session-log.ts`).
+`dispatcher status` gives the state of a dispatcher. Its log tells what happened. Each dispatcher session has one file in the AlignFirst home, `dispatcher-logs/<dispatcher>/<session>.log` (`session-log.ts`).
 
 - **One text.** `write` (`supervisor.ts`) serves the output and the file. The stderr of a child that reached its provider goes to the terminal alone.
 - **A chain.** The last line of a file gives the reason of the end, and the path of the next file once there is one. The first line of the next file gives the path back. A supervisor that is killed closes nothing: the next `dispatcher run` notes it in the file and closes it.

@@ -14,7 +14,7 @@ A companion directory holds selected AlignFirst files outside a product reposito
 
 | Concept | Meaning |
 | --- | --- |
-| registry | `~/.alignfirst/companions/registry.json`: one entry per project, keyed by the path of its main worktree |
+| registry | `companions/registry.json` in the [AlignFirst home](alignfirst-home.md): one entry per project, keyed by the path of its main worktree |
 | entry | A companion `dir`, an assistant `profile`, or both. A profile-only entry places no file. |
 | item | A file family with one location. `ITEM_NAMES` in `src/project-layout.ts` holds the list. |
 | selection | `project`, `companion` or `auto`: the item's own, else the entry's `defaultLocation`, else `auto` |
