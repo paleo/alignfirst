@@ -24,12 +24,7 @@ Paths are relative to `packages/alignfirst`.
 
 The install store is in `~/.alignfirst/install/`, whatever the variable. Each AlignFirst home selects its release in that one store, through the `cliVersion` of its settings.
 
-What is shared obeys the settings of every AlignFirst home of the account (`accountHomes`, `src/install/account-homes.ts`):
-
-- The pruning keeps the release that each `cliVersion` pins.
-- The [managed skills](agent-skills.md#release) obey each `cliVersion` and each `manageSkills`, and are linked into the Claude directories of the profiles of all homes.
-
-The default home cannot find the others by itself. The first store-mode call under the variable therefore records its home in the store (`recordAccountHome`). A home whose directory is deleted holds no settings, so it no longer counts.
+`install`, `update`, `uninstall` and `skills` act on the OS account with the settings of the AlignFirst home in use. The other homes are unknown to them. The setup topic `settings` states the resulting limits.
 
 ## Resolution
 

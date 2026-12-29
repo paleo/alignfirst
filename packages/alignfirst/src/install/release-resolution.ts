@@ -10,7 +10,6 @@ import type { CommandContext, MainOptions } from "../context.js";
 import { externalProcessBaseline } from "../launcher-env.js";
 import { acquirePidLock, type PidLock, type PidLockBusy } from "../pid-lock.js";
 import { peekReleaseSettings } from "../settings.js";
-import { recordAccountHome } from "./account-homes.js";
 import { addRelease } from "./add-release.js";
 import { runningRuntime } from "./package-manager.js";
 import {
@@ -95,7 +94,6 @@ export async function runResolvedRelease(source: HandoverSource): Promise<number
   };
   // The pins never change the store mode: the project pin is read only in store mode.
   if (!resolveRelease(input).storeMode) return;
-  recordAccountHome(store, ctx.alignfirstHome);
   const resolution = resolveRelease({
     ...input,
     // The skills are global: they follow the release of a call outside any project.

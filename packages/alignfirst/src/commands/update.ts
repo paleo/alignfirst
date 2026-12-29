@@ -3,7 +3,6 @@ import { parseArgs } from "node:util";
 
 import { CliError, toPrefixedCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
-import { accountPins } from "../install/account-homes.js";
 import { addReleaseUnderLock } from "../install/add-release.js";
 import { writeLauncher } from "../install/launcher.js";
 import { readLatestVersion, runningRuntime } from "../install/package-manager.js";
@@ -70,7 +69,7 @@ async function update(ctx: CommandContext, skipSignatureCheck: boolean): Promise
     const pruned = pruneStore(store, {
       defaultVersion: latest,
       previousDefault: previous,
-      pins: accountPins(ctx).map(({ version }) => version),
+      machinePin,
     });
     return { previous, pruned };
   });

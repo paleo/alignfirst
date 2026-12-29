@@ -6,16 +6,15 @@ export interface PruneInput {
   releases: string[];
   defaultVersion: string;
   previousDefault?: string;
-  /** The global pins of every AlignFirst home of the account. */
-  pins: readonly string[];
+  machinePin?: string;
   /** The `last-used` time of each release; a release without a marker has none. */
   lastUsed: ReadonlyMap<string, number>;
   now: number;
 }
 
-/** Every release except the default, the previous default, the global pins and the recent ones. */
+/** Every release except the default, the previous default, the machine pin and the recent ones. */
 export function releasesToPrune(input: PruneInput): string[] {
-  const kept = new Set([input.defaultVersion, input.previousDefault, ...input.pins]);
+  const kept = new Set([input.defaultVersion, input.previousDefault, input.machinePin]);
   return input.releases.filter((version) => {
     if (kept.has(version)) return false;
     const used = input.lastUsed.get(version);
@@ -26,7 +25,7 @@ export function releasesToPrune(input: PruneInput): string[] {
 export interface PruneOptions {
   defaultVersion: string;
   previousDefault?: string;
-  pins: readonly string[];
+  machinePin?: string;
 }
 
 /** Removes the releases to prune. Requires the store lock. Returns the removed versions. */

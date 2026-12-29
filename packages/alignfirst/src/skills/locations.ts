@@ -1,11 +1,8 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-import type { AlignfirstHome } from "../alignfirst-home.js";
-import type { Profile } from "../code/code-settings.js";
 import { CONFIG_DIRECTORY_VARIABLES } from "../code/harness-environment.js";
 import type { CommandContext } from "../context.js";
-import { accountHomes } from "../install/account-homes.js";
 import { loadAssistantSettings } from "../settings.js";
 
 const CLAUDE_VARIABLE = CONFIG_DIRECTORY_VARIABLES.claude;
@@ -38,8 +35,7 @@ export function geminiSkillsDir(home: string): string {
 
 /**
  * The existing Claude directories, once per real path: `~/.claude`, `CLAUDE_CONFIG_DIR` of the
- * environment, then the directory of each `claude` profile, disabled or not, of every AlignFirst home
- * of the account.
+ * environment, then the directory of each `claude` profile, disabled or not.
  */
 export function resolveClaudeDirectories(ctx: CommandContext): ClaudeDirectory[] {
   const byRealPath = new Map<string, ClaudeDirectory>();
@@ -63,23 +59,14 @@ function listCandidates(ctx: CommandContext): Candidate[] {
   const fromEnvironment = absoluteVariable(ctx.env);
   if (fromEnvironment !== undefined && CLAUDE_VARIABLE !== undefined)
     candidates.push({ path: fromEnvironment, source: CLAUDE_VARIABLE });
-  const profiles = accountHomes(ctx).flatMap((alignfirstHome) =>
-    Object.entries(profilesOf(ctx, alignfirstHome)),
-  );
-  for (const [name, profile] of profiles) {
+  const profiles = loadAssistantSettings(ctx).settings.code.profiles ?? {};
+  for (const [name, profile] of Object.entries(profiles)) {
     if (profile.harness !== "claude") continue;
     const path =
       typeof profile.configDir === "string" ? profile.configDir : absoluteVariable(profile.env);
     if (path !== undefined) candidates.push({ path, source: `profile ${name}` });
   }
   return candidates;
-}
-
-function profilesOf(ctx: CommandContext, alignfirstHome: AlignfirstHome): Record<string, Profile> {
-  // The context caches the settings of its own AlignFirst home only.
-  const { home, form } = ctx;
-  const source = alignfirstHome === ctx.alignfirstHome ? ctx : { home, form, alignfirstHome };
-  return loadAssistantSettings(source).settings.code.profiles ?? {};
 }
 
 /** `CLAUDE_CONFIG_DIR` of an environment, when it is an absolute path. */

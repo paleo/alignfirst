@@ -21,7 +21,6 @@ The CLI installs npm releases of itself in a store, `~/.alignfirst/install/`, an
 | Default release | The release named in `current-version`. The launcher runs it. |
 | Launcher | `bin/alignfirst`, a POSIX `sh` script that runs the default release with the recorded runtime. |
 | Entry | The link on `PATH` to the launcher. |
-| AlignFirst homes | `alignfirst-homes.json`: the homes other than the default one that use the store. |
 | Install record | `install.json`: the recorded runtime and the entry. |
 | Install | A valid install record and a default release (`readInstall`). |
 
@@ -85,7 +84,7 @@ The pid lock of `src/pid-lock.ts` serves the store lock and the work-files sync 
 
 ## Updater
 
-`update` adds the `latest` release, makes it the default, records the runtime again and prunes, in one hold of the lock. The pruning keeps the pins of [every AlignFirst home](alignfirst-home.md#two-scopes). With the lock released, it runs `skills update` of the incoming release as a child, from the store root so that no project pin applies. A machine pin on another release skips the child: that release keeps running, and its skills stay.
+`update` adds the `latest` release, makes it the default, records the runtime again and prunes, in one hold of the lock. With the lock released, it runs `skills update` of the incoming release as a child, from the store root so that no project pin applies. A machine pin on another release skips the child: that release keeps running, and its skills stay.
 
 A store-mode call starts a background `update` at most once a day (`shouldStartUpdate`). `update-claim` lets one of the concurrent calls start it. It spawns the launcher, detached, so the update runs with the recorded runtime, never a project's Node.js. Its output overwrites `update.log`.
 

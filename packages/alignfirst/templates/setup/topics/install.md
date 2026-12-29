@@ -67,9 +67,9 @@ The store installs releases with the runtime's package manager: npm under Node.j
 
 ## Update
 
-`{{CMD}} update` adds the `latest` release, makes it the default and records the runtime again. It then prunes the store: it keeps the default, the previous default, the global pins and the releases used in the last 30 days. It runs `skills update` from the incoming release even if the CLI was already current. That release refreshes the skills or reports any ownership conflict; see `{{CMD}} setup guide skills`.
+`{{CMD}} update` adds the `latest` release, makes it the default and records the runtime again. It then prunes the store: it keeps the default, the previous default, the global pin and the releases used in the last 30 days. It runs `skills update` from the incoming release even if the CLI was already current. That release refreshes the skills or reports any ownership conflict; see `{{CMD}} setup guide skills`.
 
-If a global pin selects a different release, `update` leaves the skills unchanged. The pins of every AlignFirst home count; see "The AlignFirst home" in `{{CMD}} setup guide settings`.
+If the machine pin `cliVersion` selects a different release, `update` skips `skills update` and leaves the skills unchanged.
 
 With `autoUpdate`, a call can start this update in the background once a day. Its output goes to `~/.alignfirst/install/update.log`.
 
@@ -79,7 +79,7 @@ A pin selects a release of the store, fetched on first use; see `{{CMD}} setup g
 
 ## Uninstall
 
-`{{CMD}} uninstall` removes the skills that AlignFirst manages, the `PATH` entry, the store and `preferInstalled`. The CLI is then gone for every AlignFirst home of the OS account. The other settings, `autoUpdate` included, the other files of `{{ALIGNFIRST_HOME}}/` and the shell profile stay. The skills that another tool manages stay too; see `{{CMD}} setup guide skills`.
+`{{CMD}} uninstall` removes the skills that AlignFirst manages, the `PATH` entry, the store and `preferInstalled`. The other settings, `autoUpdate` included, the other files of `{{ALIGNFIRST_HOME}}/` and the shell profile stay. The skills that another tool manages stay too; see `{{CMD}} setup guide skills`.
 
 ## Diagnose
 
