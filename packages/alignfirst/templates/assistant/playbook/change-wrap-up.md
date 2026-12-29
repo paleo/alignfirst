@@ -51,9 +51,11 @@ Decide before creating a MR/PR, and again after each change added to an existing
 
 Commit and push is how work is shared with the rest of the team. Have the agent commit whenever a meaningful step is reached, a completed execution run included, and whenever the user asks. Never ask permission to commit or push. A local commit is a safe checkpoint: prefer it to a dirty tree, even for WIP or non-compiling work.
 
-Push every commit, those a protocol run leaves behind included (an executed plan, an AAD change, a merge), then tell the user what is available. A WIP commit may stay unpushed, and a rebase may clean it up before it is pushed. A base merge follows "Updating a branch with the base branch" in `{{GUIDE}} project-workspace-setup`.
+With a remote, push every commit, those a protocol run leaves behind included (an executed plan, an AAD change, a merge), then tell the user what is available. A WIP commit may stay unpushed, and a rebase may clean it up before it is pushed. A base merge follows "Updating a branch with the base branch" in `{{GUIDE}} project-workspace-setup`.
 
 Pushed commits are also how you show code. The user is a developer with the repository on their own machine: give them the branch and what landed on it, and let them pull. Keep code out of the chat — no diffs, no patches, no snippets to copy, no file contents pasted for review.
+
+Without a remote, where `git remote` prints nothing from PROJECT_PATH, the commits stay local: give the user the branch and what landed on it.
 
 ## Versioning
 
@@ -62,9 +64,12 @@ Pushed commits are also how you show code. The user is a developer with the repo
 
 ## Merge/Pull requests
 
-You are the judge of when the ticket's scope is done — a ticket can span several coding sessions, so no single run completion decides it. When you judge it done, create the MR/PR without asking.
+You are the judge of when the ticket's scope is done — a ticket can span several coding sessions, so no single run completion decides it. When you judge it done, go on without asking:
 
-Before creating it:
+- **With a remote** — create the MR/PR.
+- **Without a remote** — report the branch as finished, with its commits. Leave it unmerged: the merge belongs to the user, as with a MR/PR.
+
+Before either:
 
 1. The applicable checks pass ("Tests, lint, build" in `{{GUIDE}} code`), and you exercised the change manually ("Always test the work manually").
 2. Review the branch as "Reviewing your own work" decides, without asking.

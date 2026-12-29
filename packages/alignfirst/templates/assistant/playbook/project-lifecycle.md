@@ -42,7 +42,7 @@ The user hands you a repository to prepare: a URL to clone, or a repository alre
 
 Before any discussion:
 
-1. A repository already on disk skips this step. Select a parent directory allowed by your instructions, asking the user when several qualify or when they are silent, and clone the repository into it.
+1. When the user gave a URL, select a parent directory allowed by your instructions, asking the user when several qualify or when they are silent, and clone the repository into it.
 2. PROJECT_PATH is the canonical path of the repository's main worktree; PROJECT is its directory name.
 3. Run `{{CMD}} assistant context` there. When the project's selected configuration declares ports, run `{{CMD}} project free-ports --size <port names × concurrent workspaces> --within <first>..<last>` and retain the block; preparation through the setup guide writes it into `devServer.ports` in the selected `alignfirst.json` or `.jsonc`.
 
@@ -89,7 +89,7 @@ With a remote, this step starts when the user reports the merge, or when you obs
 The preparation targets the project's companion directory. It writes nothing in the repository and creates no branch, commit or pull request.
 
 1. Run `{{CMD}} companion register` from PROJECT_PATH. It keeps an existing registration and profile selection.
-2. Complete `{{GUIDE}} work-files-setup` from PROJECT_PATH, starting at section 3: the Step 3 approval authorizes it, even when existing project plans are usable. It selects companion plans and leaves the existing work files in place without copying them.
+2. Complete `{{GUIDE}} work-files-setup` from PROJECT_PATH, starting at section 3: the user's statement that the repository must stay untouched authorizes it, even when existing project plans are usable. It selects companion plans and leaves the existing work files in place without copying them.
 3. Reread `{{CMD}} config --json`. Verify that `.plans` and every item to write resolve inside `companion.dir`. Missing `locations.alignfirst` must have a companion destination. `locations.assistantInstructionsFile` names the assistant guide to create: verify its companion destination before creating the file. If an explicit item selection points a required write into the project, stop and resolve that selection with the user.
 4. Unless the user already said, ask whether `.plans` must be shared through a work-files repository, and for its URL if so. Wait for the answer.
 5. When the user chose the work-files repository, clone it under `{{PROJECTS_ROOT}}` when no clone exists there.
