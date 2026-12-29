@@ -92,8 +92,9 @@ An unread message expires after ${formatDuration(DEFAULT_EXPIRY_MS)}. --expires 
 ${formatDuration(MAX_EXPIRY_MS)}. A message to a dispatcher does not expire. It starts at once the retry and the probes
 that the waits of the dispatcher plan.
 
-The sessions check their messages when \`awareness\` is true in ~/.alignfirst/settings.json. Otherwise,
-send accepts only a dispatcher, --reply-to and --discussion.
+The sessions check their messages when \`awareness\` is true in ~/.alignfirst/settings.json. A
+non-interactive assistant and the coding agents it launches check them whatever the setting.
+While the setting is off, send accepts only them, a dispatcher, --reply-to and --discussion.
 
 --discuss opens a discussion with its first message, and needs a sender with an address. Either side
 then answers with --discussion. A --reply-to to a message of an open discussion joins it. The

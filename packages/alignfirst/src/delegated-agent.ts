@@ -1,6 +1,6 @@
 import { resolveAssistantHarness } from "./assistant/harness.js";
-import { ASSISTANT_ID_VARIABLE, DELEGATED_AGENT_VARIABLE } from "./assistant/harness-variables.js";
-import { dispatcherSessionId } from "./caller-identity.js";
+import { DELEGATED_AGENT_VARIABLE } from "./assistant/harness-variables.js";
+import { dispatcherSessionId, isTicketAssistant } from "./caller-identity.js";
 import { CliError, toCliError } from "./cli-error.js";
 
 const DISPATCHER_READ_COMMANDS = ["status", "stats", "logs"];
@@ -55,11 +55,6 @@ export function assertMayStartAssistant(
       `Error: \`alignfirst assistant ${args[0]}\` is unavailable under OpenClaw. Delegate the work with \`alignfirst code\`.`,
     );
   }
-}
-
-function isTicketAssistant(env: NodeJS.ProcessEnv): boolean {
-  const assistantId = env[ASSISTANT_ID_VARIABLE];
-  return assistantId !== undefined && assistantId !== "" && dispatcherSessionId(env) === undefined;
 }
 
 /**

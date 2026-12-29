@@ -216,6 +216,43 @@ describe("the entry topics", () => {
   });
 });
 
+describe("the awareness check without the setting", () => {
+  // Nothing else reaches a non-interactive assistant during its run. A dispatcher gets its messages
+  // from its supervisor.
+  it.each<[string, string, string, NodeJS.ProcessEnv, SessionFacts, boolean]>([
+    [
+      "is asked of",
+      "a non-interactive assistant",
+      "working-session",
+      NON_INTERACTIVE,
+      { nonInteractive: true },
+      true,
+    ],
+    ["is not asked of", "an interactive session", "working-session", {}, {}, false],
+    [
+      "is not asked of",
+      "a dispatcher",
+      "playbook",
+      DISPATCHER,
+      { nonInteractive: true, dispatcher: true },
+      false,
+    ],
+  ])("%s %s", async (_verb, _name, topic, env, facts, awareness) => {
+    const fixture = makeFixture();
+    writeConfig(fixture.home, CODING_AGENT_CONFIG);
+    const result = await runGuide(fixture, [topic], { env: { ...CLAUDE, ...env } });
+    expect(result.code, result.stderr).toBe(0);
+    const playbookWith = (fact: boolean) =>
+      renderGuideTemplate(
+        "playbook/playbook.md",
+        { platform: "codingAgent", harness: "claude", ...facts, awareness: fact },
+        "alignfirst",
+      );
+    expect(result.stdout.startsWith(`${playbookWith(awareness)}\n`)).toBe(true);
+    expect(playbookWith(!awareness)).not.toBe(playbookWith(awareness));
+  });
+});
+
 describe("the entry guide of a coding-agent session", () => {
   it.each([
     [["working-session"], "an interactive session", {}],

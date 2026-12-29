@@ -69,7 +69,7 @@ The ticket's assistant never waits for a person: it ends its run once the CI has
 
 What the user asks on a ticket that you handed over goes to its assistant.
 
-`{{CMD}} assistant resume` is refused while the ticket's assistant runs.
+`{{CMD}} assistant resume` is refused while the ticket's assistant runs. `{{CMD}} message send --ticket <TICKET_ID>` then reaches it: it reads its messages at the start of each turn.
 
 When a run of the ticket's assistant was cut short, the message that resumes it says so:
 

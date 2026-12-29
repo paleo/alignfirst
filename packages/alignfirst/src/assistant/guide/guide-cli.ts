@@ -19,12 +19,8 @@ import { resolveModels } from "../../code/models.js";
 import { readConfigReport } from "../../commands/config.js";
 import type { CommandContext } from "../../context.js";
 import { PROTOCOLS } from "../../protocols.js";
-import {
-  assistantSettingsOf,
-  awarenessOf,
-  requireProjectRoot,
-  ticketHandoverOf,
-} from "../../settings.js";
+import { assistantSettingsOf, requireProjectRoot, ticketHandoverOf } from "../../settings.js";
+import { callerAwareness } from "../caller-awareness.js";
 import { renderCodeGuide } from "./code-guide.js";
 import { renderGlobalInstructions } from "./global-instructions.js";
 import {
@@ -143,7 +139,7 @@ function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: Command
     platform,
     surface: channel,
     harness: harness === "openclaw" ? undefined : harness,
-    awareness: awarenessOf(ctx),
+    awareness: callerAwareness(ctx),
     autoHandover: ticketHandoverOf(ctx) === "auto",
     ...sessionFactsOf(ctx.env, platform),
   };

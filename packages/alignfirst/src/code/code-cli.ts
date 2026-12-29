@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { canonicalPath, type GitContext } from "@alignfirst/workspace/git";
 
 import { openActivity } from "../activity.js";
+import { callerAwareness } from "../assistant/caller-awareness.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
 import { assistantIdentityKey, resolveCallerIdentity } from "../caller-identity.js";
 import { toCliError } from "../cli-error.js";
@@ -22,7 +23,7 @@ import { reserveSideTicket as reserveSideTicketDir } from "../plans/ticket.js";
 import { readPidStartTime } from "../process-probe.js";
 import { resolveProjectConfig } from "../project-config.js";
 import { type ItemName, layoutOf } from "../project-layout.js";
-import { assistantSettingsOf, awarenessOf } from "../settings.js";
+import { assistantSettingsOf } from "../settings.js";
 import { createMemory, type Memory } from "../store/memory.js";
 import { type AssistantLaunch, type CodeConfig, resolveCodeConfig } from "./code-config.js";
 import { type CodingAgent, createAgentAdapter } from "./coding-agent.js";
@@ -1217,7 +1218,7 @@ async function runRecordedSession(run: RecordedRun): Promise<number> {
     report: run.report,
     ticket: run.ticket,
     dispatcher: run.dispatcher,
-    awareness: awarenessOf(ctx),
+    awareness: callerAwareness(ctx),
     cwd: ctx.cwd,
     sessionFilePath,
     executableModel,
@@ -1581,7 +1582,7 @@ export interface RunInput {
   report: ConfigReport;
   ticket: string | undefined;
   dispatcher?: boolean;
-  // The setting `awareness`.
+  // The launcher makes the regular check. See `callerAwareness`.
   awareness: boolean;
   cwd: string;
   sessionFilePath: string;

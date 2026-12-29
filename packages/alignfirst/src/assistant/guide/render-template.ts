@@ -47,7 +47,7 @@ export interface ActiveBlocks extends SessionFacts {
   surface?: Surface; // openclaw only
   // codingAgent only. Absent when the harness is unrecognized: every harness block then holds.
   harness?: CodingAgent;
-  // The setting `awareness`.
+  // The session makes the regular check. See `callerAwareness`.
   awareness?: boolean;
   // The setting `ticketHandover` is "auto".
   autoHandover?: boolean;

@@ -22,7 +22,7 @@ The role changes these parts of a run:
 | Profile | `--profile`, the project registry selection, the recorded profile, then the assistant's profile and its `defaultAgentProfile` | `--profile`, the recorded profile, then the caller's own profile without its `defaultAgentProfile`, else the built-ins of the caller's harness |
 | Harness | Any | Any but `codex` |
 | Ticket | `--ticket`, inferred from the message, or a side ticket; an optional protocol and catch-up | `--ticket`, or the recorded one; no protocol, no catch-up |
-| Prompt | The project context, then the message. Under the setting `awareness`, a run context names `message check` | A run context, then the message |
+| Prompt | The project context, then the message. When its launcher has awareness, a run context names `message check` | A run context, then the message |
 | Session file | `<stamp>.md` | `<stamp>.assistant.md` |
 
 A resume restores the ID of the session, assistant or agent, from its latest record. The session thus keeps its address and the watches its ID owns. The supervisor alone gives the dispatcher role, in-process (`SupervisedLaunch`). No argument and no variable of the caller gives it, and `assistant resume` refuses the session of a dispatcher.

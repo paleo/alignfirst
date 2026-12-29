@@ -45,6 +45,11 @@ export function dispatcherSessionId(env: NodeJS.ProcessEnv): string | undefined 
   return env[DISPATCHER_VARIABLE] === "1" ? nonEmpty(env[ASSISTANT_ID_VARIABLE]) : undefined;
 }
 
+/** A non-interactive assistant other than a dispatcher: it works on a ticket. */
+export function isTicketAssistant(env: NodeJS.ProcessEnv): boolean {
+  return nonEmpty(env[ASSISTANT_ID_VARIABLE]) !== undefined && env[DISPATCHER_VARIABLE] !== "1";
+}
+
 function nonEmpty(value: string | undefined): string | undefined {
   return value === "" ? undefined : value;
 }

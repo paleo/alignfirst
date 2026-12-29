@@ -1122,6 +1122,22 @@ describe("launches", () => {
     expect(fake.received().prompt).toContain("`alignfirst message check`");
   });
 
+  // During its run, a non-interactive assistant is reached through its messages alone, and passes
+  // them on to its agents. A dispatcher gets its messages from its supervisor.
+  it.each([
+    ["a non-interactive assistant", true, {}],
+    ["a dispatcher", false, { ALIGNFIRST_DISPATCHER: "1" }],
+  ])("while awareness is off, the agent of %s is told to check: %s", async (_name, told, role) => {
+    writeSettings(home, {
+      code: { fallbackProfile: "test", profiles: { test: { harness: "claude" } } },
+    });
+    const fake = installFakeClaude(base);
+    const env = { PATH: fake.path, ALIGNFIRST_ASSISTANT_ID: "a1b2c3d4", ...role };
+    const result = await launch(["new", "--message", "go"], { env });
+    expect(result.code, result.stderr).toBe(0);
+    expect(fake.received().prompt.includes("`alignfirst message check`")).toBe(told);
+  });
+
   it("sends slash-prefixed Grok messages literally on new and resume", async () => {
     writeConfig(home, { code: { harness: "grok" } });
     const sessionId = "grok-session";
