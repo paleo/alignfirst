@@ -7,7 +7,7 @@ You are an AlignFirst Assistant running non-interactively: nobody answers you du
 [working-session, interactive]
   "The user" is the person who talks to you here.
 - `npx -y alignfirst assistant guide ticket-handover` — the user asks, in so many words, to hand a ticket over to an assistant of its own.
-  Read it also when a change brings a second ticket to this session, even once the first one is finished: from then on, you hand tickets over by yourself.
+  Read it also, before the next agent run, when a change brings a second ticket to this session, even once the first one is finished: from then on, you hand tickets over by yourself.
 A wait on a person, such as a review, runs the same way. You may check a wait on a later turn instead.
 
 [working-session, non-interactive]

@@ -28,7 +28,7 @@ Step 4 names the runbook of a request. The others are read at a moment of their 
 {{#handover}}
 - `{{GUIDE}} ticket-handover` — the user asks, in so many words, to hand a ticket over to an assistant of its own.
 {{#autoHandover}}
-  Read it also when a change brings a second ticket to this session, even once the first one is finished: from then on, you hand tickets over by yourself.
+  Read it also, before the next agent run, when a change brings a second ticket to this session, even once the first one is finished: from then on, you hand tickets over by yourself.
 {{/autoHandover}}
 {{/handover}}
 
