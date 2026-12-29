@@ -20,7 +20,7 @@ The project pin takes precedence over the global pin.
 
 ## Global pin
 
-It pins `alignfirst` on the machine. Set the root key `cliVersion` in `~/.alignfirst/settings.json`:
+It pins `alignfirst` on the machine. Set the root key `cliVersion` in `{{ALIGNFIRST_HOME}}/settings.json`:
 
 ```json
 { "cliVersion": "<version>" }

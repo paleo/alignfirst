@@ -115,7 +115,7 @@ function expectedLayout(ctx: CommandContext, options: SetupInitOptions): Project
   const selections = companionSelections(options);
   if (selections === undefined) return layoutOf(ctx);
   try {
-    return previewCompanionRegistration(ctx.cwd, ctx.home, selections);
+    return previewCompanionRegistration(ctx.cwd, ctx, selections);
   } catch (error) {
     rethrowAsCliError(error);
   }
@@ -138,9 +138,7 @@ async function applyCompanion(ctx: CommandContext, options: SetupInitOptions): P
     writeStep(ctx, "Companion", "skipped");
     return;
   }
-  const registration = await registerCompanion(ctx.cwd, ctx.home, selections).catch(
-    rethrowAsCliError,
-  );
+  const registration = await registerCompanion(ctx.cwd, ctx, selections).catch(rethrowAsCliError);
   forgetLayout(ctx);
   const status = registration.added ? "created" : registration.updated ? "updated" : "unchanged";
   writeStep(ctx, "Companion", status, registration.dir);

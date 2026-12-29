@@ -91,7 +91,7 @@ export interface DirectoryReport {
 export function reportDirectory(ctx: CommandContext, directory: string): DirectoryReport {
   const path = resolve(ctx.cwd, directory);
   try {
-    const layout = resolveProjectLayout(path, ctx.home);
+    const layout = resolveProjectLayout(path, ctx);
     return { path, report: buildConfigReport(layout, resolveProjectConfig(layout)) };
   } catch (error) {
     return { path, error: errorMessage(error) };

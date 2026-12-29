@@ -2,6 +2,7 @@ import { constants } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { openActivity } from "../activity.js";
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
@@ -42,11 +43,11 @@ export interface NextOptions {
 // Polls the owner's watches until a round yields events, prints them, and exits.
 export async function runWatchNext(ctx: CommandContext, options: NextOptions): Promise<number> {
   const { owner } = options;
-  if (listWatches(ctx.home, owner).length === 0) {
+  if (listWatches(ctx.alignfirstHome, owner).length === 0) {
     throw new CliError(`Error: ${owner} has no watch. Add one with \`${ctx.form} watch add\`.`);
   }
-  const lock = lockWatchOwner(ctx.home, owner);
-  const activity = openActivity(ctx.home, {
+  const lock = lockWatchOwner(ctx.alignfirstHome, owner);
+  const activity = openActivity(ctx.alignfirstHome, {
     kind: "watch",
     owner,
     assistantId: null,
@@ -71,8 +72,8 @@ export async function runWatchNext(ctx: CommandContext, options: NextOptions): P
 }
 
 /** The lock of the process that polls the watches of an owner. */
-export function lockWatchOwner(home: string, owner: string): PidLock {
-  const lock = acquirePidLock(prepareOwnerLock(home, owner));
+export function lockWatchOwner(alignfirstHome: AlignfirstHome, owner: string): PidLock {
+  const lock = acquirePidLock(prepareOwnerLock(alignfirstHome, owner));
   if (lock.kind === "acquired") return lock;
   throw new CliError(
     `Error: another \`watch next\` of ${owner} runs (pid ${lock.pid ?? "unknown"}).`,
@@ -105,7 +106,7 @@ async function pollUntilEvents(
       const scope = { all: round === 0, signal: deadline.signal };
       if ((await pollWatches(ctx, options.owner, scope)) === 0) break;
       if (await printPending(ctx, options)) return;
-      const wake = nextWake(listWatches(ctx.home, options.owner), deadline.at);
+      const wake = nextWake(listWatches(ctx.alignfirstHome, options.owner), deadline.at);
       if (wake === undefined) break;
       await sleep(Math.max(0, wake - Date.now()), undefined, { signal });
     }
@@ -155,7 +156,7 @@ export async function pollWatches(
   owner: string,
   { all, signal }: PollRound,
 ): Promise<number> {
-  const records = listWatches(ctx.home, owner);
+  const records = listWatches(ctx.alignfirstHome, owner);
   const now = Date.now();
   const due = records.filter((record) => !record.ended && (all || dueTime(record) <= now));
   await Promise.all(due.map((record) => pollRecord(ctx, record, signal)));
@@ -177,7 +178,7 @@ async function pollRecord(
   const outcome = await poll(ctx, record, signal);
   if (outcome === undefined) return;
   const { events, snapshot, ended, failures } = outcome;
-  updateWatch(ctx.home, {
+  updateWatch(ctx.alignfirstHome, {
     ...record,
     snapshot,
     ended,
@@ -198,8 +199,8 @@ async function poll(
   signal: AbortSignal,
 ): Promise<PollOutcome | undefined> {
   try {
-    const { env, home, form } = ctx;
-    const context = { env, home, form, owner: record.owner, signal };
+    const { env, alignfirstHome, form } = ctx;
+    const context = { env, alignfirstHome, form, owner: record.owner, signal };
     const reading = await readSource(record.source, record.dir, context, record.snapshot);
     return { ...(await compare(ctx, record, reading, signal)), failures: 0 };
   } catch (error) {
@@ -237,7 +238,7 @@ function toEvent(record: WatchRecord, event: EventDraft, at: string): WatchEvent
 
 // Returns whether it printed any event.
 function printPending(ctx: CommandContext, { owner, json }: NextOptions): Promise<boolean> {
-  return takePendingEvents(ctx.home, owner, (events, watches) =>
+  return takePendingEvents(ctx.alignfirstHome, owner, (events, watches) =>
     writeOrFail(
       ctx.stdout,
       json
@@ -255,17 +256,17 @@ function printPending(ctx: CommandContext, { owner, json }: NextOptions): Promis
  * holds it.
  */
 export async function takePendingEvents(
-  home: string,
+  alignfirstHome: AlignfirstHome,
   owner: string,
   accept: (events: WatchEvent[], watches: number) => void | Promise<void>,
 ): Promise<boolean> {
-  const records = listWatches(home, owner);
+  const records = listWatches(alignfirstHome, owner);
   const events = records.flatMap((record) => record.pending);
   if (events.length === 0) return false;
   await accept(events, records.filter((record) => !record.ended).length);
   for (const record of records) {
-    if (record.ended) removeEndedWatch(home, record);
-    else if (record.pending.length > 0) updateWatch(home, { ...record, pending: [] });
+    if (record.ended) removeEndedWatch(alignfirstHome, record);
+    else if (record.pending.length > 0) updateWatch(alignfirstHome, { ...record, pending: [] });
   }
   return true;
 }

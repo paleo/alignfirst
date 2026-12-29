@@ -30,6 +30,7 @@ import {
 const dirs: string[] = [];
 const CONTRACT_PLACEHOLDERS = [
   "{{CMD}}",
+  "{{ALIGNFIRST_HOME}}",
   "{{RUNNER_CMD}}",
   "{{TOPICS}}",
   "{{SKILLS}}",

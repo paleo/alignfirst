@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { SESSION_DIR_NAMES } from "../../src/plans/session-dirs.js";
 import { listWatches } from "../../src/watch/watch-store.js";
-import { makeTempDir, runMain, writeConfig, writeSettings } from "../helpers.js";
+import { alignfirstHomeOf, makeTempDir, runMain, writeConfig, writeSettings } from "../helpers.js";
 import { type FakeAgent, installFakeAgent, installFakePi, quote } from "../code/stand-ins.js";
 import { installFakeCli } from "./fake-cli.js";
 
@@ -111,7 +111,7 @@ describe("the judge of a command watch", () => {
     writeFileSync(stateFile, "build: passed\n");
     respond("Yes, the build finished.");
     expect(await next()).toEqual([]);
-    expect(listWatches(home, "o")[0].failures).toBe(1);
+    expect(listWatches(alignfirstHomeOf(home), "o")[0].failures).toBe(1);
     respond("VERDICT: yes\nSUMMARY: the build passed");
     expect(await next()).toEqual([expect.objectContaining({ summary: "the build passed" })]);
   });
@@ -166,7 +166,7 @@ describe("the judge of a command watch", () => {
     expect(await next(slow.path)).toEqual([]);
     expect(Date.now() - startedAt).toBeLessThan(5_000);
     expect(isAlive(Number(readFileSync(pidFile, "utf8")))).toBe(false);
-    expect(listWatches(home, "o")[0].failures).toBe(0);
+    expect(listWatches(alignfirstHomeOf(home), "o")[0].failures).toBe(0);
   });
 
   it("passes no model when the profile declares none and has no default", async () => {
@@ -197,7 +197,7 @@ describe("the judge of a command watch", () => {
     writeConfig(home, { code: { harness } });
     const result = await addJudged([]);
     expect(result.code, result.stderr).toBe(0);
-    expect(listWatches(home, "o")).toHaveLength(1);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toHaveLength(1);
   });
 
   it("judges with the watch's own profile and model, over the watch.judge setting", async () => {
@@ -230,7 +230,7 @@ describe("the judge of a command watch", () => {
     const result = await run(next, claude.path, { CLAUDECODE: "1" });
     expect(JSON.parse(result.stdout)).toEqual([]);
     expect(judgeRuns()).toBe(0);
-    expect(listWatches(home, "o")[0].failures).toBe(1);
+    expect(listWatches(alignfirstHomeOf(home), "o")[0].failures).toBe(1);
   });
 
   it("adds no judged watch with a model that the chosen profile does not accept", async () => {
@@ -238,7 +238,7 @@ describe("the judge of a command watch", () => {
     const result = await addJudged(["--judge-profile", "small", "--judge-model", "luna"]);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("--judge-model");
-    expect(listWatches(home, "o")).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toEqual([]);
   });
 
   it("adds no judged watch while the watch.judge setting is invalid", async () => {
@@ -246,7 +246,7 @@ describe("the judge of a command watch", () => {
     const result = await addJudged([]);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("watch.judge");
-    expect(listWatches(home, "o")).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toEqual([]);
   });
 
   it("adds no judged watch when no coding profile resolves", async () => {
@@ -254,7 +254,7 @@ describe("the judge of a command watch", () => {
     writeFileSync(stateFile, "build: running\n");
     const add = ["add", "command", "--run", `cat ${quote(stateFile)}`, "--owner", "o"];
     expect((await run([...add, "--judge", "the build finished"])).code).toBe(1);
-    expect(listWatches(home, "o")).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toEqual([]);
     expect((await run(add)).code).toBe(0);
   });
 
@@ -272,7 +272,7 @@ describe("the judge of a command watch", () => {
     });
     const add = ["add", "github", "issue", "12", "--owner", "o"];
     expect((await run([...add, "--judge", "closed"], gh.path)).code).toBe(1);
-    expect(listWatches(home, "o")).toEqual([]);
+    expect(listWatches(alignfirstHomeOf(home), "o")).toEqual([]);
     expect((await run(add, gh.path)).code).toBe(0);
   });
 });

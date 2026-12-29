@@ -36,14 +36,14 @@ import {
 } from "../../src/message/message-store.js";
 import { openStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
-import { makeTempDir } from "../helpers.js";
+import { alignfirstHomeOf, makeTempDir } from "../helpers.js";
 
 let home: string;
 let database: SqliteDatabase;
 
 beforeEach(async () => {
   home = makeTempDir("alignfirst-dispatcher-store-");
-  database = await openStoreDatabase(home);
+  database = await openStoreDatabase(alignfirstHomeOf(home));
 });
 
 afterEach(() => {

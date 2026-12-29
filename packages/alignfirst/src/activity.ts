@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import type { AlignfirstHome } from "./alignfirst-home.js";
 import { writeFileAtomically } from "./atomic-write.js";
 import { isNodeError } from "./errors.js";
 import { isProcessGone, readPidStartTime } from "./process-probe.js";
@@ -31,8 +32,8 @@ export interface Activity {
 
 // Writes the record of this process. `close` removes it; so does the exit of the process.
 // Best-effort: the registry serves `assistant tree` and must never fail or alter a run.
-export function openActivity(home: string, input: ActivityInput): Activity {
-  const path = writeActivityRecord(home, input);
+export function openActivity(alignfirstHome: AlignfirstHome, input: ActivityInput): Activity {
+  const path = writeActivityRecord(alignfirstHome, input);
   if (path === undefined) return { close() {} };
   const remove = () => removeFile(path);
   process.on("exit", remove);
@@ -44,9 +45,12 @@ export function openActivity(home: string, input: ActivityInput): Activity {
   };
 }
 
-function writeActivityRecord(home: string, input: ActivityInput): string | undefined {
+function writeActivityRecord(
+  alignfirstHome: AlignfirstHome,
+  input: ActivityInput,
+): string | undefined {
   try {
-    const directory = activityDirectory(home);
+    const directory = activityDirectory(alignfirstHome);
     mkdirSync(directory, { recursive: true });
     const path = join(directory, `${randomUUID()}.json`);
     const record: ActivityRecord = {
@@ -62,8 +66,8 @@ function writeActivityRecord(home: string, input: ActivityInput): string | undef
   }
 }
 
-function activityDirectory(home: string): string {
-  return join(home, ".alignfirst", "activity");
+function activityDirectory(alignfirstHome: AlignfirstHome): string {
+  return join(alignfirstHome.path, "activity");
 }
 
 function removeFile(path: string): void {
@@ -76,8 +80,8 @@ function removeFile(path: string): void {
 
 // The live records. A record whose process is conclusively gone is deleted; a file that does not
 // parse is skipped.
-export function listActivity(home: string): ActivityRecord[] {
-  const directory = activityDirectory(home);
+export function listActivity(alignfirstHome: AlignfirstHome): ActivityRecord[] {
+  const directory = activityDirectory(alignfirstHome);
   const records: ActivityRecord[] = [];
   for (const name of readRecordNames(directory)) {
     const path = join(directory, name);

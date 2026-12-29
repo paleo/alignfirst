@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 
+import { ALIGNFIRST_HOME_VARIABLE, type AlignfirstHome } from "../alignfirst-home.js";
 import {
   type AssistantHarness,
   type Harness,
@@ -11,6 +12,7 @@ import {
   DELEGATED_AGENT_VARIABLE,
   DISPATCHER_VARIABLE,
 } from "../assistant/harness-variables.js";
+import type { CommandContext } from "../context.js";
 import type { AssistantProjectSettings } from "../project-layout.js";
 import {
   type AssistantSettings,
@@ -95,9 +97,12 @@ export interface NamedProfile<T extends Profile = Profile> {
   profile: T;
 }
 
+/** Its AlignFirst home is required: without it, the child would run on the default home. */
+export type LaunchCaller = Pick<CommandContext, "env" | "alignfirstHome">;
+
 export function resolveCodeConfig(
   settings: AssistantSettings,
-  env: NodeJS.ProcessEnv,
+  { env, alignfirstHome }: LaunchCaller,
   selection: ProfileSelection = {},
 ): CodeConfig {
   const assistant = resolveAssistantHarness(env);
@@ -118,26 +123,31 @@ export function resolveCodeConfig(
       env,
       profile,
       profile.harness,
-      requiredVariables(profile.harness, selection),
+      requiredVariables(profile.harness, alignfirstHome, selection),
     ),
   };
 }
 
-// The adapter's values and the role of the child, over everything else.
+// The adapter's values, the AlignFirst home of the launcher when it comes from the variable, and the
+// role of the child, over everything else.
 function requiredVariables(
   harness: CodingAgent,
+  alignfirstHome: AlignfirstHome,
   { assistant, agentId }: ProfileSelection,
 ): Record<string, string> {
-  const adapter = createAgentAdapter(harness).env;
+  const common = {
+    ...createAgentAdapter(harness).env,
+    ...(alignfirstHome.fromVariable ? { [ALIGNFIRST_HOME_VARIABLE]: alignfirstHome.path } : {}),
+  };
   if (assistant === undefined) {
     return {
-      ...adapter,
+      ...common,
       [DELEGATED_AGENT_VARIABLE]: "1",
       ...(agentId === undefined ? {} : { [AGENT_ID_VARIABLE]: agentId }),
     };
   }
   return {
-    ...adapter,
+    ...common,
     [ASSISTANT_ID_VARIABLE]: assistant.id,
     ...(assistant.dispatcher ? { [DISPATCHER_VARIABLE]: "1" } : {}),
   };
@@ -185,13 +195,13 @@ export function enabledCodingProfiles(settings: AssistantSettings): NamedProfile
 /** The profile named by `profile`, else every enabled coding profile, else the built-in one. */
 export function coveredProfiles(
   settings: AssistantSettings,
-  env: NodeJS.ProcessEnv,
+  caller: LaunchCaller,
   profile: string | undefined,
 ): CodeConfig[] {
-  if (profile !== undefined) return [resolveCodeConfig(settings, env, { explicit: profile })];
+  if (profile !== undefined) return [resolveCodeConfig(settings, caller, { explicit: profile })];
   const named = enabledCodingProfiles(settings);
-  if (named.length === 0) return [resolveCodeConfig(settings, env)];
-  return named.map(({ name }) => resolveCodeConfig(settings, env, { explicit: name }));
+  if (named.length === 0) return [resolveCodeConfig(settings, caller)];
+  return named.map(({ name }) => resolveCodeConfig(settings, caller, { explicit: name }));
 }
 
 function isCodingProfile(entry: NamedProfile): entry is NamedProfile<CodingProfile> {

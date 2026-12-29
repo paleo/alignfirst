@@ -1,3 +1,4 @@
+import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { hastenWait } from "../dispatcher/dispatcher-store.js";
@@ -30,7 +31,7 @@ export interface SendRequest {
 
 /** Stores a message and prints its ID, with what the sender needs to know of its delivery. */
 export function sendMessage(ctx: CommandContext, request: SendRequest): Promise<void> {
-  return withStoreDatabase(ctx.home, (database) => {
+  return withStoreDatabase(ctx.alignfirstHome, (database) => {
     const source = resolveSource(ctx);
     const target = resolveTarget(ctx, database, request.target);
     assertWillBeRead(ctx, database, request.target, target);
@@ -72,10 +73,10 @@ function assertWillBeRead(
   { address }: MessageTarget,
 ): void {
   if (option.kind === "reply" || option.kind === "discussion") return;
-  if (awarenessOf(ctx) || readsWhateverSetting(ctx.home, database, address)) return;
+  if (awarenessOf(ctx) || readsWhateverSetting(ctx.alignfirstHome, database, address)) return;
   throw new CliError(
     `Error: nobody would read this message: ${address} checks its messages only when ` +
-      "`awareness` is true in ~/.alignfirst/settings.json.",
+      `\`awareness\` is true in ${alignfirstHomeLabel(ctx.alignfirstHome)}/settings.json.`,
   );
 }
 
@@ -116,7 +117,8 @@ function reachDispatcher(
   now: Date,
 ): void {
   // The message may tell that the cause of a wait is repaired.
-  if (supervisorPid(ctx.home, dispatcherId) !== undefined) hastenWait(database, dispatcherId, now);
+  if (supervisorPid(ctx.alignfirstHome, dispatcherId) !== undefined)
+    hastenWait(database, dispatcherId, now);
   else {
     ctx.stdout.write(
       `No supervisor runs: the message waits for the next \`${ctx.form} dispatcher run\`.\n`,
@@ -125,7 +127,7 @@ function reachDispatcher(
 }
 
 function printAbsence(ctx: CommandContext, address: string, expiresAt: Date): void {
-  if (!isRunAddress(address) || findRun(ctx.home, address) !== undefined) return;
+  if (!isRunAddress(address) || findRun(ctx.alignfirstHome, address) !== undefined) return;
   ctx.stdout.write(
     `No session ${address} runs now: the message waits for its next run, and expires at ` +
       `${expiresAt.toISOString()}.\n`,

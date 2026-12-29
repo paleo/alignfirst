@@ -1,4 +1,6 @@
+import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { HARNESSES } from "../assistant/harness.js";
+import type { CommandFormContext } from "../command-form.js";
 import {
   arrayOf,
   boolean,
@@ -174,7 +176,7 @@ function directoryValue(value: unknown, path: string): string | null {
 export function retiredCodeSettingHint(
   path: string,
   key: string,
-  form: string,
+  { form, alignfirstHome }: CommandFormContext,
 ): string | undefined {
   if (path === "code" && key === "profile")
     return (
@@ -183,8 +185,8 @@ export function retiredCodeSettingHint(
     );
   if (path === "code" && key === "quotaCheck")
     return (
-      "code.quotaCheck is retired: set the root key awareness of ~/.alignfirst/settings.json. " +
-      "Remove it."
+      "code.quotaCheck is retired: set the root key awareness of " +
+      `${alignfirstHomeLabel(alignfirstHome)}/settings.json. Remove it.`
     );
   if (path === PROFILE_WARNING_PATH && key === "agent")
     return 'The profile key "agent" was renamed to "harness". Remove it.';

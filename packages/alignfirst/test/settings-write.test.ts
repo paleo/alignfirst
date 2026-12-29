@@ -14,7 +14,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { CliError } from "../src/cli-error.js";
 import { updateSettingsFile } from "../src/settings-write.js";
-import { makeTempDir } from "./helpers.js";
+import { alignfirstHomeOf, makeTempDir } from "./helpers.js";
 
 let home: string;
 let path: string;
@@ -29,7 +29,7 @@ afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 it("keeps the other keys, their values and their order", () => {
   writeFileSync(path, '{"sync":{"retryMs":10},"cliVersion":"1.2.3","code":{"profiles":{}}}');
-  updateSettingsFile(home, (settings) => {
+  updateSettingsFile(alignfirstHomeOf(home), (settings) => {
     settings.autoUpdate = true;
     return true;
   });
@@ -43,7 +43,7 @@ it("keeps the other keys, their values and their order", () => {
 
 it.each(["{", "[]"])("fails on %s and leaves the file untouched", (content) => {
   writeFileSync(path, content);
-  expect(() => updateSettingsFile(home, () => true)).toThrow(CliError);
+  expect(() => updateSettingsFile(alignfirstHomeOf(home), () => true)).toThrow(CliError);
   expect(readFileSync(path, "utf8")).toBe(content);
 });
 
@@ -52,7 +52,7 @@ it("keeps the mode of the file, which the umask cannot widen", () => {
   chmodSync(path, 0o600);
   const umask = process.umask(0o022);
   try {
-    updateSettingsFile(home, enableAutoUpdate);
+    updateSettingsFile(alignfirstHomeOf(home), enableAutoUpdate);
   } finally {
     process.umask(umask);
   }
@@ -63,7 +63,7 @@ it("writes through a symlink to the target, and keeps the symlink", () => {
   const target = join(home, "dotfiles-settings.json");
   writeFileSync(target, "{}");
   symlinkSync(target, path);
-  updateSettingsFile(home, enableAutoUpdate);
+  updateSettingsFile(alignfirstHomeOf(home), enableAutoUpdate);
   expect(lstatSync(path).isSymbolicLink()).toBe(true);
   expect(JSON.parse(readFileSync(target, "utf8"))).toEqual({ autoUpdate: true });
 });

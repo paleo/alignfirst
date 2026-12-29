@@ -37,6 +37,8 @@ const SHOWN_ATTEMPTS = 5;
 export interface DispatcherStatus {
   id: string;
   startPath: string;
+  /** The path of the AlignFirst home that holds the dispatcher. */
+  alignfirstHome: string;
   /** Null when no supervisor runs. */
   supervisorPid: number | null;
   /** The open session, else the last one; null before the first turn. */
@@ -141,7 +143,9 @@ export interface SourceStatus {
 }
 
 export async function showStatus(ctx: CommandContext, json: boolean): Promise<void> {
-  const status = await withStoreDatabase(ctx.home, (database) => readStatus(ctx, database));
+  const status = await withStoreDatabase(ctx.alignfirstHome, (database) =>
+    readStatus(ctx, database),
+  );
   ctx.stdout.write(
     json ? `${JSON.stringify(status, undefined, 2)}\n` : renderStatus(status, ctx.form),
   );
@@ -150,7 +154,7 @@ export async function showStatus(ctx: CommandContext, json: boolean): Promise<vo
 function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherStatus {
   const { id, startPath } = requireDispatcher(ctx, database);
   const session = findLastSession(database, id);
-  const pid = supervisorPid(ctx.home, id);
+  const pid = supervisorPid(ctx.alignfirstHome, id);
   const waits = listOpenWaits(database, id).flatMap((wait) =>
     pid === undefined ? withoutSupervisor(wait) : wait,
   );
@@ -159,6 +163,7 @@ function readStatus(ctx: CommandContext, database: SqliteDatabase): DispatcherSt
   return {
     id,
     startPath,
+    alignfirstHome: ctx.alignfirstHome.path,
     supervisorPid: pid ?? null,
     session: session === undefined ? null : toSessionStatus(ctx, session),
     waits: waits.map(toWaitStatus),
@@ -194,7 +199,7 @@ function toWaitStatus(wait: WaitWithAttempts): WaitStatus {
   };
 }
 
-function toSessionStatus({ home }: CommandContext, session: SessionRow): SessionStatus {
+function toSessionStatus({ alignfirstHome }: CommandContext, session: SessionRow): SessionStatus {
   return {
     id: session.id,
     sessionId: session.sessionId ?? null,
@@ -204,7 +209,7 @@ function toSessionStatus({ home }: CommandContext, session: SessionRow): Session
     endReason: session.endReason ?? null,
     startedAt: session.startedAt,
     endedAt: session.endedAt ?? null,
-    log: findSessionLog(home, session) ?? null,
+    log: findSessionLog(alignfirstHome, session) ?? null,
   };
 }
 
@@ -251,6 +256,7 @@ function renderStatus(status: DispatcherStatus, form: string): string {
   const unplanned = pid === null ? `at the next \`${form} dispatcher run\`` : "due";
   const lines = [
     `Dispatcher ${id} of ${startPath}`,
+    `AlignFirst home: ${status.alignfirstHome}`,
     pid === null ? "Supervisor: not running" : `Supervisor: running, pid ${pid}`,
     `Session: ${session === null ? "none" : describeSession(session)}`,
     `Log: ${session?.log ?? "none"}`,

@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { constants } from "node:os";
 import type { Writable } from "node:stream";
 
+import { ALIGNFIRST_HOME_VARIABLE } from "../alignfirst-home.js";
 import {
   ASSISTANT_HARNESS_VARIABLE,
   LEGACY_ASSISTANT_HARNESS_VARIABLE,
@@ -398,8 +399,9 @@ export function buildAgentEnv(
   for (const name of unset) delete inherited[name];
   const env = { ...inherited, ...overrides };
   for (const name of SESSION_IDENTITY_VARIABLES) delete env[name];
-  // Only the required layer gives the child its role.
+  // Only the required layer gives the child its role and its AlignFirst home.
   for (const name of ROLE_VARIABLES) delete env[name];
+  delete env[ALIGNFIRST_HOME_VARIABLE];
   return { ...env, ...required };
 }
 

@@ -176,7 +176,7 @@ function runCheck(ctx: CommandContext, args: string[]): number {
 /** The check of `<form> plans check`: effective `.plans` passes the gate, without a stopped rebase. */
 export function checkEffectivePlans(ctx: CommandContext): PlansCheck {
   const plans = layoutOf(ctx).locations[".plans"];
-  const mode = resolvePlansMode(ctx.cwd, plans, ctx.form, ctx.home);
+  const mode = resolvePlansMode(ctx.cwd, plans, ctx.form, ctx);
   if (mode.kind === "shared") {
     const stopped = findStoppedRebase(mode.repoToplevel);
     if (stopped !== undefined) throw new CliError(renderStoppedRebase(stopped, ctx.form));
@@ -188,7 +188,7 @@ function runAutoArchive(ctx: CommandContext, args: string[]): number {
   const usage = `Usage: ${ctx.form} plans auto-archive\n`;
   if (parseBareCommandArgs(ctx, args, usage)) return 0;
   const layout = layoutOf(ctx);
-  const mode = resolvePlansMode(ctx.cwd, layout.locations[".plans"], ctx.form, ctx.home);
+  const mode = resolvePlansMode(ctx.cwd, layout.locations[".plans"], ctx.form, ctx);
   const archived = autoArchive(layout, archiveThresholdDays(ctx), ctx.stdout);
   if (mode.kind === "shared" && archived) ctx.stdout.write(`Publish with: ${ctx.form} sync\n`);
   return 0;
@@ -199,7 +199,7 @@ function runArchive(ctx: CommandContext, args: string[]): number {
   const ticket = resolveArchiveTicket(ctx, args, usage);
   if (ticket === undefined) return 0;
   const layout = layoutOf(ctx);
-  const mode = resolvePlansMode(ctx.cwd, layout.locations[".plans"], ctx.form, ctx.home);
+  const mode = resolvePlansMode(ctx.cwd, layout.locations[".plans"], ctx.form, ctx);
   archiveTicket(layout, ticket, ctx.stdout);
   if (mode.kind === "shared") ctx.stdout.write(`Publish with: ${ctx.form} sync\n`);
   return 0;

@@ -1,6 +1,6 @@
 import type { Output } from "../context.js";
 import type { AssistantSettings } from "../settings.js";
-import { type CodeConfig, coveredProfiles } from "./code-config.js";
+import { type CodeConfig, coveredProfiles, type LaunchCaller } from "./code-config.js";
 import { describeModelFailure } from "./model-failure.js";
 import type { StoredModelList } from "./model-lists.js";
 import {
@@ -17,9 +17,8 @@ import { describeProfile, modelDiscoveryContext } from "./native-context.js";
 
 const NO_SINGLE_MATCH = "no single match in the list";
 
-export interface ModelsContext {
+export interface ModelsContext extends LaunchCaller {
   cwd: string;
-  env: NodeJS.ProcessEnv;
   stdout: Output;
   stderr: Output;
   modelLists: ModelLists;
@@ -58,7 +57,7 @@ export async function showModels(
   settings: AssistantSettings,
   options: ModelsOptions,
 ): Promise<number> {
-  const profiles = coveredProfiles(settings, ctx.env, options.profile).map((code) =>
+  const profiles = coveredProfiles(settings, ctx, options.profile).map((code) =>
     describeProfileModels(code, ctx.cwd),
   );
   const unavailability = await ctx.modelLists.unavailability();

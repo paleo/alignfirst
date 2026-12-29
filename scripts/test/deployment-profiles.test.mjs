@@ -23,6 +23,7 @@ import {
   resolveCodeConfig,
   resolveQuotaConfig,
 } from "../../packages/alignfirst/dist/code/code-config.js";
+import { resolveAlignfirstHome } from "../../packages/alignfirst/dist/alignfirst-home.js";
 import { assistantSettingsOf } from "../../packages/alignfirst/dist/settings.js";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -369,9 +370,12 @@ test("native-default inventory keeps absolute paths and real resolver modes for 
         CODEX_HOME: "/inherited-wrong-account",
         CLAUDE_CONFIG_DIR: "/inherited-wrong-account",
       };
-      const loaded = assistantSettingsOf({ home: fixture.home, form: "alignfirst" });
-      const reset = resolveCodeConfig(loaded, caller, { explicit: selected });
-      const explicit = resolveCodeConfig(loaded, caller, { explicit: "explicit" });
+      const { home } = fixture;
+      const alignfirstHome = resolveAlignfirstHome({}, home);
+      const loaded = assistantSettingsOf({ home, alignfirstHome, form: "alignfirst" });
+      const launcher = { env: caller, alignfirstHome };
+      const reset = resolveCodeConfig(loaded, launcher, { explicit: selected });
+      const explicit = resolveCodeConfig(loaded, launcher, { explicit: "explicit" });
       assert.equal(reset.configDir, null);
       assert.equal(reset.childEnv[definition.variable], undefined);
       assert.equal(explicit.configDir, fixture.nativeDir);
@@ -762,20 +766,19 @@ function auditRendered(fixture) {
 
 function validateProfiles(fixture) {
   const selected = selectedProfile(fixture.settings);
-  const loaded = assistantSettingsOf({ home: fixture.home, form: "alignfirst" });
-  const effective = resolveCodeConfig(
-    loaded,
-    {
-      ...cliOptions(fixture).env,
-      CODEX_HOME: "/unintended-account",
-      CLAUDE_CONFIG_DIR: "/unintended-account",
-      PI_CODING_AGENT_DIR: "/unintended-account",
-      ANTHROPIC_API_KEY: "fixture-fake",
-      OPENAI_API_KEY: "fixture-fake",
-      CODEX_API_KEY: "fixture-fake",
-    },
-    { explicit: selected },
-  );
+  const { home } = fixture;
+  const alignfirstHome = resolveAlignfirstHome({}, home);
+  const loaded = assistantSettingsOf({ home, alignfirstHome, form: "alignfirst" });
+  const env = {
+    ...cliOptions(fixture).env,
+    CODEX_HOME: "/unintended-account",
+    CLAUDE_CONFIG_DIR: "/unintended-account",
+    PI_CODING_AGENT_DIR: "/unintended-account",
+    ANTHROPIC_API_KEY: "fixture-fake",
+    OPENAI_API_KEY: "fixture-fake",
+    CODEX_API_KEY: "fixture-fake",
+  };
+  const effective = resolveCodeConfig(loaded, { env, alignfirstHome }, { explicit: selected });
   assert.equal(effective.harness, fixture.harness);
   assert.equal(effective.profile, selected);
   assert.equal(

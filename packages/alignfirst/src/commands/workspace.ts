@@ -284,14 +284,13 @@ function alignfirstWorkspaceHost(
       layout =
         key === callerRoot && ctx.layout !== undefined
           ? ctx.layout
-          : resolveProjectLayout(worktree, ctx.home);
+          : resolveProjectLayout(worktree, ctx);
       layouts.set(key, layout);
     }
     return layout;
   };
   return {
-    assertLifecycleAdmission: () =>
-      assertCompanionLifecycleAdmission(ctx.home, layoutFor(callerRoot)),
+    assertLifecycleAdmission: () => assertCompanionLifecycleAdmission(ctx, layoutFor(callerRoot)),
     loadWorkspace: (worktree) => {
       const layout = layoutFor(worktree);
       const manifest = resolveProjectConfig(layout)?.config;
@@ -309,7 +308,7 @@ function alignfirstWorkspaceHost(
       const layout = layoutFor(worktree);
       resolveProjectConfig(layout);
       const plans = layout.locations[".plans"];
-      resolvePlansMode(worktree, plans, ctx.form, ctx.home);
+      resolvePlansMode(worktree, plans, ctx.form, ctx);
       if (plans.in === "project") {
         try {
           git({ cwd: worktree, env: ctx.env }, "check-ignore", "-q", "--", ".plans");
@@ -358,7 +357,7 @@ function loadRecipe(
   worktree: string,
   output: WorkspaceOutput,
   signal?: AbortSignal,
-  layout = resolveProjectLayout(worktree, ctx.home),
+  layout = resolveProjectLayout(worktree, ctx),
 ): WorkspaceConfig {
   const { mainWorktree } = detectWorktree(worktree);
   const manifest = resolveProjectConfig(layout)?.config;

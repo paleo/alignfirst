@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { resolveAlignfirstHome } from "../../packages/alignfirst/dist/alignfirst-home.js";
 import { resolveCodeConfig } from "../../packages/alignfirst/dist/code/code-config.js";
 import { assistantSettingsOf } from "../../packages/alignfirst/dist/settings.js";
 import {
@@ -38,9 +39,11 @@ test("each agent delegates from the openclaw profile through the real config res
       const path = join(home, ".alignfirst/settings.json");
       mkdirSync(dirname(path));
       writeFileSync(path, JSON.stringify(settings));
-      const effective = resolveCodeConfig(assistantSettingsOf({ home, form: "alignfirst" }), {
-        OPENCLAW_SHELL: "exec",
-      });
+      const alignfirstHome = resolveAlignfirstHome({}, home);
+      const effective = resolveCodeConfig(
+        assistantSettingsOf({ home, alignfirstHome, form: "alignfirst" }),
+        { env: { OPENCLAW_SHELL: "exec" }, alignfirstHome },
+      );
       assert.equal(effective.profile, MOCK_AGENT_PROFILE, agent);
       assert.equal(effective.harness, agent);
       assert.equal(effective.defaultModel, undefined, agent);

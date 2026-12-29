@@ -35,7 +35,7 @@ With the user's approval, run `{{CMD}} skills install` or `{{CMD}} skills instal
 
 `{{CMD}} skills update` refreshes, repairs and removes in the same way. It adds no skills and fetches nothing. If no command skill is installed, it suggests installing them. For the CLI updater and the machine-pin exception, see `{{CMD}} setup guide install`.
 
-The skills follow the release that a global `alignfirst` call runs: `cliVersion` of `~/.alignfirst/settings.json`, else the default release. A project pin never applies. From another release, such as an `npx` call of another version, `skills update` skips the skills and exits 0, since `update` runs it as a step; `skills install` fails.
+The skills follow the release that a global `alignfirst` call runs: `cliVersion` of `{{ALIGNFIRST_HOME}}/settings.json`, else the default release. A project pin never applies. From another release, such as an `npx` call of another version, `skills update` skips the skills and exits 0, since `update` runs it as a step; `skills install` fails.
 
 `{{CMD}} skills remove --skill <name>` removes the named skill and its links; repeat `--skill` for several. `--all` removes every installed one. `{{CMD}} uninstall` removes them too.
 
@@ -45,7 +45,7 @@ When a skill directory refuses the write, report it once and continue without th
 
 ## Another skill manager
 
-`"manageSkills": false` in `~/.alignfirst/settings.json` hands the skills to another tool. AlignFirst then leaves them unchanged: `install`, `update`, `uninstall` and `skills update` skip them, and `skills install` and `skills remove` fail. No command writes the key; remove it to let AlignFirst manage the skills again.
+`"manageSkills": false` in `{{ALIGNFIRST_HOME}}/settings.json` hands the skills to another tool. AlignFirst then leaves them unchanged: `install`, `update`, `uninstall` and `skills update` skip them, and `skills install` and `skills remove` fail. No command writes the key; remove it to let AlignFirst manage the skills again.
 
 `npx skills` tracks what it installed in its lock: `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, else `~/.agents/.skill-lock.json`. If the lock tracks a managed name, AlignFirst leaves the skills and lock unchanged. `{{CMD}} doctor` and `{{CMD}} setup status` report the conflict. `skills install` and `skills remove` fail with the same migration advice.
 

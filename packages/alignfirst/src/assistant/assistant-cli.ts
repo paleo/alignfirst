@@ -1,3 +1,4 @@
+import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { dispatcherSessionId } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
 import { runCode } from "../code/code-cli.js";
@@ -53,6 +54,7 @@ function isHelpRequest(args: string[]): boolean {
 }
 
 function assistantUsage(ctx: CommandContext): string {
+  const homeLabel = alignfirstHomeLabel(ctx.alignfirstHome);
   return `Usage:
   ${ctx.form} assistant guide [--channel <slack|discord|app>] [<topic>] [--profile <name>]
   ${ctx.form} assistant context
@@ -106,14 +108,14 @@ launched by \`${ctx.form} code\`, to an assistant started by new, and under Open
 The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.
 
-Settings (optional): ~/.alignfirst/settings.json. Each of code.profiles names a harness and its
+Settings (optional): ${homeLabel}/settings.json. Each of code.profiles names a harness and its
 native configuration; disabled: true hides one. For \`${ctx.form} code\`, the assistant's profile
 delegates to its defaultAgentProfile, and code.fallbackProfile serves an assistant without a profile
 or built-in defaults; an assistant run follows neither. See \`${ctx.form} code --help\` for the
 selection order.
 
-Global assistant instructions (optional): ~/.alignfirst/ASSISTANTS.md. \`${ctx.form} assistant guide\`
-prints them at the end of the entry guide. When ~/.alignfirst/ASSISTANTS.<profile>.md holds text,
+Global assistant instructions (optional): ${homeLabel}/ASSISTANTS.md. \`${ctx.form} assistant guide\`
+prints them at the end of the entry guide. When ${homeLabel}/ASSISTANTS.<profile>.md holds text,
 it replaces that file for the sessions whose assistant's profile is <profile>. A session that no
 profile describes, or that several do, gets ASSISTANTS.md.
 `;

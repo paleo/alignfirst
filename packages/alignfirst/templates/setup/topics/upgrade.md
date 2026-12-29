@@ -35,7 +35,7 @@ When `skills-lock.json` is present, inspect it through the current skills CLI. I
 - Full-content protocol skills or `plans-share`: follow `{{CMD}} setup guide upgrade-v3`.
 - Retired workspace files or registries: follow `{{CMD}} setup guide upgrade-workspaces`.
 - A legacy `.local-wt` runtime directory: follow `{{CMD}} setup guide upgrade-data-dir`.
-- `~/.alignfirst/aligndev.settings.json`, the `aligndev` skill or command, or another AlignDev name in the `Legacy` item: apply "Replace AlignDev with AlignFirst Assistant" below.
+- `{{ALIGNFIRST_HOME}}/aligndev.settings.json`, the `aligndev` skill or command, or another AlignDev name in the `Legacy` item: apply "Replace AlignDev with AlignFirst Assistant" below.
 - Assistant settings with `platform`, `code.profile`, `portRange` or a profile `agent`, or a `.alignfirst-projects.json` marker: apply "Convert AlignDev Harness Settings" below.
 - Assistant settings with a `pi` profile: apply "Declare AlignDev Pi Models" below.
 - Assistant settings with an `agy` profile, or scripts and instructions that pass a native Antigravity model name to `{{CMD}} code`: apply "Declare AlignDev Antigravity Models" below.
@@ -63,12 +63,12 @@ On an OpenClaw host, the entire service `~/.alignfirst/` tree must stay service-
 
 The `aligndev` CLI is now part of `alignfirst`, and AlignDev is now the AlignFirst Assistant. Its commands are `{{CMD}} assistant guide`, `{{CMD}} assistant context`, `{{CMD}} code` and `{{CMD}} project`. The `Legacy` item of the `{{CMD}} setup status` report and the `Legacy names` section of `{{CMD}} doctor` list the old names still in use. Migrate once:
 
-1. Move the content of `~/.alignfirst/aligndev.settings.json` into `~/.alignfirst/settings.json`: `code` as is, and `projectsRoot` as `project.root`. Drop its `cliVersion`, which pinned `aligndev`. Then delete the old file. Once `settings.json` defines `code` or `project`, the CLI ignores the old file without merging the two. `{{CMD}} setup guide settings` describes the new file.
+1. Move the content of `{{ALIGNFIRST_HOME}}/aligndev.settings.json` into `{{ALIGNFIRST_HOME}}/settings.json`: `code` as is, and `projectsRoot` as `project.root`. Drop its `cliVersion`, which pinned `aligndev`. Then delete the old file. Once `settings.json` defines `code` or `project`, the CLI ignores the old file without merging the two. `{{CMD}} setup guide settings` describes the new file.
 2. Replace the `aligndev` skill with `alassistant`: remove it with `{{SKILLS}} remove --global aligndev --yes`, then install `alassistant` (`{{CMD}} setup guide skills`).
 3. Replace `aligndev guide` in the global agent instructions with the snippet of `{{CMD}} setup guide coding-agent-assistant`. In scripts and other instructions, `aligndev guide`, `aligndev code` and `aligndev project` become `{{CMD}} assistant guide`, `{{CMD}} code` and `{{CMD}} project`.
-4. In `~/.alignfirst/companions/registry.json`, rename the keys `aligndev` and `items._aligndev` of each entry to `assistant` and `items._sessions`.
+4. In `{{ALIGNFIRST_HOME}}/companions/registry.json`, rename the keys `aligndev` and `items._aligndev` of each entry to `assistant` and `items._sessions`.
 5. Rename the variable `ALIGNDEV_ASSISTANT_HARNESS` to `ALIGNFIRST_ASSISTANT_HARNESS` wherever it is set.
-6. Delete `~/.alignfirst/aligndev.store.sqlite`. The model memory is now in `~/.alignfirst/assistant.store.sqlite`, and refills on demand.
+6. Delete `{{ALIGNFIRST_HOME}}/aligndev.store.sqlite`. The model memory is now in `{{ALIGNFIRST_HOME}}/assistant.store.sqlite`, and refills on demand.
 7. Rename each `_aligndev/` directory of the work files to `_sessions/` once no run is active in it: at the root of the work files and in each ticket directory. When both exist, move the files of `_aligndev/` into `_sessions/`. The CLI reads both names meanwhile.
 8. In a project pinned on an `alignfirst` older than the merge, raise `cliVersion` and the dev-dependency together; see `{{CMD}} setup guide pin`.
 
@@ -76,20 +76,20 @@ The old names keep working until version 1, except the `aligndev` command: its f
 
 ## Move the Home Directory
 
-Current CLIs read their home files from `~/.alignfirst/` and the companion registry from `~/.alignfirst/companions/registry.json`. When `~/.config/alignfirst/` or a `companions.json` exists on the machine, migrate once:
+Current CLIs read their home files from `{{ALIGNFIRST_HOME}}/` and the companion registry from `{{ALIGNFIRST_HOME}}/companions/registry.json`. When `~/.config/alignfirst/` or a `companions.json` exists on the machine, migrate once:
 
-1. Move `aligndev.config.json` from `~/.config/alignfirst/` to `~/.alignfirst/`, then apply "Rename the AlignDev Settings". A relative `projectsRoot` now resolves against `~/.alignfirst/`.
-2. When `companions.json` has a `root`, move the companion directories it held to `~/.alignfirst/companions/`, or make `~/.alignfirst/companions` a symlink to that directory.
-3. Move `companions.json`, from `~/.config/alignfirst/` or `~/.alignfirst/`, to `~/.alignfirst/companions/registry.json`. Remove `root` from it; the registry no longer accepts it.
+1. Move `aligndev.config.json` from `~/.config/alignfirst/` to `{{ALIGNFIRST_HOME}}/`, then apply "Rename the AlignDev Settings". A relative `projectsRoot` now resolves against `{{ALIGNFIRST_HOME}}/`.
+2. When `companions.json` has a `root`, move the companion directories it held to `{{ALIGNFIRST_HOME}}/companions/`, or make `{{ALIGNFIRST_HOME}}/companions` a symlink to that directory.
+3. Move `companions.json`, from `~/.config/alignfirst/` or `{{ALIGNFIRST_HOME}}/`, to `{{ALIGNFIRST_HOME}}/companions/registry.json`. Remove `root` from it; the registry no longer accepts it.
 4. Remove `~/.config/alignfirst/`, then run `{{CMD}} doctor` in a project that has a companion.
 
-On an OpenClaw host, first apply "Keep the Service AlignFirst Home Writable". The operator moves the files, preserves service ownership and writability throughout `~/.alignfirst/`, removes `infra/openclaw/companions.json` from the admin repository, and re-seeds. Do not restore the old locks.
+On an OpenClaw host, first apply "Keep the Service AlignFirst Home Writable". The operator moves the files, preserves service ownership and writability throughout the service `~/.alignfirst/`, removes `infra/openclaw/companions.json` from the admin repository, and re-seeds. Do not restore the old locks.
 
 ## Rename the AlignDev Settings
 
-`~/.alignfirst/aligndev.config.json` is the oldest name of the assistant settings, and the CLI no longer reads it. When that old file is present, migrate once:
+`{{ALIGNFIRST_HOME}}/aligndev.config.json` is the oldest name of the assistant settings, and the CLI no longer reads it. When that old file is present, migrate once:
 
-1. Move its content into `~/.alignfirst/settings.json`, as step 1 of "Replace AlignDev with AlignFirst Assistant" describes, then delete it.
+1. Move its content into `{{ALIGNFIRST_HOME}}/settings.json`, as step 1 of "Replace AlignDev with AlignFirst Assistant" describes, then delete it.
 2. Run `{{CMD}} assistant guide code`. It warns about each invalid property.
 
 On an OpenClaw host, the operator migrates during `update-assistant.md`, in this order:
@@ -97,18 +97,18 @@ On an OpenClaw host, the operator migrates during `update-assistant.md`, in this
 1. In the admin repository, rename `infra/openclaw/aligndev.config.json` to `infra/openclaw/alignfirst.settings.json` and convert its content, and bring `seed.sh`, the inventory and policy helpers, the maintenance and backup scripts and the runbooks to the current template. Commit, pull on the host, and reinstall the maintenance controls as `update-assistant.md` describes.
 2. Apply "Keep the Service AlignFirst Home Writable", including the old settings file.
 3. Install a current `alignfirst` through the npm packages section of `update-assistant.md`.
-4. Remove the old file and re-seed in one `config` window. The seed installs `~/.alignfirst/settings.json` from the admin repository and validates it:
+4. Remove the old file and re-seed in one `config` window. The seed installs the service `~/.alignfirst/settings.json` from the admin repository and validates it:
 
    ```sh
    sudo /usr/local/sbin/alignfirst-assistant-maintenance config -- \
      bash -c 'rm ~/.alignfirst/aligndev.config.json && ~/seed/seed.sh'
    ```
 
-5. Verify service ownership, writability and the absence of immutable or append-only flags throughout `~/.alignfirst/`, with the checks of the "Writable AlignFirst home" section in the generated `docs/installations/06-security-hardening.md`. Maintenance must leave this tree writable.
+5. Verify service ownership, writability and the absence of immutable or append-only flags throughout the service `~/.alignfirst/`, with the checks of the "Writable AlignFirst home" section in the generated `docs/installations/06-security-hardening.md`. Maintenance must leave this tree writable.
 
 ## Convert AlignDev Launch Settings
 
-When `~/.alignfirst/settings.json` contains direct `code.agent`, `code.defaultModel`, `code.models`, `code.skipPermissions` or `code.unset`, convert them manually to preserve the intended launch behavior. The CLI ignores retired fields with warnings on stderr and performs no automatic conversion. Preserve `project.root`.
+When `{{ALIGNFIRST_HOME}}/settings.json` contains direct `code.agent`, `code.defaultModel`, `code.models`, `code.skipPermissions` or `code.unset`, convert them manually to preserve the intended launch behavior. The CLI ignores retired fields with warnings on stderr and performs no automatic conversion. Preserve `project.root`.
 
 1. Choose a nonblank profile name. Move all former launch fields into `code.profiles.<name>`; `code.agent` becomes the required `harness`.
 2. A session of the same harness selects that profile as the assistant's profile. To select it from another harness, follow step 2 of "Convert AlignDev Harness Settings".
@@ -153,7 +153,7 @@ When re-rendering Pi, replace `PI_CONFIG_DIR` with `PI_CONFIG_DIR_JSON` (raw JSO
 
 ## Convert AlignDev Profile Defaults
 
-When `~/.alignfirst/settings.json` contains `code.defaultProfiles`, convert it manually to preserve the needed preferences. Any presence, including an empty or null map or a map alongside new flags, is ignored with a warning on stderr. The map never supplies defaults. Unknown keys at each fixed settings, profile and quota shape are also ignored with warnings; duplicate true flags fail. Profile, environment and alias dictionaries remain maps. Neither the CLI nor the deployment inventory rewrites settings.
+When `{{ALIGNFIRST_HOME}}/settings.json` contains `code.defaultProfiles`, convert it manually to preserve the needed preferences. Any presence, including an empty or null map or a map alongside new flags, is ignored with a warning on stderr. The map never supplies defaults. Unknown keys at each fixed settings, profile and quota shape are also ignored with warnings; duplicate true flags fail. Profile, environment and alias dictionaries remain maps. Neither the CLI nor the deployment inventory rewrites settings.
 
 1. For each old entry, set `default: true` on its referenced profile of that harness when a preference is needed. Omit the flag when that harness has only one profile. False and omitted have the same meaning.
 2. Leave at most one true flag per harness. Different harnesses may each have a preference. A flag only breaks a tie between candidates for the assistant's profile.
@@ -199,7 +199,7 @@ On an OpenClaw host, update the private admin repository and the deployed settin
 
 ## Convert AlignDev Harness Settings
 
-The CLI resolves the assistant's harness at each invocation and no longer reads project markers. When `~/.alignfirst/settings.json` contains `platform`, `code.profile`, `portRange` or a profile `agent`, or when a `.alignfirst-projects.json` exists, convert once. The CLI ignores `platform`, `code.profile` and `portRange` with warnings on stderr. It still reads a profile's `agent` as `harness`, with a deprecation warning.
+The CLI resolves the assistant's harness at each invocation and no longer reads project markers. When `{{ALIGNFIRST_HOME}}/settings.json` contains `platform`, `code.profile`, `portRange` or a profile `agent`, or when a `.alignfirst-projects.json` exists, convert once. The CLI ignores `platform`, `code.profile` and `portRange` with warnings on stderr. It still reads a profile's `agent` as `harness`, with a deprecation warning.
 
 1. Remove `platform`. `ALIGNFIRST_ASSISTANT_HARNESS` forces the assistant's harness for one invocation.
 2. Replace `code.profile`. When a profile describes the assistant, set its `defaultAgentProfile` to the former value. On an OpenClaw account, add an `openclaw` profile whose `defaultAgentProfile` names the coding profile. For sessions without a recognized harness, set `code.fallbackProfile`.
@@ -241,7 +241,7 @@ A `pi` profile accepts only the model names it declares: without a declaration, 
 
 A host that runs `{{CMD}}` without a version pin picks up the release at once. Convert the settings with the upgrade. To convert before it, use step 3 alone: earlier versions know neither `modelFamilies` nor `{latest}`.
 
-For each `pi` profile of `~/.alignfirst/settings.json`, collect its `defaultModel` and the `--model` values that scripts and instructions pass, then declare each model:
+For each `pi` profile of `{{ALIGNFIRST_HOME}}/settings.json`, collect its `defaultModel` and the `--model` values that scripts and instructions pass, then declare each model:
 
 1. A model whose id follows the pattern of its `gpt`, `claude` or `gemini` family, given under "Models" in `{{CMD}} setup guide settings`: map the family to its Pi provider in `modelFamilies`. The entry declares the aliases of the family, such as `astra`, `sol`, `terra` and `luna` for `gpt`, and each alias selects the newest version of its model.
 2. Another model: add a `modelAliases` entry that targets `provider/model`, with `{latest}` in place of the version to follow the newest one. Write an id without a version number in full.
@@ -283,7 +283,7 @@ On an OpenClaw host, add `models` beside `defaultModel` in the admin repository'
 
 An `agy` profile now accepts a closed list of model names, like the other harnesses: its built-in aliases `carbon`, `neon` and `hydrogen` plus its `modelAliases` names, or its nonempty `models`. Any other name passed through `--model` or `defaultModel` fails. A profile that uses neither needs no change. A host that runs `{{CMD}}` without a version pin picks up the release at once.
 
-For each `agy` profile of `~/.alignfirst/settings.json`, collect its `defaultModel` and the `--model` values that scripts and instructions pass. A built-in alias stays valid. Declare each native name:
+For each `agy` profile of `{{ALIGNFIRST_HOME}}/settings.json`, collect its `defaultModel` and the `--model` values that scripts and instructions pass. A built-in alias stays valid. Declare each native name:
 
 1. To follow the newest version, use the built-in alias of its model, or a `modelAliases` entry with `{latest}` in place of the version.
 2. To keep the name, add a `modelAliases` entry that targets it and use the entry's name, or list the name in `models`.
@@ -329,10 +329,10 @@ The retired `slack-message-tool` and `discord-message-tool` guide topics are rep
 
 ## Convert the Companion Registry
 
-AlignFirst reads the companion registry as `{ "projects": … }`, and each entry names its companion directory. When `~/.alignfirst/companions/registry.json` has a top-level `paths`, every command fails with an error pointing here. Convert it once:
+AlignFirst reads the companion registry as `{ "projects": … }`, and each entry names its companion directory. When `{{ALIGNFIRST_HOME}}/companions/registry.json` has a top-level `paths`, every command fails with an error pointing here. Convert it once:
 
 1. Rename `paths` to `projects`. The keys stay.
-2. Give each entry a `dir`: the companion's current directory name under `~/.alignfirst/companions/`, so the companion stays put. The old versions derived that name from the real path of the project's main worktree: relative to the home directory, or the absolute path without its leading `/` outside it, with every `/` replaced by `_`.
+2. Give each entry a `dir`: the companion's current directory name under `{{ALIGNFIRST_HOME}}/companions/`, so the companion stays put. The old versions derived that name from the real path of the project's main worktree: relative to the home directory, or the absolute path without its leading `/` outside it, with every `/` replaced by `_`.
 3. Move the entry's item settings into `items`. `true` becomes `"companion"`, `false` becomes `"project"`, and `"auto"` is dropped. `_aligndev: true` becomes `"_sessions": "companion"`, and `_aligndev: false` is dropped. Omit an empty `items`.
 4. Run `{{CMD}} doctor` in a project that has a companion.
 

@@ -101,6 +101,40 @@ describe("handover to a release of the store", () => {
   });
 });
 
+describe("handover under ALIGNFIRST_HOME", () => {
+  // The older release would read and write the default home.
+  it("fails a call that a release without the variable would run", async () => {
+    const { run } = makePinnedAlignfirstHome();
+    const result = await run(["conventions"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("0.27.0");
+    expect(result.stderr).toContain("ALIGNFIRST_HOME");
+    expect(globalThis.recordedHandovers).toBeUndefined();
+  });
+
+  it("runs a pin-exempt call in the running release", async () => {
+    const { run } = makePinnedAlignfirstHome();
+    const result = await run(["config", "--json"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toHaveProperty("locations");
+    expect(globalThis.recordedHandovers).toBeUndefined();
+    expect(result.stderr).toContain("0.27.0");
+  });
+});
+
+/** An AlignFirst home whose settings pin a release that ignores the variable. */
+function makePinnedAlignfirstHome() {
+  const { home, cwd } = makeStore("0.27.0", TARGET);
+  const alignfirstHome = join(home, "other");
+  mkdirSync(alignfirstHome);
+  writeFileSync(
+    join(alignfirstHome, "settings.json"),
+    JSON.stringify({ preferInstalled: true, cliVersion: "0.27.0" }),
+  );
+  const env = { ...NPX_ENV, PATH: "", ALIGNFIRST_HOME: alignfirstHome };
+  return { run: (args: string[]) => runMain(args, { cwd, home, env }) };
+}
+
 /** A store whose release `version` holds a stub `main` that records its options. */
 function makeStore(version: string, defaultVersion = version) {
   const home = makeTempDir("alignfirst-handover-");

@@ -1,8 +1,9 @@
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import { errorMessage } from "../errors.js";
 import { inTransaction, openStoreDatabase, parseStoreTimestamp } from "./database.js";
 import type { SqliteDatabase } from "./sqlite.js";
 
-// The realm of a row that belongs to the OS account.
+// The realm of a row that belongs to no project.
 export const GLOBAL_REALM = "global";
 
 // The lenient access to the table `store`, for the model lists and the quota readings. When the
@@ -24,13 +25,13 @@ export interface MemoryRow {
 }
 
 // The connection opens at the first call.
-export function createMemory(home: string): Memory {
+export function createMemory(alignfirstHome: AlignfirstHome): Memory {
   let opening: Promise<void> | undefined;
   let database: SqliteDatabase | undefined;
   let reason: string | undefined;
 
   async function connect(): Promise<SqliteDatabase | undefined> {
-    opening ??= openStoreDatabase(home).then(
+    opening ??= openStoreDatabase(alignfirstHome).then(
       (opened) => {
         database = opened;
       },

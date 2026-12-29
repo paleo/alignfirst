@@ -18,7 +18,12 @@ import {
   requireProjectRoot,
   settingsOf,
 } from "../../src/settings.js";
-import { makeSink, writeSettings as writeConfig } from "../helpers.js";
+import {
+  launchCallerOf,
+  layoutContextOf,
+  makeSink,
+  writeSettings as writeConfig,
+} from "../helpers.js";
 
 const homes: string[] = [];
 // biome-ignore lint/suspicious/noTemplateCurlyInString: Exercises literal environment values.
@@ -50,7 +55,7 @@ function makeHome(config?: object): string {
 }
 
 function load(home: string): AssistantSettings {
-  return assistantSettingsOf({ home, form: "alignfirst" });
+  return assistantSettingsOf({ ...layoutContextOf(home), form: "alignfirst" });
 }
 
 // The profile `test` of `profileConfig` is ignored with one warning, and selecting it fails.
@@ -60,7 +65,9 @@ function expectIgnoredProfile(home: string): void {
   expect(settings.code.profiles).toEqual({});
   expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("code.profiles.test"));
   expect(warn.mock.calls[0]?.[0]).toContain(settings.path);
-  expect(() => resolveCodeConfig(settings, {}, { explicit: "test" })).toThrow("code.profiles.test");
+  expect(() => resolveCodeConfig(settings, launchCallerOf({}), { explicit: "test" })).toThrow(
+    "code.profiles.test",
+  );
   warn.mockRestore();
 }
 
@@ -90,7 +97,7 @@ describe("settings shape", () => {
       code: {},
       ignored: [],
     });
-    expect(resolveCodeConfig(config, { CLAUDECODE: "1" })).toMatchObject({
+    expect(resolveCodeConfig(config, launchCallerOf({ CLAUDECODE: "1" }))).toMatchObject({
       profile: null,
       harness: "claude",
       skipPermissions: false,
@@ -136,14 +143,16 @@ describe("settings shape", () => {
   it("accepts an exact cliVersion without a warning", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const home = makeHome({ cliVersion: "1.2.3-rc.1" });
-    expect(settingsOf({ home, form: "alignfirst" }).cliVersion).toBe("1.2.3-rc.1");
+    expect(settingsOf({ ...layoutContextOf(home), form: "alignfirst" }).cliVersion).toBe(
+      "1.2.3-rc.1",
+    );
     expect(warn).not.toHaveBeenCalled();
   });
 
   it.each(["^1.2.3", "01.2.3", "1.2.3-."])("ignores the cliVersion %s", (cliVersion) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const home = makeHome({ cliVersion });
-    expect(settingsOf({ home, form: "alignfirst" }).cliVersion).toBeUndefined();
+    expect(settingsOf({ ...layoutContextOf(home), form: "alignfirst" }).cliVersion).toBeUndefined();
     expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("cliVersion"));
   });
 
@@ -222,7 +231,7 @@ describe("settings shape", () => {
     });
     const config = load(home);
     expect(config.code).not.toHaveProperty("defaultProfiles");
-    expect(() => resolveCodeConfig(config, { CLAUDECODE: "1" })).toThrow(Error);
+    expect(() => resolveCodeConfig(config, launchCallerOf({ CLAUDECODE: "1" }))).toThrow(Error);
     expect(warn).toHaveBeenCalledOnce();
   });
 
@@ -289,7 +298,7 @@ describe("settings shape", () => {
       }),
     );
     expect(settings.code.profiles).toEqual({});
-    expect(() => resolveCodeConfig(settings, {}, { explicit: "broken" })).toThrow(
+    expect(() => resolveCodeConfig(settings, launchCallerOf({}), { explicit: "broken" })).toThrow(
       "code.profiles.broken",
     );
   });
@@ -309,7 +318,7 @@ describe("settings shape", () => {
       }),
     );
     const config = load(home);
-    const code = resolveCodeConfig(config, {});
+    const code = resolveCodeConfig(config, launchCallerOf({}));
     expect(code.configDir).toBe(join(home, "pi dir"));
     expect(code.childEnv.LITERAL).toBe(LITERAL_ENV);
     expect(code.quota).toEqual({
@@ -347,7 +356,9 @@ describe("assistant's harness", () => {
   it("rejects an invalid ALIGNFIRST_ASSISTANT_HARNESS even before a named selection", () => {
     const config = load(makeHome({ code: { profiles: PROFILES } }));
     const env = { ALIGNFIRST_ASSISTANT_HARNESS: "codingAgent" };
-    expect(() => resolveCodeConfig(config, env, { explicit: "explicit" })).toThrow(Error);
+    expect(() => resolveCodeConfig(config, launchCallerOf(env), { explicit: "explicit" })).toThrow(
+      Error,
+    );
   });
 });
 
@@ -360,7 +371,7 @@ describe("profile resolution", () => {
   ])("uses exact precedence %j", (selection, expected) => {
     const config = load(makeHome({ code: { fallbackProfile: "global", profiles: PROFILES } }));
     for (const env of [{}, { CLAUDECODE: "1", AI_AGENT: "pi" }])
-      expect(resolveCodeConfig(config, env, selection).profile).toBe(expected);
+      expect(resolveCodeConfig(config, launchCallerOf(env), selection).profile).toBe(expected);
   });
 
   it.each([
@@ -376,7 +387,7 @@ describe("profile resolution", () => {
       CLAUDECODE: "1",
       ...(variable === undefined ? {} : { CLAUDE_CONFIG_DIR: variable.replace("~", home) }),
     };
-    const code = resolveCodeConfig(load(home), env);
+    const code = resolveCodeConfig(load(home), launchCallerOf(env));
     expect(code.profile).toBe(matches ? "own" : null);
     expect(code.harness).toBe("claude");
   });
@@ -399,7 +410,7 @@ describe("profile resolution", () => {
       CLAUDECODE: "1",
       ...(variable === undefined ? {} : { CLAUDE_CONFIG_DIR: variable.replace("~", home) }),
     };
-    expect(resolveCodeConfig(load(home), env).profile).toBe(expected);
+    expect(resolveCodeConfig(load(home), launchCallerOf(env)).profile).toBe(expected);
   });
 
   it.each([
@@ -410,9 +421,12 @@ describe("profile resolution", () => {
     const home = makeHome({ code: { profiles: { own: { harness, configDir: "~/native" } } } });
     const config = load(home);
     const env = { ...marker, [variable]: join(home, "native") };
-    expect(resolveCodeConfig(config, env).profile).toBe("own");
+    expect(resolveCodeConfig(config, launchCallerOf(env)).profile).toBe("own");
     expect(
-      resolveCodeConfig(config, { ...marker, CLAUDE_CONFIG_DIR: join(home, "native") }).profile,
+      resolveCodeConfig(
+        config,
+        launchCallerOf({ ...marker, CLAUDE_CONFIG_DIR: join(home, "native") }),
+      ).profile,
     ).toBeNull();
   });
 
@@ -430,16 +444,18 @@ describe("profile resolution", () => {
           },
         }),
       );
-      expect(() => resolveCodeConfig(config, marker)).toThrow(Error);
-      expect(() => resolveCodeConfig(config, marker)).not.toThrow(/never-print-me/);
-      expect(resolveCodeConfig(config, marker, { explicit: "second" }).profile).toBe("second");
+      expect(() => resolveCodeConfig(config, launchCallerOf(marker))).toThrow(Error);
+      expect(() => resolveCodeConfig(config, launchCallerOf(marker))).not.toThrow(/never-print-me/);
+      expect(
+        resolveCodeConfig(config, launchCallerOf(marker), { explicit: "second" }).profile,
+      ).toBe("second");
     }
     const config = load(
       makeHome({
         code: { profiles: { first: { harness }, second: { harness, default: true } } },
       }),
     );
-    expect(resolveCodeConfig(config, marker).profile).toBe("second");
+    expect(resolveCodeConfig(config, launchCallerOf(marker)).profile).toBe("second");
   });
 
   it("follows the assistant profile's defaultAgentProfile once", () => {
@@ -454,7 +470,7 @@ describe("profile resolution", () => {
         },
       }),
     );
-    expect(resolveCodeConfig(config, { CLAUDECODE: "1" })).toMatchObject({
+    expect(resolveCodeConfig(config, launchCallerOf({ CLAUDECODE: "1" }))).toMatchObject({
       profile: "worker",
       harness: "codex",
     });
@@ -476,7 +492,10 @@ describe("profile resolution", () => {
           },
         }),
       );
-      expect(resolveCodeConfig(config, env)).toMatchObject({ profile: null, harness });
+      expect(resolveCodeConfig(config, launchCallerOf(env))).toMatchObject({
+        profile: null,
+        harness,
+      });
     },
   );
 
@@ -484,13 +503,13 @@ describe("profile resolution", () => {
     "requires code.fallbackProfile or --profile without a recognized assistant's profile %j",
     (env) => {
       const home = makeHome({ code: { profiles: {} } });
-      expect(() => resolveCodeConfig(load(home), env)).toThrow(Error);
+      expect(() => resolveCodeConfig(load(home), launchCallerOf(env))).toThrow(Error);
       writeConfig(home, { code: { profiles: { only: { harness: "pi" } } } });
-      expect(() => resolveCodeConfig(load(home), env)).toThrow(/only/);
+      expect(() => resolveCodeConfig(load(home), launchCallerOf(env))).toThrow(/only/);
       writeConfig(home, {
         code: { profiles: { first: { harness: "pi" }, second: { harness: "claude" } } },
       });
-      expect(() => resolveCodeConfig(load(home), env)).toThrow(/first.*second/);
+      expect(() => resolveCodeConfig(load(home), launchCallerOf(env))).toThrow(/first.*second/);
     },
   );
 
@@ -519,7 +538,7 @@ describe("profile resolution", () => {
           },
         }),
       );
-      expect(() => resolveCodeConfig(config, {}, selection)).toThrow(Error);
+      expect(() => resolveCodeConfig(config, launchCallerOf({}), selection)).toThrow(Error);
     }
   });
 
@@ -534,7 +553,7 @@ describe("profile resolution", () => {
         },
       }),
     );
-    expect(resolveCodeConfig(config, { CLAUDECODE: "1" }).profile).toBe("ok");
+    expect(resolveCodeConfig(config, launchCallerOf({ CLAUDECODE: "1" })).profile).toBe("ok");
   });
 
   it("rejects duplicate defaults even with a named selection", () => {
@@ -550,7 +569,7 @@ describe("profile resolution", () => {
         },
       }),
     );
-    expect(() => resolveCodeConfig(config, {}, selection)).toThrow(Error);
+    expect(() => resolveCodeConfig(config, launchCallerOf({}), selection)).toThrow(Error);
   });
 
   it("keeps different model defaults for each detected agent", () => {
@@ -564,23 +583,32 @@ describe("profile resolution", () => {
       },
     });
     const config = load(home);
-    expect(resolveCodeConfig(config, { CLAUDECODE: "1" }).defaultModel).toBe("opus");
-    expect(resolveCodeConfig(config, { CODEX_THREAD_ID: "thread" }).defaultModel).toBe("sol");
-    expect(resolveCodeConfig(config, { AI_AGENT: "pi" }).defaultModel).toBe("openai/sol");
+    expect(resolveCodeConfig(config, launchCallerOf({ CLAUDECODE: "1" })).defaultModel).toBe(
+      "opus",
+    );
+    expect(
+      resolveCodeConfig(config, launchCallerOf({ CODEX_THREAD_ID: "thread" })).defaultModel,
+    ).toBe("sol");
+    expect(resolveCodeConfig(config, launchCallerOf({ AI_AGENT: "pi" })).defaultModel).toBe(
+      "openai/sol",
+    );
   });
 
   it("resumes a historical null profile on the built-ins of a coding harness only", () => {
     const config = load(makeHome({ code: { fallbackProfile: "global", profiles: PROFILES } }));
     const historical = { recorded: null };
-    expect(resolveCodeConfig(config, { AI_AGENT: "pi" }, historical)).toMatchObject({
-      profile: null,
-      harness: "pi",
-    });
-    for (const env of [{}, { CLAUDECODE: "1", AI_AGENT: "pi" }])
-      expect(() => resolveCodeConfig(config, env, historical)).toThrow(Error);
-    expect(resolveCodeConfig(config, {}, { ...historical, explicit: "explicit" }).profile).toBe(
-      "explicit",
+    expect(resolveCodeConfig(config, launchCallerOf({ AI_AGENT: "pi" }), historical)).toMatchObject(
+      {
+        profile: null,
+        harness: "pi",
+      },
     );
+    for (const env of [{}, { CLAUDECODE: "1", AI_AGENT: "pi" }])
+      expect(() => resolveCodeConfig(config, launchCallerOf(env), historical)).toThrow(Error);
+    expect(
+      resolveCodeConfig(config, launchCallerOf({}), { ...historical, explicit: "explicit" })
+        .profile,
+    ).toBe("explicit");
   });
 
   it("never falls through a named selection error", () => {
@@ -591,10 +619,13 @@ describe("profile resolution", () => {
       { recorded: "missing" },
       { explicit: " " },
     ]) {
-      expect(() => resolveCodeConfig(config, { CLAUDECODE: "1" }, selection)).toThrow(Error);
+      expect(() =>
+        resolveCodeConfig(config, launchCallerOf({ CLAUDECODE: "1" }), selection),
+      ).toThrow(Error);
     }
     expect(
-      resolveCodeConfig(config, {}, { explicit: "explicit", recorded: "deleted" }).profile,
+      resolveCodeConfig(config, launchCallerOf({}), { explicit: "explicit", recorded: "deleted" })
+        .profile,
     ).toBe("explicit");
   });
 
@@ -604,16 +635,16 @@ describe("profile resolution", () => {
         '{"code":{"fallbackProfile":"__proto__","profiles":{"__proto__":{"harness":"pi","modelAliases":{"constructor":"provider/model-a"}}}}}',
       ),
     );
-    expect(resolveCodeConfig(load(home), {}).profile).toBe("__proto__");
+    expect(resolveCodeConfig(load(home), launchCallerOf({})).profile).toBe("__proto__");
     writeConfig(home, { code: { fallbackProfile: "constructor", profiles: {} } });
-    expect(() => resolveCodeConfig(load(home), {})).toThrow(Error);
+    expect(() => resolveCodeConfig(load(home), launchCallerOf({}))).toThrow(Error);
   });
 
   it("validates defaults with the same accepted-name policy, without alias recursion", () => {
     const home = makeHome(
       profileConfig({ harness: "codex", defaultModel: "fast", modelAliases: { fast: "model-a" } }),
     );
-    expect(resolveCodeConfig(load(home), {}).defaultModel).toBe("fast");
+    expect(resolveCodeConfig(load(home), launchCallerOf({})).defaultModel).toBe("fast");
     writeConfig(
       home,
       profileConfig({
@@ -623,17 +654,17 @@ describe("profile resolution", () => {
         modelAliases: { fast: "model-a" },
       }),
     );
-    expect(() => resolveCodeConfig(load(home), {})).toThrow(Error);
+    expect(() => resolveCodeConfig(load(home), launchCallerOf({}))).toThrow(Error);
   });
 
   it("accepts a Pi defaultModel only among the names the profile declares", () => {
     const home = makeHome(profileConfig({ harness: "pi", defaultModel: "sol", models: [] }));
-    expect(() => resolveCodeConfig(load(home), {})).toThrow(Error);
+    expect(() => resolveCodeConfig(load(home), launchCallerOf({}))).toThrow(Error);
     writeConfig(
       home,
       profileConfig({ harness: "pi", defaultModel: "sol", modelFamilies: { gpt: "openai" } }),
     );
-    expect(resolveCodeConfig(load(home), {})).toMatchObject({
+    expect(resolveCodeConfig(load(home), launchCallerOf({}))).toMatchObject({
       defaultModel: "sol",
       modelFamilies: { gpt: "openai" },
     });
@@ -648,7 +679,7 @@ describe("profile resolution", () => {
     const home = makeHome(
       profileConfig({ harness: "agy", defaultModel: "native-model-high", ...extra }),
     );
-    const resolve = () => resolveCodeConfig(load(home), {});
+    const resolve = () => resolveCodeConfig(load(home), launchCallerOf({}));
     if (accepted) expect(resolve().defaultModel).toBe("native-model-high");
     else expect(resolve).toThrow(Error);
   });
@@ -705,7 +736,7 @@ describe("profile resolution", () => {
         Object.freeze(stored?.env);
         Object.freeze(stored);
         const before = JSON.stringify(config);
-        const code = resolveCodeConfig(config, caller);
+        const code = resolveCodeConfig(config, launchCallerOf(caller));
         const resolved = typeof configDir === "string" ? join(home, directory) : configDir;
         expect(code.configDir).toBe(resolved);
         expect(code.childEnv[variable]).toBe(
@@ -768,7 +799,7 @@ describe("profile resolution", () => {
     });
     const config = load(home);
     const before = JSON.stringify(config);
-    const code = resolveCodeConfig(config, env, { explicit: "selected" });
+    const code = resolveCodeConfig(config, launchCallerOf(env), { explicit: "selected" });
     expect(code.childEnv).toEqual({
       KEEP: "profile",
       HOME: home,
@@ -787,8 +818,26 @@ describe("profile resolution", () => {
     ["sets it in env", { env: { ALIGNFIRST_DELEGATED_AGENT: "0" } }],
   ])("marks the coding agent as delegated when the profile %s", (_name, settings) => {
     const home = makeHome(profileConfig({ harness: "codex", ...settings }));
-    const code = resolveCodeConfig(load(home), {});
+    const code = resolveCodeConfig(load(home), launchCallerOf({}));
     expect(code.childEnv.ALIGNFIRST_DELEGATED_AGENT).toBe("1");
+  });
+});
+
+// The session would work on the state of another AlignFirst home.
+describe("ALIGNFIRST_HOME of the child environment", () => {
+  it.each([
+    { origin: "the variable", fromVariable: true, profile: { unset: ["ALIGNFIRST_HOME"] } },
+    { origin: "the variable", fromVariable: true, profile: { env: { ALIGNFIRST_HOME: "/other" } } },
+    { origin: "the default", fromVariable: false, profile: { env: { ALIGNFIRST_HOME: "/other" } } },
+    { origin: "the default", fromVariable: false, profile: {} },
+  ])("follows a launcher on $origin over the profile $profile", ({ fromVariable, profile }) => {
+    const home = makeHome(profileConfig({ harness: "claude", ...profile }));
+    const caller = {
+      env: { ALIGNFIRST_HOME: "/inherited" },
+      alignfirstHome: { path: "/launcher", fromVariable },
+    };
+    const { childEnv } = resolveCodeConfig(load(home), caller, { explicit: "test" });
+    expect(childEnv.ALIGNFIRST_HOME).toBe(fromVariable ? "/launcher" : undefined);
   });
 });
 
@@ -812,7 +861,7 @@ describe("role variables of the child environment", () => {
     "gives an assistant its identity, the dispatcher role only when started with it (%s)",
     (dispatcher, expected) => {
       const home = makeHome(profileConfig({ harness: "claude", env: ROLE_VARIABLES }));
-      const code = resolveCodeConfig(load(home), ROLE_VARIABLES, {
+      const code = resolveCodeConfig(load(home), launchCallerOf(ROLE_VARIABLES), {
         explicit: "test",
         assistant: { id: "1a2b3c4d", dispatcher },
       });
@@ -827,7 +876,10 @@ describe("role variables of the child environment", () => {
     "gives an agent the ID of its launch alone (%s), whatever the caller and the profile set",
     (agentId, expected) => {
       const home = makeHome(profileConfig({ harness: "claude", env: ROLE_VARIABLES }));
-      const code = resolveCodeConfig(load(home), ROLE_VARIABLES, { explicit: "test", agentId });
+      const code = resolveCodeConfig(load(home), launchCallerOf(ROLE_VARIABLES), {
+        explicit: "test",
+        agentId,
+      });
       expect(roleVariables(code.childEnv)).toEqual(expected);
     },
   );
@@ -847,14 +899,16 @@ describe("assistant profile", () => {
       },
     });
     const env = { CLAUDECODE: "1" };
-    expect(resolveCodeConfig(load(home), env, { assistant: ASSISTANT }).profile).toBe("own");
-    expect(resolveCodeConfig(load(home), env).profile).toBe("worker");
+    expect(
+      resolveCodeConfig(load(home), launchCallerOf(env), { assistant: ASSISTANT }).profile,
+    ).toBe("own");
+    expect(resolveCodeConfig(load(home), launchCallerOf(env)).profile).toBe("worker");
   });
 
   it("accepts a named Grok Build profile for an assistant", () => {
     const home = makeHome(profileConfig({ harness: "grok", defaultEffort: "none" }));
     expect(
-      resolveCodeConfig(load(home), {}, { explicit: "test", assistant: ASSISTANT }),
+      resolveCodeConfig(load(home), launchCallerOf({}), { explicit: "test", assistant: ASSISTANT }),
     ).toMatchObject({
       profile: "test",
       harness: "grok",
@@ -865,9 +919,11 @@ describe("assistant profile", () => {
 
   it("refuses a codex profile", () => {
     const home = makeHome(profileConfig({ harness: "codex" }));
-    expect(resolveCodeConfig(load(home), {}, { explicit: "test" }).harness).toBe("codex");
+    expect(resolveCodeConfig(load(home), launchCallerOf({}), { explicit: "test" }).harness).toBe(
+      "codex",
+    );
     expect(() =>
-      resolveCodeConfig(load(home), {}, { explicit: "test", assistant: ASSISTANT }),
+      resolveCodeConfig(load(home), launchCallerOf({}), { explicit: "test", assistant: ASSISTANT }),
     ).toThrow();
   });
 });
@@ -879,7 +935,7 @@ describe("Grok Build quota configuration", () => {
   ])("uses the intended native store with quota %j", (quota, quotaStore) => {
     const home = makeHome(profileConfig({ harness: "grok", configDir: "~/coding-store", quota }));
     const caller = { GROK_HOME: join(home, "caller-store") };
-    const code = resolveCodeConfig(load(home), caller, { explicit: "test" });
+    const code = resolveCodeConfig(load(home), launchCallerOf(caller), { explicit: "test" });
 
     expect(code.childEnv.GROK_HOME).toBe(join(home, "coding-store"));
     expect(resolveQuotaConfig(code, caller)).toMatchObject({

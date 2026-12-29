@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
+import { type AlignfirstHome, alignfirstHomeLabel } from "../alignfirst-home.js";
 import { CliError } from "../cli-error.js";
 import { inspectCliPins } from "../cli-pin.js";
 import type { Profile } from "../code/code-settings.js";
@@ -39,6 +40,7 @@ import {
   inspectInstructions,
 } from "./instruction-status.js";
 
+const FORMER_CONFIG_FILE = "aligndev.config.json";
 const LOCKFILES = [
   ["package-lock.json", "npm"],
   ["pnpm-lock.yaml", "pnpm"],
@@ -69,7 +71,7 @@ function writeMachineState(ctx: CommandContext): void {
   writeItem(ctx, "Global skills", () => inspectSkillsState(ctx));
   writeItem(ctx, "Assistant", () => inspectAssistant(ctx));
   writeItem(ctx, "Companion registry", () => [
-    `${registryFileState(ctx.home)} (${registryPath(ctx.home)})`,
+    `${registryFileState(ctx.alignfirstHome)} (${registryPath(ctx.alignfirstHome)})`,
   ]);
   writeItem(ctx, "Legacy", () => inspectLegacy(ctx, readableRoot(ctx)));
 }
@@ -155,7 +157,7 @@ function inspectWorkFiles(ctx: CommandContext, root: string): string[] {
     if (!(error instanceof CliError)) throw error;
     return [`error: project-tracked (${plans.path})`];
   }
-  const mode = resolvePlansMode(ctx.cwd, plans, ctx.form, ctx.home);
+  const mode = resolvePlansMode(ctx.cwd, plans, ctx.form, ctx);
   if (mode.kind === "shared") return [`shared with the clone ${mode.repoToplevel}`];
   if (plans.in === "companion") return [`local, in the companion (${plans.path})`];
   return [`local (${plans.path}), ${ignoreState(root, ".plans")}`];
@@ -240,10 +242,6 @@ function detectLegacySignals(ctx: CommandContext, root: string | undefined): Leg
     names
       .filter((name) => root !== undefined && existsSync(join(root, name)))
       .map((name): LegacySignal => ({ signal: name, topic }));
-  const inHome = (names: string[], topic: string) =>
-    names
-      .filter((name) => existsSync(join(ctx.home, name)))
-      .map((name): LegacySignal => ({ signal: `~/${name}`, topic }));
   return [
     ...inRoot([".alignfirst.json", "workspace.mjs", "dev-server.mjs"], "upgrade-workspaces"),
     ...inRoot(["_docs/alignfirst", "_docs/vibe-flow", "_docs/ai-workflow"], "upgrade-v1"),
@@ -256,8 +254,11 @@ function detectLegacySignals(ctx: CommandContext, root: string | undefined): Leg
         signal: `full-content alignfirst skill in ${skillRoot}`,
         topic: "upgrade-v3",
       })),
-    ...inHome([".config/alignfirst", ".alignfirst/aligndev.config.json"], "upgrade"),
-    ...(registryHasPaths(ctx.home)
+    ...(existsSync(join(ctx.home, ".config/alignfirst"))
+      ? [{ signal: "~/.config/alignfirst", topic: "upgrade" }]
+      : []),
+    ...formerConfigSignals(ctx),
+    ...(registryHasPaths(ctx.alignfirstHome)
       ? [{ signal: "companion registry with paths", topic: "upgrade" }]
       : []),
     ...guideNameSignals(ctx),
@@ -267,6 +268,12 @@ function detectLegacySignals(ctx: CommandContext, root: string | undefined): Leg
       (signal): LegacySignal => ({ signal: describeLegacyName(signal), topic: UPGRADE_TOPIC }),
     ),
   ];
+}
+
+function formerConfigSignals({ alignfirstHome }: CommandContext): LegacySignal[] {
+  if (!existsSync(join(alignfirstHome.path, FORMER_CONFIG_FILE))) return [];
+  const signal = `${alignfirstHomeLabel(alignfirstHome)}/${FORMER_CONFIG_FILE}`;
+  return [{ signal, topic: "upgrade" }];
 }
 
 function usesPlansShare(root: string): boolean {
@@ -294,8 +301,8 @@ function usesPlansShare(root: string): boolean {
 }
 
 /** Read directly: the layout only warns about `paths`. */
-function registryHasPaths(home: string): boolean {
-  const path = registryPath(home);
+function registryHasPaths(alignfirstHome: AlignfirstHome): boolean {
+  const path = registryPath(alignfirstHome);
   if (!existsSync(path)) return false;
   let value: unknown;
   try {

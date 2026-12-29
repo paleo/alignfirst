@@ -4,6 +4,7 @@ import { constants } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import { CliError } from "../cli-error.js";
 import {
   type LimitProbe,
@@ -167,16 +168,20 @@ function observeEnd(
         exitCode: code ?? (signal === null ? 1 : 128 + constants.signals[signal]),
         stdout,
         stderr,
-        session: sessionFile === undefined ? undefined : readChildSession(ctx.home, sessionFile),
+        session:
+          sessionFile === undefined ? undefined : readChildSession(ctx.alignfirstHome, sessionFile),
       });
     });
   });
 }
 
 /** The record of a child from the path it printed, sealed when its process is gone. */
-export function readChildSession(home: string, sessionFile: string): ReconciledSession | undefined {
+export function readChildSession(
+  alignfirstHome: AlignfirstHome,
+  sessionFile: string,
+): ReconciledSession | undefined {
   try {
-    return reconcileSessionFile(currentSessionPath(sessionFile), readMachineId(home));
+    return reconcileSessionFile(currentSessionPath(sessionFile), readMachineId(alignfirstHome));
   } catch {
     // Removed or edited by hand.
     return;
@@ -246,7 +251,9 @@ async function readTurnTarget(ctx: CommandContext, args: string[]): Promise<Stor
     strict: true,
   });
   const { session: rowId, ...options } = values;
-  const session = await withStoreDatabase(ctx.home, (database) => requireSession(database, rowId));
+  const session = await withStoreDatabase(ctx.alignfirstHome, (database) =>
+    requireSession(database, rowId),
+  );
   return { session, options };
 }
 
@@ -261,7 +268,7 @@ async function readInput(ctx: CommandContext): Promise<string> {
 /** `dispatcher __assistant`: the run is described by its row. */
 export async function runAssistantChild(ctx: CommandContext, args: string[]): Promise<number> {
   const { values } = parseArgs({ args, options: { run: { type: "string" } }, strict: true });
-  const { run, session } = await withStoreDatabase(ctx.home, (database) => {
+  const { run, session } = await withStoreDatabase(ctx.alignfirstHome, (database) => {
     const found = readRun(database, Number(values.run));
     if (found === undefined)
       throw new CliError(`Error: the assistant store holds no run ${values.run}.`);

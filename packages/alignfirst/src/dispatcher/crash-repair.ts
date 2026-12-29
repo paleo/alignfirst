@@ -54,16 +54,16 @@ export async function repairCrash(
   return session;
 }
 
-function readRunSession({ home }: CommandContext, { sessionFile }: RunRow) {
-  return sessionFile === undefined ? undefined : readChildSession(home, sessionFile);
+function readRunSession({ alignfirstHome }: CommandContext, { sessionFile }: RunRow) {
+  return sessionFile === undefined ? undefined : readChildSession(alignfirstHome, sessionFile);
 }
 
 // The store does not hold the session file of a turn, nor the one of a run that had not printed it
 // yet: the session records of the start place do.
 function listSurvivors(crashed: CrashedDispatcher, runs: RunRow[]): SessionRecord[] {
   const { ctx, startPath, dispatcherId, owner } = crashed;
-  const machineId = readMachineId(ctx.home);
-  const { path } = resolveProjectLayout(startPath, ctx.home).locations._sessions;
+  const machineId = readMachineId(ctx.alignfirstHome);
+  const { path } = resolveProjectLayout(startPath, ctx).locations._sessions;
   const recorded = listSessionRecords(path, machineId)
     .filter(({ frontmatter }) => frontmatter.role === "assistant")
     .filter(

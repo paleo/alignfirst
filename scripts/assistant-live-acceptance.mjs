@@ -20,7 +20,6 @@ import { parseArgs } from "node:util";
 
 const repository = dirname(dirname(fileURLToPath(import.meta.url)));
 const cliEntry = join(repository, "packages/alignfirst/bin/alignfirst.mjs");
-const stateDirectory = join(homedir(), ".alignfirst");
 const SCENARIOS = {
   watch: runWatchScenario,
   question: runQuestionScenario,
@@ -72,6 +71,8 @@ Before any work on a request, ask the user which release train it belongs to. Na
 const options = parseOptions();
 const root = mkdtempSync(join(tmpdir(), "assistant-acceptance-"));
 const evidence = mkdtempSync(join(tmpdir(), "assistant-evidence-"));
+// The AlignFirst home of every child: the build under test never touches the one of the account.
+const stateDirectory = createStateDirectory();
 // Every assistant run of the scenario, for the cleanup.
 const runs = [];
 
@@ -113,6 +114,14 @@ function parseOptions() {
     longWait,
     longWaitMs: parseDuration(longWait),
   };
+}
+
+// `--profile` names a profile of the account's settings.
+function createStateDirectory() {
+  const directory = mkdtempSync(join(tmpdir(), "assistant-home-"));
+  const settings = join(homedir(), ".alignfirst", "settings.json");
+  if (existsSync(settings)) copyFileSync(settings, join(directory, "settings.json"));
+  return directory;
 }
 
 function parseDuration(text) {
@@ -195,6 +204,7 @@ function childEnvironment(bin) {
     ),
   );
   env.PATH = `${bin}:${process.env.PATH}`;
+  env.ALIGNFIRST_HOME = stateDirectory;
   return env;
 }
 
@@ -581,13 +591,11 @@ function log(line) {
   console.log(`[${new Date().toISOString().slice(11, 19)}] ${line}`);
 }
 
-// Keeps the session files, then removes the projects and what the assistants left under the state
-// directory.
+// Keeps the session files, then removes the projects and the AlignFirst home of the run.
 function cleanUp() {
   for (const project of new Set(runs.map((run) => run.project))) keepSessionFiles(project);
-  const owners = new Set(runs.map(assistantOwner));
-  for (const owner of owners) if (owner !== undefined) removeOwnerState(owner);
   rmSync(root, { recursive: true, force: true });
+  rmSync(stateDirectory, { recursive: true, force: true });
 }
 
 function keepSessionFiles(project) {
@@ -595,12 +603,4 @@ function keepSessionFiles(project) {
   mkdirSync(sessions, { recursive: true });
   for (const record of readSessionRecords(project))
     copyFileSync(record.path, join(sessions, basename(record.path)));
-}
-
-function removeOwnerState(owner) {
-  rmSync(watchDirectory(owner), { recursive: true, force: true });
-  for (const record of readActivity()) {
-    if (record.owner === owner || `assistant:${record.assistantId}` === owner)
-      rmSync(record.path, { force: true });
-  }
 }

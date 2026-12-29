@@ -10,6 +10,7 @@ import { buildAgentEnv } from "../../src/code/run-agent.js";
 import { resolveCodeConfig, resolveQuotaConfig } from "../../src/code/code-config.js";
 import type { CodingProfile } from "../../src/code/code-settings.js";
 import type { AssistantSettings } from "../../src/settings.js";
+import { launchCallerOf } from "../helpers.js";
 
 // The caller is a Codex session: the tests name the profile they exercise.
 const SELECTED = { explicit: "test" };
@@ -139,23 +140,26 @@ describe("external native environment boundary", () => {
 
   it("cleans the profile baseline, then applies its env and explicit PATH configuration", () => {
     const agent = "claude";
-    const code = resolveCodeConfig(config({ harness: agent }), caller, SELECTED);
+    const code = resolveCodeConfig(config({ harness: agent }), launchCallerOf(caller), SELECTED);
     expect(code.childEnv.PATH).toBe(bin);
     const launched = resolveCodeConfig(
       config({ harness: agent, env: { INIT_CWD: "profile", npm_config_cache: "profile" } }),
-      { INIT_CWD: root, npm_config_cache: root },
+      launchCallerOf({ INIT_CWD: root, npm_config_cache: root }),
       SELECTED,
     );
     expect(launched.childEnv).toMatchObject({ INIT_CWD: "profile", npm_config_cache: "profile" });
     const deliberate = resolveCodeConfig(
       config({ harness: agent, env: { PATH: shim } }),
-      caller,
+      launchCallerOf(caller),
       SELECTED,
     );
     expect(deliberate.childEnv.PATH).toBe(shim);
     expect(
-      resolveCodeConfig(config({ harness: agent, unset: ["PATH"] }), caller, SELECTED).childEnv
-        .PATH,
+      resolveCodeConfig(
+        config({ harness: agent, unset: ["PATH"] }),
+        launchCallerOf(caller),
+        SELECTED,
+      ).childEnv.PATH,
     ).toBeUndefined();
   });
 
@@ -172,7 +176,7 @@ describe("external native environment boundary", () => {
             ...(mode === "unset" ? { unset: ["PATH"] } : {}),
           },
         }),
-        caller,
+        launchCallerOf(caller),
         SELECTED,
       );
       const quota = resolveQuotaConfig(code, caller);
@@ -209,7 +213,7 @@ if (process.argv[2] === "debug") {
 console.log(JSON.stringify({subtype: "success", result: "Current session: 25% used"}));
 `,
     );
-    const code = resolveCodeConfig(config({ harness: "codex" }), caller, SELECTED);
+    const code = resolveCodeConfig(config({ harness: "codex" }), launchCallerOf(caller), SELECTED);
     await expect(
       createExecutableModelResolver()("codex", "gpt-{latest}-sol", {
         cwd: root,
@@ -219,7 +223,7 @@ console.log(JSON.stringify({subtype: "success", result: "Current session: 25% us
     const reader = createQuotaReader(undefined, 2000);
     for (const source of ["claude", "codex"] as const) {
       const quota = resolveQuotaConfig(
-        resolveCodeConfig(config({ harness: source }), caller, SELECTED),
+        resolveCodeConfig(config({ harness: source }), launchCallerOf(caller), SELECTED),
         caller,
       );
       if (quota.source === "none") throw new Error("unexpected disabled quota");

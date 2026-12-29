@@ -45,7 +45,7 @@ export async function runUninstall(ctx: CommandContext, args: string[]): Promise
 function removeAll(ctx: CommandContext, store: Store): SkillsReport | undefined {
   // First: an invalid settings file fails before any removal.
   updateSettingsFile(
-    ctx.home,
+    ctx.alignfirstHome,
     (settings) => Object.hasOwn(settings, "preferInstalled") && delete settings.preferInstalled,
   );
   const skills =

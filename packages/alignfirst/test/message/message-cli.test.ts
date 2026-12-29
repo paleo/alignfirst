@@ -15,7 +15,7 @@ import { dispatcherLockPath } from "../../src/dispatcher/start-place.js";
 import { acquirePidLock } from "../../src/pid-lock.js";
 import { storePath, withStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
-import { makeTempDir, runMain, writeSettings } from "../helpers.js";
+import { alignfirstHomeOf, makeTempDir, runMain, writeSettings } from "../helpers.js";
 import { makeRepository, useProjectFixtures } from "../project/fixtures.js";
 
 const START = Date.parse("2026-12-01T10:00:00Z");
@@ -59,7 +59,7 @@ afterEach(() => {
 });
 
 function useStore<T>(action: (database: SqliteDatabase) => T): Promise<T> {
-  return withStoreDatabase(home, action);
+  return withStoreDatabase(alignfirstHomeOf(home), action);
 }
 
 function run(env: NodeJS.ProcessEnv, ...args: string[]) {
@@ -97,7 +97,7 @@ async function listAll() {
 
 function startRun(input: Partial<ActivityInput>): void {
   activities.push(
-    openActivity(home, {
+    openActivity(alignfirstHomeOf(home), {
       kind: "assistant",
       owner: null,
       assistantId: null,
@@ -194,7 +194,7 @@ describe("message send", () => {
       });
       await send(ALICE, "--dispatcher", ".");
       expect(await nextAttempt()).toBe(planned.getTime());
-      const lock = acquirePidLock(dispatcherLockPath(home, dispatcherId));
+      const lock = acquirePidLock(dispatcherLockPath(alignfirstHomeOf(home), dispatcherId));
       if (lock.kind !== "acquired") throw new Error("the lock is busy");
       try {
         await send(ALICE, "--dispatcher", ".");
@@ -427,11 +427,11 @@ describe("message check", () => {
   it("prints no message when the store cannot be written", async () => {
     await send(ALICE, "--to", BOB_ADDRESS);
     const directory = join(home, ".alignfirst");
-    chmodSync(storePath(home), 0o444);
+    chmodSync(storePath(alignfirstHomeOf(home)), 0o444);
     chmodSync(directory, 0o555);
     const { code, stdout, stderr } = await run(BOB, "check").finally(() => {
       chmodSync(directory, 0o755);
-      chmodSync(storePath(home), 0o644);
+      chmodSync(storePath(alignfirstHomeOf(home)), 0o644);
     });
     expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
     expect(stderr).toContain("sandbox");

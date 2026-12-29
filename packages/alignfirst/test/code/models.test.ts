@@ -20,6 +20,7 @@ import {
 } from "../../src/code/models.js";
 import { storePath } from "../../src/store/database.js";
 import { createMemory, type Memory } from "../../src/store/memory.js";
+import { alignfirstHomeOf } from "../helpers.js";
 
 const CONTEXT = { cwd: "/project", env: { PATH: "/bin" } };
 const CODEX_PATTERN = "gpt-{latest}-sol";
@@ -238,7 +239,7 @@ describe("remembered model lists", () => {
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "alignfirst-model-lists-"));
-    memory = createMemory(home);
+    memory = createMemory(alignfirstHomeOf(home));
   });
 
   afterEach(() => {
@@ -340,7 +341,7 @@ describe("remembered model lists", () => {
   it("runs the catalog at each resolution and no version command without a memory", async () => {
     const file = join(home, "file");
     writeFileSync(file, "");
-    const unavailable = createMemory(file);
+    const unavailable = createMemory(alignfirstHomeOf(file));
     const readVersion = vi.fn(async () => VERSION);
     const runner = vi.fn(async () => codexCatalog(["gpt-1-sol"]));
     for (let i = 0; i < 2; ++i) {
@@ -433,7 +434,7 @@ printf '%s' '${GROK_MODELS}'
   }
 
   async function setAllUpdatedAt(updatedAt: string): Promise<void> {
-    const database = new DatabaseSync(storePath(home));
+    const database = new DatabaseSync(storePath(alignfirstHomeOf(home)));
     database.prepare("UPDATE store SET updated_at = ?").run(updatedAt);
     database.close();
   }

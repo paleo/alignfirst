@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import { CliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { withStoreDatabase } from "../store/database.js";
@@ -24,9 +25,9 @@ export interface LogRequest {
 export type LoggedSession = Pick<SessionRow, "id" | "dispatcherId">;
 
 export async function showLog(ctx: CommandContext, { session, lines }: LogRequest): Promise<void> {
-  const { id, path } = await withStoreDatabase(ctx.home, (database) => {
+  const { id, path } = await withStoreDatabase(ctx.alignfirstHome, (database) => {
     const found = requireLoggedSession(ctx, database, session);
-    return { id: found.id, path: findSessionLog(ctx.home, found) };
+    return { id: found.id, path: findSessionLog(ctx.alignfirstHome, found) };
   });
   if (path === undefined) throw new CliError(`Error: the dispatcher session ${id} has no log.`);
   const all = readFileSync(path, "utf8").trimEnd().split("\n");
@@ -51,13 +52,19 @@ function requireLoggedSession(
 }
 
 /** The log of a session. Undefined without a file, as for a session of an earlier release. */
-export function findSessionLog(home: string, session: LoggedSession): string | undefined {
-  const path = sessionLogPath(home, session);
+export function findSessionLog(
+  alignfirstHome: AlignfirstHome,
+  session: LoggedSession,
+): string | undefined {
+  const path = sessionLogPath(alignfirstHome, session);
   return existsSync(path) ? path : undefined;
 }
 
-export function sessionLogPath(home: string, { id, dispatcherId }: LoggedSession): string {
-  return join(home, ".alignfirst", "dispatcher-logs", dispatcherId, `${id}.log`);
+export function sessionLogPath(
+  alignfirstHome: AlignfirstHome,
+  { id, dispatcherId }: LoggedSession,
+): string {
+  return join(alignfirstHome.path, "dispatcher-logs", dispatcherId, `${id}.log`);
 }
 
 export function appendToLog(path: string, text: string): void {
@@ -66,10 +73,10 @@ export function appendToLog(path: string, text: string): void {
 }
 
 /** Best-effort: a log that stays must not stop a dispatcher. */
-export function removeSessionLogs(home: string, sessions: LoggedSession[]): void {
+export function removeSessionLogs(alignfirstHome: AlignfirstHome, sessions: LoggedSession[]): void {
   for (const session of sessions) {
     try {
-      rmSync(sessionLogPath(home, session), { force: true });
+      rmSync(sessionLogPath(alignfirstHome, session), { force: true });
     } catch {
       // Such as a directory that is no longer writable.
     }

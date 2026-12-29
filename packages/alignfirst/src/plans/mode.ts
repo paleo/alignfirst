@@ -1,6 +1,6 @@
 import { CliError } from "../cli-error.js";
 import { gitOutput, optionalRepositoryId } from "../git.js";
-import type { ItemLocation } from "../project-layout.js";
+import type { ItemLocation, LayoutContext } from "../project-layout.js";
 import { assertPlansGate } from "./layout.js";
 
 export type PlansMode = SharedPlans | LocalPlans;
@@ -19,9 +19,9 @@ export function resolvePlansMode(
   cwd: string,
   location: ItemLocation,
   form: string,
-  home: string,
+  ctx: LayoutContext,
 ): PlansMode {
-  const stats = assertPlansGate(cwd, location, form, home);
+  const stats = assertPlansGate(cwd, location, form, ctx);
   const plansRepository = plansRepositoryId(location.path, stats.isSymbolicLink(), form);
   if (plansRepository === undefined || plansRepository === optionalRepositoryId(cwd))
     return { kind: "local" };

@@ -20,7 +20,7 @@ import { openStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
 import type { DiscussionReading } from "../../src/watch/events.js";
 import { readDiscussionSource, readMessageSource } from "../../src/watch/sources/inbox.js";
-import { makeTempDir } from "../helpers.js";
+import { alignfirstHomeOf, makeTempDir } from "../helpers.js";
 
 const START = Date.parse("2026-12-01T10:00:00Z");
 const MINUTE = 60_000;
@@ -35,7 +35,7 @@ let releaseLock: (() => void) | undefined;
 
 beforeEach(async () => {
   home = makeTempDir("alignfirst-watch-inbox-");
-  database = await openStoreDatabase(home);
+  database = await openStoreDatabase(alignfirstHomeOf(home));
   now = START;
   vi.spyOn(Date, "now").mockImplementation(() => now);
 });
@@ -79,7 +79,12 @@ function replyTo(id: number): MessageLink {
 describe("a message source", () => {
   /** The types of the event that ends the plain watch, then the one with `--answer`. */
   async function endsOf(id: number): Promise<(string | undefined)[]> {
-    const context = { env: {}, home, owner: ALICE, form: "alignfirst" };
+    const context = {
+      env: {},
+      alignfirstHome: alignfirstHomeOf(home),
+      owner: ALICE,
+      form: "alignfirst",
+    };
     const readings = await Promise.all(
       [false, true].map((answer) => readMessageSource({ kind: "message", id, answer }, context)),
     );
@@ -116,7 +121,12 @@ describe("a message source", () => {
     const answer = send(BOB, ALICE, { link: replyTo(id) });
     now += HOUR;
     expect(await endsOf(id)).toEqual(["answered", "answered"]);
-    const context = { env: {}, home, owner: ALICE, form: "alignfirst" };
+    const context = {
+      env: {},
+      alignfirstHome: alignfirstHomeOf(home),
+      owner: ALICE,
+      form: "alignfirst",
+    };
     const { end } = await readMessageSource({ kind: "message", id, answer: true }, context);
     expect(end?.summary).toContain(`message ${answer.id} `);
   });
@@ -131,7 +141,7 @@ describe("a message source", () => {
     });
 
     function startSupervisor(): void {
-      const lock = acquirePidLock(dispatcherLockPath(home, dispatcherId));
+      const lock = acquirePidLock(dispatcherLockPath(alignfirstHomeOf(home), dispatcherId));
       if (lock.kind !== "acquired") throw new Error("the lock is busy");
       releaseLock = () => lock.release();
     }
@@ -167,7 +177,7 @@ describe("a discussion source", () => {
   });
 
   function read(owner: string, reads = false): Promise<DiscussionReading> {
-    const context = { env: {}, home, owner, form: "alignfirst" };
+    const context = { env: {}, alignfirstHome: alignfirstHomeOf(home), owner, form: "alignfirst" };
     return readDiscussionSource({ kind: "discussion", id, reads }, context);
   }
 

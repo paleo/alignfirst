@@ -59,7 +59,7 @@ async function update(ctx: CommandContext, skipSignatureCheck: boolean): Promise
   if (!CLI_VERSION_PATTERN.test(latest))
     throw new CliError(`Error: the registry returned an invalid latest version: ${latest}`);
   const installed: RuntimeRecord = { kind: runtime.kind, path: realpathSync(runtime.path) };
-  const machinePin = peekReleaseSettings(ctx.home).cliVersion;
+  const machinePin = peekReleaseSettings(ctx.alignfirstHome).cliVersion;
   const { previous, pruned } = await withStoreLock(store, () => {
     const { record, defaultVersion: previous } = requireInstall(store, ctx.runnerForm);
     addReleaseUnderLock(store, latest, runtime, ctx.env, { skipSignatureCheck });

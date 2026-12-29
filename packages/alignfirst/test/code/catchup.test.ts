@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.js";
 import { readMachineId } from "../../src/code/machine-id.js";
 import { listSessionRecords } from "../../src/code/session-file.js";
-import { makeSink, type Sink, writeConfig } from "../helpers.js";
+import { alignfirstHomeOf, makeSink, type Sink, writeConfig } from "../helpers.js";
 import { type FakeAgent, installFakeAgent } from "./stand-ins.js";
 
 let dir: string;
@@ -53,9 +53,9 @@ describe("catchup launch", () => {
     expect(prompt.split("The recorded spec of ticket 29.")).toHaveLength(2);
     expect(prompt).toContain("alignfirst guide aad");
     expect(prompt.endsWith(message)).toBe(true);
-    expect(listSessionRecords(plans, readMachineId(home))[0].frontmatter.command).toContain(
-      '--message-file "message.md"',
-    );
+    expect(
+      listSessionRecords(plans, readMachineId(alignfirstHomeOf(home)))[0].frontmatter.command,
+    ).toContain('--message-file "message.md"');
   });
 
   it.each([
@@ -65,7 +65,7 @@ describe("catchup launch", () => {
   ])("rejects %j before creating a session", async (...args) => {
     writeFileSync(join(dir, "message.md"), "two");
     expect(await run(["new", ...args])).toBe(1);
-    expect(listSessionRecords(plans, readMachineId(home))).toEqual([]);
+    expect(listSessionRecords(plans, readMachineId(alignfirstHomeOf(home)))).toEqual([]);
   });
 
   it("aborts before launching or creating a session when the ticket cannot be read", async () => {
@@ -73,7 +73,7 @@ describe("catchup launch", () => {
     writeFileSync(join(plans, "29"), "not a ticket directory");
     expect(await run(["new", "--catchup", "--ticket", "29"], stderr)).toBe(1);
     expect(stderr.text()).toContain("ENOTDIR");
-    expect(listSessionRecords(plans, readMachineId(home))).toEqual([]);
+    expect(listSessionRecords(plans, readMachineId(alignfirstHomeOf(home)))).toEqual([]);
   });
 });
 

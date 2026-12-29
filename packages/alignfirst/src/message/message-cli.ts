@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 
+import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { resolveCallerIdentity } from "../caller-identity.js";
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
@@ -35,7 +36,7 @@ const SESSION_OPTIONS: readonly TargetOption["kind"][] = ["dispatcher", "ticket"
 
 export async function runMessage(ctx: CommandContext, args: string[]): Promise<number> {
   const [command, ...rest] = args;
-  const usage = messageUsage(ctx.form);
+  const usage = messageUsage(ctx);
   try {
     switch (command) {
       case "send":
@@ -60,7 +61,7 @@ export async function runMessage(ctx: CommandContext, args: string[]): Promise<n
   }
 }
 
-function messageUsage(form: string): string {
+function messageUsage({ form, alignfirstHome }: CommandContext): string {
   const idle = DISCUSSION_IDLE_MS / 60_000;
   return `Usage:
   ${form} message send (--dispatcher <path> | --ticket <id> | --agent <session-file>
@@ -71,8 +72,8 @@ function messageUsage(form: string): string {
   ${form} message cancel <id>
   ${form} message close <discussion-id>
 
-Messages between the dispatchers, the assistants and the coding agents of this OS account. A message
-waits in the inbox of its target, which reads it at its next check. It interrupts nothing.
+Messages between the dispatchers, the assistants and the coding agents of one AlignFirst home. A
+message waits in the inbox of its target, which reads it at its next check. It interrupts nothing.
 
 A session has one address:
   - assistant:<id> for a dispatcher or a non-interactive assistant;
@@ -92,7 +93,7 @@ An unread message expires after ${formatDuration(DEFAULT_EXPIRY_MS)}. --expires 
 ${formatDuration(MAX_EXPIRY_MS)}. A message to a dispatcher does not expire. It starts at once the retry and the probes
 that the waits of the dispatcher plan.
 
-The sessions check their messages when \`awareness\` is true in ~/.alignfirst/settings.json. A
+The sessions check their messages when \`awareness\` is true in ${alignfirstHomeLabel(alignfirstHome)}/settings.json. A
 non-interactive assistant and the coding agents it launches check them whatever the setting.
 While the setting is off, send accepts only them, a dispatcher, --reply-to and --discussion.
 
@@ -222,7 +223,7 @@ async function listCommand(ctx: CommandContext, args: string[], usage: string): 
     return 0;
   }
   const address = resolveCallerIdentity(ctx.env)?.key;
-  const rows = await withStoreDatabase(ctx.home, (database) => {
+  const rows = await withStoreDatabase(ctx.alignfirstHome, (database) => {
     if (values.all) return listMessages(database);
     return address === undefined ? [] : listMessagesOf(database, address);
   });
@@ -275,7 +276,7 @@ async function cancelCommand(ctx: CommandContext, args: string[], usage: string)
   const id = parseIdArgument(ctx, args, usage, "a message");
   if (id === undefined) return 0;
   const sender = resolveCallerIdentity(ctx.env)?.key;
-  await withStoreDatabase(ctx.home, (database) => {
+  await withStoreDatabase(ctx.alignfirstHome, (database) => {
     const now = new Date(Date.now());
     if (!cancelMessage(database, id, sender, now)) {
       throw uncancelled(readMessage(database, id), id, sender, now);
@@ -328,7 +329,7 @@ async function closeCommand(ctx: CommandContext, args: string[], usage: string):
   const id = parseIdArgument(ctx, args, usage, "a discussion");
   if (id === undefined) return 0;
   const side = requireAddress(ctx);
-  await withStoreDatabase(ctx.home, (database) => {
+  await withStoreDatabase(ctx.alignfirstHome, (database) => {
     const discussion = requireDiscussion(database, id);
     if (otherSide(discussion, side) === undefined) throw notASide(id);
     const now = new Date(Date.now());
@@ -343,9 +344,9 @@ async function closeCommand(ctx: CommandContext, args: string[], usage: string):
 
 // `watch add --name` gives any name.
 function removeDiscussionWatches(ctx: CommandContext, owner: string, discussionId: number): void {
-  for (const { name, source } of listWatches(ctx.home, owner)) {
+  for (const { name, source } of listWatches(ctx.alignfirstHome, owner)) {
     if (source.kind === "discussion" && source.id === discussionId) {
-      removeWatch(ctx.home, owner, name);
+      removeWatch(ctx.alignfirstHome, owner, name);
     }
   }
 }

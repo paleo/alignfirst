@@ -5,6 +5,7 @@ requireBuiltArtifacts(sharedCliArtifacts);
 
 export default defineConfig({
   test: {
+    setupFiles: ["../../scripts/test/isolate-alignfirst-home.mjs"],
     include: ["test/e2e/**/*.test.ts"],
     fileParallelism: false,
   },

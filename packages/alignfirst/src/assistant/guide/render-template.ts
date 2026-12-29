@@ -1,7 +1,7 @@
 import { isOutsideHarness, type Platform } from "../harness.js";
 import { ASSISTANT_ID_VARIABLE, DISPATCHER_VARIABLE } from "../harness-variables.js";
 import { CODING_AGENTS, type CodingAgent } from "../../code/coding-agent.js";
-import { renderCommandForm } from "../../command-form.js";
+import { type CommandFormContext, renderCommandForm } from "../../command-form.js";
 import { readTemplate } from "../../templates.js";
 
 export const SURFACES = ["slack", "discord", "app"] as const;
@@ -83,13 +83,13 @@ export function sessionFactsOf(env: NodeJS.ProcessEnv, platform: Platform): Sess
 export function renderGuideTemplate(
   name: string,
   active: ActiveBlocks,
-  form: string,
+  ctx: CommandFormContext,
   values: Readonly<Record<string, string>> = {},
 ): string {
-  return renderTemplate(readTemplate(`assistant/${name}`), name, active, form, {
-    ...guidePlaceholder(active, form),
+  return renderTemplate(readTemplate(`assistant/${name}`), name, active, ctx, {
+    ...guidePlaceholder(active, ctx.form),
     BACKGROUND_COMMAND_JSON: JSON.stringify(
-      `${form} code new --message-file '/tmp/alignfirst-request.txt' --quiet --meta 'a20bc7c1-c056-4d07-8cc2-90fe491a6df6'`,
+      `${ctx.form} code new --message-file '/tmp/alignfirst-request.txt' --quiet --meta 'a20bc7c1-c056-4d07-8cc2-90fe491a6df6'`,
     ),
     ...values,
   });
@@ -104,19 +104,20 @@ function guidePlaceholder(active: ActiveBlocks, form: string): Record<string, st
   return active.platform === "codingAgent" ? { GUIDE: `${form} assistant guide` } : {};
 }
 
-// Renders a template text: the blocks first, then every key of `values`, and `{{CMD}}` last.
+// Renders a template text: the blocks first, then every key of `values`, and the placeholders of
+// `renderCommandForm` last: a value may hold them.
 export function renderTemplate(
   text: string,
   name: string,
   active: ActiveBlocks,
-  form: string,
+  ctx: CommandFormContext,
   values: Readonly<Record<string, string>> = {},
 ): string {
   let rendered = renderBlocks(text, active, name);
   for (const [key, value] of Object.entries(values)) {
     rendered = rendered.replaceAll(`{{${key}}}`, () => value);
   }
-  return renderCommandForm(rendered, form).trimEnd();
+  return renderCommandForm(rendered, ctx).trimEnd();
 }
 
 // A block is `{{#<name>}}` … `{{/<name>}}`, each marker alone on its line, and names a fact. A

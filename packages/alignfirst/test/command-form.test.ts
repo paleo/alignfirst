@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { main } from "../src/cli.js";
 import { renderCommandForm } from "../src/command-form.js";
-import { makeSink, makeTempDir } from "./helpers.js";
+import { alignfirstHomeOf, makeSink, makeTempDir } from "./helpers.js";
 
 const devConfig = {
   schemaVersion: 1,
@@ -93,9 +93,15 @@ describe("command form", () => {
 
   it("renders every placeholder with replacement patterns taken literally", () => {
     const form = "npm run 'af$&$'\"'\"'$`$$' --";
-    expect(renderCommandForm("{{CMD}} guide; {{CMD}} ticket", form)).toBe(
-      `${form} guide; ${form} ticket`,
-    );
+    const alignfirstHome = { path: "/work/$&$`$$", fromVariable: true };
+    expect(
+      renderCommandForm("{{CMD}} guide; {{CMD}} {{ALIGNFIRST_HOME}}/a", { form, alignfirstHome }),
+    ).toBe(`${form} guide; ${form} ${alignfirstHome.path}/a`);
+  });
+
+  it("names the default AlignFirst home from `~`", () => {
+    const context = { form: "alignfirst", alignfirstHome: alignfirstHomeOf("/home/dev") };
+    expect(renderCommandForm("{{ALIGNFIRST_HOME}}/a", context)).toBe("~/.alignfirst/a");
   });
 });
 

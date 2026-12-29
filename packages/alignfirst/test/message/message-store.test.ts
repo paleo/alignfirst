@@ -19,7 +19,7 @@ import {
 } from "../../src/message/message-store.js";
 import { openStoreDatabase } from "../../src/store/database.js";
 import type { SqliteDatabase } from "../../src/store/sqlite.js";
-import { makeTempDir } from "../helpers.js";
+import { alignfirstHomeOf, makeTempDir } from "../helpers.js";
 
 const START = Date.parse("2026-12-01T10:00:00Z");
 const MINUTE = 60_000;
@@ -32,7 +32,7 @@ let database: SqliteDatabase;
 
 beforeEach(async () => {
   home = makeTempDir("alignfirst-message-store-");
-  database = await openStoreDatabase(home);
+  database = await openStoreDatabase(alignfirstHomeOf(home));
 });
 
 afterEach(() => {

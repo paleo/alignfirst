@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 
+import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { type ActiveBlocks, renderTemplate } from "../assistant/guide/render-template.js";
 import { platformOf, resolveAssistantHarness } from "../assistant/harness.js";
 import { dispatcherSessionId, resolveCallerIdentity } from "../caller-identity.js";
@@ -62,22 +63,22 @@ export async function runWatch(ctx: CommandContext, args: string[]): Promise<num
       case "next":
         return await nextCommand(ctx, rest);
       case "--guide":
-        assertNoArgument(rest, ctx.form);
+        assertNoArgument(rest, ctx);
         ctx.stdout.write(`${renderWatchGuide(ctx)}\n`);
         return 0;
       case "--help":
       case "-h":
-        ctx.stdout.write(watchUsage(ctx.form));
+        ctx.stdout.write(watchUsage(ctx));
         return 0;
       default:
-        throw new CliError(`Unknown or missing watch command.\n\n${watchUsage(ctx.form)}`);
+        throw new CliError(`Unknown or missing watch command.\n\n${watchUsage(ctx)}`);
     }
   } catch (error) {
     throw toCliError(error);
   }
 }
 
-function watchUsage(form: string): string {
+function watchUsage({ form, alignfirstHome }: CommandContext): string {
   return `Usage:
   ${form} watch add github (issue <number> | pr <number> | issues [-- <gh issue list filters>])
                     [--repo <owner/name>] [--cli <executable>]
@@ -102,7 +103,7 @@ such as a launcher that selects the account or the workspace. It takes no argume
 
 --judge reports a changed command output only when a one-shot coding agent finds that the change
 meets the condition. Each change costs one run. The judge's profile is --judge-profile, recorded
-with the watch, else watch.judge in ~/.alignfirst/settings.json, else the project's profile for a
+with the watch, else watch.judge in ${alignfirstHomeLabel(alignfirstHome)}/settings.json, else the project's profile for a
 new session. Its model is --judge-model or watch.judge.model, else the profile's smallest. Claude
 Code and Pi judge without tools; Codex, Antigravity and Grok Build keep some tools and hooks
 and can start configured MCP servers.
@@ -129,8 +130,8 @@ Read \`${form} watch --guide\` before using watches.
 `;
 }
 
-function assertNoArgument(args: string[], form: string): void {
-  if (args.length > 0) throw new CliError(`Unexpected argument: ${args[0]}\n\n${watchUsage(form)}`);
+function assertNoArgument(args: string[], ctx: CommandContext): void {
+  if (args.length > 0) throw new CliError(`Unexpected argument: ${args[0]}\n\n${watchUsage(ctx)}`);
 }
 
 function renderWatchGuide(ctx: CommandContext): string {
@@ -139,11 +140,11 @@ function renderWatchGuide(ctx: CommandContext): string {
     platform: platformOf(harness),
     harness: harness === "openclaw" ? undefined : harness,
   };
-  return renderTemplate(readTemplate(GUIDE_TEMPLATE), GUIDE_TEMPLATE, active, ctx.form);
+  return renderTemplate(readTemplate(GUIDE_TEMPLATE), GUIDE_TEMPLATE, active, ctx);
 }
 
 async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
-  const usage = watchUsage(ctx.form);
+  const usage = watchUsage(ctx);
   const { own, filters } = splitFilters(args);
   const { values, positionals } = parseCommandArgs(usage, () =>
     parseArgs({
@@ -201,7 +202,7 @@ async function addWatch(ctx: CommandContext, args: string[]): Promise<number> {
   };
   // Another call may take the name during the poll, or between the selection and the creation.
   let name = selectName(ctx, owner, source, values.name);
-  while (!createWatch(ctx.home, { ...record, name }))
+  while (!createWatch(ctx.alignfirstHome, { ...record, name }))
     name = selectName(ctx, owner, source, values.name);
   ctx.stdout.write(`Watch ${name} added for ${owner}.\n`);
   return 0;
@@ -380,12 +381,12 @@ function selectName(
       `Error: invalid watch name "${name}": use letters, digits, ".", "_" and "-". Pass --name.`,
     );
   }
-  if (!watchExists(ctx.home, owner, name)) return name;
+  if (!watchExists(ctx.alignfirstHome, owner, name)) return name;
   if (requested !== undefined || source.kind !== "command") {
     throw new CliError(`Error: the watch ${name} exists. Pass another --name.`);
   }
   let number = 2;
-  while (watchExists(ctx.home, owner, `${name}-${number}`)) ++number;
+  while (watchExists(ctx.alignfirstHome, owner, `${name}-${number}`)) ++number;
   return `${name}-${number}`;
 }
 
@@ -449,9 +450,12 @@ async function pollBaseline(
   source: WatchSource,
   owner: string,
 ): Promise<Comparison> {
-  const { env, home, form, cwd } = ctx;
+  const { env, alignfirstHome, form, cwd } = ctx;
   try {
-    return compareReading(undefined, await readSource(source, cwd, { env, home, form, owner }));
+    return compareReading(
+      undefined,
+      await readSource(source, cwd, { env, alignfirstHome, form, owner }),
+    );
   } catch (error) {
     throw new CliError(
       `Error: the first poll failed, so no watch was added: ${errorMessage(error)}`,
@@ -460,7 +464,7 @@ async function pollBaseline(
 }
 
 function listCommand(ctx: CommandContext, args: string[]): number {
-  const usage = watchUsage(ctx.form);
+  const usage = watchUsage(ctx);
   const { values } = parseCommandArgs(usage, () =>
     parseArgs({
       args,
@@ -480,8 +484,8 @@ function listCommand(ctx: CommandContext, args: string[]): number {
   if (values.all && values.owner !== undefined) {
     throw new CliError("Error: --all lists every owner: it takes no --owner.");
   }
-  const owners = values.all ? listOwners(ctx.home) : [resolveOwner(ctx, values.owner)];
-  const records = owners.flatMap((owner) => listWatches(ctx.home, owner));
+  const owners = values.all ? listOwners(ctx.alignfirstHome) : [resolveOwner(ctx, values.owner)];
+  const records = owners.flatMap((owner) => listWatches(ctx.alignfirstHome, owner));
   if (values.json) {
     const printed = records.map(({ snapshot: _snapshot, ...record }) => record);
     ctx.stdout.write(`${JSON.stringify(printed, undefined, 2)}\n`);
@@ -494,7 +498,7 @@ function listCommand(ctx: CommandContext, args: string[]): number {
 function renderOwners(ctx: CommandContext, owners: string[]): string {
   if (owners.length === 0) return "No watch.\n";
   return owners
-    .map((owner) => `${owner}:\n${renderWatches(listWatches(ctx.home, owner), "  ")}`)
+    .map((owner) => `${owner}:\n${renderWatches(listWatches(ctx.alignfirstHome, owner), "  ")}`)
     .join("");
 }
 
@@ -536,7 +540,7 @@ function describeSource(source: WatchSource): string {
 }
 
 function removeCommand(ctx: CommandContext, args: string[]): number {
-  const usage = watchUsage(ctx.form);
+  const usage = watchUsage(ctx);
   const { values, positionals } = parseCommandArgs(usage, () =>
     parseArgs({
       args,
@@ -558,19 +562,21 @@ function removeCommand(ctx: CommandContext, args: string[]): number {
   }
   const owner = resolveOwner(ctx, values.owner);
   const names = values.all
-    ? listWatches(ctx.home, owner).map((record) => record.name)
+    ? listWatches(ctx.alignfirstHome, owner).map((record) => record.name)
     : positionals;
-  const missing = names.filter((name) => !isWatchName(name) || !watchExists(ctx.home, owner, name));
+  const missing = names.filter(
+    (name) => !isWatchName(name) || !watchExists(ctx.alignfirstHome, owner, name),
+  );
   if (missing.length > 0) {
     throw new CliError(`Error: no watch ${missing.join(", ")} for ${owner}. Nothing was removed.`);
   }
-  for (const name of names) removeWatch(ctx.home, owner, name);
+  for (const name of names) removeWatch(ctx.alignfirstHome, owner, name);
   ctx.stdout.write(names.length === 0 ? "No watch.\n" : `Removed: ${names.join(", ")}.\n`);
   return 0;
 }
 
 async function nextCommand(ctx: CommandContext, args: string[]): Promise<number> {
-  const usage = watchUsage(ctx.form);
+  const usage = watchUsage(ctx);
   const { values } = parseCommandArgs(usage, () =>
     parseArgs({
       args,

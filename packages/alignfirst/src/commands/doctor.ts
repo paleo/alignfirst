@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
+import { ALIGNFIRST_HOME_VARIABLE } from "../alignfirst-home.js";
 import { inspectCliPins } from "../cli-pin.js";
 import { inspectPiJobs } from "../code/pi-jobs-check.js";
 import type { CommandContext } from "../context.js";
@@ -59,6 +60,7 @@ async function writeMachineChecks(ctx: CommandContext): Promise<void> {
   ctx.stdout.write("# Machine\n");
   await writeSection(ctx, "CLI", () => inspectCli(ctx));
   await writeSection(ctx, "CLI version", () => inspectCliPins(ctx));
+  await writeSection(ctx, "AlignFirst home", () => inspectAlignfirstHome(ctx));
   await writeSection(ctx, "Settings", () => inspectSettings(ctx));
   await writeSection(ctx, "Companion registry", () => inspectCompanionRegistry(ctx));
   await writeSection(ctx, "Docmap", () => [
@@ -100,6 +102,11 @@ function inspectCli(ctx: CommandContext): DoctorLine[] {
   ];
 }
 
+function inspectAlignfirstHome({ alignfirstHome }: CommandContext): DoctorLine[] {
+  const origin = alignfirstHome.fromVariable ? ALIGNFIRST_HOME_VARIABLE : "default";
+  return [{ level: "ok", text: `${alignfirstHome.path} (${origin})` }];
+}
+
 /** An invalid settings file blocks every command but the diagnosis ones. */
 function inspectSettings(ctx: CommandContext): DoctorLine[] {
   const problem = invalidSettingsFile(ctx);
@@ -110,12 +117,12 @@ function inspectSettings(ctx: CommandContext): DoctorLine[] {
 }
 
 function inspectCompanionRegistry(ctx: CommandContext): DoctorLine[] {
-  const path = registryPath(ctx.home);
+  const path = registryPath(ctx.alignfirstHome);
   return [
     { level: "ok", text: `${existsSync(path) ? "valid" : "absent"} (${path})` },
-    ...strayRegistryKeys(ctx.home).map(describeStrayKey),
-    ...sharedCompanionDirs(ctx.home).map(describeSharedDir),
-    ...nestedCompanionDirs(ctx.home).map(describeNestedDir),
+    ...strayRegistryKeys(ctx).map(describeStrayKey),
+    ...sharedCompanionDirs(ctx).map(describeSharedDir),
+    ...nestedCompanionDirs(ctx).map(describeNestedDir),
   ];
 }
 
@@ -149,8 +156,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 async function inspectFeedback(ctx: CommandContext): Promise<DoctorLine[]> {
-  if (!existsSync(storePath(ctx.home))) return [];
-  const pending = await withStoreDatabase(ctx.home, countPendingFeedback);
+  if (!existsSync(storePath(ctx.alignfirstHome))) return [];
+  const pending = await withStoreDatabase(ctx.alignfirstHome, countPendingFeedback);
   if (pending === 0) return [];
   return [{ level: "ok", text: `${pending} pending; list: ${ctx.form} feedback list` }];
 }
@@ -263,7 +270,7 @@ function instructionLevel({ status }: InstructionReport): DoctorLine["level"] {
 }
 
 function inspectPlans(ctx: CommandContext): DoctorLine[] {
-  const mode = resolvePlansMode(ctx.cwd, layoutOf(ctx).locations[".plans"], ctx.form, ctx.home);
+  const mode = resolvePlansMode(ctx.cwd, layoutOf(ctx).locations[".plans"], ctx.form, ctx);
   if (mode.kind === "shared" && findStoppedRebase(mode.repoToplevel) !== undefined)
     return [
       { level: "error", text: `rebase stopped on a conflict in ${mode.repoToplevel}` },

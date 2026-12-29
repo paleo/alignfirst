@@ -50,7 +50,7 @@ export function runGuide(ctx: CommandContext, args: string[]): number {
   const options = parseGuideArgs(ctx, args, usage);
   if (options === undefined) return 0;
   const guide = renderGuide(ctx, options);
-  ctx.stdout.write(`${renderCommandForm(guide, ctx.form).trimEnd()}\n`);
+  ctx.stdout.write(`${renderCommandForm(guide, ctx).trimEnd()}\n`);
   return 0;
 }
 
@@ -205,7 +205,7 @@ function renderPlansState(ctx: CommandContext): string {
   const plans = layoutOf(ctx).locations[".plans"];
   if (!plans.exists) return `\`\`\`text\n${missingPlansMessage(plans, ctx.form)}\n\`\`\``;
   try {
-    return resolvePlansMode(ctx.cwd, plans, ctx.form, ctx.home).kind === "shared"
+    return resolvePlansMode(ctx.cwd, plans, ctx.form, ctx).kind === "shared"
       ? "After every change in TICKET_DIR, run `{{CMD}} sync`."
       : "";
   } catch {

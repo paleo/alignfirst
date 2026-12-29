@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import type { AlignfirstHome } from "../alignfirst-home.js";
 import { createFileAtomically, writeFileAtomically } from "../atomic-write.js";
 import { errorMessage, isNodeError } from "../errors.js";
 import type { ProfileChoice } from "../settings.js";
@@ -112,8 +113,8 @@ export function isOwnerKey(owner: string): boolean {
 }
 
 // The records of the owner, by name.
-export function listWatches(home: string, owner: string): WatchRecord[] {
-  const directory = ownerDirectory(home, owner);
+export function listWatches(alignfirstHome: AlignfirstHome, owner: string): WatchRecord[] {
+  const directory = ownerDirectory(alignfirstHome, owner);
   return readNames(directory)
     .filter((name) => name.endsWith(RECORD_EXTENSION))
     .map((name) => readRecord(join(directory, name)))
@@ -122,28 +123,28 @@ export function listWatches(home: string, owner: string): WatchRecord[] {
 }
 
 // The owners that hold a watch. No owner directory starts with a `.`.
-export function listOwners(home: string): string[] {
-  return readNames(watchesDirectory(home))
+export function listOwners(alignfirstHome: AlignfirstHome): string[] {
+  return readNames(watchesDirectory(alignfirstHome))
     .filter((name) => !name.startsWith("."))
     .map((name) => decodeURIComponent(name))
-    .filter((owner) => listWatches(home, owner).length > 0)
+    .filter((owner) => listWatches(alignfirstHome, owner).length > 0)
     .sort();
 }
 
-export function ownerDirectory(home: string, owner: string): string {
-  return join(watchesDirectory(home), encodeOwner(owner));
+export function ownerDirectory(alignfirstHome: AlignfirstHome, owner: string): string {
+  return join(watchesDirectory(alignfirstHome), encodeOwner(owner));
 }
 
 // The lock path of the owner's `watch next`, its parent created. It lies outside the owner
 // directory, which holds only records, so the removal of the last record removes the directory.
-export function prepareOwnerLock(home: string, owner: string): string {
-  const locks = join(watchesDirectory(home), ".locks");
+export function prepareOwnerLock(alignfirstHome: AlignfirstHome, owner: string): string {
+  const locks = join(watchesDirectory(alignfirstHome), ".locks");
   mkdirSync(locks, { recursive: true, mode: DIRECTORY_MODE });
   return join(locks, encodeOwner(owner));
 }
 
-function watchesDirectory(home: string): string {
-  return join(home, ".alignfirst", "watches");
+function watchesDirectory(alignfirstHome: AlignfirstHome): string {
+  return join(alignfirstHome.path, "watches");
 }
 
 // Percent-encoded, with a leading `.` too, so that no key leaves the directory or names `.locks`.
@@ -152,25 +153,28 @@ function encodeOwner(owner: string): string {
   return encoded.startsWith(".") ? `%2E${encoded.slice(1)}` : encoded;
 }
 
-export function watchExists(home: string, owner: string, name: string): boolean {
-  return existsSync(recordPath(home, owner, name));
+export function watchExists(alignfirstHome: AlignfirstHome, owner: string, name: string): boolean {
+  return existsSync(recordPath(alignfirstHome, owner, name));
 }
 
 // Returns whether it created the record: the owner's watch that holds the name stays. A `watch
 // remove` of the owner's last record may remove the directory between its creation and the write:
 // the write then creates it again.
-export function createWatch(home: string, record: WatchRecord): boolean {
+export function createWatch(alignfirstHome: AlignfirstHome, record: WatchRecord): boolean {
   try {
-    return createRecord(home, record);
+    return createRecord(alignfirstHome, record);
   } catch (error) {
     if (!isNodeError(error) || error.code !== "ENOENT") throw error;
-    return createRecord(home, record);
+    return createRecord(alignfirstHome, record);
   }
 }
 
-function createRecord(home: string, record: WatchRecord): boolean {
-  mkdirSync(ownerDirectory(home, record.owner), { recursive: true, mode: DIRECTORY_MODE });
-  const path = recordPath(home, record.owner, record.name);
+function createRecord(alignfirstHome: AlignfirstHome, record: WatchRecord): boolean {
+  mkdirSync(ownerDirectory(alignfirstHome, record.owner), {
+    recursive: true,
+    mode: DIRECTORY_MODE,
+  });
+  const path = recordPath(alignfirstHome, record.owner, record.name);
   try {
     createFileAtomically(path, serializeRecord(record), RECORD_MODE);
     return true;
@@ -185,39 +189,39 @@ function serializeRecord(record: WatchRecord): string {
 }
 
 // Writes the record unless it was removed or replaced meanwhile. Returns whether it wrote.
-export function updateWatch(home: string, record: WatchRecord): boolean {
-  if (!isCurrent(home, record)) return false;
-  writeRecord(home, record);
+export function updateWatch(alignfirstHome: AlignfirstHome, record: WatchRecord): boolean {
+  if (!isCurrent(alignfirstHome, record)) return false;
+  writeRecord(alignfirstHome, record);
   return true;
 }
 
 /** Removes an ended watch, unless it was removed or replaced meanwhile. */
-export function removeEndedWatch(home: string, record: WatchRecord): void {
-  if (isCurrent(home, record)) removeWatch(home, record.owner, record.name);
+export function removeEndedWatch(alignfirstHome: AlignfirstHome, record: WatchRecord): void {
+  if (isCurrent(alignfirstHome, record)) removeWatch(alignfirstHome, record.owner, record.name);
 }
 
-function isCurrent(home: string, { id, owner, name }: WatchRecord): boolean {
-  return readRecord(recordPath(home, owner, name))?.id === id;
+function isCurrent(alignfirstHome: AlignfirstHome, { id, owner, name }: WatchRecord): boolean {
+  return readRecord(recordPath(alignfirstHome, owner, name))?.id === id;
 }
 
 // Removes the owner's directory with its last record.
-export function removeWatch(home: string, owner: string, name: string): void {
-  rmSync(recordPath(home, owner, name), { force: true });
+export function removeWatch(alignfirstHome: AlignfirstHome, owner: string, name: string): void {
+  rmSync(recordPath(alignfirstHome, owner, name), { force: true });
   try {
-    rmdirSync(ownerDirectory(home, owner));
+    rmdirSync(ownerDirectory(alignfirstHome, owner));
   } catch (error) {
     if (!isNodeError(error) || (error.code !== "ENOTEMPTY" && error.code !== "ENOENT")) throw error;
   }
 }
 
-function writeRecord(home: string, record: WatchRecord): void {
-  const path = recordPath(home, record.owner, record.name);
+function writeRecord(alignfirstHome: AlignfirstHome, record: WatchRecord): void {
+  const path = recordPath(alignfirstHome, record.owner, record.name);
   writeFileAtomically(path, serializeRecord(record), RECORD_MODE);
 }
 
-function recordPath(home: string, owner: string, name: string): string {
+function recordPath(alignfirstHome: AlignfirstHome, owner: string, name: string): string {
   if (!isWatchName(name)) throw new Error(`Error: invalid watch name "${name}".`);
-  return join(ownerDirectory(home, owner), `${name}${RECORD_EXTENSION}`);
+  return join(ownerDirectory(alignfirstHome, owner), `${name}${RECORD_EXTENSION}`);
 }
 
 function readNames(directory: string): string[] {

@@ -59,7 +59,7 @@ Use these replacements throughout the repository:
 | `plans-share check` | `{{CMD}} plans check` |
 | `plans-share archive <ticket>` | `{{CMD}} plans archive <ticket>` |
 | `plans-share auto-archive` | `{{CMD}} plans auto-archive` |
-| `PLANS_SHARE_ARCHIVE_DAYS` | `sync.archiveDays` in `~/.alignfirst/settings.json` |
+| `PLANS_SHARE_ARCHIVE_DAYS` | `sync.archiveDays` in `{{ALIGNFIRST_HOME}}/settings.json` |
 
 Replace every caller of the deleted npm scripts with the direct `{{RUNNER_CMD}}` command. Repeat the repository-wide search after editing. No active legacy command, package reference, script name or environment variable may remain; report any historical reference retained on purpose.
 

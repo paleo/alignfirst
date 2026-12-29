@@ -14,8 +14,11 @@ import {
 import { resolveCodeConfig, resolveQuotaConfig } from "../../src/code/code-config.js";
 import { assistantSettingsOf } from "../../src/settings.js";
 import {
+  alignfirstHomeOf,
   configureGit,
   initRepository,
+  launchCallerOf,
+  layoutContextOf,
   makeSink,
   writeRegistry,
   writeSettings,
@@ -145,7 +148,7 @@ function writeProjectSelection(): void {
 }
 
 function records() {
-  return listSessionRecords(join(project, ".plans"), readMachineId(home));
+  return listSessionRecords(join(project, ".plans"), readMachineId(alignfirstHomeOf(home)));
 }
 
 function newest() {
@@ -167,12 +170,12 @@ function observed() {
 
 describe("independent quota configuration", () => {
   it("uses each native profile's finalized coding environment when quota is omitted", () => {
-    const config = assistantSettingsOf({ home, form: "alignfirst" });
+    const config = assistantSettingsOf({ ...layoutContextOf(home), form: "alignfirst" });
     for (const [profile, store] of [
       ["a", nativeA],
       ["b", nativeB],
     ]) {
-      const code = resolveCodeConfig(config, env, { explicit: profile });
+      const code = resolveCodeConfig(config, launchCallerOf(env), { explicit: profile });
       const quota = resolveQuotaConfig(code, env);
       expect(quota).toEqual({ source: "claude", env: code.childEnv });
       if (quota.source === "none") throw new Error("unexpected disabled quota");
@@ -206,9 +209,9 @@ describe("independent quota configuration", () => {
           },
         },
       });
-      const config = assistantSettingsOf({ home, form: "alignfirst" });
+      const config = assistantSettingsOf({ ...layoutContextOf(home), form: "alignfirst" });
       const before = JSON.stringify(config);
-      const code = resolveCodeConfig(config, caller);
+      const code = resolveCodeConfig(config, launchCallerOf(caller));
       const quota = resolveQuotaConfig(code, caller);
       if (quota.source === "none") throw new Error("unexpected disabled quota");
       expect(quota.source).toBe("claude");
@@ -252,8 +255,10 @@ describe("independent quota configuration", () => {
     expect(result.stdout).toContain("Codex quota\n5 hours: 15% used");
     expect(result.stdout).not.toContain("fixture-secret");
     expect(
-      resolveCodeConfig(assistantSettingsOf({ home, form: "alignfirst" }), env).childEnv
-        .PI_CODING_AGENT_DIR,
+      resolveCodeConfig(
+        assistantSettingsOf({ ...layoutContextOf(home), form: "alignfirst" }),
+        launchCallerOf(env),
+      ).childEnv.PI_CODING_AGENT_DIR,
     ).toBe(nativeA);
     expect(records()).toHaveLength(0);
   });
@@ -293,7 +298,8 @@ describe("effective profiles through CLI launch and resume", () => {
   beforeEach(makeLaunchFixture);
 
   it("records the assistant's profile and keeps it on resume after the defaults change", async () => {
-    const profiles = assistantSettingsOf({ home, form: "alignfirst" }).code.profiles;
+    const profiles = assistantSettingsOf({ ...layoutContextOf(home), form: "alignfirst" }).code
+      .profiles;
     settings({ fallbackProfile: undefined, profiles: { a: { ...profiles?.a, default: true } } });
     env.CLAUDECODE = "1";
     env.CLAUDE_CONFIG_DIR = nativeA;

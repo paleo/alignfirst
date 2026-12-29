@@ -53,7 +53,7 @@ The CLI creates a missing companion before the spawn ([Companion Directories](co
 
 ## The Child Environment
 
-`buildAgentEnv` (`code/run-agent.ts`) builds the agent's environment in layers, in the order of the setup topic `settings` ("Agent environment"). It starts from the caller environment without what a package launcher injected, removes the profile's `unset`, and applies its `env` and its directory selection. It then strips every harness's markers and session variables, and the harness and role variables of AlignFirst. The required layer comes last: the adapter's values and the role variables of the run. Neither the caller nor a profile can therefore set or keep a role variable.
+`buildAgentEnv` (`code/run-agent.ts`) builds the agent's environment in layers, in the order of the setup topic `settings` ("Agent environment"). It starts from the caller environment without what a package launcher injected, removes the profile's `unset`, and applies its `env` and its directory selection. It then strips every harness's markers and session variables, the harness and role variables of AlignFirst, and `ALIGNFIRST_HOME`. The required layer comes last: the adapter's values, the role variables of the run and the [AlignFirst home of the launcher](alignfirst-home.md#propagation). Only this layer therefore sets a role variable or `ALIGNFIRST_HOME`.
 
 Some variables of the caller pass through on purpose:
 
@@ -75,7 +75,7 @@ stateDiagram-v2
   Ended --> [*]: renamed <stamp>.md
 ```
 
-An ended record has the status `succeeded` or `failed`, and an `exitReason`. `CompletionUpdate` (`code/session-file.ts`) lists the exit reasons. A status query or a launch seals a stale record as `terminated`. It requires the `machineId` of this installation and a process conclusively gone (`isProcessGone`, `src/process-probe.ts`). A record of another machine, a legacy record or an uncertain probe stays `running`, and keeps blocking the launches it collides with.
+An ended record has the status `succeeded` or `failed`, and an `exitReason`. `CompletionUpdate` (`code/session-file.ts`) lists the exit reasons. A status query or a launch seals a stale record as `terminated`. It requires the `machineId` of this AlignFirst home and a process conclusively gone (`isProcessGone`, `src/process-probe.ts`). A record of another machine, a legacy record or an uncertain probe stays `running`, and keeps blocking the launches it collides with.
 
 `alignfirst sync` leaves `*.running.md` out of its snapshots, so a log reaches the work-files repository only once its run has ended.
 
@@ -156,4 +156,4 @@ A launch, `code models` and the judge of a watch build the same discovery contex
 
 ### The Model Memory
 
-The model lists live in [the assistant store](assistant-architecture.md#the-assistant-store), which every invocation of the OS account shares. Without the store, each launch runs the catalog command again.
+The model lists live in [the assistant store](assistant-architecture.md#the-assistant-store), one per AlignFirst home. Without the store, each launch runs the catalog command again.

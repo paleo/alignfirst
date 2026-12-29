@@ -39,5 +39,5 @@ function writeDocmapSection(ctx: CommandContext): number {
 }
 
 function renderContextTemplate(ctx: CommandContext, name: string): string {
-  return renderCommandForm(readTemplate(`context/${name}`), ctx.form);
+  return renderCommandForm(readTemplate(`context/${name}`), ctx);
 }

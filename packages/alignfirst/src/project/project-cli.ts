@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
@@ -46,7 +47,7 @@ export function runProject(ctx: CommandContext, args: string[]): number {
 
 function runProjectCommand(ctx: CommandContext, args: ProjectsArgs): number {
   if (args.help || args.command === undefined) {
-    ctx.stdout.write(renderUsage(ctx.form));
+    ctx.stdout.write(renderUsage(ctx));
     return 0;
   }
   if (args.command === "doctor") return inspectProjectInventory(ctx, args);
@@ -92,7 +93,7 @@ function showPorts(ctx: CommandContext, args: ProjectsArgs): number {
   return 0;
 }
 
-function renderUsage(form: string): string {
+function renderUsage({ form, alignfirstHome }: CommandContext): string {
   return `Usage:
   ${form} project list [--json] [--root <path>] [--max-depth <n>]
   ${form} project doctor [--root <path>] [--max-depth <n>]
@@ -101,7 +102,7 @@ function renderUsage(form: string): string {
   ${form} project free-ports --size <n> --within <first>..<last> [--json] [--root <path>] [--max-depth <n>]
   ${form} project --help
 
---root defaults to project.root of ~/.alignfirst/settings.json, then to the working directory.
+--root defaults to project.root of ${alignfirstHomeLabel(alignfirstHome)}/settings.json, then to the working directory.
 --max-depth limits the scan through groups; the root's children are at depth 1. Default: ${DEFAULT_MAX_DEPTH}.
 ports prints the claimed port ranges, sorted by first port.
 free-ports prints the lowest block of <n> ports inside --within that overlaps no project range.

@@ -5,6 +5,7 @@ import { entryName, GLOBAL_REALM, type Memory, type MemoryRow } from "../store/m
 import {
   type CodeConfig,
   coveredProfiles,
+  type LaunchCaller,
   type QuotaSource,
   resolveQuotaConfig,
 } from "./code-config.js";
@@ -14,9 +15,8 @@ import type { QuotaLimit, QuotaReader } from "./quota.js";
 const FRESHNESS_MINUTES = 15;
 const MINUTE_MS = 60_000;
 
-export interface QuotaReadContext {
+export interface QuotaReadContext extends LaunchCaller {
   cwd: string;
-  env: NodeJS.ProcessEnv;
   memory: Memory;
   quotaReader: QuotaReader;
 }
@@ -104,7 +104,7 @@ function readableProfiles(
   ctx: QuotaReadContext,
   explicit: string | undefined,
 ): QuotaProfile[] {
-  const covered = coveredProfiles(settings, ctx.env, explicit);
+  const covered = coveredProfiles(settings, ctx, explicit);
   const selected = explicit === undefined ? covered.filter(hasQuotaSource) : covered;
   return selected.map((code) => describeQuotaProfile(code, ctx));
 }

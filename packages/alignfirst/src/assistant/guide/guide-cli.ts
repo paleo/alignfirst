@@ -143,7 +143,7 @@ function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: Command
     autoHandover: ticketHandoverOf(ctx) === "auto",
     ...sessionFactsOf(ctx.env, platform),
   };
-  if (topic === "project") return renderGuideTemplate("project.md", active, ctx.form);
+  if (topic === "project") return renderGuideTemplate("project.md", active, ctx);
   if (topic === undefined) {
     if (channel === undefined) return renderEntryGuide(active, harness, ctx);
     return renderPlaybookTemplate(PLAYBOOK, active, ctx);
@@ -184,7 +184,7 @@ function renderEntryGuide(
       .join(", then "),
   });
   const profile = assistantProfileName(assistantSettingsOf(ctx), harness, ctx.env);
-  const global = renderGlobalInstructions(ctx.home, active.platform, profile);
+  const global = renderGlobalInstructions(ctx.alignfirstHome, active.platform, profile);
   return global === undefined ? entryGuide : `${entryGuide}\n\n${global}`;
 }
 
@@ -203,13 +203,13 @@ function withCodeSurface(active: ActiveBlocks): ActiveBlocks {
 function renderCodeTopic(active: ActiveBlocks, ctx: CommandContext, profile?: string): string {
   const settings = assistantSettingsOf(ctx);
   const report = readConfigReport(ctx);
-  const code = resolveCodeConfig(settings, ctx.env, {
+  const code = resolveCodeConfig(settings, ctx, {
     project: report.assistant,
     explicit: profile,
   });
   return renderCodeGuide({
     active,
-    form: ctx.form,
+    ctx,
     harness: code.harness,
     models: resolveModels(code),
     defaultModel: code.defaultModel,
@@ -250,9 +250,9 @@ function renderPlaybookTemplate(
 ): string {
   const template = `playbook/${name}.md`;
   if (!needsProjectsRoot(name, active)) {
-    return renderGuideTemplate(template, active, ctx.form, values);
+    return renderGuideTemplate(template, active, ctx, values);
   }
-  return renderGuideTemplate(template, active, ctx.form, {
+  return renderGuideTemplate(template, active, ctx, {
     PROJECTS_ROOT: requireProjectRoot(assistantSettingsOf(ctx)).written,
     ...values,
   });

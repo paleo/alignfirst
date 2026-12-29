@@ -18,6 +18,8 @@ Run `alignfirst context` from the repository root once, as your first command in
 
 **Model-test policy**: No OpenClaw scenario is run. Make each change as well as possible, including where it affects OpenClaw; we accept the risk for our OpenClaw users and focus on the coding agents. Ordinary automated unit/integration tests and manual CLI checks remain unaffected.
 
+**Development builds**: Never run a build of this repository on the AlignFirst home of the account, `~/.alignfirst`. A live test follows `docs/alignfirst-home.md`.
+
 **Releases**: Changesets (`.changeset/`). Base branch: `main`. Default access: `public`. Stable releases publish from CI through npm trusted publishing — see `docs/releasing.md`. For local opt-in previews, see `docs/publishing-previews.md`.
 
 **Workspace scripts** (root): `build`, `test`, `clear`, `lint`, `lint:fix` — all fan out to packages via `npm run <name> --workspaces --if-present`.

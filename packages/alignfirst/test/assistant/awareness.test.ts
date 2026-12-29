@@ -5,7 +5,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { QuotaReader, QuotaReport } from "../../src/code/quota.js";
 import { storePath } from "../../src/store/database.js";
-import { makeTempDir, type RunResult, runMain, writeSettings } from "../helpers.js";
+import {
+  alignfirstHomeOf,
+  makeTempDir,
+  runMain,
+  type RunResult,
+  writeSettings,
+} from "../helpers.js";
 
 const ASSISTANT: NodeJS.ProcessEnv = { ALIGNFIRST_ASSISTANT_ID: "aaaaaaaa" };
 
@@ -104,7 +110,7 @@ describe("assistant awareness", () => {
 
   it("fails after the quota lines when the messages cannot be read", async () => {
     const home = makeHome({ work: { harness: "claude" } });
-    mkdirSync(storePath(home));
+    mkdirSync(storePath(alignfirstHomeOf(home)));
     const result = await awareness(home, busyWeek, ASSISTANT);
     expect(result.code).toBe(1);
     expect(linesOf(result)).toEqual([expect.stringContaining("80%")]);

@@ -1,4 +1,5 @@
 // The sources that read the assistant store: a message, a discussion.
+import type { AlignfirstHome } from "../../alignfirst-home.js";
 import { supervisorPid } from "../../dispatcher/start-place.js";
 import { findDispatcherOf } from "../../message/address.js";
 import {
@@ -27,7 +28,7 @@ export function readMessageSource(
   { id, answer }: MessageSource,
   context: PollContext,
 ): Promise<MessageReading> {
-  return withStoreDatabase(context.home, (database) => {
+  return withStoreDatabase(context.alignfirstHome, (database) => {
     const message = readMessage(database, id);
     if (message === undefined) throw new Error(`the store holds no message ${id}.`);
     return { kind: "message", end: findEnd(database, message, answer, context) };
@@ -60,7 +61,7 @@ function findEnd(
       };
     case "taken":
     case "unread": {
-      const cause = findUnreadCause(database, message, context.home, now);
+      const cause = findUnreadCause(database, message, context.alignfirstHome, now);
       if (cause === undefined) return;
       return { type: "unread", summary: `${label} stays in the inbox of its dispatcher: ${cause}` };
     }
@@ -92,12 +93,12 @@ function hasPassed(since: Date | undefined, delayMs: number, now: Date): boolean
 function findUnreadCause(
   database: SqliteDatabase,
   { target, createdAt, expiresAt }: MessageRow,
-  home: string,
+  alignfirstHome: AlignfirstHome,
   now: Date,
 ): string | undefined {
   if (expiresAt !== undefined) return;
   const dispatcher = findDispatcherOf(database, target);
-  if (dispatcher === undefined || supervisorPid(home, dispatcher.id) === undefined) {
+  if (dispatcher === undefined || supervisorPid(alignfirstHome, dispatcher.id) === undefined) {
     return "no supervisor of this dispatcher runs";
   }
   if (!hasPassed(createdAt, UNREAD_DELAY_MS, now)) return;
@@ -106,9 +107,9 @@ function findUnreadCause(
 
 export function readDiscussionSource(
   { id, reads }: DiscussionSource,
-  { home, owner, form }: PollContext,
+  { alignfirstHome, owner, form }: PollContext,
 ): Promise<DiscussionReading> {
-  return withStoreDatabase(home, (database) => {
+  return withStoreDatabase(alignfirstHome, (database) => {
     const now = new Date(Date.now());
     // A message sent between two separate reads would come with the closure that it prevents.
     const { discussion, messages } = inSnapshot(database, () => ({

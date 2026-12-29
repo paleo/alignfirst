@@ -2,6 +2,7 @@ import { MAX_DEV_DURATION_MINUTES } from "@alignfirst/workspace/config";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
+import { type AlignfirstHome, alignfirstHomeLabel } from "./alignfirst-home.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "./assistant/harness-variables.js";
 import { CliError } from "./cli-error.js";
 import {
@@ -14,6 +15,7 @@ import {
   resolveProfileDirectories,
   retiredCodeSettingHint,
 } from "./code/code-settings.js";
+import type { CommandFormContext } from "./command-form.js";
 import type { CommandContext } from "./context.js";
 import { errorMessage } from "./errors.js";
 import {
@@ -73,7 +75,7 @@ export interface LoadedSettings {
   ignored: IgnoredSetting[];
 }
 
-/** The document of `~/.alignfirst/settings.json`, loaded once per invocation. */
+/** The document of the `settings.json` of the AlignFirst home, loaded once per invocation. */
 export interface Settings extends LoadedSettings {
   cliVersion?: string;
   /** The installed CLI updates itself. */
@@ -152,10 +154,10 @@ export interface AssistantSettingsSource {
 /** The parts of the command context that the settings use and cache. */
 export type SettingsContext = Pick<
   CommandContext,
-  "home" | "form" | "settings" | "assistantSettings"
+  "home" | "alignfirstHome" | "form" | "settings" | "assistantSettings"
 >;
 
-/** The document of `~/.alignfirst/settings.json`, loaded once per invocation. */
+/** The document of the `settings.json` of the AlignFirst home, loaded once per invocation. */
 export function settingsOf(ctx: SettingsContext): Settings {
   ctx.settings ??= loadSettings(ctx);
   return ctx.settings;
@@ -180,11 +182,13 @@ export function ticketHandoverOf(ctx: SettingsContext): TicketHandover {
 export function assistantSettingsOf(ctx: SettingsContext): AssistantSettings {
   const loaded = ctx.assistantSettings !== undefined;
   const { settings, legacy } = loadAssistantSettings(ctx);
-  if (legacy && !loaded)
+  if (legacy && !loaded) {
+    const homeLabel = alignfirstHomeLabel(ctx.alignfirstHome);
     console.warn(
-      `Warning: ~/.alignfirst/${LEGACY_SETTINGS_FILE} is deprecated. Move its content to ` +
-        `~/.alignfirst/${SETTINGS_FILE}: see \`${ctx.form} setup guide upgrade\`.`,
+      `Warning: ${homeLabel}/${LEGACY_SETTINGS_FILE} is deprecated. Move its content to ` +
+        `${homeLabel}/${SETTINGS_FILE}: see \`${ctx.form} setup guide upgrade\`.`,
     );
+  }
   return settings;
 }
 
@@ -214,11 +218,11 @@ export function assertSettingsFilesValid(ctx: SettingsContext): void {
  * without validating, so a command that reads no settings prints no warning.
  */
 export function invalidSettingsFile(ctx: SettingsContext): string | undefined {
-  const path = join(ctx.home, ".alignfirst", SETTINGS_FILE);
+  const path = settingsFilePath(ctx.alignfirstHome);
   const document = existsSync(path) ? parseDocument(path) : { value: {} };
   if ("problem" in document) return invalidFileDiagnostic(path, document.problem);
   // compat(aligndev): remove in v1
-  const legacyPath = join(ctx.home, ".alignfirst", LEGACY_SETTINGS_FILE);
+  const legacyPath = join(ctx.alignfirstHome.path, LEGACY_SETTINGS_FILE);
   if ("code" in document.value || "project" in document.value || !existsSync(legacyPath)) return;
   const legacy = parseDocument(legacyPath);
   return "problem" in legacy ? invalidFileDiagnostic(legacyPath, legacy.problem) : undefined;
@@ -231,8 +235,8 @@ export interface ReleaseSettings {
 }
 
 /** Read without validation warnings: the release that runs the command prints them. */
-export function peekReleaseSettings(home: string): ReleaseSettings {
-  const path = settingsFilePath(home);
+export function peekReleaseSettings(alignfirstHome: AlignfirstHome): ReleaseSettings {
+  const path = settingsFilePath(alignfirstHome);
   const document = existsSync(path) ? parseDocument(path) : { value: {} };
   if ("problem" in document) return { autoUpdate: false, preferInstalled: false };
   const { cliVersion, autoUpdate, preferInstalled } = document.value;
@@ -245,8 +249,8 @@ export function peekReleaseSettings(home: string): ReleaseSettings {
   };
 }
 
-export function settingsFilePath(home: string): string {
-  return join(home, ".alignfirst", SETTINGS_FILE);
+export function settingsFilePath(alignfirstHome: AlignfirstHome): string {
+  return join(alignfirstHome.path, SETTINGS_FILE);
 }
 
 /** Throws the diagnostic of `property` when the load ignored it or a section that holds it. */
@@ -320,7 +324,7 @@ function resolveAssistantSettings(ctx: SettingsContext): AssistantSettingsSource
 /** The old file, while `settings.json` defines neither `code` nor `project`. */
 // compat(aligndev): remove in v1
 function legacySettingsPathInUse(ctx: SettingsContext, settings: Settings): string | undefined {
-  const path = join(ctx.home, ".alignfirst", LEGACY_SETTINGS_FILE);
+  const path = join(ctx.alignfirstHome.path, LEGACY_SETTINGS_FILE);
   return !definesAssistantSettings(settings) && existsSync(path) ? path : undefined;
 }
 
@@ -335,10 +339,10 @@ function definesAssistantSettings(settings: Settings): boolean {
 }
 
 /** The state of one file load: its diagnostics accumulate in `ignored`. */
-interface FileLoad {
+interface FileLoad extends CommandFormContext {
   path: string;
+  /** Expands `~/`. */
   home: string;
-  form: string;
   /** Names the file in the unknown-key warnings. */
   label: string;
   ignored: IgnoredSetting[];
@@ -346,7 +350,7 @@ interface FileLoad {
 }
 
 function loadSettings(ctx: SettingsContext): Settings {
-  const load = newFileLoad(ctx, join(ctx.home, ".alignfirst", SETTINGS_FILE), SETTINGS_LABEL);
+  const load = newFileLoad(ctx, settingsFilePath(ctx.alignfirstHome), SETTINGS_LABEL);
   const raw = readDocument(load);
   if (raw === undefined) return loadedFile(load);
   warnUnknownKeys(load, raw, "", ROOT_KEYS);
@@ -393,7 +397,8 @@ function loadedFile(load: FileLoad): LoadedSettings {
 }
 
 function newFileLoad(ctx: SettingsContext, path: string, label: string): FileLoad {
-  return { path, home: ctx.home, form: ctx.form, label, ignored: [] };
+  const { home, alignfirstHome, form } = ctx;
+  return { path, home, alignfirstHome, form, label, ignored: [] };
 }
 
 /** The object of the file, or undefined when it is absent or invalid, recorded in `invalidFile`. */
@@ -437,7 +442,7 @@ function warnUnknownSettingOf(load: FileLoad, path: string, key: string): void {
 }
 
 function settingHint(load: FileLoad, path: string, key: string): string | undefined {
-  if (path !== "") return retiredCodeSettingHint(path, key, load.form);
+  if (path !== "") return retiredCodeSettingHint(path, key, load);
   if (key === "platform")
     return (
       "platform is retired: the assistant's harness is resolved at each invocation " +
