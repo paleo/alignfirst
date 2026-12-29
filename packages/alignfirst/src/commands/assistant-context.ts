@@ -89,7 +89,7 @@ function renderStatuses({ statuses = {} }: TrackerConfig): string[] {
   return names.length === 0 ? [] : [`Statuses: ${names.join(", ")}.`];
 }
 
-// The guides cite these lines as "the assignee lines": keep their labels fixed.
+// The playbook cites each of these lines as "an assignee line": keep their labels fixed.
 function renderAssignees({ assignees = {} }: TrackerConfig): string[] {
   return [
     { label: "Spec assignee", account: assignees.spec },
@@ -146,7 +146,7 @@ function dispatcherInstructions(settings: DispatcherSettings): string[] {
   return [`Run at most ${maxParallelAssistants} ${assistants} in parallel.`, review, account];
 }
 
-// The dispatcher guide cites this line as "the review instruction".
+// The merge gate of the dispatcher guide reads this line.
 function reviewInstruction(review: ReviewSettings): string {
   const need = reviewNeed(review);
   const { approvals } = review;

@@ -43,7 +43,7 @@ A rule is stated in one owner section. Other places cite the owner or stay silen
 | Delivery | "Delivery", `playbook.md` |
 | What a message between sessions is worth | "Messages between sessions", `playbook.md` |
 | No protocol for bootstrap and operational work, no ticket context for operational work | "Tickets and AlignFirst protocols", `playbook.md` |
-| The assignee of a move, and the 👀 reaction | "The board", `playbook.md` |
+| The assignee of a ticket, its moves, and the 👀 reaction | "The board", `playbook.md` |
 | The user of a non-interactive run, and how it asks and tells | "Running without a user", `playbook.md` |
 | Reading a guide in full | The closing line of `entry.md`, and "Runbooks" in `working-session` |
 | The values of work on a ticket, asking for a missing one, the work-files gate, the known-ticket preflight | Step 3, `working-session` |
