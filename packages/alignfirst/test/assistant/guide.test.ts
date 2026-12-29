@@ -174,19 +174,22 @@ describe("the topic ticket-handover", () => {
   });
 
   // A guide that ignored the setting would have the session hand tickets over unasked.
-  it("renders without the autoHandover text under the setting manual", async () => {
-    const fixture = makeFixture();
-    writeSettings(fixture.home, { ticketHandover: "manual" });
-    const result = await runGuide(fixture, [TOPIC], { env: CLAUDE });
-    expect(result.code, result.stderr).toBe(0);
-    const render = (autoHandover: boolean) =>
-      renderGuideTemplate(
-        `playbook/${TOPIC}.md`,
-        { platform: "codingAgent", harness: "claude", autoHandover },
-        "alignfirst",
-      );
-    expect(result.stdout).toBe(`${render(false)}\n`);
-    expect(render(true)).not.toBe(render(false));
+  it.each([TOPIC, "working-session"])(
+    "leaves the autoHandover text out of %s under the setting manual",
+    async (topic) => {
+      const fixture = makeFixture();
+      writeSettings(fixture.home, { ticketHandover: "manual" });
+      const result = await runGuide(fixture, [topic], { env: CLAUDE });
+      expect(result.code, result.stderr).toBe(0);
+      const manual = renderHandoverVariant(topic, false);
+      expect(result.stdout).toContain(`${manual}\n`);
+      expect(renderHandoverVariant(topic, true)).not.toBe(manual);
+    },
+  );
+
+  // The "Runbooks" item is the only route to the runbook: the user's request needs it.
+  it("stays named in the working-session guide under the setting manual", () => {
+    expect(guideTopicsNamedIn(renderHandoverVariant("working-session", false))).toContain(TOPIC);
   });
 });
 
@@ -545,6 +548,14 @@ function runGuide(
   overrides: RunOverrides = {},
 ): Promise<RunResult> {
   return runAlignfirst(fixture, ["assistant", "guide", ...args], overrides);
+}
+
+function renderHandoverVariant(topic: string, autoHandover: boolean): string {
+  return renderGuideTemplate(
+    `playbook/${topic}.md`,
+    { platform: "codingAgent", harness: "claude", autoHandover },
+    "alignfirst",
+  );
 }
 
 // Each topic once, in the order of its first guide call.

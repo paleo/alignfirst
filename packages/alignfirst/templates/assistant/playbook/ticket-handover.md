@@ -13,7 +13,7 @@ You hand a ticket over to **the ticket's assistant**: a non-interactive assistan
 - The discussion of a spec stays with you, so its ticket is handed over once the spec file is written.
 - An AAD ticket normally stays with you: its implementation follows its discussion in the same agent session.
 - A spec or a plan that the user hands over passes the test at once.
-- A requested review, a consultation and operational work stay with you.
+- A requested review, a consultation, operational work and a request that ends before the PR/MR stay with you.
 
 Announce a handover in one line and ask nothing. The user's word wins either way: a ticket stays or goes as they say.
 {{/autoHandover}}
@@ -31,7 +31,7 @@ Launch each one in the background, as `{{GUIDE}} code` launches a coding run. Ke
 
 ## The handover message
 
-The message that starts the ticket's assistant carries what it cannot read. It opens with the goal and the place, without the URL when the ticket has none:
+The message that starts the ticket's assistant carries what it cannot read. It opens with the goal and the place, without the URL when the ticket has none. An earlier end that the user set, such as a plan alone, replaces the PR/MR:
 
 ```text
 Carry ticket {TICKET_ID} ({TICKET_URL}) of the project at {PROJECT_PATH} to an open PR/MR, with green CI when the project runs a CI, then end your run with your report. Work in the worktree {worktree path}, on its branch {branch}.
@@ -39,15 +39,16 @@ Carry ticket {TICKET_ID} ({TICKET_URL}) of the project at {PROJECT_PATH} to an o
 
 Then, as the ticket stands:
 
+- **Before a spec** — the path of the request file, if any.
 - **After a spec** — the path of the spec, and the ID and the session file of the agent session that wrote it.
-- **A ticket in progress** — what is done and what remains, in two or three lines. Then the paths of the spec, the plan and the summary that exist, the agent sessions worth resuming with their session files, and the PR/MR link if any.
+- **A ticket in progress** — what is done and what remains, in two or three lines. Then the paths of the request, the spec, the plan and the summary that exist, the agent sessions worth resuming with their session files, and the PR/MR link if any.
 - **The user's decisions and requirements that no file holds.**
 
-The ticket's assistant reads nothing else of your discussion with the user: the spec and the message together hold every decision. Add nothing about how to carry the ticket.
+The ticket's assistant reads nothing else of your discussion with the user: these files and the message together hold every decision. Add nothing about how to carry the ticket.
 
 ## Reports and questions
 
-When a run of the ticket's assistant ends, read it with `{{CMD}} assistant status <session-file> --result`, from the worktree of its launch. The report starts at the last `Outcome:` line. The lines above it are progress notes.
+When a run of the ticket's assistant ends, read it with `{{CMD}} assistant status <session-file> --result`, from the worktree of its launch. It takes the selectors of `{{CMD}} code status`. The report starts at the last `Outcome:` line. The lines above it are progress notes.
 
 - **`Outcome: done`** — tell the user, with the PR/MR link.
 - **`Outcome: waiting for an answer`** — relay each open question as written, with the identifier that the report gives it, as "Questions for the user" in your working-session guide describes. Head the questions with a line that names the ticket, which also tells its `A` questions from yours. A report repeats its open questions: relay each one once.
@@ -65,6 +66,8 @@ The ticket's assistant never waits for a person: it ends its run once the CI has
 ## After the handover
 
 What the user asks on a ticket that you handed over goes to its assistant.
+
+`{{CMD}} assistant resume` is refused while the ticket's assistant runs.
 
 When a run of the ticket's assistant was cut short, the message that resumes it says so:
 
