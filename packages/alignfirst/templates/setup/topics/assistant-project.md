@@ -71,14 +71,12 @@ The `tracker` section of `alignfirst.json` gives every assistant what it needs t
 | `platform` | Required: `github`, `gitlab`, `linear`, or any other name |
 | `cli` | The launcher that replaces the platform's CLI, such as one that pins an account |
 | `scope` | Where the tickets live on the platform, and what a reader must know before its first command |
-| `statuses` | The names that stand for To do (`todo`), Spec (`spec`), In progress (`inProgress`) and review (`review`) |
-| `assignees` | Who gets a ticket moved to Spec (`spec`), In progress (`inProgress`) or review (`review`): an account, or how to find it |
-
-Spec is the stage that precedes the implementation: the spec or the discussion of a ticket, and their questions. Without `statuses.spec`, a claimed ticket moves to In progress. Without an entry of `assignees` for a status, a ticket moved to it goes to the account that moves it.
+| `statuses` | The names that stand for To do (`todo`), Spec (`spec`), In progress (`inProgress`) and review (`review`). With `spec`, a claimed ticket waits there until its implementation is decided |
+| `assignees` | Who gets a ticket that the work on it moves to Spec (`spec`), In progress (`inProgress`) or review (`review`): an account, or how to find it. By default, the account that moves it |
 
 Every string is non-blank, and unknown properties are rejected. `{{CMD}} assistant context` prints the section, if any, to every assistant, under `# Tracker`.
 
-An assistant that a dispatcher started reads the `# Tracker` section of the start place and the one of its ticket's project, while the dispatcher reads the first alone. When both projects hold a `tracker` section for one board, they must describe it alike.
+When several projects share a board, their `tracker` sections must agree: a dispatcher reads the one of its start place, and its assistants also read the one of their ticket's project.
 
 ## Dispatcher Settings
 
@@ -88,7 +86,9 @@ A dispatcher hands tickets to assistants, each on a ticket of its own, and track
 "dispatcher": {
   "questionChannel": "Ask in a comment on the ticket. Tag the ticket writer.",
   "ticketProject": "The Linear project of a ticket names its repository.",
-  "orangeFlags": ["A change of the billing."],
+  "review": {
+    "when": ["A change of the billing.", "A change of the permissions."]
+  },
   "instructions": ["Write your comments in French."],
   "maxParallelAssistants": 2
 }
@@ -98,25 +98,36 @@ No property is required: an empty section lets a dispatcher start. Without the s
 
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `questionChannel` | string | a comment on the ticket | How the dispatcher asks the user a question. A mention that it asks for goes on the comment that opens a thread |
+| `questionChannel` | string | a comment on the ticket | How the dispatcher asks the user a question. A mention comes once per topic, on its first comment |
 | `ticketProject` | string | the start place | How to find the project of a ticket |
 | `readyTicket` | string | To do, unassigned, in the current cycle or sprint, not blocked | When a ticket is ready |
 | `questionTicket` | string | the tracker of the start place | Where the dispatcher opens the ticket of a question that no ticket can carry, and who gets it |
 | `feedbackIssue` | string | no escalation | Where the dispatcher creates the issue of the pending feedback of its start place |
-| `orangeFlags` | list of strings | none | Criteria that send a PR/MR to human review, for every ticket, whatever its project. They add to the defaults: a complexity increase, a non-trivial change of the database schema or of a public API or interface |
+| `review.when` | `"always"` or list of strings | `"always"` | Which finished PR/MRs need a review: all of them, or those that meet one of the listed criteria. An empty list means none. The criteria hold for every ticket, whatever its project |
+| `review.approvals` | integer ≥ 1 | the rules of the platform | The number of approvals that a PR/MR needs before the dispatcher tries to merge it. See "Who Can Influence the Work" below |
 | `instructions` | list of strings | none | Any other instruction for the dispatcher |
 | `maxParallelAssistants` | integer ≥ 1 | no limit | The most assistants running at the same time |
-| `autoMerge` | boolean | `false` | Whether the dispatcher merges a PR/MR that raises no orange flag. See "Who Can Influence the Work" below |
-| `ownAccount` | boolean | `false` | Whether the accounts of the tracker's CLI and of the forge's CLI belong to the dispatcher |
+| `ownAccount` | boolean | `false` | Whether the accounts of the tracker's CLI and of the forge's CLI both belong to the dispatcher. Otherwise, it ends its comments with `— Dispatcher`, and a comment from its account without that signature may be the user's |
 | `maxContextTokens` | integer ≥ 1 | `200000` | The context size above which the next turn starts a fresh session |
+
+The dispatcher merges a finished PR/MR that needs no review. It merges one that needs a review once it has its approvals, its CI is green and no reviewer still requests changes.
+
+- An approval counts for the latest commit. When its author also asks for something, in the review or in a comment, it still counts once the assistant has carried the request out. A reviewer who wants to see the fix requests changes, or comments without approving.
+- The rules of the platform apply on top: the dispatcher never bypasses them. Without `approvals`, it tries the merge at each approval, and they give the number.
+- "Merge it", from the user, merges without the approvals.
+- A team that merges by itself says so in `instructions`, as in `"Do not merge a PR/MR yourself: the team merges."`
+
+When writing the section, propose these criteria for `when` to the user:
+
+- More complexity: a new dependency, layer or abstraction, new coupling between modules, or a departure from the existing patterns.
+- A non-trivial change of the database schema.
+- A non-trivial change of a public API or interface. A backend for frontend and an internal interface are private.
 
 Each ticket in progress runs its own assistant and coding agents on the machine. When writing the section, recommend that the user set `maxParallelAssistants`, and write `2` when the user gives no value.
 
-The dispatcher acts on the board from the accounts of the tracker's CLI and of the forge's CLI, and `ownAccount` tells whose they are. By default, the dispatcher is a guest, as when it shares one of them with a person. It ends each of its comments with `— Dispatcher`, a signature that no setting changes, and a comment from its account without it may be the user's. With `true`, both accounts belong to the dispatcher: it signs no comment, and a comment from them is never the user's.
-
 Nobody answers a non-interactive assistant during its run. It leaves its questions in its report. The dispatcher asks them on the ticket board, as `questionChannel` says.
 
-`{{CMD}} assistant context` prints the section to a dispatcher session and to a caller outside any harness:
+For the example above, `{{CMD}} assistant context` prints this to a dispatcher session and to a caller outside any harness:
 
 ```text
 # Dispatcher Settings
@@ -127,25 +138,25 @@ READY_TICKET: none.
 QUESTION_TICKET: none.
 FEEDBACK_ISSUE: none.
 
-Orange flags of the start place:
+Review criteria:
 
 - A change of the billing.
+- A change of the permissions.
 
 Instructions for the dispatcher:
 
 - Run at most 2 assistants in parallel.
-- Do not merge a PR/MR yourself, unless the user asks you to.
+- A finished PR/MR needs a review when it meets a review criterion.
 - You are a guest on the account: end every comment you write with `— Dispatcher`. A comment from this account without that signature may be the user's.
 - Write your comments in French.
 ```
 
 ## Who Can Influence the Work
 
-An assistant reads the text and the comments of its ticket and of its PR/MR, and nothing checks their author. Whoever can write there can influence the work. The protection lies outside AlignFirst:
+An assistant reads the text and the comments of its ticket and of its PR/MR, and a dispatcher counts every approval: nothing checks their author. Whoever can write there can influence the work. The protection lies outside AlignFirst:
 
 - Keep the tracker private.
-- Require an approval on the repository.
-- Leave `autoMerge` off where an outsider can write.
+- Require the approvals in the rules of the platform, which then refuses a merge without a valid one. On a public GitHub repository, anyone can submit an approval: GitHub shows it without counting it toward the approvals that its own rules require.
 
 No setting makes a public tracker safe. `readyTicket` bounds the tickets that a dispatcher picks up, for instance with a label that the team alone sets. An outsider can still comment on every ticket, and write the text of their own tickets. On GitHub and GitLab, locking the conversation of an issue or of a PR/MR closes its comments to outsiders.
 

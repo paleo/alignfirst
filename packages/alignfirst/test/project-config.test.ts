@@ -48,12 +48,12 @@ describe("project config", () => {
 
   it("drops the properties of the former spec gate and warns for each", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const dispatcher = { specRequest: "Ask.", specReady: "Answered.", autoMerge: true };
+    const dispatcher = { specRequest: "Ask.", specReady: "Answered.", ownAccount: true };
     const input = { schemaVersion: 1, dispatcher };
     expect(() => validateConfigSchema(input, projectSchema, "config")).not.toThrow();
     expect(validateProjectConfig(input, "config")).toEqual({
       schemaVersion: 1,
-      dispatcher: { autoMerge: true },
+      dispatcher: { ownAccount: true },
     });
     const warnings = warn.mock.calls.map(([message]) => String(message));
     expect(warnings).toEqual([
@@ -124,10 +124,9 @@ describe("project config", () => {
         readyTicket: "In Backlog, with the label `ready`.",
         questionTicket: "In the team ACME, assigned to Alice.",
         feedbackIssue: "In the repository acme/feedback.",
-        orangeFlags: ["A change of the billing."],
+        review: { when: ["A change of the billing."], approvals: 2 },
         instructions: ["Answer in French."],
         maxParallelAssistants: 3,
-        autoMerge: true,
         ownAccount: true,
         maxContextTokens: 150_000,
       },
@@ -142,8 +141,15 @@ describe("project config", () => {
       plans: {},
       conventions: { git: {} },
     });
-    const emptyDispatcher = { schemaVersion: 1, dispatcher: {} };
-    expect(validateProjectConfig(emptyDispatcher, "config")).toEqual(emptyDispatcher);
+    for (const dispatcher of [
+      {},
+      { review: {} },
+      { review: { when: "always" } },
+      { review: { when: [] } },
+    ]) {
+      const minimal = { schemaVersion: 1, dispatcher };
+      expect(validateProjectConfig(minimal, "config")).toEqual(minimal);
+    }
   });
 
   it.each([
@@ -175,8 +181,16 @@ describe("project config", () => {
     [{ schemaVersion: 1, dispatcher: { maxContextTokens: 0 } }, "/dispatcher/maxContextTokens"],
     [{ schemaVersion: 1, dispatcher: { ownAccount: "yes" } }, "/dispatcher/ownAccount"],
     [
-      { schemaVersion: 1, dispatcher: { orangeFlags: ["Billing.", " "] } },
-      "/dispatcher/orangeFlags",
+      { schemaVersion: 1, dispatcher: { review: { when: ["Billing.", " "] } } },
+      "/dispatcher/review/when",
+    ],
+    [
+      { schemaVersion: 1, dispatcher: { review: { when: "sometimes" } } },
+      "/dispatcher/review/when",
+    ],
+    [
+      { schemaVersion: 1, dispatcher: { review: { approvals: 0 } } },
+      "/dispatcher/review/approvals",
     ],
     [{ schemaVersion: 1, dispatcher: { instructions: [" "] } }, "/dispatcher/instructions"],
     [{ schemaVersion: 1, assistant: { newTicket: "createTicket" } }, "/assistant/newTicket"],
@@ -218,6 +232,9 @@ describe("project config", () => {
     ["dispatcher/typo", { dispatcher: { typo: true } }],
     ["dispatcher/deciders", { dispatcher: { deciders: "Alice." } }],
     ["dispatcher/signature", { dispatcher: { signature: "— The dispatcher" } }],
+    ["dispatcher/autoMerge", { dispatcher: { autoMerge: true } }],
+    ["dispatcher/orangeFlags", { dispatcher: { orangeFlags: ["Billing."] } }],
+    ["dispatcher/review/typo", { dispatcher: { review: { typo: true } } }],
   ])("rejects the retired or unknown setting %s", (pointer, settings) => {
     expect(() => validateProjectConfig({ schemaVersion: 1, ...settings }, "config")).toThrow(
       `/${pointer}`,

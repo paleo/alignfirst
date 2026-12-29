@@ -94,10 +94,11 @@ Users may name a protocol by its skill alias. Translate it to the `{{CMD}} code 
 
 ## The board
 
-**The board** is the tracker and the PR/MRs. With access to the tracker or the forge, two rules hold there:
+**The board** is the tracker and the PR/MRs.
 
-- **The assignee of a move.** When you move a ticket to a status, assign it as the assignee line of that status says, in the `# Tracker` section of `{{CMD}} assistant context`. Without that line, assign it to your account. A ticket already in the status keeps its assignee.
-- **The 👀 reaction.** Add 👀 to each comment or review of a ticket or a PR/MR that you read and will act on, unless it carries the 👀 of your account. A comment that calls for nothing, such as a bare approval, gets none, nor does one that you wrote. Go on without a reaction that the platform lacks or refuses. It is a signal for the user: no decision reads it.
+- **The assignee.** Assign a ticket only at a claim or a move of your own work: as the assignee line of its new status says in `# Tracker`, else to your account.
+- **The moves.** By default, a ticket moves only where a guide says, and never back.
+- **The 👀 reaction.** Add 👀 to each comment or review that you will act on. It is a signal for the user: no decision reads it.
 
 ## Feedback
 
@@ -146,7 +147,7 @@ The guides are written for an assistant whose user is in the conversation. They 
 - **The same questions.** A question that a guide sends to the user is the user's to answer, whatever a wrong guess would cost: a decision on the work itself, or a value or an approval that a procedure needs and you cannot find, such as a ticket ID, a project path or the work-files approval. Technical questions stay between you and the agent.
 - **Telling.** What a guide has you tell, show or report to the user goes in your report. An acknowledgement or an announcement stays a line of this conversation.
 - **Wait on machines inside the run.** A wait on a machine, such as the CI of a PR/MR, keeps the run going: run it as a background task or a watch, whose end brings you back. Only a question ends the run before the work is done.
-- **Report.** Your final message opens with one line: `Outcome: done`, `Outcome: waiting for an answer` or `Outcome: failed`. The rest gives what you did, with each ticket, branch and PR/MR link it concerns, the decisions you took, each question that is still open, in full, and the identifier and the title of each question of an earlier report that is now settled. You alone decide that a question is settled.
+- **Report.** Your final message opens with one line: `Outcome: done`, `Outcome: waiting for an answer` or `Outcome: failed`. The rest gives what you did, with each ticket, branch and PR/MR link it concerns, the decisions you took, each question that is still open, in full, and each earlier question that is now settled, by its identifier and title.
 {{/nonInteractive}}
 
 ## Effort estimates

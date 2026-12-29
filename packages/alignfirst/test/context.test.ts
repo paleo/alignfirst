@@ -190,7 +190,7 @@ describe("assistant context command", () => {
       name: "a line break in a value",
       dispatcher: {
         readyTicket: "In Backlog,\r\n  or in Todo.",
-        orangeFlags: ["Billing\nor tax."],
+        review: { when: ["Billing\nor tax."] },
       },
       lines: ["READY_TICKET: In Backlog, or in Todo.", "- Billing or tax."],
     },
@@ -200,17 +200,18 @@ describe("assistant context command", () => {
   });
 
   // The dispatcher guide finds both lists by their headings.
-  it("lists the orange flags and the instructions of the start place", async () => {
-    const flags = "Orange flags of the start place:";
+  it("lists the review criteria and the instructions of the start place", async () => {
+    const criteria = "Review criteria:";
     const instructions = "Instructions for the dispatcher:";
     const section = await dispatcherSettings({
-      orangeFlags: ["Billing.", "Taxes."],
+      review: { when: ["Billing.", "Taxes."] },
       instructions: ["Answer in French."],
     });
     const [beforeInstructions, instructionItems] = section.split(`${instructions}\n`);
-    expect(beforeInstructions.split(`${flags}\n`)[1].trim()).toBe("- Billing.\n- Taxes.");
+    expect(beforeInstructions.split(`${criteria}\n`)[1].trim()).toBe("- Billing.\n- Taxes.");
     expect(instructionItems.trim().split("\n").at(-1)).toBe("- Answer in French.");
-    expect(await dispatcherSettings({ orangeFlags: [] })).not.toContain(flags);
+    expect(await dispatcherSettings({ review: { when: [] } })).not.toContain(criteria);
+    expect(await dispatcherSettings({})).not.toContain(criteria);
   });
 
   it("gives the dispatcher its limit, if any", async () => {
@@ -220,14 +221,21 @@ describe("assistant context command", () => {
     expect(limited).toMatch(/\b4\b/);
   });
 
-  it("forbids the dispatcher to merge unless `autoMerge` is true", async () => {
-    const byDefault = await dispatcherSettings({});
-    const disabled = await dispatcherSettings({ autoMerge: false });
-    const enabled = await dispatcherSettings({ autoMerge: true });
-    expect(byDefault).toContain("Do not merge");
-    expect(disabled).toContain("Do not merge");
-    expect(enabled).toMatch(/merge/i);
-    expect(enabled).not.toContain("Do not merge");
+  it("gives a review instruction of its own to each kind of `review.when`", async () => {
+    const instructionsOf = async (dispatcher: object) =>
+      (await dispatcherSettings(dispatcher)).split("Instructions for the dispatcher:\n")[1];
+    const always = await instructionsOf({ review: { when: "always" } });
+    const none = await instructionsOf({ review: { when: [] } });
+    const onCriteria = await instructionsOf({ review: { when: ["Billing."] } });
+    expect(await instructionsOf({})).toBe(always);
+    expect(always).toContain("Every finished");
+    expect(none).toContain("No finished");
+    expect(onCriteria).toContain("review criterion");
+  });
+
+  it("gives the dispatcher the approvals of a review, if any", async () => {
+    expect(await dispatcherSettings({ review: {} })).not.toMatch(/\d/);
+    expect(await dispatcherSettings({ review: { approvals: 3 } })).toContain("3 approvals");
   });
 
   // A guest dispatcher marks its comments with this signature, which the setup guide documents.
