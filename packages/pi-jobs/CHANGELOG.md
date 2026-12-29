@@ -1,5 +1,11 @@
 # @alignfirst/pi-jobs
 
+## 0.1.2
+
+### Patch Changes
+
+- 2db369e: Simplified the harness loop: it always pauses once its wake turns are used, and its actions no longer carry `last` and `capped`. The subagent runner is unchanged.
+
 ## 0.1.1
 
 ### Patch Changes
