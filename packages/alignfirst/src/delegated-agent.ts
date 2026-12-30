@@ -1,7 +1,8 @@
-import { resolveAssistantHarness } from "./assistant/harness.js";
+import { platformOf, resolveAssistantHarness } from "./assistant/harness.js";
 import { DELEGATED_AGENT_VARIABLE } from "./assistant/harness-variables.js";
 import { dispatcherSessionId, isTicketAssistant } from "./caller-identity.js";
 import { CliError, toCliError } from "./cli-error.js";
+import type { Platform } from "./harness/harness.js";
 
 const DISPATCHER_READ_COMMANDS = ["status", "stats", "logs"];
 // They act on a dispatcher that runs already, so an OpenClaw session may use them.
@@ -50,7 +51,7 @@ export function assertMayStartAssistant(
       "Error: this session is a non-interactive assistant on a ticket: it starts no assistant.",
     );
   }
-  if (callerHarness(env) === "openclaw") {
+  if (callerPlatform(env) === "openclaw") {
     throw new CliError(
       `Error: \`alignfirst assistant ${args[0]}\` is unavailable under OpenClaw. Delegate the work with \`alignfirst code\`.`,
     );
@@ -82,16 +83,16 @@ export function assertMayUseDispatcher(
     );
   }
   if (DISPATCHER_CONTROL_COMMANDS.includes(subcommand)) return;
-  if (callerHarness(env) === "openclaw") {
+  if (callerPlatform(env) === "openclaw") {
     throw new CliError(
       `Error: \`alignfirst dispatcher ${subcommand}\` is unavailable under OpenClaw. Delegate the work with \`alignfirst code\`.`,
     );
   }
 }
 
-function callerHarness(env: NodeJS.ProcessEnv): string | undefined {
+function callerPlatform(env: NodeJS.ProcessEnv): Platform {
   try {
-    return resolveAssistantHarness(env).harness;
+    return platformOf(resolveAssistantHarness(env).harness);
   } catch (error) {
     throw toCliError(error);
   }

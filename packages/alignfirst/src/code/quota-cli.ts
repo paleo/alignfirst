@@ -1,16 +1,17 @@
 import type { Output } from "../context.js";
 import { errorMessage } from "../errors.js";
+import { nativeDirectory } from "../harness/harness.js";
+import type { QuotaLimit } from "../harness/quota-reader.js";
+import { codingAgent, isQuotaSource, type QuotaSource } from "../harness/registry.js";
 import type { AssistantSettings } from "../settings.js";
 import { entryName, GLOBAL_REALM, type Memory, type MemoryRow } from "../store/memory.js";
 import {
   type CodeConfig,
   coveredProfiles,
   type LaunchCaller,
-  type QuotaSource,
   resolveQuotaConfig,
 } from "./code-config.js";
-import { nativeDirectory } from "./model-lists.js";
-import type { QuotaLimit, QuotaReader } from "./quota.js";
+import type { QuotaReader } from "./quota.js";
 
 const FRESHNESS_MINUTES = 15;
 const MINUTE_MS = 60_000;
@@ -110,7 +111,7 @@ function readableProfiles(
 }
 
 function hasQuotaSource({ harness, quota }: CodeConfig): boolean {
-  return quota === undefined ? harness !== "pi" : quota.source !== "none";
+  return quota === undefined ? isQuotaSource(harness) : quota.source !== "none";
 }
 
 function describeQuotaProfile(
@@ -123,7 +124,7 @@ function describeQuotaProfile(
     throw new Error(`Quota is disabled for profile ${JSON.stringify(label)} (quota.source: none).`);
   }
   const { source, env } = quota;
-  const configDir = nativeDirectory(source, { cwd, env });
+  const configDir = nativeDirectory(codingAgent(source), { cwd, env });
   return { label, entry: quotaEntry(code), source, env, configDir };
 }
 

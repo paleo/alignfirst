@@ -34,17 +34,17 @@ A harness runs Pi in RPC mode and keeps it alive while jobs hold the run. The RE
 | Harness | Wake turns | When it wakes Pi |
 | --- | --- | --- |
 | The subagent runner, `packages/pi-jobs/src/pi-process.ts` | 10, then the child pauses. `continue` grants more turns. | Once no job runs. |
-| The Pi adapter of `alignfirst code`, `packages/alignfirst/src/code/pi-agent.ts`, for an agent and an assistant alike | Unlimited | At each ended job, even while other jobs run. |
+| The Pi adapter of `alignfirst code`, `packages/alignfirst/src/harness/pi/pi-agent.ts`, for an agent and an assistant alike | Unlimited | At each ended job, even while other jobs run. |
 
-`harness-loop.ts` exists twice, byte for byte: in `packages/pi-jobs/src/` and in `packages/alignfirst/src/code/`. `packages/pi-jobs/test/harness-loop.test.ts` fails when they differ, so edit both together. A shared package would need another npm name, and `alignfirst` cannot depend on a Pi extension without npm installing Pi as its peer.
+`harness-loop.ts` exists twice, byte for byte: in `packages/pi-jobs/src/` and in `packages/alignfirst/src/harness/pi/`. `packages/pi-jobs/test/harness-loop.test.ts` fails when they differ, so edit both together. A shared package would need another npm name, and `alignfirst` cannot depend on a Pi extension without npm installing Pi as its peer.
 
 ## Integration with the AlignFirst Assistant
 
-A persistent Pi assistant delegates through `alignfirst code`, started as a `background` shell job, never through a direct `subagent` call. AlignFirst owns the adapter, the prompt, the worktree and the run identity. The assistant's instructions are the section "Your harness: Pi" of `packages/alignfirst/templates/assistant/code.md`.
+A persistent Pi assistant delegates through `alignfirst code`, started as a `background` shell job, never through a direct `subagent` call. AlignFirst owns the adapter, the prompt, the worktree and the run identity. The assistant's instructions are the partials of `packages/alignfirst/templates/harness/pi/`, which the guides include.
 
-The CLI never checks the extension when it launches Pi: that would cost a `pi list` per run. `alignfirst doctor` runs `pi list --no-approve` once per distinct environment of the enabled `pi` profiles. It warns unless the `package.json` of an installed user package names `@alignfirst/pi-jobs`. The warning gives the install command for the profile's Pi directory, from the shell that runs doctor. When a profile `env` sets that directory or `HOME`, it names the variable and omits its value.
+The CLI never checks the extension when it launches Pi: that would cost a `pi list` per run. `alignfirst doctor` checks it instead, through the inspection of the Pi adapter (`packages/alignfirst/src/harness/pi/pi-jobs-check.ts`). The inspection runs `pi list --no-approve` once per distinct environment of the enabled `pi` profiles. It warns unless the `package.json` of an installed user package names `@alignfirst/pi-jobs`. The warning gives the install command for the profile's Pi directory, from the shell that runs doctor. When a profile `env` sets that directory or `HOME`, it names the variable and omits its value.
 
-A Pi coding child runs under the Pi adapter, a harness, so its own subagents and jobs keep it alive. See [Coding Agents](assistant-coding-sessions.md#coding-agents).
+A Pi coding child runs under the Pi adapter, a harness, so its own subagents and jobs keep it alive. See [Coding Agents](harnesses.md#coding-agents).
 
 ## Supported and tested baseline
 

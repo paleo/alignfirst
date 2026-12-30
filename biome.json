@@ -5,7 +5,8 @@
     "rules": {
       "preset": "recommended",
       "suspicious": {
-        "noExplicitAny": "off"
+        "noExplicitAny": "off",
+        "noImportCycles": "error"
       },
       "complexity": {
         "noForEach": "off",
@@ -63,6 +64,58 @@
     "indentWidth": 2,
     "lineWidth": 100
   },
+  "overrides": [
+    {
+      "includes": ["packages/alignfirst/src/**", "!packages/alignfirst/src/harness/**"],
+      "plugins": ["./biome-plugins/no-harness-id-branch.grit"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/harness/*/**", "!**/harness/openclaw/**"],
+                    "message": "Reach a coding agent through harness/registry.js or harness/adapters.js."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/alignfirst/src/harness/*/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "../*/**",
+                      "../registry.js",
+                      "../adapters.js",
+                      "!../../code/usage-limit.js",
+                      "!../../inspection-line.js",
+                      "!../../json-shape.js",
+                      "!../../json-value.js",
+                      "!../../shell-quote.js"
+                    ],
+                    "message": "A harness directory imports its own files, the root modules of harness/ except the registries, and the leaf utilities that this rule lists."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "files": {
     "includes": [
       "**",
@@ -83,7 +136,8 @@
       "!skills",
       "!skills-variants",
       "!packages/alignfirst/templates/skills",
-      "!packages/docmap/test/fixtures"
+      "!packages/docmap/test/fixtures",
+      "!biome-plugins"
     ]
   },
   "markdown": {

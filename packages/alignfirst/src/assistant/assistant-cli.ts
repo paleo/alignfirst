@@ -5,9 +5,10 @@ import { runCode } from "../code/code-cli.js";
 import { runAssistantContext } from "../commands/assistant-context.js";
 import type { CommandContext } from "../context.js";
 import { queueAssistantRun } from "../dispatcher/queue.js";
+import { listOf } from "../format.js";
+import { ASSISTANT_RUNNER_IDS, HARNESS_IDS } from "../harness/registry.js";
 import { runAssistantAwareness } from "./awareness.js";
 import { runAssistantGuide } from "./guide/guide-cli.js";
-import { HARNESSES } from "./harness.js";
 import {
   ASSISTANT_HARNESS_VARIABLE,
   ASSISTANT_ID_VARIABLE,
@@ -96,10 +97,10 @@ the supervisor of the dispatcher starts it, and its end opens a later turn. Ther
 --ticket, and --quiet changes nothing.
 
 The assistant runs under --profile, else its caller's own profile (without following its
-defaultAgentProfile), else the built-ins of the caller's harness. Supported harnesses: claude, pi,
-agy and grok. Under pi, it requires @alignfirst/pi-jobs in the Pi installation;
-\`${ctx.form} doctor\` checks it for each pi profile. codex is refused: \`codex exec\` exits when its
-turn ends, which kills the background runs an assistant depends on.
+defaultAgentProfile), else the built-ins of the caller's harness.
+Supported harnesses: ${listOf(ASSISTANT_RUNNER_IDS, "and")}. Under pi, it requires @alignfirst/pi-jobs in
+the Pi installation; \`${ctx.form} doctor\` checks it for each pi profile. codex is refused:
+\`codex exec\` exits when its turn ends, which kills the background runs an assistant depends on.
 
 The environment of the assistant carries ${ASSISTANT_ID_VARIABLE}, its identity,
 ${DISPATCHER_VARIABLE}=1 for a dispatcher, and ${DISPATCHED_VARIABLE}=1 for an assistant that a
@@ -107,7 +108,7 @@ dispatcher started: the CLI knows the role of a session from them. Only
 \`${ctx.form} dispatcher run\` starts a dispatcher. new and resume are refused to a coding agent
 launched by \`${ctx.form} code\`, to an assistant started by new, and under OpenClaw.
 
-The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
+The assistant's harness (${HARNESS_IDS.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.
 
 Settings (optional): ${homeLabel}/settings.json. Each of code.profiles names a harness and its

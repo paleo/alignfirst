@@ -1,0 +1,1 @@
+In Grok Build, launch `{{CMD}} watch next` with `run_terminal_command` and `block_until_ms: 0`. End the turn without polling. When Grok Build wakes you on exit, read the command output and handle its events.

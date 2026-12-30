@@ -60,21 +60,7 @@ A message or a discussion watch differs: it reports what is already there, and r
 Launch `{{CMD}} watch next` in the background while watches remain. On each wake, handle the events, remove the watches whose wait is over, and launch `watch next` again if any remain. Polling runs only while `watch next` runs; the next call catches a change made meanwhile.
 
 {{#codingAgent}}
-{{#claude}}
-In Claude Code, launch with `run_in_background` and `timeout` set to the maximum your Bash tool states. With sandboxing enabled, disable the sandbox for it: the platform CLIs need the network. Claude Code wakes you when it exits; read its output then.
-{{/claude}}
-{{#codex}}
-In Codex with its interface, launch through your established background facility, with no time limit and escalated permissions. In headless Codex (`codex exec`), such as an agent run, background commands end with the turn: run `{{CMD}} watch next --timeout <duration>` in the foreground instead, within your command time limit, and repeat it until the wait is over.
-{{/codex}}
-{{#pi}}
-In Pi, launch through the `background` tool, `{"action":"start","command":"{{CMD}} watch next","cwd":"<project>"}`, which needs `@alignfirst/pi-jobs` in your Pi installation. On the completion notice, read the events with `action: "output"` on the returned job ID.
-{{/pi}}
-{{#agy}}
-In Antigravity, run every `{{CMD}}` command with `run_command` and `BypassSandbox: true`. Launch `watch next` as a background task: `IsDaemon: false` and the shortest `WaitMsBeforeAsync`. Antigravity wakes you with a system message that carries its output.
-{{/agy}}
-{{#grok}}
-In Grok Build, launch `{{CMD}} watch next` with `run_terminal_command` and `block_until_ms: 0`. End the turn without polling. When Grok Build wakes you on exit, read the command output and handle its events.
-{{/grok}}
+{{>watch-next}}
 {{/codingAgent}}
 {{#oc}}
 Launch through the `exec` tool with `background: true`, `timeoutSeconds: 0` and an absolute `workdir`. Write the events to a file and chain the completion wake on the same line, with `;`:

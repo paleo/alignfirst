@@ -20,17 +20,18 @@ One set of templates serves four contexts. The `openclaw` platform has three: a 
 
 Under `codingAgent`, each session gets the one route of its role: `dispatcher` for a dispatcher, `working-session` for any other. The user alone starts a dispatcher. No text may invite an assistant to decide by itself that a situation calls for one.
 
-The text of a dispatcher lives in `dispatcher.md`, which stands without the working-session guide. It has two readers: a dispatcher, and a caller outside any harness, such as a person at a terminal, who reads what a dispatcher follows. Both get the same render, so the guide holds no session block and no harness block.
+The text of a dispatcher lives in `dispatcher.md`, which stands without the working-session guide. Its readers are a dispatcher and a caller outside any harness, such as a person at a terminal. Both get the same render, so the guide holds no session block and no slot.
 
 ## Blocks
 
 A block keeps its lines only in the renders that hold its fact. `src/assistant/guide/render-template.ts` lists the facts of each context and the nesting rules. A misplaced, unknown or unclosed block fails the render.
 
-- Blocks have no "or": text shared by several harnesses is repeated in each of their blocks.
-- A harness block names its harness, as in "In Antigravity, …", because the render for an unrecognized harness prints every harness block.
+- `{{>slot}}`, alone on a line inside a `codingAgent` block, takes the partial `templates/harness/<id>/<slot>.md` of the assistant's harness. The render fails without it, unless the slot is optional: `{{>slot?}}`.
+- For an unrecognized harness, a slot takes every partial, in registry order. A partial therefore names its harness, as in "In Antigravity, …".
+- A partial takes the blocks and placeholders of its template, and holds no slot. A text that several harnesses share is repeated in each partial.
 - `handover` and `autoHandover` are not `interactive` forks: Codex gets none of their text. `fork-lines.txt` still lists their lines, which no non-interactive render holds.
 - `undispatched` holds wherever `dispatched` does not, OpenClaw and the dispatcher included.
-- Runs of blank lines collapse to one after rendering, which repairs the gaps of dropped blocks, and loses a double blank line of a template.
+- Blank lines collapse to one after rendering, which repairs the gaps of dropped blocks, and loses a double blank line of a template.
 
 ## One text for every context
 
@@ -93,7 +94,7 @@ The user talks to the `codingAgent` assistant in the session's conversation. Eac
 
 ## Non-interactive prose
 
-Nobody answers a non-interactive assistant during its run, a turn of a dispatcher included. The guides hold one text, written for the assistant whose user is in the conversation. "Running without a user" in `playbook.md` owns the translation: how the non-interactive reader asks and tells.
+Nobody answers a non-interactive assistant during its run, a turn of a dispatcher included. The guides hold one text, written for the assistant whose user is in the conversation. "Running without a user" in `playbook.md` owns the translation.
 
 A fork on `{{#interactive}}` and `{{#nonInteractive}}` holds an act that differs, never a way to reach the user, and only the sentence that differs. The shared sentences sit outside it, each on its own line.
 
@@ -121,7 +122,7 @@ Five value tokens belong to the dispatcher guide alone: QUESTION_CHANNEL, TICKET
 
 The guide says once who the user is on a board, in "The start place and its settings". "Turns" says once what a message of the user is. A rule that depends on one of them names it and restates nothing.
 
-A dispatcher never reads the working-session guide, yet it reads the playbook, `code`, `workspace-cleanup`, `work-files-setup` and `watch --guide`. Under `codingAgent`, a sentence of these guides that a dispatcher reaches holds for both cores. It states its instruction in full where it can, as item 2 of "After a merge" in `workspace-cleanup` does. Otherwise, the dispatcher guide owns the exception, in one place. "Questions" owns asking, "Turns" the waits and the report, and "The watches" `watch next` and the discussion watch.
+A dispatcher never reads the working-session guide, but reads the playbook, `code`, `workspace-cleanup`, `work-files-setup` and `watch --guide`. Under `codingAgent`, a sentence of these guides that a dispatcher reaches holds for both cores. It states its instruction in full where it can, as item 2 of "After a merge" in `workspace-cleanup` does. Otherwise, the dispatcher guide owns the exception, in one place. "Questions" owns asking, "Turns" the waits and the report, and "The watches" `watch next` and the discussion watch.
 
 "Questions" in the dispatcher guide restates the question block of `working-session`, with the letter `D`. An edit of one applies to the other.
 
@@ -130,15 +131,15 @@ A dispatcher never reads the working-session guide, yet it reads the playbook, `
 - Write every command as `{{CMD}} …`. It renders the caller's command form.
 - Write a guide call as `{{GUIDE}} <topic>`. Under `openclaw`, it renders with `--channel <surface>`, so the model carries the surface into every later call.
 - Write the [AlignFirst home](alignfirst-home.md) as `{{ALIGNFIRST_HOME}}`. The literal `~/.alignfirst` serves only for the install store.
-- The entry guide writes its routes literally, apart from `{{ENTRY_GUIDES}}`.
+- The entry guide writes its routes literally, except `{{ENTRY_GUIDES}}`.
 
 `render-template.ts` and `guide-cli.ts` define the placeholders and the renders that hold each one. A test fails on a placeholder left in a rendered guide.
 
 ## Core and runbooks
 
-A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). No test bounds the renders for an unrecognized harness. An operator shell receives them, without an output cap, and so does a session whose environment carries the markers of several harnesses. The global assistant instructions that the entry guide appends fall outside the limits too: their author keeps them short.
+A harness truncates a long command output. Every rendered guide therefore stays under 25,000 characters under `codingAgent` with a recognized harness, and under 40,000 under `openclaw` (`test/assistant/guide-renders-suite.ts`). No test bounds the renders for an unrecognized harness. An operator shell, without an output cap, or a session with the markers of several harnesses receives them. The global assistant instructions fall outside the limits too: their author keeps them short.
 
-When a guide reaches its limit, the limit stays: sharpen the rest of the guide and its instructions.
+When a guide reaches its limit, sharpen it: the limit stays.
 
 The core is the entry topic a session reads: `working-session`, or `dispatcher` for a dispatcher. A section stays in the core when most of its sessions need it. It becomes a runbook, read when its situation arises, when only some do. The core resolves what a request needs, routes it and holds the go-ahead rule.
 

@@ -5,13 +5,11 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  createQuotaReader,
-  formatAgyQuota,
-  formatCodexQuota,
-  parseClaudeQuota,
-  type QuotaProcessAdapter,
-} from "../../src/code/quota.js";
+import { createQuotaReader } from "../../src/code/quota.js";
+import { formatAgyQuota } from "../../src/harness/agy/agy-quota.js";
+import { parseClaudeQuota } from "../../src/harness/claude/claude-quota.js";
+import { formatCodexQuota } from "../../src/harness/codex/codex-quota.js";
+import type { QuotaProcessAdapter } from "../../src/harness/quota-reader.js";
 
 const roots: string[] = [];
 const servers: FixtureServer[] = [];

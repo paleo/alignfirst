@@ -24,28 +24,16 @@ import {
 } from "vitest";
 
 import { main as runMain } from "../../src/cli.js";
-import {
-  buildRunConfig,
-  type CodeOverrides,
-  checkLaunchGuards,
-  parseCodeArgs,
-  type RunInput,
-  resolveTicket,
-  type SessionArgs,
-  validateSessionArgs,
-} from "../../src/code/code-cli.js";
-import type { CodingAgent } from "../../src/code/coding-agent.js";
+import { parseCodeArgs, type SessionArgs, validateSessionArgs } from "../../src/code/code-args.js";
+import type { CodeOverrides } from "../../src/code/code-context.js";
+import { buildRunConfig, type RunInput, resolveTicket } from "../../src/code/launch.js";
+import { checkLaunchGuards } from "../../src/code/launch-guards.js";
 import { resolveEfforts } from "../../src/code/efforts.js";
 import type { MainOptions } from "../../src/context.js";
 import { readMachineId } from "../../src/code/machine-id.js";
 import { readModelList, writeModelList } from "../../src/code/model-lists.js";
-import {
-  createModelLists,
-  type ExecutableModelResolver,
-  type ModelCatalogRunner,
-  ModelSignInRequiredError,
-  resolveModels,
-} from "../../src/code/models.js";
+import { createModelLists, type ExecutableModelResolver } from "../../src/code/model-resolution.js";
+import { resolveModels } from "../../src/code/models.js";
 import {
   appendTranscript,
   applyCompletion,
@@ -57,8 +45,14 @@ import {
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
 import type { CodeConfig } from "../../src/code/code-config.js";
-import type { QuotaReader, QuotaReport } from "../../src/code/quota.js";
-import type { RunConfig } from "../../src/code/run-agent.js";
+import type { QuotaReader } from "../../src/code/quota.js";
+import type { RunConfig } from "../../src/harness/agent-adapter.js";
+import {
+  type ModelCatalogRunner,
+  ModelSignInRequiredError,
+} from "../../src/harness/model-catalog.js";
+import type { QuotaReport } from "../../src/harness/quota-reader.js";
+import type { CodingAgentId } from "../../src/harness/registry.js";
 import { listActivity } from "../../src/activity.js";
 import { storePath } from "../../src/store/database.js";
 import { createMemory, type Memory } from "../../src/store/memory.js";
@@ -262,13 +256,13 @@ describe("validateSessionArgs", () => {
 
   function validate(
     tokens: string[],
-    agent: CodingAgent = "claude",
+    agent: CodingAgentId = "claude",
     models: readonly string[] = resolveModels({ harness: agent }),
   ): string | undefined {
     return validateSessionArgs(parse(tokens), models, resolveEfforts(agent, undefined));
   }
 
-  it.each<[string[], CodingAgent?, string[]?]>([
+  it.each<[string[], CodingAgentId?, string[]?]>([
     [["new", "--protocol", "bogus", "--ticket", "1", "-m", "go"]],
     [["new", "--protocol", "catchup", "--ticket", "29"]],
     [["new", "-m", "go", "--model", "not-listed"]],
@@ -313,7 +307,7 @@ describe("validateSessionArgs", () => {
     },
   );
 
-  it.each<[string[], CodingAgent?, string[]?]>([
+  it.each<[string[], CodingAgentId?, string[]?]>([
     [["new", "-m", "go", "--model", "opus"]],
     [["resume", "s", "-m", "m", "--model", "haiku"]],
     [["new", "-m", "go", "--model", "sonnet"], "claude", CUSTOM],
@@ -994,7 +988,7 @@ describe("checkLaunchGuards", () => {
   const RESUME = ["resume", "abc", "-m", "go"];
   const PLAN_31 = ["new", "--protocol", "plan", "--ticket", "31"];
 
-  it.each<[string, string[], CodingAgent, string | undefined, SessionRecord[]]>([
+  it.each<[string, string[], CodingAgentId, string | undefined, SessionRecord[]]>([
     ["an unknown resume id", ["resume", "zzz", "-m", "go"], "claude", undefined, [done({})]],
     ["a resume without records", RESUME, "claude", undefined, []],
     ["a resume of a running session", RESUME, "claude", undefined, [running({})]],

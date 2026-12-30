@@ -1,21 +1,23 @@
-import { type CodingAgent, detectCodingAgents } from "../code/coding-agent.js";
+import type { Platform } from "../harness/harness.js";
+import { openclaw } from "../harness/openclaw/openclaw.js";
+import {
+  type CodingAgentId,
+  detectCodingAgents,
+  HARNESS_IDS,
+  type HarnessId,
+  harness,
+  hasMarker,
+  isHarnessId,
+} from "../harness/registry.js";
 import {
   ASSISTANT_HARNESS_VARIABLE,
   LEGACY_ASSISTANT_HARNESS_VARIABLE,
 } from "./harness-variables.js";
 
-export const HARNESSES = ["claude", "codex", "pi", "agy", "grok", "openclaw"] as const;
-
-// The software that runs a session: the assistant's, or the coding agent's.
-export type Harness = (typeof HARNESSES)[number];
-
-// The guide's block selector, derived from the assistant's harness.
-export type Platform = "openclaw" | "codingAgent";
-
 // `detected` explains an unrecognized harness in diagnostics.
 export interface AssistantHarness {
-  harness: Harness | undefined;
-  detected: CodingAgent[];
+  harness: HarnessId | undefined;
+  detected: CodingAgentId[];
 }
 
 // An agent launched by `alignfirst code` from OpenClaw inherits OPENCLAW_SHELL: detection wins.
@@ -23,16 +25,16 @@ export function resolveAssistantHarness(env: NodeJS.ProcessEnv): AssistantHarnes
   const request = requestedHarness(env);
   const detected = detectCodingAgents(env);
   if (request !== undefined) {
-    if (!isHarness(request.value)) {
+    if (!isHarnessId(request.value)) {
       throw new Error(
-        `Error: invalid ${request.variable}: use ${HARNESSES.join(", ")}, or leave it unset.`,
+        `Error: invalid ${request.variable}: use ${HARNESS_IDS.join(", ")}, or leave it unset.`,
       );
     }
     return { harness: request.value, detected };
   }
   if (detected.length === 1) return { harness: detected[0], detected };
-  if (detected.length === 0 && env.OPENCLAW_SHELL === "exec") {
-    return { harness: "openclaw", detected };
+  if (detected.length === 0 && hasMarker(openclaw, env)) {
+    return { harness: openclaw.id, detected };
   }
   return { harness: undefined, detected };
 }
@@ -51,16 +53,13 @@ function requestedHarness(env: NodeJS.ProcessEnv): HarnessRequest | undefined {
   return;
 }
 
-function isHarness(value: string): value is Harness {
-  return (HARNESSES as readonly string[]).includes(value);
-}
-
 /** A terminal, a cron or a CI job: no harness is requested and none is detected. */
 export function isOutsideHarness(env: NodeJS.ProcessEnv): boolean {
   const { harness, detected } = resolveAssistantHarness(env);
   return harness === undefined && detected.length === 0;
 }
 
-export function platformOf(harness: Harness | undefined): Platform {
-  return harness === "openclaw" ? "openclaw" : "codingAgent";
+/** The guide's block selector. An unrecognized harness is taken for a coding agent. */
+export function platformOf(id: HarnessId | undefined): Platform {
+  return id === undefined ? "codingAgent" : harness(id).platform;
 }

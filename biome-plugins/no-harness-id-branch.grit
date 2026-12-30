@@ -1,0 +1,16 @@
+language js
+
+or {
+  `$subject === $literal` where { $literal <: r"^[\"'].*[\"']$" },
+  `$subject !== $literal` where { $literal <: r"^[\"'].*[\"']$" },
+  `$literal === $subject` where { $literal <: r"^[\"'].*[\"']$" },
+  `$literal !== $subject` where { $literal <: r"^[\"'].*[\"']$" },
+  JsSwitchStatement(discriminant = $subject) as $literal
+} where {
+  $subject <: or { `harness`, `$_.harness`, `agent`, `$_.agent` },
+  register_diagnostic(
+    span = $literal,
+    message = "Read the harness description from the registry instead of branching on a harness id.",
+    severity = "error"
+  )
+}

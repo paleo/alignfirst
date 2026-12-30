@@ -1,13 +1,8 @@
+import { CatalogDiagnosticError, ModelSignInRequiredError } from "../harness/model-catalog.js";
 import type { CodeConfig } from "./code-config.js";
 import { renderAuthenticationFailure } from "./login.js";
-import { modelPatternRemedy, ModelSignInRequiredError, PiStartupDialogError } from "./models.js";
+import { modelPatternRemedy } from "./models.js";
 import { nativeContext } from "./native-context.js";
-
-const PI_STARTUP_DIALOG_ERROR =
-  "A Pi extension opened a dialog at startup, which cannot be answered in RPC mode, so Pi's model " +
-  "catalog could not be read. Pin a full `provider/model` selector in the profile's " +
-  "`modelAliases`, or make the extension skip the dialog outside the terminal UI " +
-  '(`ctx.mode !== "tui"`).';
 
 export interface ModelFailure {
   message: string;
@@ -33,8 +28,7 @@ function modelResolutionError(
   selector: string | undefined,
   error: unknown,
 ): string {
-  if (error instanceof PiStartupDialogError)
-    return `${PI_STARTUP_DIALOG_ERROR} ${nativeContext(code)}.`;
+  if (error instanceof CatalogDiagnosticError) return `${error.message} ${nativeContext(code)}.`;
   const remedy = modelPatternRemedy(code.harness, selector);
   if (remedy !== undefined) {
     const pattern = JSON.stringify(selector);

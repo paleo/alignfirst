@@ -4,11 +4,15 @@ import { fileURLToPath } from "node:url";
 
 import { ALIGNFIRST_HOME_VARIABLE } from "../alignfirst-home.js";
 import { inspectCliPins } from "../cli-pin.js";
-import { inspectPiJobs } from "../code/pi-jobs-check.js";
+import { buildNativeEnv, enabledCodingProfiles } from "../code/code-config.js";
 import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
 import { countPendingFeedback } from "../feedback/feedback-store.js";
+import type { InspectedProfile } from "../harness/adapter.js";
+import { HARNESS_ADAPTERS } from "../harness/adapters.js";
+import { CODING_AGENTS, type CodingAgentId } from "../harness/registry.js";
+import { isRecord } from "../json-value.js";
 import {
   describeLegacyRuntime,
   detectLegacyRuntime,
@@ -19,7 +23,7 @@ import { parseBareCommandArgs } from "../parse-args.js";
 import { resolvePlansMode } from "../plans/mode.js";
 import { findStoppedRebase } from "../plans/rebase.js";
 import { resolveProjectConfig } from "../project-config.js";
-import { invalidSettingsFile, settingsOf } from "../settings.js";
+import { invalidSettingsFile, loadAssistantSettings, settingsOf } from "../settings.js";
 import {
   type CompanionLayout,
   type NestedCompanionDir,
@@ -35,11 +39,8 @@ import {
   renderItemLocation,
 } from "../project-layout.js";
 import { storePath, withStoreDatabase } from "../store/database.js";
-import {
-  type InspectionLine as DoctorLine,
-  inspectGlobalSkills,
-  inspectMissingRepository,
-} from "../inspection.js";
+import { inspectGlobalSkills, inspectMissingRepository } from "../inspection.js";
+import type { InspectionLine as DoctorLine } from "../inspection-line.js";
 import {
   describeInstructions,
   describeLegacySections,
@@ -67,7 +68,7 @@ async function writeMachineChecks(ctx: CommandContext): Promise<void> {
     { level: "ok", text: `embedded docmap ${readDocmapVersion()}` },
   ]);
   await writeSection(ctx, "Skills", () => inspectGlobalSkills(ctx));
-  await writeSection(ctx, "Pi", () => inspectPiJobs(ctx));
+  await writeHarnessSections(ctx);
   await writeSection(ctx, "Feedback", () => inspectFeedback(ctx));
   await writeSection(ctx, "Legacy names", () => inspectLegacyNames(ctx));
 }
@@ -88,6 +89,28 @@ async function writeSection(
 
 function firstLine(text: string): string {
   return text.split("\n", 1)[0];
+}
+
+/** One section per coding agent whose adapter inspects its profiles. */
+async function writeHarnessSections(ctx: CommandContext): Promise<void> {
+  for (const { id, name } of CODING_AGENTS) {
+    const { inspect } = HARNESS_ADAPTERS[id];
+    if (inspect === undefined) continue;
+    await writeSection(ctx, name, () => inspect(inspectedProfiles(ctx, id), ctx));
+  }
+}
+
+/** The enabled profiles of the harness; an invalid settings file has none. */
+function inspectedProfiles(ctx: CommandContext, harness: CodingAgentId): InspectedProfile[] {
+  const { settings } = loadAssistantSettings(ctx);
+  if (settings.invalidFile !== undefined) return [];
+  return enabledCodingProfiles(settings)
+    .filter(({ profile }) => profile.harness === harness)
+    .map(({ name, profile }) => ({
+      name,
+      profile,
+      env: buildNativeEnv(ctx.env, profile, harness),
+    }));
 }
 
 function inspectCli(ctx: CommandContext): DoctorLine[] {
@@ -149,10 +172,6 @@ function readDocmapVersion(): string {
   if (!isRecord(pkg) || typeof pkg.version !== "string")
     throw new Error("@alignfirst/docmap package.json has no version");
   return pkg.version;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 async function inspectFeedback(ctx: CommandContext): Promise<DoctorLine[]> {

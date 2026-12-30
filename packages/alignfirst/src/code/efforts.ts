@@ -1,16 +1,8 @@
-import type { CodingAgent } from "./coding-agent.js";
-
-const BUILT_IN_EFFORTS: Readonly<Record<CodingAgent, readonly string[]>> = {
-  claude: ["low", "medium", "high", "xhigh", "max"],
-  codex: ["low", "medium", "high", "xhigh", "max", "ultra"],
-  pi: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
-  agy: ["low", "medium", "high", "xhigh", "max"],
-  grok: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-};
+import { type CodingAgentId, codingAgent } from "../harness/registry.js";
 
 export function resolveEfforts(
-  harness: CodingAgent,
+  harness: CodingAgentId,
   override: readonly string[] | undefined,
 ): readonly string[] {
-  return override !== undefined && override.length > 0 ? override : BUILT_IN_EFFORTS[harness];
+  return override !== undefined && override.length > 0 ? override : codingAgent(harness).efforts;
 }

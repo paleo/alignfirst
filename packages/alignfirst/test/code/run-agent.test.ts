@@ -4,17 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createAgyAdapter } from "../../src/code/agy-agent.js";
-import { createClaudeAdapter, createClaudeState } from "../../src/code/claude-agent.js";
-import { createCodexAdapter } from "../../src/code/codex-agent.js";
-import { createGrokAdapter } from "../../src/code/grok-agent.js";
-import { createPiAdapter } from "../../src/code/pi-agent.js";
 import {
   buildAgentEnv,
   buildTerminationUpdate,
   runAgent,
-  type AgentAdapter,
-  type RunConfig,
   type SpawnAgentProcess,
 } from "../../src/code/run-agent.js";
 import {
@@ -22,6 +15,14 @@ import {
   readCompletion,
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
+import { HARNESS_ADAPTERS } from "../../src/harness/adapters.js";
+import type { RunConfig } from "../../src/harness/agent-adapter.js";
+import { createAgyAdapter } from "../../src/harness/agy/agy-agent.js";
+import { claude } from "../../src/harness/claude/claude.js";
+import { createClaudeAdapter, createClaudeState } from "../../src/harness/claude/claude-agent.js";
+import { createCodexAdapter } from "../../src/harness/codex/codex-agent.js";
+import { createPiAdapter } from "../../src/harness/pi/pi-agent.js";
+import type { CodingAgentId } from "../../src/harness/registry.js";
 import { makeSink } from "../helpers.js";
 import { CLAUDE_LIMIT_RESETS_AT, piRpcScript, refusedClaudeStream } from "./stand-ins.js";
 
@@ -162,12 +163,13 @@ printf '%s' '{"type":"turn.completed"}'`;
     );
   });
 
-  it.each([createClaudeAdapter(), createCodexAdapter()])(
-    "keeps identical durable UTF-8 and trailing JSONL output with quiet $executable runs",
-    async (adapter) => {
+  it.each(["claude", "codex"] as const)(
+    "keeps identical durable UTF-8 and trailing JSONL output with quiet %s runs",
+    async (harness) => {
+      const adapter = HARNESS_ADAPTERS[harness].agent;
       const text = "Résumé 🧪";
       const events =
-        adapter.executable === "claude"
+        harness === "claude"
           ? [
               { type: "system", subtype: "init", session_id: "quiet-1" },
               { type: "assistant", message: { content: [{ type: "text", text }] } },
@@ -209,15 +211,17 @@ printf '%s' '{"type":"turn.completed"}'`;
       { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "600000" },
       [],
       {},
-      createClaudeAdapter().env,
+      claude.launch.env,
     );
     expect(env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS).toBe("0");
   });
 
-  it.each([createClaudeAdapter(), createCodexAdapter()])(
-    "pipes a large literal prompt to $executable without putting it in argv",
-    async (adapter) => {
+  it.each(["claude", "codex"] as const)(
+    "pipes a large literal prompt to %s without putting it in argv",
+    async (harness) => {
+      const adapter = HARNESS_ADAPTERS[harness].agent;
       const { config } = makeRun();
+      config.executable = harness;
       config.prompt = "`code` $(literal) '$value' \"quotes\" é\n".repeat(20_000);
       const script = `
         let prompt = "";
@@ -355,13 +359,13 @@ printf '%s' '{"type":"turn.completed"}'`;
   });
 
   it.each([
-    { executable: "codex", adapter: createCodexAdapter(), resume: undefined },
-    { executable: "grok", adapter: createGrokAdapter(), resume: "grok-session" },
-  ])("records a startup failure for $executable", async ({ adapter, resume }) => {
+    { harness: "codex", resume: undefined },
+    { harness: "grok", resume: "grok-session" },
+  ] as const)("records a startup failure for $harness", async ({ harness, resume }) => {
     const { config, sessionFilePath } = makeRun(resume);
     config.quiet = true;
-    const missing = { ...adapter, executable: join(config.cwd, adapter.executable) };
-    const result = await runAgent(config, missing, makeSink());
+    config.executable = join(config.cwd, harness);
+    const result = await runAgent(config, HARNESS_ADAPTERS[harness].agent, makeSink());
     expect(result.result).toMatch(/ENOENT/);
     expect(readCompletion(sessionFilePath)).toMatchObject({
       frontmatter: { status: "failed", sessionId: resume ?? null },
@@ -370,79 +374,77 @@ printf '%s' '{"type":"turn.completed"}'`;
   });
 });
 
-describe.each([createClaudeAdapter(), createPiAdapter()])(
-  "$executable termination results",
-  (adapter) => {
-    it("preserves completed responses before diagnostics", () => {
-      const count = 2;
-      for (const activity of ["waiting", "partial", "toolUse"]) {
-        const { config, sessionFilePath } = makeRun();
-        const state = adapter.createState(config);
-        const emit = (event: object) => adapter.interpretLine(JSON.stringify(event), state);
-        const claude = adapter.executable === "claude";
+describe.each(["claude", "pi"] as const)("%s termination results", (harness) => {
+  const adapter = HARNESS_ADAPTERS[harness].agent;
+  it("preserves completed responses before diagnostics", () => {
+    const count = 2;
+    for (const activity of ["waiting", "partial", "toolUse"]) {
+      const { config, sessionFilePath } = makeRun();
+      const state = adapter.createState(config);
+      const emit = (event: object) => adapter.interpretLine(JSON.stringify(event), state);
+      const claude = harness === "claude";
+      emit(
+        claude
+          ? { type: "system", subtype: "init", session_id: "session-1" }
+          : {
+              type: "response",
+              command: "get_state",
+              success: true,
+              data: { sessionId: "session-1" },
+            },
+      );
+      const reports = ["First report.", "Second report."].slice(0, count);
+      for (const report of reports) {
+        if (!claude) emit({ type: "message_start", message: { role: "assistant" } });
         emit(
           claude
-            ? { type: "system", subtype: "init", session_id: "session-1" }
+            ? { type: "result", result: report, is_error: false }
             : {
-                type: "response",
-                command: "get_state",
-                success: true,
-                data: { sessionId: "session-1" },
+                type: "message_end",
+                message: {
+                  role: "assistant",
+                  stopReason: "stop",
+                  content: [{ type: "text", text: report }],
+                },
               },
         );
-        const reports = ["First report.", "Second report."].slice(0, count);
-        for (const report of reports) {
-          if (!claude) emit({ type: "message_start", message: { role: "assistant" } });
-          emit(
-            claude
-              ? { type: "result", result: report, is_error: false }
-              : {
+      }
+      if (activity !== "waiting") {
+        if (!claude) emit({ type: "message_start", message: { role: "assistant" } });
+        emit(
+          claude
+            ? {
+                type: "assistant",
+                message: { content: [{ type: "text", text: "Unfinished commentary" }] },
+              }
+            : activity === "toolUse"
+              ? {
                   type: "message_end",
                   message: {
                     role: "assistant",
-                    stopReason: "stop",
-                    content: [{ type: "text", text: report }],
+                    stopReason: "toolUse",
+                    content: [{ type: "text", text: "Unfinished commentary" }],
                   },
-                },
-          );
-        }
-        if (activity !== "waiting") {
-          if (!claude) emit({ type: "message_start", message: { role: "assistant" } });
-          emit(
-            claude
-              ? {
-                  type: "assistant",
-                  message: { content: [{ type: "text", text: "Unfinished commentary" }] },
                 }
-              : activity === "toolUse"
-                ? {
-                    type: "message_end",
-                    message: {
-                      role: "assistant",
-                      stopReason: "toolUse",
-                      content: [{ type: "text", text: "Unfinished commentary" }],
-                    },
-                  }
-                : {
-                    type: "message_update",
-                    assistantMessageEvent: { type: "text_delta", delta: "Unfinished commentary" },
-                  },
-          );
-        }
-        applyCompletion(sessionFilePath, buildTerminationUpdate("SIGTERM", state, new Date()));
-        const completion = readCompletion(sessionFilePath);
-        expect(completion.frontmatter).toMatchObject({
-          status: "failed",
-          exitReason: "terminated",
-        });
-        expect(completion.result?.split("\n\n---- Later result ----\n\n").slice(0, -1)).toEqual(
-          reports,
+              : {
+                  type: "message_update",
+                  assistantMessageEvent: { type: "text_delta", delta: "Unfinished commentary" },
+                },
         );
-        expect(completion.result).not.toContain("Unfinished commentary");
       }
-    });
-  },
-);
+      applyCompletion(sessionFilePath, buildTerminationUpdate("SIGTERM", state, new Date()));
+      const completion = readCompletion(sessionFilePath);
+      expect(completion.frontmatter).toMatchObject({
+        status: "failed",
+        exitReason: "terminated",
+      });
+      expect(completion.result?.split("\n\n---- Later result ----\n\n").slice(0, -1)).toEqual(
+        reports,
+      );
+      expect(completion.result).not.toContain("Unfinished commentary");
+    }
+  });
+});
 
 type ResumeOutcome =
   | "missingIdentity"
@@ -454,22 +456,22 @@ type ResumeOutcome =
 
 describe("durable resume identity", () => {
   it.each(
-    [createClaudeAdapter(), createCodexAdapter(), createPiAdapter()].flatMap((adapter) =>
+    (["claude", "codex", "pi"] as const).flatMap((harness) =>
       (["missingIdentity", "wrongIdentity"] as const).map(
-        (outcome): [string, AgentAdapter, ResumeOutcome] => [adapter.executable, adapter, outcome],
+        (outcome): [CodingAgentId, ResumeOutcome] => [harness, outcome],
       ),
     ),
-  )("preserves the requested %s ID after %s", async (_name, adapter, outcome) => {
-    await expectRequestedIdentity(adapter, outcome);
+  )("preserves the requested %s ID after %s", async (harness, outcome) => {
+    await expectRequestedIdentity(harness, outcome);
   });
 
-  it.each<[ResumeOutcome, AgentAdapter]>([
-    ["nativeFailure", createCodexAdapter()],
-    ["authFailure", createClaudeAdapter()],
-    ["startupFailure", createPiAdapter()],
-    ["success", createClaudeAdapter()],
-  ])("preserves the requested ID after %s", async (outcome, adapter) => {
-    await expectRequestedIdentity(adapter, outcome);
+  it.each<[ResumeOutcome, CodingAgentId]>([
+    ["nativeFailure", "codex"],
+    ["authFailure", "claude"],
+    ["startupFailure", "pi"],
+    ["success", "claude"],
+  ])("preserves the requested ID after %s", async (outcome, harness) => {
+    await expectRequestedIdentity(harness, outcome);
   });
 
   it.each([undefined, "replacement-session"])(
@@ -478,7 +480,7 @@ describe("durable resume identity", () => {
       const adapter = createClaudeAdapter();
       const { config, sessionFilePath } = makeRun("original-session");
       const state = adapter.createState(config);
-      for (const event of completionEvents(adapter, id)) {
+      for (const event of completionEvents("claude", id)) {
         adapter.interpretLine(JSON.stringify(event), state);
       }
       const update = buildTerminationUpdate("SIGTERM", state, new Date());
@@ -502,7 +504,7 @@ describe("durable resume identity", () => {
         config,
         adapter,
         makeSink(),
-        shellFixture(printLines(completionEvents(adapter, id))),
+        shellFixture(printLines(completionEvents("codex", id))),
       );
       expect(result).toMatchObject({
         status: id === undefined ? "failed" : "succeeded",
@@ -514,7 +516,7 @@ describe("durable resume identity", () => {
 });
 
 // A resumed run keeps the requested ID whatever it observes, without taking it as native evidence.
-async function expectRequestedIdentity(adapter: AgentAdapter, outcome: ResumeOutcome) {
+async function expectRequestedIdentity(harness: CodingAgentId, outcome: ResumeOutcome) {
   const { config, sessionFilePath } = makeRun("original-session");
   const id =
     outcome === "missingIdentity"
@@ -524,22 +526,19 @@ async function expectRequestedIdentity(adapter: AgentAdapter, outcome: ResumeOut
         : "original-session";
   const events =
     outcome !== "authFailure"
-      ? completionEvents(adapter, id)
-      : adapter.executable === "claude"
+      ? completionEvents(harness, id)
+      : harness === "claude"
         ? [{ type: "assistant", error: "authentication_failed" }]
         : [];
   const failing = outcome === "nativeFailure" || outcome === "authFailure";
-  const selected =
-    outcome === "startupFailure"
-      ? { ...adapter, executable: "missing-alignfirst-fixture-command" }
-      : adapter;
+  if (outcome === "startupFailure") config.executable = "missing-alignfirst-fixture-command";
   const result = await runAgent(
     config,
-    selected,
+    HARNESS_ADAPTERS[harness].agent,
     makeSink(),
     outcome === "startupFailure"
       ? undefined
-      : adapter.executable === "pi"
+      : harness === "pi"
         ? piFixture(id, [events])
         : shellFixture(`${printLines(events)}\n${failing ? "exit 1" : ""}`),
   );
@@ -558,14 +557,14 @@ async function expectRequestedIdentity(adapter: AgentAdapter, outcome: ResumeOut
   });
 }
 
-function completionEvents(adapter: AgentAdapter, id: string | undefined): object[] {
-  if (adapter.executable === "claude") {
+function completionEvents(harness: CodingAgentId, id: string | undefined): object[] {
+  if (harness === "claude") {
     return [
       ...(id === undefined ? [] : [{ type: "system", subtype: "init", session_id: id }]),
       { type: "result", result: "done", is_error: false },
     ];
   }
-  if (adapter.executable === "codex") {
+  if (harness === "codex") {
     return [
       ...(id === undefined ? [] : [{ type: "thread.started", thread_id: id }]),
       { type: "item.completed", item: { type: "agent_message", text: "done" } },
@@ -584,6 +583,7 @@ function completionEvents(adapter: AgentAdapter, id: string | undefined): object
 describe("pi through the shared runner", () => {
   it("transports a literal prompt, split UTF-8 and Unicode separators quietly", async () => {
     const { config, sessionFilePath } = makeRun();
+    config.executable = "pi";
     config.quiet = true;
     config.prompt = "Résumé 🧪\u2028inside\u2029JSON $(literal) `code`\n";
     const stdout = makeSink();
@@ -782,6 +782,7 @@ function makeRun(resume?: string): { config: RunConfig; sessionFilePath: string 
     sessionFilePath,
     config: {
       role: "agent",
+      executable: "codex",
       prompt: "go",
       sessionFilePath,
       authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },

@@ -1,4 +1,4 @@
-import type { RunTarget } from "../code/code-cli.js";
+import type { RunTarget } from "../code/supervised-launch.js";
 import { formatLocalTimestamp } from "../format.js";
 import type { AttemptRow, RunRow, WaitCause, WaitRow } from "./dispatcher-store.js";
 

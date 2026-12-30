@@ -1,5 +1,5 @@
 import { CliError, toCliError } from "../cli-error.js";
-import { checkQueuedRun } from "../code/code-cli.js";
+import { checkQueuedRun } from "../code/supervised-launch.js";
 import type { CommandContext } from "../context.js";
 import { findMainWorktree } from "../git.js";
 import { withStoreDatabase } from "../store/database.js";

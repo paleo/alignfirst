@@ -1,12 +1,6 @@
 import { parseArgs } from "node:util";
 
-import {
-  HARNESSES,
-  type Harness,
-  type Platform,
-  platformOf,
-  resolveAssistantHarness,
-} from "../harness.js";
+import { platformOf, resolveAssistantHarness } from "../harness.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../harness-variables.js";
 import { CliError } from "../../cli-error.js";
 import {
@@ -18,19 +12,15 @@ import { resolveEfforts } from "../../code/efforts.js";
 import { resolveModels } from "../../code/models.js";
 import { readConfigReport } from "../../commands/config.js";
 import type { CommandContext } from "../../context.js";
+import type { Platform } from "../../harness/harness.js";
+import { isSurface, SURFACES, type Surface } from "../../harness/openclaw/surfaces.js";
+import { HARNESS_IDS, type HarnessId, isCodingAgentId } from "../../harness/registry.js";
 import { PROTOCOLS } from "../../protocols.js";
 import { assistantSettingsOf, requireProjectRoot, ticketHandoverOf } from "../../settings.js";
 import { callerAwareness } from "../caller-awareness.js";
 import { renderCodeGuide } from "./code-guide.js";
 import { renderGlobalInstructions } from "./global-instructions.js";
-import {
-  type ActiveBlocks,
-  isSurface,
-  renderGuideTemplate,
-  SURFACES,
-  type Surface,
-  sessionFactsOf,
-} from "./render-template.js";
+import { type ActiveBlocks, renderGuideTemplate, sessionFactsOf } from "./render-template.js";
 import {
   DISPATCHER_TOPIC,
   ENTRY_TOPICS,
@@ -103,7 +93,7 @@ function renderUsage(form: string): string {
   ${form} assistant guide [--channel <slack|discord|app>] [<topic>] [--profile <name>]
   ${form} assistant guide --help
 
-The assistant's harness selects the playbook: ${ASSISTANT_HARNESS_VARIABLE} (${HARNESSES.join(", ")})
+The assistant's harness selects the playbook: ${ASSISTANT_HARNESS_VARIABLE} (${HARNESS_IDS.join(", ")})
 when set, else the detected coding agent, else openclaw under OPENCLAW_SHELL=exec. A recognized
 coding-agent harness also selects the harness-specific text of the guides.
 
@@ -131,14 +121,14 @@ function assertRunbookTopic(topic: string | undefined, form: string): void {
   throw new CliError(`"${topic}" is a coding-agent protocol. Run \`${form} guide ${topic}\`.`);
 }
 
-function renderTopic(args: GuideArgs, harness: Harness | undefined, ctx: CommandContext): string {
+function renderTopic(args: GuideArgs, harness: HarnessId | undefined, ctx: CommandContext): string {
   const platform = platformOf(harness);
   assertChannelUse(args, platform);
   const { topic, channel } = args;
   const active: ActiveBlocks = {
     platform,
     surface: channel,
-    harness: harness === "openclaw" ? undefined : harness,
+    harness: isCodingAgentId(harness) ? harness : undefined,
     awareness: callerAwareness(ctx),
     autoHandover: ticketHandoverOf(ctx) === "auto",
     ...sessionFactsOf(ctx.env, platform),
@@ -175,7 +165,7 @@ function assertChannelUse({ topic, channel }: GuideArgs, platform: Platform): vo
 // `ENTRY_GUIDES` holds the guide commands that a codingAgent session runs first, in their order.
 function renderEntryGuide(
   active: ActiveBlocks,
-  harness: Harness | undefined,
+  harness: HarnessId | undefined,
   ctx: CommandContext,
 ): string {
   const entryGuide = renderPlaybookTemplate(PLAYBOOK_ENTRY, active, ctx, {

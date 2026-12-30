@@ -1,6 +1,21 @@
 import { alignfirstHomeLabel } from "../alignfirst-home.js";
-import { HARNESSES } from "../assistant/harness.js";
 import type { CommandFormContext } from "../command-form.js";
+import { listOf } from "../format.js";
+import { LATEST, MODEL_FAMILY_NAMES } from "../harness/model-families.js";
+import {
+  type OpenclawProfile,
+  openclawProfileShape,
+} from "../harness/openclaw/openclaw-profile.js";
+import {
+  CODING_AGENT_IDS,
+  type CodingAgentId,
+  codingAgent,
+  HARNESS_IDS,
+  isCodingAgentId,
+  isHarnessId,
+  QUOTA_SOURCE_IDS,
+  type QuotaSource,
+} from "../harness/registry.js";
 import {
   arrayOf,
   boolean,
@@ -15,10 +30,7 @@ import {
   record,
   rejectField,
 } from "../json-shape.js";
-import { CODING_AGENTS, type CodingAgent } from "./coding-agent.js";
 import { resolveEfforts } from "./efforts.js";
-import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
-import { LATEST, MODEL_FAMILY_NAMES } from "./models.js";
 
 /** The keys of the `code` section. */
 export const CODE_SETTING_KEYS = ["fallbackProfile", "profiles"];
@@ -28,21 +40,6 @@ export const PROFILE_WARNING_PATH = "code.profiles[<entry>]";
 const environmentName = matching(/^[A-Za-z_][A-Za-z0-9_]*$/);
 const environmentShape = record(nulFreeString, environmentName);
 const RETIRED_CODE_KEYS = ["agent", "defaultModel", "models", "skipPermissions", "unset"];
-// Recognized keys of a coding-agent profile that an openclaw profile rejects.
-const CODING_ONLY_PROFILE_KEYS = [
-  "default",
-  "configDir",
-  "defaultModel",
-  "models",
-  "modelAliases",
-  "modelFamilies",
-  "defaultEffort",
-  "efforts",
-  "skipPermissions",
-  "env",
-  "unset",
-  "quota",
-];
 
 export interface CodeSettings {
   fallbackProfile?: string;
@@ -52,7 +49,7 @@ export interface CodeSettings {
 export type Profile = CodingProfile | OpenclawProfile;
 
 export interface CodingProfile {
-  harness: CodingAgent;
+  harness: CodingAgentId;
   defaultAgentProfile?: string;
   disabled?: boolean;
   default?: boolean;
@@ -60,7 +57,7 @@ export interface CodingProfile {
   defaultModel?: string;
   models?: string[];
   modelAliases?: Record<string, string>;
-  // Pi only: maps a model family to the text placed before its model names.
+  // Maps a model family to the text placed before its model names.
   modelFamilies?: Record<string, string>;
   defaultEffort?: string;
   efforts?: string[];
@@ -70,15 +67,8 @@ export interface CodingProfile {
   quota?: QuotaSettings;
 }
 
-// Describes an OpenClaw assistant; it launches nothing.
-export interface OpenclawProfile {
-  harness: "openclaw";
-  defaultAgentProfile: string;
-  disabled?: boolean;
-}
-
 export interface QuotaSettings {
-  source: "claude" | "codex" | "agy" | "grok" | "none";
+  source: QuotaSource | "none";
   configDir?: string | null;
   env?: Record<string, string>;
   unset?: string[];
@@ -94,7 +84,7 @@ export type UnknownSettingHandler = (path: string, key: string) => void;
 export function profileShape(warn: UnknownSettingHandler, label: string): Check<Profile> {
   const quotaShape = object<QuotaSettings>(
     {
-      source: literal("claude", "codex", "agy", "grok", "none"),
+      source: literal(...QUOTA_SOURCE_IDS, "none"),
       configDir: optional(directoryValue),
       env: optional(environmentShape),
       unset: optional(arrayOf(environmentName)),
@@ -103,7 +93,7 @@ export function profileShape(warn: UnknownSettingHandler, label: string): Check<
   );
   const codingShape = object<CodingProfile>(
     {
-      harness: literal(...CODING_AGENTS),
+      harness: literal(...CODING_AGENT_IDS),
       defaultAgentProfile: optional(nonblankString),
       disabled: optional(boolean),
       default: optional(boolean),
@@ -121,34 +111,17 @@ export function profileShape(warn: UnknownSettingHandler, label: string): Check<
     },
     warn,
   );
-  const openclawShape = object<OpenclawProfile>(
-    {
-      harness: literal("openclaw"),
-      defaultAgentProfile: nonblankString,
-      disabled: optional(boolean),
-    },
-    warn,
-  );
+  const openclawShape = openclawProfileShape(warn);
   return (raw, path, warningPath = path) => {
     if (!isPlainObject(raw)) return codingShape(raw, path, warningPath);
     const legacy = !Object.hasOwn(raw, "harness") && Object.hasOwn(raw, "agent");
     const value = legacy ? mapLegacyAgent(raw, warningPath, label) : raw;
     const harness = "harness" in value ? value.harness : undefined;
-    if (harness === "openclaw") {
-      for (const key of CODING_ONLY_PROFILE_KEYS) {
-        if (Object.hasOwn(value, key))
-          rejectField(
-            path,
-            key,
-            "be removed: an openclaw profile accepts only harness, defaultAgentProfile and disabled",
-          );
-      }
-      return openclawShape(value, path, warningPath);
+    if (!isHarnessId(harness)) {
+      rejectField(path, legacy ? "agent" : "harness", `be one of ${HARNESS_IDS.join(", ")}`);
     }
-    if (!HARNESSES.some((item) => item === harness)) {
-      rejectField(path, legacy ? "agent" : "harness", `be one of ${HARNESSES.join(", ")}`);
-    }
-    return codingShape(value, path, warningPath);
+    const shape = isCodingAgentId(harness) ? codingShape : openclawShape;
+    return shape(value, path, warningPath);
   };
 }
 
@@ -222,18 +195,16 @@ export function codingProfileProblem(profile: CodingProfile, field: string): str
 
 function environmentProblem(
   settings: CodingProfile | QuotaSettings,
-  agent: CodingAgent,
+  agent: CodingAgentId,
   field: string,
 ): string | undefined {
   const overlap = settings.unset?.find((name) => Object.hasOwn(settings.env ?? {}, name));
   if (overlap !== undefined) return `${field}.unset overlaps ${field}.env for ${overlap}`;
   if (settings.configDir === undefined) return;
-  const variable = CONFIG_DIRECTORY_VARIABLES[agent];
-  if (variable === undefined)
-    return (
-      `${field}.configDir is not supported for ${agent}: Antigravity has one native store and ` +
-      "one account per OS user; remove it"
-    );
+  const { nativeStorage } = codingAgent(agent);
+  if ("reason" in nativeStorage)
+    return `${field}.configDir is not supported for ${agent}: ${nativeStorage.reason}; remove it`;
+  const { variable } = nativeStorage;
   if (Object.hasOwn(settings.env ?? {}, variable) || settings.unset?.includes(variable))
     return `${field}.configDir conflicts with env/unset for ${variable}`;
   return;
@@ -241,8 +212,10 @@ function environmentProblem(
 
 function modelFamiliesProblem(profile: CodingProfile, field: string): string | undefined {
   if (profile.modelFamilies === undefined) return;
-  if (profile.harness !== "pi")
-    return `${field}.modelFamilies is valid only in a pi profile; remove it`;
+  if (codingAgent(profile.harness).models.families !== true) {
+    const accepting = CODING_AGENT_IDS.filter((id) => codingAgent(id).models.families === true);
+    return `${field}.modelFamilies is valid only in a ${listOf(accepting, "or")} profile; remove it`;
+  }
   for (const [family, prefix] of Object.entries(profile.modelFamilies)) {
     const entry = `${field}.modelFamilies[${JSON.stringify(family)}]`;
     if (!MODEL_FAMILY_NAMES.includes(family))
@@ -252,12 +225,13 @@ function modelFamiliesProblem(profile: CodingProfile, field: string): string | u
   return;
 }
 
-// A model value holding `{latest}` is a pattern. Claude Code lists no models to match one.
+// A model value holding `{latest}` is a pattern, which a harness without a catalog cannot match.
 function modelPatternsProblem(profile: CodingProfile, field: string): string | undefined {
+  const { name: harnessName, models } = codingAgent(profile.harness);
   for (const { name, value } of modelValues(profile, field)) {
     const count = value.split(LATEST).length - 1;
-    if (count > 0 && profile.harness === "claude")
-      return `${name} must not contain ${LATEST}: Claude Code resolves its model names itself`;
+    if (count > 0 && models.patternRemedy === undefined)
+      return `${name} must not contain ${LATEST}: ${harnessName} resolves its model names itself`;
     if (count > 1) return `${name} must contain ${LATEST} at most once`;
   }
   return;

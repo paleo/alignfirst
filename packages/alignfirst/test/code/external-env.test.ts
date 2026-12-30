@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createExecutableModelResolver } from "../../src/code/models.js";
+import { createExecutableModelResolver } from "../../src/code/model-resolution.js";
 import { createQuotaReader } from "../../src/code/quota.js";
 import { buildAgentEnv } from "../../src/code/run-agent.js";
 import { resolveCodeConfig, resolveQuotaConfig } from "../../src/code/code-config.js";

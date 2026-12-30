@@ -3,6 +3,7 @@ import { renderCommand } from "@alignfirst/docmap/invocation";
 import type { CommandContext } from "./context.js";
 import { errorMessage } from "./errors.js";
 import { optionalRepositoryId } from "./git.js";
+import type { InspectionLine } from "./inspection-line.js";
 import { readInstall, storeOf } from "./install/store.js";
 import {
   callerInvocation,
@@ -17,10 +18,10 @@ import {
   skillsCommand,
 } from "./skills.js";
 import {
-  type ClaudeDirectory,
   canonicalSkillsRoot,
   isSkillInstalled,
-  resolveClaudeDirectories,
+  type LinkedNativeDirectory,
+  resolveLinkedNativeDirectories,
 } from "./skills/locations.js";
 import {
   describeConflict,
@@ -32,11 +33,6 @@ import { isSkillCurrent, isSkillLinked } from "./skills/operations.js";
 import { shippedSkillVersion } from "./skills/shipped.js";
 
 const PASEO_SKILL = "paseo-alignfirst-workspace";
-
-export interface InspectionLine {
-  level: "ok" | "info" | "warn" | "error";
-  text: string;
-}
 
 /**
  * The `Git` line that stands for the whole project scope outside a Git repository, or when the
@@ -104,11 +100,11 @@ function describeUnmanaged(
  */
 function inspectManagedSkills(ctx: CommandContext): InspectionLine[] {
   const installed = MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name));
-  const directories = installed.length === 0 ? [] : resolveClaudeDirectories(ctx);
+  const directories = installed.length === 0 ? [] : resolveLinkedNativeDirectories(ctx);
   return [
     ...OPTIONAL_SKILLS.map((name) => describeManagedSkill(ctx, name)),
     ...describeManagedCommandSkills(ctx, installed),
-    ...directories.map((directory) => describeClaudeDirectory(ctx, directory, installed)),
+    ...directories.map((directory) => describeLinkedDirectory(ctx, directory, installed)),
   ];
 }
 
@@ -140,9 +136,9 @@ function describeManagedCommandSkills(
   ];
 }
 
-function describeClaudeDirectory(
+function describeLinkedDirectory(
   ctx: CommandContext,
-  { path, sources }: ClaudeDirectory,
+  { path, sources }: LinkedNativeDirectory,
   installed: readonly string[],
 ): InspectionLine {
   const unlinked = installed.filter((name) => !isSkillLinked(path, ctx.home, name));

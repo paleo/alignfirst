@@ -1,4 +1,3 @@
-import { quoteShell } from "../code/login.js";
 import {
   readLastResult,
   type ReconciledSession,
@@ -7,6 +6,7 @@ import {
 } from "../code/session-file.js";
 import { quoteUsageLimit } from "../code/usage-limit.js";
 import { displayPath } from "../format.js";
+import { quoteShell } from "../shell-quote.js";
 import {
   type AttemptResult,
   type EventRow,

@@ -8,11 +8,12 @@ read_when:
 
 # AlignFirst Assistant Architecture
 
-The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses. `assistant guide` prints the playbook, and `assistant context` the project's assistant instructions. `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, and `dispatcher` supervises a dispatcher. `message` carries messages between sessions, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
+The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses. `assistant guide` prints the playbook, and `assistant context` the project's assistant instructions. `code` delegates work to a coding agent. `assistant new|resume|status|tree` start and follow non-interactive assistants, and `dispatcher` supervises a dispatcher. `message` carries messages between sessions, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
 
 Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and the following ones hold what they leave out:
 
-- [Coding Sessions](assistant-coding-sessions.md) — the engine of `alignfirst code`: the launch, the child environment, the session file, the adapters, the models.
+- [Coding Sessions](assistant-coding-sessions.md) — the engine of `alignfirst code`: the launch, the child environment, the session file, the models.
+- [Harnesses](harnesses.md) — the code of each harness.
 - [Assistant Runs](assistant-runs.md) — non-interactive assistants on that engine, the role of a session, the caller identity and the live registry.
 - [Dispatcher Supervisor](dispatcher-supervisor.md) — `alignfirst dispatcher run`: the turns, the events, the sessions and the log.
 - [Dispatcher Waits](dispatcher-waits.md) — the retries of a failed turn, and the wait for a usage limit.
@@ -55,41 +56,43 @@ Paths are relative to `packages/alignfirst`.
 | --- | --- |
 | `src/assistant/assistant-cli.ts` | The `assistant` group: `guide`, `context`, and the routing of `new`, `resume` and `status` to the `code` engine. |
 | `src/assistant/guide/` | `alignfirst assistant guide`: the topics of each context (`topics.ts`), the renderer (`render-template.ts`) and the global section of the entry guide. |
-| `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation, and the guide platform derived from it. |
+| `src/harness/` | What depends on a harness: the registries and one directory per harness. |
+| `src/assistant/harness.ts` | The assistant's harness, and the guide platform of its description. |
 | `src/assistant/harness-variables.ts` | The names of the harness and role variables. |
 | `src/commands/assistant-context.ts` | `alignfirst assistant context`, with its sections rendered from `alignfirst.json`. |
 | `src/assistant/assistant-settings.ts`, `src/assistant/dispatcher-settings.ts` | The `assistant` and `dispatcher` sections of `alignfirst.json`. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`. |
 | `src/assistant/awareness.ts`, `src/assistant/caller-awareness.ts` | `alignfirst assistant awareness`, and which caller has awareness. |
-| `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. See [Coding Sessions](assistant-coding-sessions.md). |
-| `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. See [Dispatcher Supervisor](dispatcher-supervisor.md). |
-| `src/message/` | `alignfirst message`: the inbox, the addresses and the render of a message. See [Messages Between Sessions](assistant-messages.md). |
+| `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. |
+| `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. |
+| `src/message/` | `alignfirst message`: the inbox, the addresses and the render of a message. |
 | `src/delegated-agent.ts` | The guards that refuse a command to a session by its role. |
-| `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. See [Assistant Runs](assistant-runs.md). |
+| `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. |
 | `src/settings.ts` | The `settings.json` of the AlignFirst home. |
 | `src/store/` | The SQLite store of the AlignFirst home. See [The Assistant Store](#the-assistant-store). |
 | `src/feedback/` | `alignfirst feedback`. |
 | `src/project/` | `alignfirst project`. |
 | `src/legacy-names.ts` | The detector of the former names. |
 | `templates/assistant/` | The entry guide, the playbook and its topics (`playbook/`), and the guides `code.md` and `project.md`. |
+| `templates/harness/` | The partials of each harness. |
 
 The assistant commands call the rest of the package in-process: the configuration report, the work-files gate, the tickets and the companion context. The entry of each group converts their errors with `toCliError` (`src/cli-error.ts`), and `main` reports a `CliError` with exit code 1.
 
 ## The Guide Render
 
-[Assistant Templates](assistant-templates.md) gives the rules of the templates: the contexts, the entry topics, the blocks and the placeholders. A render takes its facts from the invocation:
+[Assistant Templates](assistant-templates.md) gives the rules of the templates. A render takes its facts from the invocation:
 
 | Fact | Source |
 | --- | --- |
-| Platform, `openclaw` or `codingAgent` | The assistant's harness: `openclaw` for the `openclaw` harness, `codingAgent` otherwise. |
+| Platform, `openclaw` or `codingAgent` | The description of the assistant's harness. `codingAgent` when the harness is unrecognized. |
 | Surface, `slack`, `discord` or `app` | `--channel`, under `openclaw`. |
-| Harness | The assistant's harness, under `codingAgent`. Absent when unrecognized: every harness block then holds. |
+| Harness | The assistant's harness, under `codingAgent`. Absent when unrecognized: a slot then takes the partial of every coding agent. |
 | `interactive` or `nonInteractive` | `ALIGNFIRST_ASSISTANT_ID`, under `codingAgent`. Always `interactive` under `openclaw`. |
 | Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `playbook` and `dispatcher` topics, its entry topics. |
 | `dispatched` or `undispatched` | `ALIGNFIRST_DISPATCHED=1`, on a non-interactive run without the dispatcher role. |
 | Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `playbook` and `dispatcher` topics. |
 | `awareness` | The setting `awareness` of the machine settings, or a non-interactive assistant other than a dispatcher. |
-| `handover` | An interactive session under `codingAgent`, outside the `codex` harness. It also serves the `ticket-handover` topic. |
+| `handover` | An interactive session under `codingAgent`, whose harness is unrecognized or wakes it at the end of a background command (`session.backgroundWake`). It also serves the `ticket-handover` topic. |
 | `autoHandover` | The value `"auto"` of the setting `ticketHandover`. |
 
 `resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.
@@ -138,7 +141,7 @@ A command reaches the store in one of two ways:
 
 The feedback, the dispatchers and the messages have tables of their own.
 
-A transaction holds SQLite statements and pure computation. It reaches no file, no process, no network and no other lock, and its body is synchronous. The types of `inTransaction` and `inSnapshot` refuse an asynchronous body.
+A transaction holds SQLite statements and pure computation. It reaches no file, no process, no network and no other lock. The types of `inTransaction` and `inSnapshot` refuse an asynchronous body.
 
 ## Workspaces
 

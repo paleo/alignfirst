@@ -1,3 +1,5 @@
+import { listOf } from "./format.js";
+
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 // Warning paths redact dynamic map keys; validation paths retain field identity.
@@ -110,17 +112,15 @@ export function record<T>(check: Check<T>, keyCheck?: Check<string>): Check<Reco
 export function literal<const T extends readonly (string | number)[]>(
   ...values: T
 ): Check<T[number]> {
-  const expectation = `be ${listOf(values.map((item) => JSON.stringify(item)))}`;
+  const expectation = `be ${listOf(
+    values.map((item) => JSON.stringify(item)),
+    "or",
+  )}`;
   return (value, path) => {
     const match = values.find((item) => item === value);
     if (match === undefined) throw shapeError(path, expectation);
     return match;
   };
-}
-
-function listOf(items: string[]): string {
-  if (items.length === 1) return items[0];
-  return `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
 }
 
 export function integerBetween(min: number, max: number): Check<number> {

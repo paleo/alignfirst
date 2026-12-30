@@ -1,18 +1,13 @@
 import type { Output } from "../context.js";
+import type { ModelDiscoveryContext } from "../harness/model-catalog.js";
+import { LATEST } from "../harness/model-families.js";
+import { type CatalogAgentId, isCatalogAgentId } from "../harness/registry.js";
 import type { AssistantSettings } from "../settings.js";
 import { type CodeConfig, coveredProfiles, type LaunchCaller } from "./code-config.js";
 import { describeModelFailure } from "./model-failure.js";
 import type { StoredModelList } from "./model-lists.js";
-import {
-  type CatalogAgent,
-  expandBuiltInAlias,
-  expandModelAlias,
-  isCatalogAgent,
-  LATEST,
-  type ModelDiscoveryContext,
-  type ModelLists,
-  resolveModels,
-} from "./models.js";
+import type { ModelLists } from "./model-resolution.js";
+import { expandBuiltInAlias, expandModelAlias, resolveModels } from "./models.js";
 import { describeProfile, modelDiscoveryContext } from "./native-context.js";
 
 const NO_SINGLE_MATCH = "no single match in the list";
@@ -35,7 +30,7 @@ interface ProfileModels {
   context: ModelDiscoveryContext;
   names: AcceptedName[];
   // The harness whose catalog resolves the patterns; undefined without any pattern.
-  catalogAgent?: CatalogAgent;
+  catalogAgent?: CatalogAgentId;
 }
 
 interface AcceptedName {
@@ -91,14 +86,18 @@ function reportUnavailable(
 function describeProfileModels(code: CodeConfig, cwd: string): ProfileModels {
   const names = resolveModels(code).map((name): AcceptedName => {
     const selector = expandBuiltInAlias(code, expandModelAlias(name, code.modelAliases)) ?? name;
-    return { name, selector, isPattern: isCatalogAgent(code.harness) && selector.includes(LATEST) };
+    return {
+      name,
+      selector,
+      isPattern: isCatalogAgentId(code.harness) && selector.includes(LATEST),
+    };
   });
   const hasPattern = names.some(({ isPattern }) => isPattern);
   return {
     code,
     context: modelDiscoveryContext(code, cwd),
     names,
-    ...(hasPattern && isCatalogAgent(code.harness) ? { catalogAgent: code.harness } : {}),
+    ...(hasPattern && isCatalogAgentId(code.harness) ? { catalogAgent: code.harness } : {}),
   };
 }
 
@@ -150,7 +149,7 @@ async function refreshFailure(
 function unresolvedPatterns(
   lists: ModelLists,
   profile: ProfileModels,
-  catalogAgent: CatalogAgent,
+  catalogAgent: CatalogAgentId,
   list: StoredModelList,
 ): string[] {
   const patterns = profile.names.filter(({ isPattern }) => isPattern).map((n) => n.selector);
@@ -178,7 +177,7 @@ function describeList(list: StoredModelList | undefined): string {
 
 function describeModel(
   lists: ModelLists,
-  catalogAgent: CatalogAgent | undefined,
+  catalogAgent: CatalogAgentId | undefined,
   { selector, isPattern }: AcceptedName,
   { current, previous }: ShownLists,
 ): string {

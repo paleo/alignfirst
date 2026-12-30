@@ -1,14 +1,7 @@
-import type { CodingAgent } from "./coding-agent.js";
+import { type CodingAgentId, codingAgent } from "../harness/registry.js";
 import type { RunRole } from "./run-role.js";
 
 export const PROTOCOLS = ["spec", "plan", "aad", "description", "review", "merge"] as const;
-
-// Opens every new Codex session: `codex exec` exits when its turn ends, stopping the agent's
-// subagents and background commands. The other harnesses wait for them and wake the agent.
-const RUN_CONTEXT =
-  "You run non-interactively. When your turn ends, the process exits and kills every subagent " +
-  "and background command still running. Before ending your turn, wait for each one you started " +
-  "and check its result.";
 
 // A session resumed by hand does not read its guide again, which says that a dispatcher sends it the
 // comments of its ticket.
@@ -36,7 +29,7 @@ export interface PromptInput {
   contextContent?: string;
   // The command form, e.g. `alignfirst` or `npx -y alignfirst`.
   form: string;
-  harness: CodingAgent;
+  harness: CodingAgentId;
 }
 
 export function buildPrompt(input: PromptInput): string {
@@ -62,8 +55,9 @@ function buildRunContext(input: PromptInput): string | undefined {
     if (newSession) return assistantRunContext(input);
     return input.resumedOutsideSupervisor === true ? OUTSIDE_SUPERVISOR_NOTICE : undefined;
   }
+  const { newSessionNotice } = codingAgent(harness).launch;
   const paragraphs = [
-    ...(newSession && harness === "codex" ? [RUN_CONTEXT] : []),
+    ...(newSession && newSessionNotice !== undefined ? [newSessionNotice] : []),
     ...(awareness ? [messagesNotice(form)] : []),
   ];
   return paragraphs.length === 0 ? undefined : paragraphs.join("\n\n");
@@ -79,13 +73,11 @@ function messagesNotice(form: string): string {
   );
 }
 
-// The sandbox rule precedes the first command: Antigravity's sandbox hides the CLI.
+// The notice of the harness precedes the first command: Antigravity's sandbox hides the CLI.
 function assistantRunContext({ form, harness, dispatcher }: PromptInput): string {
   const lines = dispatcher === true ? dispatcherIntroduction(form) : ticketIntroduction(form);
-  if (harness === "agy")
-    lines.push(
-      `Run every \`${form}\` command with \`BypassSandbox: true\`: the sandbox hides the CLI.`,
-    );
+  const notice = codingAgent(harness).launch.assistantNotice?.(form);
+  if (notice !== undefined) lines.push(notice);
   lines.push(`Run \`${form} assistant guide\` and follow it.`);
   return lines.join("\n");
 }

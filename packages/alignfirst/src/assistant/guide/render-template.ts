@@ -1,14 +1,14 @@
-import { isOutsideHarness, type Platform } from "../harness.js";
+import { isOutsideHarness } from "../harness.js";
 import {
   ASSISTANT_ID_VARIABLE,
   DISPATCHED_VARIABLE,
   DISPATCHER_VARIABLE,
 } from "../harness-variables.js";
-import { CODING_AGENTS, type CodingAgent } from "../../code/coding-agent.js";
 import { type CommandFormContext, renderCommandForm } from "../../command-form.js";
-import { readTemplate } from "../../templates.js";
-
-export const SURFACES = ["slack", "discord", "app"] as const;
+import type { Platform } from "../../harness/harness.js";
+import type { Surface } from "../../harness/openclaw/surfaces.js";
+import { CODING_AGENT_IDS, type CodingAgentId, codingAgent } from "../../harness/registry.js";
+import { readOptionalTemplate, readTemplate } from "../../templates.js";
 
 const PLATFORM_BLOCKS = {
   oc: "openclaw",
@@ -32,9 +32,7 @@ const AUTO_HANDOVER = "autoHandover";
 const SESSION_BLOCKS = ["interactive", "nonInteractive", "dispatched", "undispatched"] as const;
 
 const MARKER = /^\{\{([#/])([A-Za-z]+)\}\}$/;
-
-// The OpenClaw surface a guide is rendered for.
-export type Surface = (typeof SURFACES)[number];
+const SLOT = /^\{\{>([a-z]+(?:-[a-z]+)*)(\?)?\}\}$/;
 
 // codingAgent only.
 export interface SessionFacts {
@@ -51,12 +49,21 @@ export interface SessionFacts {
 export interface ActiveBlocks extends SessionFacts {
   platform: Platform;
   surface?: Surface; // openclaw only
-  // codingAgent only. Absent when the harness is unrecognized: every harness block then holds.
-  harness?: CodingAgent;
+  // codingAgent only. Absent when the harness is unrecognized: a slot then takes every partial.
+  harness?: CodingAgentId;
   // The session makes the regular check. See `callerAwareness`.
   awareness?: boolean;
   // The setting `ticketHandover` is "auto".
   autoHandover?: boolean;
+}
+
+/** The text of a harness for a slot, or `undefined` when the harness has none. */
+export type PartialReader = (harness: CodingAgentId, slot: string) => string | undefined;
+
+interface BlockRender {
+  active: ActiveBlocks;
+  templateName: string;
+  readPartial: PartialReader;
 }
 
 interface OpenBlock {
@@ -64,7 +71,13 @@ interface OpenBlock {
   line: number;
 }
 
-type BlockName = PlatformBlock | SurfaceBlock | CodingAgent | typeof OC_THREAD | AnywhereBlock;
+interface Slot {
+  name: string;
+  optional: boolean;
+  line: number;
+}
+
+type BlockName = PlatformBlock | SurfaceBlock | typeof OC_THREAD | AnywhereBlock;
 type PlatformBlock = keyof typeof PLATFORM_BLOCKS;
 type SurfaceBlock = keyof typeof SURFACE_BLOCKS;
 // The blocks that sit anywhere.
@@ -131,29 +144,101 @@ export function renderTemplate(
 
 // A block is `{{#<name>}}` … `{{/<name>}}`, each marker alone on its line, and names a fact. A
 // platform block sits at the top level. A surface block and `ocThread` never sit inside a
-// `codingAgent` block. A harness block sits inside a `codingAgent` block, never inside another
-// harness block. `conversation`, `awareness`, `handover`, `autoHandover`, `interactive`,
+// `codingAgent` block. `conversation`, `awareness`, `handover`, `autoHandover`, `interactive`,
 // `nonInteractive`, `dispatched` and `undispatched` sit anywhere. A line is kept when every block
-// around it holds. The runs of empty lines that removed blocks leave collapse to one.
-export function renderBlocks(text: string, active: ActiveBlocks, templateName: string): string {
+// around it holds.
+//
+// A slot is `{{>slot}}`, alone on its line inside a `codingAgent` block. The partial of the
+// assistant's harness replaces it, or the partial of every coding agent when the harness is
+// unrecognized. `{{>slot?}}` marks a slot that a harness may leave out.
+//
+// The runs of empty lines that removed blocks and slots leave collapse to one.
+export function renderBlocks(
+  text: string,
+  active: ActiveBlocks,
+  templateName: string,
+  readPartial: PartialReader = readHarnessPartial,
+): string {
+  const lines = renderLines(text, [], { active, templateName, readPartial });
+  return collapseEmptyLines(lines).join("\n");
+}
+
+function readHarnessPartial(harness: CodingAgentId, slot: string): string | undefined {
+  return readOptionalTemplate(partialPath(harness, slot));
+}
+
+function partialPath(harness: CodingAgentId, slot: string): string {
+  return `harness/${harness}/${slot}.md`;
+}
+
+// `outer` holds the blocks around the slot of a partial. It is empty for a template.
+function renderLines(text: string, outer: readonly OpenBlock[], render: BlockRender): string[] {
+  const { active, templateName } = render;
   const kept: string[] = [];
-  const open: OpenBlock[] = [];
+  const own: OpenBlock[] = [];
   for (const [index, line] of text.split("\n").entries()) {
+    const lineNumber = index + 1;
+    const open = [...outer, ...own];
+    const isKept = open.every((block) => isActive(block.name, active));
+    const slot = parseSlot(line, lineNumber);
+    if (slot !== undefined) {
+      assertSlotPlace(slot, outer, own, templateName);
+      if (isKept) kept.push(...renderSlot(slot, open, render));
+      continue;
+    }
     const marker = MARKER.exec(line);
     if (marker === null) {
-      if (open.every((block) => isActive(block.name, active))) kept.push(line);
+      if (isKept) kept.push(line);
       continue;
     }
     const [, kind, name] = marker;
-    const lineNumber = index + 1;
-    if (kind === "#") open.push(openBlock(name, lineNumber, open, templateName));
-    else closeBlock(name, lineNumber, open, templateName);
+    if (kind === "#") own.push(openBlock(name, lineNumber, open, templateName));
+    else closeBlock(name, lineNumber, own, templateName);
   }
-  const unclosed = open.at(-1);
+  const unclosed = own.at(-1);
   if (unclosed !== undefined) {
     throw blockError(templateName, unclosed.line, `block "${unclosed.name}" is not closed`);
   }
-  return collapseEmptyLines(kept).join("\n");
+  return kept;
+}
+
+function parseSlot(text: string, line: number): Slot | undefined {
+  const match = SLOT.exec(text);
+  if (match === null) return;
+  const [, name, optional] = match;
+  return { name, optional: optional !== undefined, line };
+}
+
+function assertSlotPlace(
+  { name, line }: Slot,
+  outer: readonly OpenBlock[],
+  own: readonly OpenBlock[],
+  templateName: string,
+): void {
+  if (outer.length > 0) throw blockError(templateName, line, `slot "${name}" inside a partial`);
+  if (!isInsideCodingAgent(own)) {
+    throw blockError(templateName, line, `slot "${name}" outside a codingAgent block`);
+  }
+}
+
+// The partials, one blank line apart.
+function renderSlot(
+  { name, optional, line }: Slot,
+  open: readonly OpenBlock[],
+  { active, templateName, readPartial }: BlockRender,
+): string[] {
+  const harnesses = active.harness === undefined ? CODING_AGENT_IDS : [active.harness];
+  const partials = harnesses.flatMap((harness) => {
+    const text = readPartial(harness, name);
+    if (text === undefined) return [];
+    const partial = { active, templateName: partialPath(harness, name), readPartial };
+    return [renderLines(text.trimEnd(), open, partial)];
+  });
+  if (partials.length === 0 && !optional) {
+    const missing = active.harness === undefined ? "" : ` ${partialPath(active.harness, name)}`;
+    throw blockError(templateName, line, `slot "${name}" has no partial${missing}`);
+  }
+  return partials.flatMap((lines, index) => (index === 0 ? lines : ["", ...lines]));
 }
 
 function isActive(name: BlockName, active: ActiveBlocks): boolean {
@@ -166,17 +251,19 @@ function isActive(name: BlockName, active: ActiveBlocks): boolean {
   if (name === "nonInteractive") return active.nonInteractive === true;
   if (name === "dispatched") return active.dispatched === true;
   if (name === "undispatched") return active.dispatched !== true;
-  if (isCodingAgent(name)) return active.harness === undefined || active.harness === name;
   if (isPlatformBlock(name)) return active.platform === PLATFORM_BLOCKS[name];
   return active.surface === SURFACE_BLOCKS[name];
 }
 
-/** An interactive coding-agent session outside Codex: it may hand a ticket over. */
+/**
+ * An interactive coding-agent session that the end of a background command wakes: it may hand a
+ * ticket over. An unrecognized harness is assumed to wake it.
+ */
 export function mayHandOver(active: ActiveBlocks): boolean {
   return (
     active.platform === "codingAgent" &&
     active.nonInteractive !== true &&
-    active.harness !== "codex"
+    (active.harness === undefined || codingAgent(active.harness).session.backgroundWake)
   );
 }
 
@@ -186,7 +273,6 @@ function openBlock(
   open: readonly OpenBlock[],
   templateName: string,
 ): OpenBlock {
-  const insideCodingAgent = open.some((block) => block.name === "codingAgent");
   if (isPlatformBlock(name)) {
     const outer = open.at(-1);
     if (outer !== undefined) {
@@ -195,24 +281,18 @@ function openBlock(
     return { name, line };
   }
   if (isSurfaceBlock(name) || name === OC_THREAD) {
-    if (insideCodingAgent) {
+    if (isInsideCodingAgent(open)) {
       const block = isSurfaceBlock(name) ? `surface block "${name}"` : `block "${name}"`;
       throw blockError(templateName, line, `${block} inside a codingAgent block`);
     }
     return { name, line };
   }
-  if (isCodingAgent(name)) {
-    if (!insideCodingAgent) {
-      throw blockError(templateName, line, `harness block "${name}" outside a codingAgent block`);
-    }
-    const outerHarness = open.find((block) => isCodingAgent(block.name));
-    if (outerHarness !== undefined) {
-      throw blockError(templateName, line, `harness block "${name}" inside "${outerHarness.name}"`);
-    }
-    return { name, line };
-  }
   if (isAnywhereBlock(name)) return { name, line };
   throw blockError(templateName, line, `unknown block "${name}"`);
+}
+
+function isInsideCodingAgent(open: readonly OpenBlock[]): boolean {
+  return open.some((block) => block.name === "codingAgent");
 }
 
 function isAnywhereBlock(name: string): name is AnywhereBlock {
@@ -235,11 +315,7 @@ function closeBlock(name: string, line: number, open: OpenBlock[], templateName:
 
 function isBlockName(name: string): name is BlockName {
   return (
-    isPlatformBlock(name) ||
-    isSurfaceBlock(name) ||
-    isCodingAgent(name) ||
-    name === OC_THREAD ||
-    isAnywhereBlock(name)
+    isPlatformBlock(name) || isSurfaceBlock(name) || name === OC_THREAD || isAnywhereBlock(name)
   );
 }
 
@@ -253,14 +329,6 @@ function isPlatformBlock(name: string): name is PlatformBlock {
 
 function isSurfaceBlock(name: string): name is SurfaceBlock {
   return Object.hasOwn(SURFACE_BLOCKS, name);
-}
-
-export function isSurface(name: string): name is Surface {
-  return (SURFACES as readonly string[]).includes(name);
-}
-
-function isCodingAgent(name: string): name is CodingAgent {
-  return (CODING_AGENTS as readonly string[]).includes(name);
 }
 
 function blockError(templateName: string, line: number, detail: string): Error {

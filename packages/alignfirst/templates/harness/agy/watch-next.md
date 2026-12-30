@@ -1,0 +1,1 @@
+In Antigravity, run every `{{CMD}}` command with `run_command` and `BypassSandbox: true`. Launch `watch next` as a background task: `IsDaemon: false` and the shortest `WaitMsBeforeAsync`. Antigravity wakes you with a system message that carries its output.

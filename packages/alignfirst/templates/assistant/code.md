@@ -49,75 +49,7 @@ When your harness wakes the session, read the run with `{{CMD}} code status <ses
 When your harness wakes the session, read the run with `{{CMD}} code status <session-file> --result` and continue.
 {{/nonInteractive}}
 
-{{#pi}}
-### Your harness: Pi
-
-Before launching, establish that the `background` tool is available and that your session stays alive after its acknowledgement. A one-shot print/JSON process is not a persistent assistant. A missing capability is an installation problem: explain that your Pi session needs `pi install npm:@alignfirst/pi-jobs`. Do not substitute a blocking bash call, shell `&`, `nohup` or a detach wrapper, and do not promise a wake without the facility.
-
-Retain these distinct values for each run:
-
-- The original absolute worktree and this conversation's identity.
-- The returned background job handle (`job.id`), which authorizes job status and cancellation.
-- A fresh unique per-run `--meta` key, never reused for a successor or a resume.
-- The exact session-file path once resolved, including a companion location when applicable.
-- The agent's conversation ID (`sessionId`) for resume. It is neither a job handle nor a run-file path.
-
-Prepare the literal delegated prompt in a UTF-8 file, then launch the ordinary quoted shell command through `background` with `action: "start"` and `cwd`. Supply `--quiet --meta <unique-run-key>` yourself. This example assumes that `/tmp/alignfirst-request.txt` already contains the request. Generate a fresh key for every launch; the UUID below illustrates one run:
-
-```json
-{"action":"start","command":{{BACKGROUND_COMMAND_JSON}},"cwd":"/srv/projects/example","label":"coding run"}
-```
-
-For resume, use `{{CMD}} code resume <sessionId> --message-file <path> --quiet --meta <fresh-run-key>` from the original worktree. A Pi agent must resume from its recorded directory. Use safe shell quoting for paths and options; never interpolate raw user text into a command. A quoted heredoc with `--message-file -` is another literal-input route.
-
-Retain the handle, key and cwd as soon as start returns; do not wait for the `Session file:` control line. End the launch turn with an acknowledgement in the user's language, and call no tool after it. A completion notice is only a wake hint.
-
-On a notice, the read of the run follows an ownership check:
-
-1. Query `background` with `{"action":"status","id":"<returned-job-id>"}` first. This event-triggered ownership check is not a waiting or polling loop. Disregard an inactive origin or an unknown, retired or cleared handle: it can be a stale native notice after clear, navigation or reload, and it authorizes no workflow action. A still-running job authorizes no completion report.
-2. For a current-owner terminal job, run `{{CMD}} code status <exact-file> --result` from its original worktree. If the path is not yet known, use `{{CMD}} code status --meta <unique-run-key> --result` there. Resolve the returned `sessionFile:` relative to that worktree when necessary, retain its exact path, and use that path thereafter. Never fall back to the newest workspace or ticket run when identity is unknown. A launch can fail before creating a run file; report that failure instead of choosing another run.
-3. This response is authoritative. Inspect the background output with `action: "output"`, or the durable transcript, only for a specific diagnostic need.
-4. Continue authorized verification and dependent work, or ask genuine user questions and report authentication failures or blockers. Record which outcome you handled, so that a repeated notice cannot duplicate reporting or launch successor work twice.
-   Never rerun coding merely to retry reporting.
-
-A notice can arrive late, twice or not at all: validate ownership as above.
-
-Cancel through `background` with `{"action":"stop","id":"<returned-job-id>"}`.
-{{/pi}}
-
-{{#claude}}
-### Your harness: Claude Code
-
-Launch with `run_in_background`, and pass `timeout` set to the maximum your Bash tool description states. When sandboxing is enabled, run `{{CMD}} code` with the sandbox disabled: the agent needs network and writes outside the project.
-
-Retain the initial `Session file: <path>` control line. Claude Code wakes the session as the command exits.
-{{/claude}}
-
-{{#grok}}
-### Your harness: Grok Build
-
-Launch `{{CMD}} code … --quiet` with `run_terminal_command` and `block_until_ms: 0`. Retain the `Session file: <path>` line when it appears. If launch returns only a task ID, keep it and read that task's output on wake to recover the path. If the launch failed before printing a path, report that failure.
-
-Grok Build wakes you on exit.
-{{/grok}}
-
-{{#codex}}
-### Your harness: Codex
-
-Use your established background-execution facility with no time limit, and request escalated permissions for `{{CMD}} code`. Retain the initial `Session file: <path>` control line.
-
-In Codex, a completion bridge wakes the session. Where none is configured, the report waits for the user's next message: at the start of each later user turn, before anything else, run `{{CMD}} code status <session-file> --result` for every pending run, and report the ones that finished.
-{{/codex}}
-
-{{#agy}}
-### Your harness: Antigravity
-
-Run every `{{CMD}}` command with `run_command` and `BypassSandbox: true`. The sandbox hides the network, a `node` that a version manager links under `/run/user/<uid>`, and the main checkout of a linked worktree. The agent also writes outside the workspace.
-
-Launch `{{CMD}} code … --quiet` as a background task: `IsDaemon: false` and the shortest `WaitMsBeforeAsync`. `--quiet` keeps the transcript out of the completion message, which carries the command's full output. A background task has no time limit.
-
-Retain the initial `Session file: <path>` control line. Antigravity wakes the session with a system message when the command exits.
-{{/agy}}
+{{>code-launch}}
 {{/codingAgent}}
 
 ## After a run completes
@@ -203,10 +135,8 @@ The agent runs `{{CMD}} guide <protocol>` in the project.
 
 For `new` runs, the agent's `Session ID:` is printed to stdout and recorded as `sessionId`, with `agent: {{AGENT}}`, in the session file's frontmatter. Save it for resume, which requires the same agent; agentless legacy sessions require a new session.
 {{#codingAgent}}
-{{#pi}}
 
-A Pi assistant retains the session ID from authoritative `status --result` retrieval, without waiting at launch.
-{{/pi}}
+{{>code-session-id?}}
 {{/codingAgent}}
 
 **No protocol or catchup:** the message is sent as-is (no AlignFirst command). Use it to answer the agent's questions in an existing session, execute a plan in a new session, or ask a question:

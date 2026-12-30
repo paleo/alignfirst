@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import type { AlignfirstHome } from "../../alignfirst-home.js";
-import type { Platform } from "../harness.js";
 import { errorMessage, isNodeError } from "../../errors.js";
+import type { Platform } from "../../harness/harness.js";
 
 const HEADING = "## Global assistant instructions";
 

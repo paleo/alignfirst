@@ -1,0 +1,1 @@
+In Codex with its interface, launch through your established background facility, with no time limit and escalated permissions. In headless Codex (`codex exec`), such as an agent run, background commands end with the turn: run `{{CMD}} watch next --timeout <duration>` in the foreground instead, within your command time limit, and repeat it until the wait is over.

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll } from "vitest";
 
 import { main } from "../../src/cli.js";
-import type { CodeOverrides } from "../../src/code/code-cli.js";
+import type { CodeOverrides } from "../../src/code/code-context.js";
 import { makeSink } from "../helpers.js";
 
 const fixtureDirs: string[] = [];

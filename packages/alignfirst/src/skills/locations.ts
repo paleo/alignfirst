@@ -1,14 +1,14 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
-import { CONFIG_DIRECTORY_VARIABLES } from "../code/harness-environment.js";
+import type { Profile } from "../code/code-settings.js";
 import type { CommandContext } from "../context.js";
+import { storageVariable } from "../harness/harness.js";
+import { CODING_AGENT_IDS, type CodingAgentId, codingAgent } from "../harness/registry.js";
 import { loadAssistantSettings } from "../settings.js";
 
-const CLAUDE_VARIABLE = CONFIG_DIRECTORY_VARIABLES.claude;
-
-/** A Claude configuration directory, which reads the skills through links. */
-export interface ClaudeDirectory {
+/** A native directory of a harness that reads the skills through links. */
+export interface LinkedNativeDirectory {
   path: string;
   /** What names the directory: `default`, `CLAUDE_CONFIG_DIR`, `profile <name>`. */
   sources: string[];
@@ -34,11 +34,12 @@ export function geminiSkillsDir(home: string): string {
 }
 
 /**
- * The existing Claude directories, once per real path: `~/.claude`, `CLAUDE_CONFIG_DIR` of the
- * environment, then the directory of each `claude` profile, disabled or not.
+ * The existing native directories of the harnesses with linked skills, once per real path. For each
+ * harness: its default directory, the one of the environment, such as `CLAUDE_CONFIG_DIR`, then the
+ * directory of each of its profiles, disabled or not.
  */
-export function resolveClaudeDirectories(ctx: CommandContext): ClaudeDirectory[] {
-  const byRealPath = new Map<string, ClaudeDirectory>();
+export function resolveLinkedNativeDirectories(ctx: CommandContext): LinkedNativeDirectory[] {
+  const byRealPath = new Map<string, LinkedNativeDirectory>();
   for (const { path, source } of listCandidates(ctx)) {
     const realPath = existingDirectory(path);
     if (realPath === undefined) continue;
@@ -55,24 +56,42 @@ interface Candidate {
 }
 
 function listCandidates(ctx: CommandContext): Candidate[] {
-  const candidates: Candidate[] = [{ path: join(ctx.home, ".claude"), source: "default" }];
-  const fromEnvironment = absoluteVariable(ctx.env);
-  if (fromEnvironment !== undefined && CLAUDE_VARIABLE !== undefined)
-    candidates.push({ path: fromEnvironment, source: CLAUDE_VARIABLE });
   const profiles = loadAssistantSettings(ctx).settings.code.profiles ?? {};
+  return CODING_AGENT_IDS.flatMap((id) => {
+    const { skills } = codingAgent(id);
+    if (skills?.linked !== true) return [];
+    return harnessCandidates(ctx, id, dirname(skills.root(ctx)), profiles);
+  });
+}
+
+function harnessCandidates(
+  ctx: CommandContext,
+  id: CodingAgentId,
+  defaultDirectory: string,
+  profiles: Readonly<Record<string, Profile>>,
+): Candidate[] {
+  const candidates: Candidate[] = [{ path: defaultDirectory, source: "default" }];
+  const variable = storageVariable(codingAgent(id));
+  if (variable === undefined) return candidates;
+  const fromEnvironment = absoluteVariable(ctx.env, variable);
+  if (fromEnvironment !== undefined) candidates.push({ path: fromEnvironment, source: variable });
   for (const [name, profile] of Object.entries(profiles)) {
-    if (profile.harness !== "claude") continue;
+    if (profile.harness !== id) continue;
     const path =
-      typeof profile.configDir === "string" ? profile.configDir : absoluteVariable(profile.env);
+      typeof profile.configDir === "string"
+        ? profile.configDir
+        : absoluteVariable(profile.env, variable);
     if (path !== undefined) candidates.push({ path, source: `profile ${name}` });
   }
   return candidates;
 }
 
-/** `CLAUDE_CONFIG_DIR` of an environment, when it is an absolute path. */
-function absoluteVariable(env: Record<string, string | undefined> | undefined): string | undefined {
-  if (CLAUDE_VARIABLE === undefined) return;
-  const value = env?.[CLAUDE_VARIABLE];
+/** The variable of an environment, when it is an absolute path. */
+function absoluteVariable(
+  env: Record<string, string | undefined> | undefined,
+  variable: string,
+): string | undefined {
+  const value = env?.[variable];
   return value !== undefined && isAbsolute(value) ? value : undefined;
 }
 

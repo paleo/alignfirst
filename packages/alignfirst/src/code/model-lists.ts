@@ -1,9 +1,6 @@
-import { realpathSync, statSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
-
+import { HARNESS_ADAPTERS } from "../harness/adapters.js";
+import type { CodingAgentId } from "../harness/registry.js";
 import { entryName, GLOBAL_REALM, type Memory, type MemoryRow } from "../store/memory.js";
-import type { CodingAgent } from "./coding-agent.js";
-import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
 
 // The model list of a harness and profile, as its catalog command listed it.
 export interface ModelListRecord {
@@ -29,7 +26,7 @@ export interface ModelListOwner {
 
 export async function readModelList(
   memory: Memory,
-  harness: CodingAgent,
+  harness: CodingAgentId,
   owner: ModelListOwner,
 ): Promise<StoredModelList | undefined> {
   return toStoredModelList(await memory.read(GLOBAL_REALM, modelListEntry(harness, owner)));
@@ -38,7 +35,7 @@ export async function readModelList(
 // The list as written; undefined when the memory is unavailable.
 export async function writeModelList(
   memory: Memory,
-  harness: CodingAgent,
+  harness: CodingAgentId,
   owner: ModelListOwner,
   record: ModelListRecord,
 ): Promise<StoredModelList | undefined> {
@@ -52,24 +49,13 @@ export async function writeModelList(
 }
 
 // `harness:{harness}:profile:{profile}:cwd:{directory}:models`. The built-in defaults have no
-// profile pair, and only a Pi project directory has a cwd pair.
-function modelListEntry(harness: CodingAgent, owner: ModelListOwner): string {
+// profile pair, and only a directory whose list is its own has a cwd pair.
+function modelListEntry(harness: CodingAgentId, owner: ModelListOwner): string {
   const profile: [string, string][] =
     owner.profile === undefined ? [] : [["profile", owner.profile]];
-  const directory = harness === "pi" ? piProjectDirectory(owner.cwd) : undefined;
+  const directory = HARNESS_ADAPTERS[harness].catalog?.scope?.(owner.cwd);
   const cwd: [string, string][] = directory === undefined ? [] : [["cwd", directory]];
   return entryName([["harness", harness], ...profile, ...cwd], "models");
-}
-
-// Pi loads the project extensions, which can add models, from `<cwd>/.pi` only. The real path of a
-// working directory that holds it; undefined otherwise.
-function piProjectDirectory(cwd: string): string | undefined {
-  try {
-    if (statSync(join(cwd, ".pi"), { throwIfNoEntry: false })?.isDirectory() !== true) return;
-    return realpathSync(cwd);
-  } catch {
-    return;
-  }
 }
 
 function toStoredModelList(row: MemoryRow | undefined): StoredModelList | undefined {
@@ -88,15 +74,6 @@ function isModelListRecord(payload: unknown): payload is ModelListRecord {
     Array.isArray(models) &&
     models.every((model) => typeof model === "string")
   );
-}
-
-// The harness's native directory variable of the agent's environment. A relative value names a
-// directory under the working directory. Pi expands a leading `~`, so such a value is kept.
-export function nativeDirectory(harness: CodingAgent, { cwd, env }: ModelListOwner): string | null {
-  const variable = CONFIG_DIRECTORY_VARIABLES[harness];
-  const value = variable === undefined ? undefined : env[variable];
-  if (value === undefined || value === "") return null;
-  return isAbsolute(value) || value.startsWith("~") ? value : resolve(cwd, value);
 }
 
 // Same CLI version, same native directory, and written on the local calendar day of `now`.

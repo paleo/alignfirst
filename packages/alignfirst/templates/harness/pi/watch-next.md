@@ -1,0 +1,1 @@
+In Pi, launch through the `background` tool, `{"action":"start","command":"{{CMD}} watch next","cwd":"<project>"}`, which needs `@alignfirst/pi-jobs` in your Pi installation. On the completion notice, read the events with `action: "output"` on the returned job ID.

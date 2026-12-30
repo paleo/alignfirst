@@ -1,11 +1,7 @@
 import { resolve } from "node:path";
 
 import { ALIGNFIRST_HOME_VARIABLE, type AlignfirstHome } from "../alignfirst-home.js";
-import {
-  type AssistantHarness,
-  type Harness,
-  resolveAssistantHarness,
-} from "../assistant/harness.js";
+import { type AssistantHarness, resolveAssistantHarness } from "../assistant/harness.js";
 import {
   AGENT_ID_VARIABLE,
   ASSISTANT_ID_VARIABLE,
@@ -14,6 +10,20 @@ import {
   DISPATCHER_VARIABLE,
 } from "../assistant/harness-variables.js";
 import type { CommandContext } from "../context.js";
+import { listOf } from "../format.js";
+import { storageVariable } from "../harness/harness.js";
+import { isOpenclawProfile, type OpenclawProfile } from "../harness/openclaw/openclaw-profile.js";
+import {
+  ASSISTANT_RUNNER_IDS,
+  CODING_AGENT_IDS,
+  type CodingAgentId,
+  codingAgent,
+  type HarnessId,
+  isCodingAgentId,
+  isQuotaSource,
+  QUOTA_SOURCE_IDS,
+  type QuotaSource,
+} from "../harness/registry.js";
 import type { AssistantProjectSettings } from "../project-layout.js";
 import {
   type AssistantSettings,
@@ -22,9 +32,7 @@ import {
   ignoredPartOf,
   profileProperty,
 } from "../settings.js";
-import type { CodingProfile, OpenclawProfile, Profile, QuotaSettings } from "./code-settings.js";
-import { CODING_AGENTS, type CodingAgent, createAgentAdapter } from "./coding-agent.js";
-import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
+import type { CodingProfile, Profile, QuotaSettings } from "./code-settings.js";
 import { NO_DECLARED_MODEL, resolveModels } from "./models.js";
 import { buildAgentEnv } from "./run-agent.js";
 
@@ -37,21 +45,19 @@ export interface CodeConfig extends CodingProfile {
   childEnv: NodeJS.ProcessEnv;
 }
 
-export type QuotaSource = "claude" | "codex" | "agy" | "grok";
-
 export type ResolvedQuota = { source: "none" } | { source: QuotaSource; env: NodeJS.ProcessEnv };
 
 export function resolveQuotaConfig(code: CodeConfig, callerEnv: NodeJS.ProcessEnv): ResolvedQuota {
-  const quota = code.quota;
+  const { harness, quota } = code;
   if (quota?.source === "none") return { source: "none" };
   if (quota === undefined) {
-    if (code.harness === "pi") {
+    if (!isQuotaSource(harness)) {
       throw new Error(
-        "Pi account quota is unsupported without explicit configuration: " +
-          "set quota.source to claude, codex, agy or grok, or none to disable it.",
+        `${codingAgent(harness).name} account quota is unsupported without explicit configuration: ` +
+          `set quota.source to ${listOf(QUOTA_SOURCE_IDS, "or")}, or none to disable it.`,
       );
     }
-    return { source: code.harness, env: code.childEnv };
+    return { source: harness, env: code.childEnv };
   }
   return {
     source: quota.source,
@@ -63,10 +69,10 @@ export function resolveQuotaConfig(code: CodeConfig, callerEnv: NodeJS.ProcessEn
 export function buildNativeEnv(
   callerEnv: NodeJS.ProcessEnv,
   settings: CodingProfile | QuotaSettings,
-  agent: CodingAgent,
+  agent: CodingAgentId,
   required: Readonly<Record<string, string>> = {},
 ): NodeJS.ProcessEnv {
-  const variable = CONFIG_DIRECTORY_VARIABLES[agent];
+  const variable = storageVariable(codingAgent(agent));
   const overrides = { ...settings.env };
   const unset = settings.unset ?? [];
   if (variable === undefined) return buildAgentEnv(callerEnv, unset, overrides, required);
@@ -131,15 +137,15 @@ export function resolveCodeConfig(
   };
 }
 
-// The adapter's values, the AlignFirst home of the launcher when it comes from the variable, and the
-// role of the child, over everything else.
+// The values of the harness, the AlignFirst home of the launcher when it comes from the variable,
+// and the role of the child, over everything else.
 function requiredVariables(
-  harness: CodingAgent,
+  harness: CodingAgentId,
   alignfirstHome: AlignfirstHome,
   { assistant, agentId }: ProfileSelection,
 ): Record<string, string> {
   const common = {
-    ...createAgentAdapter(harness).env,
+    ...codingAgent(harness).launch.env,
     ...(alignfirstHome.fromVariable ? { [ALIGNFIRST_HOME_VARIABLE]: alignfirstHome.path } : {}),
   };
   if (assistant === undefined) {
@@ -160,7 +166,7 @@ function requiredVariables(
 function validateReferences(settings: AssistantSettings): void {
   const enabled = enabledProfiles(settings);
   const coding = enabled.filter(isCodingProfile);
-  for (const agent of CODING_AGENTS) {
+  for (const agent of CODING_AGENT_IDS) {
     const defaults = coding.filter(
       ({ profile }) => profile.harness === agent && profile.default === true,
     );
@@ -171,7 +177,7 @@ function validateReferences(settings: AssistantSettings): void {
           `leave only one default: true for ${agent}`,
       );
   }
-  const openclaw = enabled.filter(isOpenclawProfile);
+  const openclaw = enabled.filter(isOpenclawEntry);
   if (openclaw.length > 1)
     throw invalidConfig(
       settings.path,
@@ -209,11 +215,11 @@ export function coveredProfiles(
 }
 
 function isCodingProfile(entry: NamedProfile): entry is NamedProfile<CodingProfile> {
-  return entry.profile.harness !== "openclaw";
+  return !isOpenclawProfile(entry.profile);
 }
 
-function isOpenclawProfile(entry: NamedProfile): entry is NamedProfile<OpenclawProfile> {
-  return entry.profile.harness === "openclaw";
+function isOpenclawEntry(entry: NamedProfile): entry is NamedProfile<OpenclawProfile> {
+  return isOpenclawProfile(entry.profile);
 }
 
 function quotedNames(entries: NamedProfile[]): string {
@@ -262,25 +268,24 @@ function selectAssistantProfile(
   return codingAssistantProfile(settings, env, harness) ?? { profile: { harness } };
 }
 
-function callerHarness(assistant: AssistantHarness): CodingAgent {
+function callerHarness(assistant: AssistantHarness): CodingAgentId {
   const { harness } = assistant;
-  if (harness !== undefined && harness !== "openclaw") return harness;
+  if (isCodingAgentId(harness)) return harness;
   const reason =
-    harness === "openclaw" ? "the caller's harness is openclaw" : unrecognizedHarness(assistant);
+    harness === undefined ? unrecognizedHarness(assistant) : `the caller's harness is ${harness}`;
   throw new Error(
     `Error: an AlignFirst Assistant runs under its caller's profile, but ${reason}: pass --profile.`,
   );
 }
 
-// `codex exec` exits when its turn ends, which kills the background runs an assistant depends on.
-function checkAssistantHarness(profile: CodingProfile, name: string | undefined): void {
-  if (profile.harness !== "codex") return;
+function checkAssistantHarness({ harness }: CodingProfile, name: string | undefined): void {
+  const { assistantRefusal } = codingAgent(harness).launch;
+  if (assistantRefusal === undefined) return;
   const label =
-    name === undefined ? "the built-in codex profile" : `profile ${JSON.stringify(name)}`;
+    name === undefined ? `the built-in ${harness} profile` : `profile ${JSON.stringify(name)}`;
   throw new Error(
-    `Error: an AlignFirst Assistant cannot run under ${label}: \`codex exec\` exits when its ` +
-      "turn ends, which kills the background runs an assistant depends on. Select a claude, pi, " +
-      "agy or grok profile with --profile.",
+    `Error: an AlignFirst Assistant cannot run under ${label}: ${assistantRefusal}. ` +
+      `Select a ${listOf(ASSISTANT_RUNNER_IDS, "or")} profile with --profile.`,
   );
 }
 
@@ -305,11 +310,11 @@ function namedProfile(settings: AssistantSettings, name: string, origin: string)
       `${origin} names disabled profile ${quoted}; enable it or select another profile`,
     );
   }
-  if (profile.harness === "openclaw") {
+  if (isOpenclawProfile(profile)) {
     throw referenceError(
       settings,
       origin,
-      `${origin} names openclaw profile ${quoted}, which launches no coding agent; ` +
+      `${origin} names ${profile.harness} profile ${quoted}, which launches no coding agent; ` +
         "select a coding-agent profile",
     );
   }
@@ -325,11 +330,13 @@ function referenceError(settings: AssistantSettings, origin: string, detail: str
 }
 
 // A session recorded without a profile resumes on the built-ins of the assistant's harness.
-function historicalHarness(assistant: AssistantHarness): CodingAgent {
+function historicalHarness(assistant: AssistantHarness): CodingAgentId {
   const { harness } = assistant;
-  if (harness !== undefined && harness !== "openclaw") return harness;
+  if (isCodingAgentId(harness)) return harness;
   const reason =
-    harness === "openclaw" ? "the assistant's harness is openclaw" : unrecognizedHarness(assistant);
+    harness === undefined
+      ? unrecognizedHarness(assistant)
+      : `the assistant's harness is ${harness}`;
   throw new Error(
     "Error: a session without a recorded profile resumes with the built-ins of the assistant's " +
       `harness, but ${reason}: select --profile or a project registry profile.`,
@@ -351,8 +358,8 @@ function automaticProfile(
   assertSectionValid(settings, "code.profiles");
   const { harness } = assistant;
   if (harness === undefined) return fallbackProfile(settings, assistant);
-  if (harness === "openclaw") {
-    const own = enabledProfiles(settings).find(isOpenclawProfile);
+  if (!isCodingAgentId(harness)) {
+    const own = enabledProfiles(settings).find(isOpenclawEntry);
     if (own === undefined) return fallbackProfile(settings, assistant);
     return namedProfile(settings, own.profile.defaultAgentProfile, defaultAgentOrigin(own.name));
   }
@@ -365,7 +372,7 @@ function automaticProfile(
 function codingAssistantProfile(
   settings: AssistantSettings,
   env: NodeJS.ProcessEnv,
-  harness: CodingAgent,
+  harness: CodingAgentId,
 ): NamedProfile<CodingProfile> | undefined {
   const candidates = codingAssistantCandidates(settings, env, harness);
   if (candidates.length < 2) return candidates[0];
@@ -384,10 +391,10 @@ function codingAssistantProfile(
 function codingAssistantCandidates(
   settings: AssistantSettings,
   env: NodeJS.ProcessEnv,
-  harness: CodingAgent,
+  harness: CodingAgentId,
 ): NamedProfile<CodingProfile>[] {
   const own = enabledCodingProfiles(settings).filter(({ profile }) => profile.harness === harness);
-  const variable = CONFIG_DIRECTORY_VARIABLES[harness];
+  const variable = storageVariable(codingAgent(harness));
   const value = variable === undefined ? undefined : env[variable];
   const directory = value === "" ? undefined : value;
   const exact = own.filter(({ profile }) => matchesDirectory(profile.configDir, directory));
@@ -409,29 +416,30 @@ function matchesDirectory(
 /** The name of the assistant's own profile; none when no profile, or several, describe the session. */
 export function assistantProfileName(
   settings: AssistantSettings,
-  harness: Harness | undefined,
+  harness: HarnessId | undefined,
   env: NodeJS.ProcessEnv,
 ): string | undefined {
   // An ignored profile could be the one that describes the session.
   if (harness === undefined || ignoredPartOf(settings, "code.profiles") !== undefined) return;
-  const candidates =
-    harness === "openclaw"
-      ? enabledProfiles(settings).filter(isOpenclawProfile)
-      : codingAssistantCandidates(settings, env, harness);
+  const candidates = isCodingAgentId(harness)
+    ? codingAssistantCandidates(settings, env, harness)
+    : enabledProfiles(settings).filter(isOpenclawEntry);
   return candidates.length === 1 ? candidates[0].name : undefined;
 }
 
+// Reached without a coding agent as the assistant's harness.
 function fallbackProfile(
   settings: AssistantSettings,
   assistant: AssistantHarness,
 ): SelectedProfile {
+  const { harness } = assistant;
   const fallback = settings.code.fallbackProfile;
   if (fallback !== undefined) return namedProfile(settings, fallback, "code.fallbackProfile");
   assertSettingValid(settings, "code.fallbackProfile");
   const reason =
-    assistant.harness === "openclaw"
-      ? "the assistant's harness is openclaw, without an enabled openclaw profile"
-      : unrecognizedHarness(assistant);
+    harness === undefined
+      ? unrecognizedHarness(assistant)
+      : `the assistant's harness is ${harness}, without an enabled ${harness} profile`;
   throw new Error(`Error: no coding-agent profile applies: ${reason}. ${fallbackRemedy(settings)}`);
 }
 

@@ -6,21 +6,17 @@ import { parseArgs } from "node:util";
 
 import type { AlignfirstHome } from "../alignfirst-home.js";
 import { CliError } from "../cli-error.js";
-import {
-  type LimitProbe,
-  probeLimit,
-  type RunTarget,
-  runSupervisedAssistant,
-} from "../code/code-cli.js";
+import { runSupervisedAssistant } from "../code/code-cli.js";
 import { readMachineId } from "../code/machine-id.js";
-import { asString, isRecord } from "../code/message-stream.js";
 import {
   currentSessionPath,
   type ReconciledSession,
   reconcileSessionFile,
 } from "../code/session-file.js";
+import { type LimitProbe, probeLimit, type RunTarget } from "../code/supervised-launch.js";
 import type { CommandContext } from "../context.js";
 import { installedCliInvocation } from "../installed-cli.js";
+import { asString, isRecord } from "../json-value.js";
 import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import { readRun, readSession, type SessionRow } from "./dispatcher-store.js";
