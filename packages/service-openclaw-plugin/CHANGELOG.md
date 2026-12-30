@@ -1,5 +1,11 @@
 # @alignfirst/service-openclaw-plugin
 
+## 0.5.9
+
+### Patch Changes
+
+- 476a1a9: Fixed `companion register`, `companion unregister` and `workspace setup`, which ran Git while holding a registry lock.
+
 ## 0.5.8
 
 ### Patch Changes
