@@ -18,6 +18,7 @@ import {
 import type { CommandFormContext } from "./command-form.js";
 import type { CommandContext } from "./context.js";
 import { errorMessage } from "./errors.js";
+import { isOpenclawProfile } from "./harness/openclaw/openclaw-profile.js";
 import {
   boolean,
   type Check,
@@ -556,7 +557,7 @@ function readProfile(
     return shape(value, path, warningPath);
   };
   const profile = readValue(load, field, check, raw, { warningField: PROFILE_WARNING_PATH });
-  if (profile === undefined || profile.harness === "openclaw") return profile;
+  if (profile === undefined || isOpenclawProfile(profile)) return profile;
   const problem = codingProfileProblem(profile, field);
   if (problem !== undefined) return ignore(load, field, field, problem);
   resolveProfileDirectories(profile, (written) => resolvePath(load, written));

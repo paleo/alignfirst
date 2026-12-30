@@ -12,6 +12,7 @@ import {
   sessionFactsOf,
 } from "../../src/assistant/guide/render-template.js";
 import { PLAYBOOK_TOPICS } from "../../src/assistant/guide/topics.js";
+import type { CodingAgentId } from "../../src/harness/registry.js";
 import { alignfirstHomeOf, writeConfig, writeSettings } from "../helpers.js";
 import {
   addInitialCommit,
@@ -467,36 +468,38 @@ describe("renderBlocks", () => {
     expect(render({ platform: "codingAgent" })).toEqual(["Conversation.", "Assistant."]);
   });
 
-  it("keeps the assistant's harness block, or every harness block when it is unrecognized", () => {
-    const text = [
-      "{{#codingAgent}}",
-      "{{#claude}}",
-      "Claude Code.",
-      "{{/claude}}",
-      "{{#codex}}",
-      "Codex.",
-      "{{/codex}}",
-      "{{#pi}}",
-      "Pi.",
-      "{{/pi}}",
-      "{{#agy}}",
-      "Antigravity.",
-      "{{/agy}}",
-      "{{#grok}}",
-      "Grok Build.",
-      "{{/grok}}",
-      "{{/codingAgent}}",
-    ].join("\n");
-    const render = (active: ActiveBlocks) => renderBlocks(text, active, "t.md").split("\n");
-    expect(render({ platform: "codingAgent", harness: "pi" })).toEqual(["Pi."]);
-    expect(render({ platform: "codingAgent", harness: "grok" })).toEqual(["Grok Build."]);
-    expect(render({ platform: "codingAgent" })).toEqual([
-      "Claude Code.",
-      "Codex.",
-      "Pi.",
-      "Antigravity.",
-      "Grok Build.",
-    ]);
+  describe("with a slot", () => {
+    const text = ["{{#codingAgent}}", "Before.", "", "{{>launch}}", "{{/codingAgent}}"].join("\n");
+    const optionalText = text.replace("{{>launch}}", "{{>launch?}}");
+    const partials: Partial<Record<CodingAgentId, string>> = {
+      grok: "Grok Build.\n",
+      pi: "{{#interactive}}\nPi, interactive.\n{{/interactive}}\nPi.\n",
+      claude: "Claude Code.\n",
+    };
+    const render = (template: string, harness?: CodingAgentId) =>
+      renderBlocks(
+        template,
+        { platform: "codingAgent", harness, nonInteractive: true },
+        "t.md",
+        (id) => partials[id],
+      );
+
+    it("inserts the partial of the assistant's harness, with its blocks rendered", () => {
+      expect(render(text, "pi")).toBe("Before.\n\nPi.");
+    });
+
+    it("inserts every partial in registry order when the harness is unrecognized", () => {
+      expect(render(text)).toBe("Before.\n\nClaude Code.\n\nPi.\n\nGrok Build.");
+    });
+
+    it("rejects a harness without the partial of a required slot", () => {
+      expect(() => render(text, "codex")).toThrow('"codex"');
+    });
+
+    it("drops the line of an optional slot when the harness has no partial", () => {
+      expect(render(optionalText, "codex")).toBe("Before.\n");
+      expect(render(optionalText, "claude")).toBe("Before.\n\nClaude Code.");
+    });
   });
 
   it("keeps the awareness block when the setting asks for it, anywhere", () => {
@@ -547,11 +550,11 @@ describe("renderBlocks", () => {
       "Non-interactive.",
       "{{/nonInteractive}}",
       "{{#codingAgent}}",
-      "{{#claude}}",
+      "{{#conversation}}",
       "{{#nonInteractive}}",
       "Nested non-interactive.",
       "{{/nonInteractive}}",
-      "{{/claude}}",
+      "{{/conversation}}",
       "{{/codingAgent}}",
     ].join("\n");
     const render = (active: ActiveBlocks) => renderBlocks(text, active, "t.md").split("\n");
@@ -570,11 +573,11 @@ describe("renderBlocks", () => {
       "Dispatched.",
       "{{/dispatched}}",
       "{{#codingAgent}}",
-      "{{#claude}}",
+      "{{#conversation}}",
       "{{#dispatched}}",
       "Nested dispatched.",
       "{{/dispatched}}",
-      "{{/claude}}",
+      "{{/conversation}}",
       "{{/codingAgent}}",
       "{{#undispatched}}",
       "Undispatched.",
@@ -606,7 +609,7 @@ describe("renderBlocks", () => {
       "a surface block inside codingAgent",
       "{{#codingAgent}}\n{{#ocSlack}}\nx\n{{/ocSlack}}\n{{/codingAgent}}",
     ],
-    ["a harness block at the top level", "{{#pi}}\nx\n{{/pi}}"],
+    ["a slot outside a codingAgent block", "{{>code-launch}}"],
     ["an unclosed block", "a\n{{#oc}}\nx"],
     ["a stray closing marker", "{{#oc}}\nx\n{{/codingAgent}}"],
   ])("rejects %s", (_name, text) => {

@@ -1,4 +1,5 @@
-import { type ActiveBlocks, mayHandOver, SURFACES, type Surface } from "./render-template.js";
+import { SURFACES, type Surface } from "../../harness/openclaw/surfaces.js";
+import { type ActiveBlocks, mayHandOver } from "./render-template.js";
 
 // `templates/assistant/playbook/entry.md`, the entry guide: `alignfirst assistant guide` prints it
 // without a topic.

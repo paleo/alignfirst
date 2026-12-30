@@ -5,15 +5,10 @@ import { isDeepStrictEqual } from "node:util";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { resolveAssistantHarness } from "../../src/assistant/harness.js";
-import {
-  type ActiveBlocks,
-  isSurface,
-  SURFACES,
-  type Surface,
-  sessionFactsOf,
-} from "../../src/assistant/guide/render-template.js";
+import { type ActiveBlocks, sessionFactsOf } from "../../src/assistant/guide/render-template.js";
 import { servedPlaybookTopics } from "../../src/assistant/guide/topics.js";
 import type { Platform } from "../../src/harness/harness.js";
+import { isSurface, SURFACES, type Surface } from "../../src/harness/openclaw/surfaces.js";
 import { NPX_ENV, writeSettings } from "../helpers.js";
 import {
   type Fixture,

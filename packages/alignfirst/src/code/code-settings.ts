@@ -3,10 +3,15 @@ import type { CommandFormContext } from "../command-form.js";
 import { listOf } from "../format.js";
 import { LATEST, MODEL_FAMILY_NAMES } from "../harness/model-families.js";
 import {
+  type OpenclawProfile,
+  openclawProfileShape,
+} from "../harness/openclaw/openclaw-profile.js";
+import {
   CODING_AGENT_IDS,
   type CodingAgentId,
   codingAgent,
   HARNESS_IDS,
+  isCodingAgentId,
   isHarnessId,
   QUOTA_SOURCE_IDS,
   type QuotaSource,
@@ -35,21 +40,6 @@ export const PROFILE_WARNING_PATH = "code.profiles[<entry>]";
 const environmentName = matching(/^[A-Za-z_][A-Za-z0-9_]*$/);
 const environmentShape = record(nulFreeString, environmentName);
 const RETIRED_CODE_KEYS = ["agent", "defaultModel", "models", "skipPermissions", "unset"];
-// Recognized keys of a coding-agent profile that an openclaw profile rejects.
-const CODING_ONLY_PROFILE_KEYS = [
-  "default",
-  "configDir",
-  "defaultModel",
-  "models",
-  "modelAliases",
-  "modelFamilies",
-  "defaultEffort",
-  "efforts",
-  "skipPermissions",
-  "env",
-  "unset",
-  "quota",
-];
 
 export interface CodeSettings {
   fallbackProfile?: string;
@@ -75,13 +65,6 @@ export interface CodingProfile {
   env?: Record<string, string>;
   unset?: string[];
   quota?: QuotaSettings;
-}
-
-// Describes an OpenClaw assistant; it launches nothing.
-export interface OpenclawProfile {
-  harness: "openclaw";
-  defaultAgentProfile: string;
-  disabled?: boolean;
 }
 
 export interface QuotaSettings {
@@ -128,34 +111,17 @@ export function profileShape(warn: UnknownSettingHandler, label: string): Check<
     },
     warn,
   );
-  const openclawShape = object<OpenclawProfile>(
-    {
-      harness: literal("openclaw"),
-      defaultAgentProfile: nonblankString,
-      disabled: optional(boolean),
-    },
-    warn,
-  );
+  const openclawShape = openclawProfileShape(warn);
   return (raw, path, warningPath = path) => {
     if (!isPlainObject(raw)) return codingShape(raw, path, warningPath);
     const legacy = !Object.hasOwn(raw, "harness") && Object.hasOwn(raw, "agent");
     const value = legacy ? mapLegacyAgent(raw, warningPath, label) : raw;
     const harness = "harness" in value ? value.harness : undefined;
-    if (harness === "openclaw") {
-      for (const key of CODING_ONLY_PROFILE_KEYS) {
-        if (Object.hasOwn(value, key))
-          rejectField(
-            path,
-            key,
-            "be removed: an openclaw profile accepts only harness, defaultAgentProfile and disabled",
-          );
-      }
-      return openclawShape(value, path, warningPath);
-    }
     if (!isHarnessId(harness)) {
       rejectField(path, legacy ? "agent" : "harness", `be one of ${HARNESS_IDS.join(", ")}`);
     }
-    return codingShape(value, path, warningPath);
+    const shape = isCodingAgentId(harness) ? codingShape : openclawShape;
+    return shape(value, path, warningPath);
   };
 }
 

@@ -13,20 +13,14 @@ import { resolveModels } from "../../code/models.js";
 import { readConfigReport } from "../../commands/config.js";
 import type { CommandContext } from "../../context.js";
 import type { Platform } from "../../harness/harness.js";
-import { HARNESS_IDS, type HarnessId } from "../../harness/registry.js";
+import { isSurface, SURFACES, type Surface } from "../../harness/openclaw/surfaces.js";
+import { HARNESS_IDS, type HarnessId, isCodingAgentId } from "../../harness/registry.js";
 import { PROTOCOLS } from "../../protocols.js";
 import { assistantSettingsOf, requireProjectRoot, ticketHandoverOf } from "../../settings.js";
 import { callerAwareness } from "../caller-awareness.js";
 import { renderCodeGuide } from "./code-guide.js";
 import { renderGlobalInstructions } from "./global-instructions.js";
-import {
-  type ActiveBlocks,
-  isSurface,
-  renderGuideTemplate,
-  SURFACES,
-  type Surface,
-  sessionFactsOf,
-} from "./render-template.js";
+import { type ActiveBlocks, renderGuideTemplate, sessionFactsOf } from "./render-template.js";
 import {
   DISPATCHER_TOPIC,
   ENTRY_TOPICS,
@@ -134,7 +128,7 @@ function renderTopic(args: GuideArgs, harness: HarnessId | undefined, ctx: Comma
   const active: ActiveBlocks = {
     platform,
     surface: channel,
-    harness: harness === "openclaw" ? undefined : harness,
+    harness: isCodingAgentId(harness) ? harness : undefined,
     awareness: callerAwareness(ctx),
     autoHandover: ticketHandoverOf(ctx) === "auto",
     ...sessionFactsOf(ctx.env, platform),

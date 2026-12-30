@@ -10,7 +10,7 @@ import type { CommandContext } from "../context.js";
 import { formatDuration, parseDuration } from "../duration.js";
 import { errorMessage } from "../errors.js";
 import { listOf } from "../format.js";
-import { CODING_AGENT_IDS, codingAgent } from "../harness/registry.js";
+import { CODING_AGENT_IDS, codingAgent, isCodingAgentId } from "../harness/registry.js";
 import { parseCommandArgs } from "../parse-args.js";
 import type { ProfileChoice } from "../settings.js";
 import { readTemplate } from "../templates.js";
@@ -148,7 +148,7 @@ function renderWatchGuide(ctx: CommandContext): string {
   const { harness } = resolveAssistantHarness(ctx.env);
   const active: ActiveBlocks = {
     platform: platformOf(harness),
-    harness: harness === "openclaw" ? undefined : harness,
+    harness: isCodingAgentId(harness) ? harness : undefined,
   };
   return renderTemplate(readTemplate(GUIDE_TEMPLATE), GUIDE_TEMPLATE, active, ctx);
 }

@@ -1,0 +1,1 @@
+In Claude Code, launch with `run_in_background` and `timeout` set to the maximum your Bash tool states. With sandboxing enabled, disable the sandbox for it: the platform CLIs need the network. Claude Code wakes you when it exits; read its output then.
