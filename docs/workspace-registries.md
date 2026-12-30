@@ -45,7 +45,9 @@ A registered name is opaque and stable (`allocateWorkspaceName`), and resources 
 
 `workspaces.lock` serializes every read-modify-write of the three files (`updateWorkspaces`, `updateDevServers`). A mutation reads fresh state after it acquires the lock. Callers never nest it.
 
-The lock never spans a hook, a Git command, a child process or a process wait. A read-only lookup takes no lock: a write renames a complete temporary file over the registry. The handling of a stale lock, and the overlap window it accepts, are commented in `registry-lock.ts`.
+A read-only lookup takes no lock: a write renames a complete temporary file over the registry. The handling of a stale lock, and the overlap window it accepts, are commented in `registry-lock.ts`.
+
+The lock never spans a hook, a Git command, a child process or a process wait. It does span the listen probes of the [port allocation](workspace-dev-server.md#ports), and the companion-registry lock of a [registration that moves the storage](companion-directories.md#registry-writes). The admission callback of the host also runs under it, and only reads.
 
 Long work therefore holds a claim instead of the lock.
 

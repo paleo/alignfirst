@@ -47,7 +47,7 @@ The workspace storage paths belong to the kernel: see [Workspace Registries and 
 
 `companion register` and `companion unregister` are the only writers. Their help states the rules on directories and their overlaps.
 
-The companion-registry lock (`src/companion-registry-lock.ts`) publishes a complete ownership token through a hard link. It never breaks a stale lock, whatever its age or recorded PID. Recovery is manual, and the timeout message gives its steps. The workspace runtime locks follow [their own rules](workspace-registries.md#registry-lock).
+The companion-registry lock (`src/companion-registry-lock.ts`) spans reads and writes of the file system only, and no child process. It publishes a complete ownership token through a hard link. It never breaks a stale lock, whatever its age or recorded PID. Recovery is manual, and the timeout message gives its steps. The workspace runtime locks follow [their own rules](workspace-registries.md#registry-lock).
 
 A process takes a runtime lock first, then the companion-registry lock, never the reverse:
 

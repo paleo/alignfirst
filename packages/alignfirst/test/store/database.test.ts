@@ -3,7 +3,8 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { openStoreDatabase, storePath } from "../../src/store/database.js";
+import { inTransaction, openStoreDatabase, storePath } from "../../src/store/database.js";
+import type { SqliteDatabase } from "../../src/store/sqlite.js";
 import { alignfirstHomeOf, makeTempDir } from "../helpers.js";
 
 // The first schema, as the released versions wrote it.
@@ -63,3 +64,9 @@ describe("openStoreDatabase", () => {
     }
   });
 });
+
+// Never called. Without the guard of `inTransaction`, `npm run typecheck` reports the directive.
+function _asyncBodyIsRefused(database: SqliteDatabase): void {
+  // @ts-expect-error A transaction body is synchronous.
+  inTransaction(database, async () => {});
+}

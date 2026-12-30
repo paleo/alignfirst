@@ -22,7 +22,10 @@ export interface WorkspaceOutput {
 export interface WorkspaceHost {
   /** Target-selected settings, recipe provenance, configuration directory and storage addresses. */
   loadWorkspace?: (worktree: string) => WorkspaceConfig;
-  /** Fresh registration read under the runtime lock; never acquires a companion lock. */
+  /**
+   * Fresh registration read under the runtime lock; never acquires a companion lock and starts no
+   * process.
+   */
   assertLifecycleAdmission?: () => void;
   /** Resolved duration of a CLI-started dev run, read once per real start. AlignFirst host only. */
   resolveMaxDurationMinutes?: () => number | undefined;

@@ -723,10 +723,10 @@ export async function registerCompanion(
   ctx: LayoutContext,
   options: CompanionRegistrationOptions,
 ): Promise<CompanionRegistration> {
-  requireMainWorktree(cwd);
+  const mainWorktree = requireMainWorktree(cwd);
   const path = registryPath(ctx.alignfirstHome);
   const first = await withCompanionRegistryLock(path, () =>
-    registerCompanionLocked(cwd, ctx, options),
+    registerCompanionLocked(mainWorktree, ctx, options),
   );
   if ("registration" in first) return first.registration;
   const current = first.storageMoveFrom;
@@ -736,7 +736,7 @@ export async function registerCompanion(
         "The current workspace storage still owns workspace resources or incomplete cleanup. Complete teardown/removal under the current selection before moving workspaceRuntime.",
       );
     return withCompanionRegistryLock(path, () =>
-      registerCompanionLocked(cwd, ctx, options, current),
+      registerCompanionLocked(mainWorktree, ctx, options, current),
     );
   });
   if ("registration" in second) return second.registration;
@@ -749,12 +749,13 @@ export function previewCompanionRegistration(
   ctx: LayoutContext,
   options: CompanionRegistrationOptions,
 ): ProjectLayout {
-  const plan = planRegistration(cwd, ctx, options);
+  const mainWorktree = requireMainWorktree(cwd);
+  const plan = planRegistration(mainWorktree, ctx, options);
   return layoutForSelection(
     selectionForEntry(cwd, {
       registry: plan.registry,
       entry: { key: plan.entry.key, project: plan.project },
-      mainWorktree: plan.mainWorktree,
+      mainWorktree,
       roots: plan.roots,
     }),
   );
@@ -768,15 +769,14 @@ type LockedRegistration =
  * away from a storage other than `inspected`.
  */
 function registerCompanionLocked(
-  cwd: string,
+  mainWorktree: string,
   ctx: LayoutContext,
   options: CompanionRegistrationOptions,
   inspected?: WorkspaceStorage,
 ): LockedRegistration {
-  const plan = planRegistration(cwd, ctx, options);
-  const { registry, existing, entry } = plan;
-  const current = workspaceStorageOf(plan.mainWorktree, existing);
-  const selected = workspaceStorageOf(plan.mainWorktree, { ...entry, project: plan.project });
+  const { registry, existing, entry, project } = planRegistration(mainWorktree, ctx, options);
+  const current = workspaceStorageOf(mainWorktree, existing);
+  const selected = workspaceStorageOf(mainWorktree, { ...entry, project });
   if (
     current.registryDir !== selected.registryDir &&
     current.registryDir !== inspected?.registryDir
@@ -806,7 +806,6 @@ function registerCompanionLocked(
 }
 
 interface RegistrationPlan {
-  mainWorktree: string;
   roots: LayoutRoots;
   registry: Registry;
   /** The registration holding a companion, before the change. */
@@ -818,11 +817,10 @@ interface RegistrationPlan {
 }
 
 function planRegistration(
-  cwd: string,
+  mainWorktree: string,
   ctx: LayoutContext,
   options: CompanionRegistrationOptions,
 ): RegistrationPlan {
-  const mainWorktree = requireMainWorktree(cwd);
   const roots = layoutRootsOf(ctx);
   const registry = readRegistry(ctx.alignfirstHome) ?? {
     path: registryPath(ctx.alignfirstHome),
@@ -838,7 +836,7 @@ function planRegistration(
   if (existing && options.dir !== undefined) assertRegisteredDir(existing, options.dir, roots);
   const entry = existing ?? newEntry(registry, mainWorktree, roots, options.dir, registered);
   const project = selectedProject(registry, entry, options);
-  return { mainWorktree, roots, registry, existing, entry, project };
+  return { roots, registry, existing, entry, project };
 }
 
 function selectedProject(
@@ -1039,8 +1037,7 @@ export async function unregisterCompanion(
   let original: string | undefined;
   const key = await withCompanionRegistryLock(path, () => {
     const registry = readRegistry(ctx.alignfirstHome);
-    const entry =
-      registry && findEntry(registry, requireMainWorktree(cwd), realOrResolved(ctx.home));
+    const entry = registry && findEntry(registry, mainWorktree, realOrResolved(ctx.home));
     if (!registry || !entry) throw new CliError(`${mainWorktree} is not registered in ${path}.`);
     if (entry.project.dir === undefined)
       throw new CliError(`${entry.key} has no companion in ${path}.`);
@@ -1064,7 +1061,7 @@ export async function unregisterCompanion(
       if (registry?.projects[key]?.removalClaim?.token !== claim.token)
         throw new CliError("Companion removal ownership lost.");
       return planCompanionUnregistration(
-        cwd,
+        mainWorktree,
         ctx,
         options,
         state.retainedWorktrees.map(
@@ -1111,12 +1108,11 @@ export async function unregisterCompanion(
 }
 
 function planCompanionUnregistration(
-  cwd: string,
+  mainWorktree: string,
   ctx: LayoutContext,
   { removeDir, force }: { removeDir: boolean; force: boolean },
   retainedRuntimePaths: string[],
 ): CompanionUnregistration {
-  const mainWorktree = requireMainWorktree(cwd);
   const roots = layoutRootsOf(ctx);
   const path = registryPath(ctx.alignfirstHome);
   const registry = readRegistry(ctx.alignfirstHome);

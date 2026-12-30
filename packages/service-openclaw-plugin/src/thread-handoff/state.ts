@@ -427,7 +427,10 @@ function assertCapacity(database: DatabaseSync, table: "receipts" | "handoffs"):
   throw error;
 }
 
-function inTransaction<T>(database: DatabaseSync, operation: () => T): T {
+/** The result of a transaction body. A promise is refused: it would settle after the commit. */
+type Settled<T> = T extends PromiseLike<unknown> ? never : T;
+
+function inTransaction<T>(database: DatabaseSync, operation: () => Settled<T>): T {
   database.exec("BEGIN IMMEDIATE;");
   try {
     const result = operation();
