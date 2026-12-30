@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 
 import { type AlignfirstHome, resolveAlignfirstHome } from "../src/alignfirst-home.js";
 import { main } from "../src/cli.js";
-import type { CodeOverrides } from "../src/code/code-cli.js";
+import type { CodeOverrides } from "../src/code/code-context.js";
 import type { LaunchCaller } from "../src/code/code-config.js";
 import type { Input, Output } from "../src/context.js";
 import type { LayoutContext } from "../src/project-layout.js";

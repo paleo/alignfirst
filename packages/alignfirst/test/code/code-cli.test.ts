@@ -24,16 +24,10 @@ import {
 } from "vitest";
 
 import { main as runMain } from "../../src/cli.js";
-import {
-  buildRunConfig,
-  type CodeOverrides,
-  checkLaunchGuards,
-  parseCodeArgs,
-  type RunInput,
-  resolveTicket,
-  type SessionArgs,
-  validateSessionArgs,
-} from "../../src/code/code-cli.js";
+import { parseCodeArgs, type SessionArgs, validateSessionArgs } from "../../src/code/code-args.js";
+import type { CodeOverrides } from "../../src/code/code-context.js";
+import { buildRunConfig, type RunInput, resolveTicket } from "../../src/code/launch.js";
+import { checkLaunchGuards } from "../../src/code/launch-guards.js";
 import { resolveEfforts } from "../../src/code/efforts.js";
 import type { MainOptions } from "../../src/context.js";
 import { readMachineId } from "../../src/code/machine-id.js";

@@ -18,7 +18,14 @@ Paths are relative to `packages/alignfirst/src`.
 
 | Path | Responsibility |
 | --- | --- |
-| `code/code-cli.ts` | The entry: the arguments, the launch sequence, `status`, `models` and `quota`. |
+| `code/code-cli.ts` | The entry: the dispatch of a command. |
+| `code/code-context.ts` | The types and helpers that several modules share. |
+| `code/code-args.ts` | The arguments. |
+| `code/launch.ts` | The launch sequence. |
+| `code/launch-guards.ts` | The launch guards. |
+| `code/supervised-launch.ts` | What the dispatcher supervisor asks of the engine. |
+| `code/code-status.ts` | `status`. |
+| `code/code-help.ts` | The help. |
 | `code/run-agent.ts` | The runner: the spawn, the child environment (`buildAgentEnv`), the streams and the termination. |
 | `harness/harness.ts`, `harness/registry.ts` | The description port; the descriptions, by id. |
 | `harness/adapter.ts`, `harness/adapters.ts` | The adapter port; the adapters, by id. |
@@ -88,7 +95,7 @@ The error of a failed run goes to this block alone, since raw provider output ma
 
 On POSIX, the agent runs in its own process group, so the terminal's signals reach only the CLI. The CLI forwards one `SIGTERM`, waits for the agent's shutdown within a grace, then kills the group and seals the session as `terminated`. `run-agent.ts` comments each rule. Three native behaviors shape them:
 
-- Pi's headless mode handles `SIGTERM` but not `SIGINT`: a Ctrl+C delivered to Pi would kill it before its extensions stop their background jobs. Pi also exits at once on a second `SIGTERM`. The CLI therefore ignores a repeated `SIGTERM` or `SIGHUP`, so a supervisor's retry cannot cut Pi's cleanup short.
+- Pi's headless mode handles `SIGTERM` but not `SIGINT`: a Ctrl+C delivered to Pi would kill it before its extensions stop their background jobs. Pi also exits at once on a second `SIGTERM`.
 - Claude Code shuts down on `SIGTERM`.
 - `codex exec` handles `SIGTERM` as Ctrl+C, and on Linux its commands receive a parent-death signal.
 

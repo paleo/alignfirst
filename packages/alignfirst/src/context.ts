@@ -1,7 +1,7 @@
 import type { Invocation, InvocationCommand, LaunchEvidence } from "@alignfirst/docmap/invocation";
 import type { WorkspaceCommands } from "@alignfirst/workspace";
 import type { AlignfirstHome } from "./alignfirst-home.js";
-import type { CodeOverrides } from "./code/code-cli.js";
+import type { CodeOverrides } from "./code/code-context.js";
 import type { ResolvedProjectConfig } from "./project-config-types.js";
 import type { ConfigSelection, ProjectLayout } from "./project-layout.js";
 import type { AssistantSettingsSource, Settings } from "./settings.js";
