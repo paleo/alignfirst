@@ -1,5 +1,15 @@
 # alignfirst
 
+## 0.38.1
+
+### Patch Changes
+
+- 476a1a9: Fixed `companion register`, `companion unregister` and `workspace setup`, which ran Git while holding a registry lock.
+- 49f2c9d: A watch judge now says why it failed when a Pi extension opens a dialog at startup.
+- e68437e: The dispatcher now marks a settled answer with ✅ instead of 👌, and keeps 👍 where the platform has no ✅.
+- Updated dependencies [476a1a9]
+  - @alignfirst/workspace@0.45.1
+
 ## 0.38.0
 
 ### Minor Changes

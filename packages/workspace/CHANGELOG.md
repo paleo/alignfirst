@@ -1,5 +1,11 @@
 # @alignfirst/workspace
 
+## 0.45.1
+
+### Patch Changes
+
+- 476a1a9: Fixed `companion register`, `companion unregister` and `workspace setup`, which ran Git while holding a registry lock.
+
 ## 0.45.0
 
 ### Minor Changes
