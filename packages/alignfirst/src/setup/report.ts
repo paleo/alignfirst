@@ -11,11 +11,8 @@ import { errorMessage } from "../errors.js";
 import { gitOutput, gitOutputOrUndefined, linkedMainWorktree } from "../git.js";
 import { CODING_AGENTS } from "../harness/registry.js";
 import { ignoreState } from "../ignore-state.js";
-import {
-  type InspectionLine,
-  inspectGlobalSkills,
-  inspectMissingRepository,
-} from "../inspection.js";
+import { inspectGlobalSkills, inspectMissingRepository } from "../inspection.js";
+import type { InspectionLine } from "../inspection-line.js";
 import { isPlainObject } from "../json-shape.js";
 import { withoutLeadingLauncherBins } from "../launcher-env.js";
 import { describeLegacyName, detectLegacyNames, UPGRADE_TOPIC } from "../legacy-names.js";

@@ -51,9 +51,11 @@ import {
   createExecutableModelResolver,
   createModelLists,
   type ExecutableModelResolver,
+  type ModelLists,
+} from "./model-resolution.js";
+import {
   expandBuiltInAlias,
   expandModelAlias,
-  type ModelLists,
   NO_DECLARED_MODEL,
   resolveModels,
 } from "./models.js";

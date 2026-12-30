@@ -1,6 +1,4 @@
-import { realpathSync, statSync } from "node:fs";
-import { join } from "node:path";
-
+import { HARNESS_ADAPTERS } from "../harness/adapters.js";
 import type { CodingAgentId } from "../harness/registry.js";
 import { entryName, GLOBAL_REALM, type Memory, type MemoryRow } from "../store/memory.js";
 
@@ -51,24 +49,13 @@ export async function writeModelList(
 }
 
 // `harness:{harness}:profile:{profile}:cwd:{directory}:models`. The built-in defaults have no
-// profile pair, and only a Pi project directory has a cwd pair.
+// profile pair, and only a directory whose list is its own has a cwd pair.
 function modelListEntry(harness: CodingAgentId, owner: ModelListOwner): string {
   const profile: [string, string][] =
     owner.profile === undefined ? [] : [["profile", owner.profile]];
-  const directory = harness === "pi" ? piProjectDirectory(owner.cwd) : undefined;
+  const directory = HARNESS_ADAPTERS[harness].catalog?.scope?.(owner.cwd);
   const cwd: [string, string][] = directory === undefined ? [] : [["cwd", directory]];
   return entryName([["harness", harness], ...profile, ...cwd], "models");
-}
-
-// Pi loads the project extensions, which can add models, from `<cwd>/.pi` only. The real path of a
-// working directory that holds it; undefined otherwise.
-function piProjectDirectory(cwd: string): string | undefined {
-  try {
-    if (statSync(join(cwd, ".pi"), { throwIfNoEntry: false })?.isDirectory() !== true) return;
-    return realpathSync(cwd);
-  } catch {
-    return;
-  }
 }
 
 function toStoredModelList(row: MemoryRow | undefined): StoredModelList | undefined {

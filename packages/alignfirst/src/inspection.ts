@@ -3,6 +3,7 @@ import { renderCommand } from "@alignfirst/docmap/invocation";
 import type { CommandContext } from "./context.js";
 import { errorMessage } from "./errors.js";
 import { optionalRepositoryId } from "./git.js";
+import type { InspectionLine } from "./inspection-line.js";
 import { readInstall, storeOf } from "./install/store.js";
 import {
   callerInvocation,
@@ -32,11 +33,6 @@ import { isSkillCurrent, isSkillLinked } from "./skills/operations.js";
 import { shippedSkillVersion } from "./skills/shipped.js";
 
 const PASEO_SKILL = "paseo-alignfirst-workspace";
-
-export interface InspectionLine {
-  level: "ok" | "info" | "warn" | "error";
-  text: string;
-}
 
 /**
  * The `Git` line that stands for the whole project scope outside a Git repository, or when the

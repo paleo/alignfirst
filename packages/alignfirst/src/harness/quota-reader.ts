@@ -1,8 +1,53 @@
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 
+export const DEFAULT_QUOTA_PROCESS_ADAPTER: QuotaProcessAdapter = {
+  execute: executeQuotaProcess,
+  spawn: spawnQuotaProcess,
+};
 const OUTPUT_LIMIT_BYTES = 1_048_576;
 const TERMINATION_GRACE_MS = 250;
 const KILL_GRACE_MS = 1_000;
+
+export type NativeQuotaReader = (
+  context: QuotaContext,
+  process: QuotaProcessAdapter,
+  timeoutMs: number,
+) => Promise<QuotaReport>;
+
+export interface QuotaContext {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+}
+
+export interface QuotaReport {
+  /** What `code quota` prints. */
+  text: string;
+  limits: QuotaLimit[];
+}
+
+export interface QuotaLimit {
+  /** As the native CLI names it, such as "Current week (all models)" or "5 hours". */
+  label: string;
+  usedPercent: number;
+  /** The reset as the report displays it. */
+  resets?: string;
+}
+
+export interface QuotaProcessAdapter {
+  execute(file: string, args: string[], options: QuotaExecuteOptions): Promise<{ stdout: string }>;
+  spawn(file: string, args: string[], options: QuotaProcessOptions): ChildProcessWithoutNullStreams;
+}
+
+export interface QuotaProcessOptions {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+}
+
+export interface QuotaExecuteOptions extends QuotaProcessOptions {
+  timeout: number;
+  // The native CLI's display name, for diagnostics.
+  source: string;
+}
 
 export interface QuotaProcessProtocol<T> {
   source: string;
@@ -26,6 +71,45 @@ interface QuotaProcessState<T> {
   release: () => void;
   resolve: (value: T) => void;
   reject: (error: Error) => void;
+}
+
+async function executeQuotaProcess(
+  file: string,
+  args: string[],
+  options: QuotaExecuteOptions,
+): Promise<{ stdout: string }> {
+  const child = spawnQuotaProcess(file, args, options);
+  let stdout = "";
+  const result = await runQuotaProcess<string>(child, {
+    source: options.source,
+    timeoutMs: options.timeout,
+    stdout(chunk) {
+      stdout += chunk;
+    },
+    close(code) {
+      if (code !== 0)
+        throw new Error(
+          `${options.source} could not read usage limits; check native authentication.`,
+        );
+      return stdout;
+    },
+    start() {
+      child.stdin.end();
+    },
+  });
+  return { stdout: result };
+}
+
+function spawnQuotaProcess(
+  file: string,
+  args: string[],
+  options: QuotaProcessOptions,
+): ChildProcessWithoutNullStreams {
+  return spawn(file, args, {
+    cwd: options.cwd,
+    env: options.env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
 }
 
 export function runQuotaProcess<T>(
@@ -195,4 +279,30 @@ function closeProcess<T>(state: QuotaProcessState<T>, code: number | null): void
   } catch (error) {
     finish(state, error instanceof Error ? error : new Error("Quota request failed."));
   }
+}
+
+export function renderLimitLines(limits: QuotaLimit[]): string {
+  return limits.map((limit) => `  ${renderLimit(limit)}`).join("\n");
+}
+
+export function renderLimit({ label, usedPercent, resets }: QuotaLimit): string {
+  return `${label}: ${usedPercent}% used${resets === undefined ? "" : ` · resets ${resets}`}`;
+}
+
+export function formatIsoTime(
+  value: unknown,
+  formatTime: (timestampSeconds: number) => string,
+): string | undefined {
+  const timestampMs = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(timestampMs) ? undefined : formatTime(timestampMs / 1000);
+}
+
+export function formatLocalTime(timestampSeconds: number): string {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
+    new Date(timestampSeconds * 1000),
+  );
+}
+
+export function finiteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
 }

@@ -1,6 +1,7 @@
 import type { Output } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { nativeDirectory } from "../harness/harness.js";
+import type { QuotaLimit } from "../harness/quota-reader.js";
 import { codingAgent, isQuotaSource, type QuotaSource } from "../harness/registry.js";
 import type { AssistantSettings } from "../settings.js";
 import { entryName, GLOBAL_REALM, type Memory, type MemoryRow } from "../store/memory.js";
@@ -10,7 +11,7 @@ import {
   type LaunchCaller,
   resolveQuotaConfig,
 } from "./code-config.js";
-import type { QuotaLimit, QuotaReader } from "./quota.js";
+import type { QuotaReader } from "./quota.js";
 
 const FRESHNESS_MINUTES = 15;
 const MINUTE_MS = 60_000;

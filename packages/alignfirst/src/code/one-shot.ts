@@ -7,8 +7,8 @@ import { createMemory, type Memory } from "../store/memory.js";
 import { assistantSettingsOf, type ProfileChoice } from "../settings.js";
 import { type CodeConfig, resolveCodeConfig } from "./code-config.js";
 import { renderAuthenticationFailure } from "./login.js";
+import { createExecutableModelResolver } from "./model-resolution.js";
 import {
-  createExecutableModelResolver,
   expandBuiltInAlias,
   expandModelAlias,
   NO_DECLARED_MODEL,

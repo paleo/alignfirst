@@ -3,6 +3,7 @@ import type { AuthenticationFailure } from "../harness/agent-adapter.js";
 import { storageVariable } from "../harness/harness.js";
 import { codingAgent } from "../harness/registry.js";
 import { escapeControlCharacters } from "../project/format.js";
+import { quoteShell } from "../shell-quote.js";
 import { describeProfile } from "./native-context.js";
 
 // A word the shell refuses to expand: the command fails until the value replaces it.
@@ -67,23 +68,6 @@ function nativeEnvironment(code: CodeConfig): NativeEnvironment {
     assignments.push(`${name}=${fromProfile ? OMITTED_VALUE : quoteShell(value)}`);
   }
   return { removals: [...removals], assignments, omitted };
-}
-
-export function quoteShell(value: string): string {
-  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value)) return value;
-  if (escapeControlCharacters(value) === value) return `'${value.replaceAll("'", "'\\''")}'`;
-  // ANSI-C quoting keeps a control character on the command's line.
-  return `$'${Array.from(value, escapeAnsiC).join("")}'`;
-}
-
-// A control character becomes its UTF-8 bytes: `\u` only decodes under a UTF-8 locale.
-function escapeAnsiC(character: string): string {
-  if (character === "\\" || character === "'") return `\\${character}`;
-  if (escapeControlCharacters(character) === character) return character;
-  return Array.from(
-    Buffer.from(character),
-    (byte) => `\\x${byte.toString(16).padStart(2, "0")}`,
-  ).join("");
 }
 
 function omittedValuesNote(code: CodeConfig): string {

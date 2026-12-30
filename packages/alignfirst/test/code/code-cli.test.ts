@@ -38,13 +38,8 @@ import { resolveEfforts } from "../../src/code/efforts.js";
 import type { MainOptions } from "../../src/context.js";
 import { readMachineId } from "../../src/code/machine-id.js";
 import { readModelList, writeModelList } from "../../src/code/model-lists.js";
-import {
-  createModelLists,
-  type ExecutableModelResolver,
-  type ModelCatalogRunner,
-  ModelSignInRequiredError,
-  resolveModels,
-} from "../../src/code/models.js";
+import { createModelLists, type ExecutableModelResolver } from "../../src/code/model-resolution.js";
+import { resolveModels } from "../../src/code/models.js";
 import {
   appendTranscript,
   applyCompletion,
@@ -56,8 +51,13 @@ import {
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
 import type { CodeConfig } from "../../src/code/code-config.js";
-import type { QuotaReader, QuotaReport } from "../../src/code/quota.js";
+import type { QuotaReader } from "../../src/code/quota.js";
 import type { RunConfig } from "../../src/harness/agent-adapter.js";
+import {
+  type ModelCatalogRunner,
+  ModelSignInRequiredError,
+} from "../../src/harness/model-catalog.js";
+import type { QuotaReport } from "../../src/harness/quota-reader.js";
 import type { CodingAgentId } from "../../src/harness/registry.js";
 import { listActivity } from "../../src/activity.js";
 import { storePath } from "../../src/store/database.js";

@@ -1,17 +1,13 @@
 import type { Output } from "../context.js";
+import type { ModelDiscoveryContext } from "../harness/model-catalog.js";
 import { LATEST } from "../harness/model-families.js";
 import { type CatalogAgentId, isCatalogAgentId } from "../harness/registry.js";
 import type { AssistantSettings } from "../settings.js";
 import { type CodeConfig, coveredProfiles, type LaunchCaller } from "./code-config.js";
 import { describeModelFailure } from "./model-failure.js";
 import type { StoredModelList } from "./model-lists.js";
-import {
-  expandBuiltInAlias,
-  expandModelAlias,
-  type ModelDiscoveryContext,
-  type ModelLists,
-  resolveModels,
-} from "./models.js";
+import type { ModelLists } from "./model-resolution.js";
+import { expandBuiltInAlias, expandModelAlias, resolveModels } from "./models.js";
 import { describeProfile, modelDiscoveryContext } from "./native-context.js";
 
 const NO_SINGLE_MATCH = "no single match in the list";

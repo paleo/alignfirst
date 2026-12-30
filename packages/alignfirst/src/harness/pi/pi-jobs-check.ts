@@ -3,24 +3,20 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
-import type { CommandContext } from "../context.js";
-import { nativeDirectory, storageVariable } from "../harness/harness.js";
-import { codingAgent } from "../harness/registry.js";
-import type { InspectionLine } from "../inspection.js";
-import { loadAssistantSettings } from "../settings.js";
-import { buildNativeEnv, enabledCodingProfiles, type NamedProfile } from "./code-config.js";
-import type { CodingProfile } from "./code-settings.js";
-import { quoteShell } from "./login.js";
+import type { InspectionLine } from "../../inspection-line.js";
+import { quoteShell } from "../../shell-quote.js";
+import type { InspectedProfile, InspectionContext } from "../adapter.js";
+import { nativeDirectory } from "../harness.js";
+import { pi } from "./pi.js";
 
 const PI_JOBS_PACKAGE = "@alignfirst/pi-jobs";
 const PI_JOBS_INSTALL = `pi install npm:${PI_JOBS_PACKAGE}`;
-const PI = codingAgent("pi");
-const PI_DIRECTORY_VARIABLE = storageVariable(PI);
+const PI_DIRECTORY_VARIABLE = pi.nativeStorage.variable;
 const LIST_TIMEOUT_MS = 10_000;
 
 // The profiles whose runs receive the same environment, hence the same `pi`.
 interface PiInvocation {
-  profiles: NamedProfile<CodingProfile>[];
+  profiles: InspectedProfile[];
   env: NodeJS.ProcessEnv;
 }
 
@@ -28,22 +24,22 @@ interface PiInvocation {
  * Checks that each Pi invocation of an enabled `pi` profile has `@alignfirst/pi-jobs` installed.
  * Machines without such a profile get no line.
  */
-export function inspectPiJobs(ctx: CommandContext): InspectionLine[] {
-  return groupPiInvocations(ctx).map((invocation) => inspectInvocation(ctx, invocation));
+export function inspectPiJobs(
+  profiles: readonly InspectedProfile[],
+  ctx: InspectionContext,
+): InspectionLine[] {
+  return groupPiInvocations(profiles).map((invocation) => inspectInvocation(ctx, invocation));
 }
 
-/** One invocation per distinct environment; an invalid settings file has no profile. */
-function groupPiInvocations(ctx: CommandContext): PiInvocation[] {
-  const { settings } = loadAssistantSettings(ctx);
-  if (settings.invalidFile !== undefined) return [];
+/** One invocation per distinct environment. */
+function groupPiInvocations(profiles: readonly InspectedProfile[]): PiInvocation[] {
   const invocations = new Map<string, PiInvocation>();
-  for (const { name, profile } of enabledCodingProfiles(settings)) {
-    if (profile.harness !== "pi") continue;
-    const env = buildNativeEnv(ctx.env, profile, "pi");
+  for (const inspected of profiles) {
+    const { env } = inspected;
     const key = environmentKey(env);
     const invocation = invocations.get(key);
-    if (invocation === undefined) invocations.set(key, { profiles: [{ name, profile }], env });
-    else invocation.profiles.push({ name, profile });
+    if (invocation === undefined) invocations.set(key, { profiles: [inspected], env });
+    else invocation.profiles.push(inspected);
   }
   return [...invocations.values()];
 }
@@ -54,11 +50,11 @@ function environmentKey(env: NodeJS.ProcessEnv): string {
 }
 
 // `--no-approve` ignores the project-local packages: the check is the machine's.
-function inspectInvocation(ctx: CommandContext, invocation: PiInvocation): InspectionLine {
+function inspectInvocation(ctx: InspectionContext, invocation: PiInvocation): InspectionLine {
   const { profiles, env } = invocation;
   const names = profiles.map(({ name }) => name).join(", ");
   const owners = `${profiles.length === 1 ? "profile" : "profiles"} ${names}`;
-  const result = spawnSync("pi", ["list", "--no-approve"], {
+  const result = spawnSync(pi.executable, ["list", "--no-approve"], {
     cwd: ctx.cwd,
     env,
     encoding: "utf-8",
@@ -112,28 +108,24 @@ function packageName(path: string): string | undefined {
  * Installs into the Pi directory of the invocation from the shell that runs doctor. A directory or
  * a `HOME` that comes from a profile `env` is named, never printed.
  */
-function installHint(ctx: CommandContext, { profiles, env }: PiInvocation): string {
+function installHint(ctx: InspectionContext, { profiles, env }: PiInvocation): string {
   const whose = profiles.length === 1 ? "the profile's" : "the profiles'";
-  const directory = nativeDirectory(PI, { cwd: ctx.cwd, env });
+  const directory = nativeDirectory(pi, { cwd: ctx.cwd, env });
   if (directory !== null) {
-    if (profiles.some(({ profile }) => directoryFromEnv(profile)))
+    if (profiles.some(directoryFromEnv))
       return `install it with ${PI_DIRECTORY_VARIABLE} set as in ${whose} env: ${PI_JOBS_INSTALL}`;
     return `install it: ${PI_DIRECTORY_VARIABLE}=${quoteShell(directory)} ${PI_JOBS_INSTALL}`;
   }
   // Without a directory, Pi uses its default under HOME.
   if (env.HOME !== ctx.env.HOME)
     return `install it with HOME set as in ${whose} env: ${PI_JOBS_INSTALL}`;
-  const inherited = piDirectory(ctx.env);
+  const inherited = ctx.env[PI_DIRECTORY_VARIABLE];
   if (inherited !== undefined && inherited !== "")
     return `install it: env -u ${PI_DIRECTORY_VARIABLE} ${PI_JOBS_INSTALL}`;
   return `install it: ${PI_JOBS_INSTALL}`;
 }
 
 // A string `configDir` replaces the directory a profile `env` sets.
-function directoryFromEnv(profile: CodingProfile): boolean {
-  return profile.configDir === undefined && piDirectory(profile.env) !== undefined;
-}
-
-function piDirectory(env: Record<string, string | undefined> | undefined): string | undefined {
-  return PI_DIRECTORY_VARIABLE === undefined ? undefined : env?.[PI_DIRECTORY_VARIABLE];
+function directoryFromEnv({ profile }: InspectedProfile): boolean {
+  return profile.configDir === undefined && profile.env?.[PI_DIRECTORY_VARIABLE] !== undefined;
 }

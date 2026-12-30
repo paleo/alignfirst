@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { QuotaReader, QuotaReport } from "../../src/code/quota.js";
+import type { QuotaReader } from "../../src/code/quota.js";
+import type { QuotaReport } from "../../src/harness/quota-reader.js";
 import { storePath } from "../../src/store/database.js";
 import {
   alignfirstHomeOf,

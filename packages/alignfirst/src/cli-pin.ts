@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { CliError } from "./cli-error.js";
 import type { CommandContext } from "./context.js";
 import { errorMessage } from "./errors.js";
-import type { InspectionLine } from "./inspection.js";
+import type { InspectionLine } from "./inspection-line.js";
 import {
   fallbackEntry,
   findBinaryOnPath,

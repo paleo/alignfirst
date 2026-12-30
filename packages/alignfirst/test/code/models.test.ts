@@ -6,17 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readModelList, writeModelList } from "../../src/code/model-lists.js";
 import {
-  type CatalogOutput,
   createExecutableModelResolver,
   createModelLists,
-  expandBuiltInAlias,
-  expandModelAlias,
+} from "../../src/code/model-resolution.js";
+import { expandBuiltInAlias, expandModelAlias, resolveModels } from "../../src/code/models.js";
+import {
+  CatalogDiagnosticError,
+  type CatalogOutput,
   type ModelCatalogRunner,
   type ModelDiscoveryContext,
   ModelSignInRequiredError,
-  PiStartupDialogError,
-  resolveModels,
-} from "../../src/code/models.js";
+} from "../../src/harness/model-catalog.js";
 import type { CatalogAgentId } from "../../src/harness/registry.js";
 import { storePath } from "../../src/store/database.js";
 import { createMemory, type Memory } from "../../src/store/memory.js";
@@ -603,7 +603,7 @@ process.stdout.write(JSON.stringify(request) + "\\n");
 setInterval(() => {}, 1000);
 `,
       async (resolve) => {
-        await expect(resolve()).rejects.toBeInstanceOf(PiStartupDialogError);
+        await expect(resolve()).rejects.toBeInstanceOf(CatalogDiagnosticError);
       },
     );
   });

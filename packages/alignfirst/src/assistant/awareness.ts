@@ -1,10 +1,11 @@
 import { parseArgs } from "node:util";
 
 import { dispatcherSessionId, resolveCallerIdentity } from "../caller-identity.js";
-import { type QuotaLimit, readQuota, renderLimit } from "../code/quota.js";
+import { readQuota } from "../code/quota.js";
 import { type ProfileQuota, type QuotaReading, readProfileQuotas } from "../code/quota-cli.js";
 import type { CommandContext } from "../context.js";
 import { errorMessage } from "../errors.js";
+import { type QuotaLimit, renderLimit } from "../harness/quota-reader.js";
 import { checkMessages } from "../message/check-messages.js";
 import { assistantSettingsOf } from "../settings.js";
 import { createMemory } from "../store/memory.js";

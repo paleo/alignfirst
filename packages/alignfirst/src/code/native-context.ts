@@ -1,6 +1,6 @@
+import type { ModelDiscoveryContext } from "../harness/model-catalog.js";
 import { codingAgent } from "../harness/registry.js";
 import type { CodeConfig } from "./code-config.js";
-import type { ModelDiscoveryContext } from "./models.js";
 
 // A launch and `alignfirst code models` address the same remembered model list.
 export function modelDiscoveryContext(code: CodeConfig, cwd: string): ModelDiscoveryContext {
