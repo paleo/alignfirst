@@ -8,7 +8,7 @@ read_when:
 
 # AlignFirst Assistant Architecture
 
-The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, `dispatcher` supervises a dispatcher, `message` carries messages between sessions, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
+The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses. `assistant guide` prints the playbook, and `assistant context` the project's assistant instructions. `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, and `dispatcher` supervises a dispatcher. `message` carries messages between sessions, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
 
 Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and the following ones hold what they leave out:
 
@@ -137,6 +137,8 @@ A command reaches the store in one of two ways:
 - A migration may delete the rows of a rebuildable attribute, such as the model lists, instead of converting them.
 
 The feedback, the dispatchers and the messages have tables of their own.
+
+A transaction holds SQLite statements and pure computation. It reaches no file, no process, no network and no other lock, and its body is synchronous. The types of `inTransaction` and `inSnapshot` refuse an asynchronous body.
 
 ## Workspaces
 

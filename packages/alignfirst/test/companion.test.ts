@@ -17,12 +17,17 @@ import {
   withRegistryLock,
 } from "@alignfirst/workspace";
 import * as companionLocks from "../src/companion-registry-lock.js";
-import { assertCompanionLifecycleAdmission, resolveProjectLayout } from "../src/project-layout.js";
+import {
+  assertCompanionLifecycleAdmission,
+  resolveProjectLayout,
+  unregisterCompanion,
+} from "../src/project-layout.js";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   configureGit,
+  git,
   initRepository,
   layoutContextOf,
   makeTempDir,
@@ -366,6 +371,34 @@ describe("companion unregister", () => {
     });
   });
 
+  it("refuses to delete a companion in use when the caller's worktree moves during the command", async () => {
+    const { root, home, project } = makeHome();
+    const companion = companionOf(home);
+    mkdirSync(join(companion, ".plans"), { recursive: true });
+    writeRegistry(home, {
+      projects: { "~/projects/app": { dir: "projects_app", defaultLocation: "companion" } },
+    });
+    const setup = await runMain(["workspace", "setup"], { cwd: project, home });
+    expect(setup.code, setup.stderr).toBe(0);
+    const caller = join(root, "caller");
+    git(project, "worktree", "add", "--quiet", "-b", "caller", caller);
+
+    const lock = companionLocks.withCompanionRegistryLock;
+    vi.spyOn(companionLocks, "withCompanionRegistryLock").mockImplementationOnce((...args) => {
+      git(project, "worktree", "move", caller, join(root, "moved"));
+      mkdirSync(caller);
+      return lock(...args);
+    });
+    const refused = await runMain(["companion", "unregister", "--remove-dir", "--force"], {
+      cwd: caller,
+      home,
+    });
+    expect(existsSync(join(root, "moved"))).toBe(true);
+    expect(refused.code).toBe(1);
+    expect(existsSync(join(companion, ".data/workspace-registry/workspaces.json"))).toBe(true);
+    expect(resolveProjectLayout(project, layoutContextOf(home)).companion?.dir).toBe(companion);
+  });
+
   it("keeps registration when authorized directory deletion fails", async () => {
     const { home, project } = makeHome();
     await runMain(["companion", "register", "--create-dir"], { cwd: project, home });
@@ -391,6 +424,27 @@ describe("companion unregister", () => {
         })
       ).code,
     ).toBe(0);
+  });
+
+  it("leaves no removal claim when the companion directory is unreadable", async () => {
+    const { home, project } = makeHome();
+    const companion = companionOf(home);
+    mkdirSync(companion, { recursive: true });
+    writeRegistry(home, {
+      projects: { "~/projects/app": { dir: "projects_app", defaultLocation: "companion" } },
+    });
+    const bytes = readFileSync(registryOf(home), "utf8");
+    chmodSync(companion, 0);
+    try {
+      const unregister = unregisterCompanion(project, layoutContextOf(home), {
+        removeDir: false,
+        force: false,
+      });
+      await expect(unregister).rejects.toThrow("EACCES");
+    } finally {
+      chmodSync(companion, 0o700);
+    }
+    expect(readFileSync(registryOf(home), "utf8")).toBe(bytes);
   });
 
   it("gates runtime-only prune after unregister inspects clean state", async () => {

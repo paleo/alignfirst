@@ -8,10 +8,19 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { withRegistryLock } from "@alignfirst/workspace";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resolveMaxDurationMinutes } from "../src/commands/workspace.js";
-import { git, makeTempDir, runMain, writeRegistry, writeSettings } from "./helpers.js";
+import { resolveProjectLayout } from "../src/project-layout.js";
+import {
+  git,
+  layoutContextOf,
+  makeTempDir,
+  runMain,
+  writeRegistry,
+  writeSettings,
+} from "./helpers.js";
 import {
   commit,
   removeWorkspaceFixtures,
@@ -180,6 +189,34 @@ describe("alignfirst workspace recipes", () => {
     const fallback = vi.fn(() => 90);
     expect(resolveMaxDurationMinutes(undefined, fallback)).toBe(90);
     expect(fallback).toHaveBeenCalledOnce();
+  });
+});
+
+describe("workspace admission", () => {
+  it("refuses a selection changed during a setup that targets another worktree from a linked one", async () => {
+    const fx = fixture();
+    const caller = join(fx.root, "caller");
+    git(fx.repo, "worktree", "add", "--quiet", "-b", "caller", caller);
+    const { storage } = resolveProjectLayout(fx.repo, layoutContextOf(fx.home));
+    const setupArgs = ["setup", "-c", "topic", "--path", fx.target];
+
+    const setup = await withRegistryLock(fx.repo, storage.registryDir, async () => {
+      const pending = run(fx, setupArgs, caller);
+      // The checkout appears once the setup has resolved the layout of its caller.
+      await expect.poll(() => existsSync(join(fx.target, ".git"))).toBe(true);
+      writeRegistry(fx.home, {
+        projects: { [fx.repo]: { dir: join(fx.root, "companion"), defaultLocation: "companion" } },
+      });
+      return { pending };
+    });
+    const refused = await setup.pending;
+    expect(refused.code).toBe(1);
+    const registry = join(storage.registryDir, "workspaces.json");
+    expect(JSON.parse(readFileSync(registry, "utf8")).workspaces).toEqual({});
+
+    writeRegistry(fx.home, { projects: {} });
+    const admitted = await run(fx, ["setup", "--path", fx.target], caller);
+    expect(admitted.code, admitted.stderr).toBe(0);
   });
 });
 

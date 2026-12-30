@@ -276,13 +276,19 @@ function readVersion(database: SqliteDatabase): number {
   return version;
 }
 
-/** Runs `body` under the write lock. It does not nest. */
-export function inTransaction<T>(database: SqliteDatabase, body: () => T): T {
+/** The result of a transaction body. A promise is refused: it would settle after the commit. */
+export type Settled<T> = T extends PromiseLike<unknown> ? never : T;
+
+/**
+ * Runs `body` under the write lock. It does not nest. `body` holds SQLite statements and pure
+ * computation: it reaches no file, no process, no network and no other lock, and it is synchronous.
+ */
+export function inTransaction<T>(database: SqliteDatabase, body: () => Settled<T>): T {
   return transact(database, "BEGIN IMMEDIATE", body);
 }
 
 /** Runs the reads of `body` on one state of the store, without the write lock. It does not nest. */
-export function inSnapshot<T>(database: SqliteDatabase, body: () => T): T {
+export function inSnapshot<T>(database: SqliteDatabase, body: () => Settled<T>): T {
   return transact(database, "BEGIN", body);
 }
 

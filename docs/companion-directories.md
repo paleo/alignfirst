@@ -47,12 +47,12 @@ The workspace storage paths belong to the kernel: see [Workspace Registries and 
 
 `companion register` and `companion unregister` are the only writers. Their help states the rules on directories and their overlaps.
 
-The companion-registry lock (`src/companion-registry-lock.ts`) publishes a complete ownership token through a hard link. It never breaks a stale lock, whatever its age or recorded PID. Recovery is manual, and the timeout message gives its steps. The workspace runtime locks follow [their own rules](workspace-registries.md#registry-lock).
+The companion-registry lock (`src/companion-registry-lock.ts`) spans reads and writes of the file system only, and no child process. It publishes a complete ownership token through a hard link. It never breaks a stale lock, whatever its age or recorded PID. Recovery is manual, and the timeout message gives its steps. The workspace runtime locks follow [their own rules](workspace-registries.md#registry-lock).
 
 A process takes a runtime lock first, then the companion-registry lock, never the reverse:
 
 - `register` nests the registry lock inside the runtime lock of the current storage, only when the new selection moves the workspace storage. It fails while that storage holds workspace resources or incomplete cleanup.
-- `unregister` never holds both.
+- `unregister` never holds both. It inspects the storage of the entry it claimed, and never resolves the caller's directory again.
 - Workspace setup and start check their admission inside their runtime lock (`assertCompanionLifecycleAdmission`), and read the registry without its lock.
 
 `unregister` serializes against the workspace lifecycle through a removal claim written in the registry, outside the removable directory:
