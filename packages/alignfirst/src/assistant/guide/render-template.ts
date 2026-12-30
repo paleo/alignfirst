@@ -1,11 +1,12 @@
-import { isOutsideHarness, type Platform } from "../harness.js";
+import { isOutsideHarness } from "../harness.js";
 import {
   ASSISTANT_ID_VARIABLE,
   DISPATCHED_VARIABLE,
   DISPATCHER_VARIABLE,
 } from "../harness-variables.js";
-import { CODING_AGENTS, type CodingAgent } from "../../code/coding-agent.js";
 import { type CommandFormContext, renderCommandForm } from "../../command-form.js";
+import type { Platform } from "../../harness/harness.js";
+import { type CodingAgentId, codingAgent, isCodingAgentId } from "../../harness/registry.js";
 import { readTemplate } from "../../templates.js";
 
 export const SURFACES = ["slack", "discord", "app"] as const;
@@ -52,7 +53,7 @@ export interface ActiveBlocks extends SessionFacts {
   platform: Platform;
   surface?: Surface; // openclaw only
   // codingAgent only. Absent when the harness is unrecognized: every harness block then holds.
-  harness?: CodingAgent;
+  harness?: CodingAgentId;
   // The session makes the regular check. See `callerAwareness`.
   awareness?: boolean;
   // The setting `ticketHandover` is "auto".
@@ -64,7 +65,7 @@ interface OpenBlock {
   line: number;
 }
 
-type BlockName = PlatformBlock | SurfaceBlock | CodingAgent | typeof OC_THREAD | AnywhereBlock;
+type BlockName = PlatformBlock | SurfaceBlock | CodingAgentId | typeof OC_THREAD | AnywhereBlock;
 type PlatformBlock = keyof typeof PLATFORM_BLOCKS;
 type SurfaceBlock = keyof typeof SURFACE_BLOCKS;
 // The blocks that sit anywhere.
@@ -166,17 +167,20 @@ function isActive(name: BlockName, active: ActiveBlocks): boolean {
   if (name === "nonInteractive") return active.nonInteractive === true;
   if (name === "dispatched") return active.dispatched === true;
   if (name === "undispatched") return active.dispatched !== true;
-  if (isCodingAgent(name)) return active.harness === undefined || active.harness === name;
+  if (isCodingAgentId(name)) return active.harness === undefined || active.harness === name;
   if (isPlatformBlock(name)) return active.platform === PLATFORM_BLOCKS[name];
   return active.surface === SURFACE_BLOCKS[name];
 }
 
-/** An interactive coding-agent session outside Codex: it may hand a ticket over. */
+/**
+ * An interactive coding-agent session that the end of a background command wakes: it may hand a
+ * ticket over. An unrecognized harness is assumed to wake it.
+ */
 export function mayHandOver(active: ActiveBlocks): boolean {
   return (
     active.platform === "codingAgent" &&
     active.nonInteractive !== true &&
-    active.harness !== "codex"
+    (active.harness === undefined || codingAgent(active.harness).session.backgroundWake)
   );
 }
 
@@ -201,11 +205,11 @@ function openBlock(
     }
     return { name, line };
   }
-  if (isCodingAgent(name)) {
+  if (isCodingAgentId(name)) {
     if (!insideCodingAgent) {
       throw blockError(templateName, line, `harness block "${name}" outside a codingAgent block`);
     }
-    const outerHarness = open.find((block) => isCodingAgent(block.name));
+    const outerHarness = open.find((block) => isCodingAgentId(block.name));
     if (outerHarness !== undefined) {
       throw blockError(templateName, line, `harness block "${name}" inside "${outerHarness.name}"`);
     }
@@ -237,7 +241,7 @@ function isBlockName(name: string): name is BlockName {
   return (
     isPlatformBlock(name) ||
     isSurfaceBlock(name) ||
-    isCodingAgent(name) ||
+    isCodingAgentId(name) ||
     name === OC_THREAD ||
     isAnywhereBlock(name)
   );
@@ -257,10 +261,6 @@ function isSurfaceBlock(name: string): name is SurfaceBlock {
 
 export function isSurface(name: string): name is Surface {
   return (SURFACES as readonly string[]).includes(name);
-}
-
-function isCodingAgent(name: string): name is CodingAgent {
-  return (CODING_AGENTS as readonly string[]).includes(name);
 }
 
 function blockError(templateName: string, line: number, detail: string): Error {

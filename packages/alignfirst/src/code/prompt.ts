@@ -1,4 +1,4 @@
-import type { CodingAgent } from "./coding-agent.js";
+import type { CodingAgentId } from "../harness/registry.js";
 import type { RunRole } from "./run-role.js";
 
 export const PROTOCOLS = ["spec", "plan", "aad", "description", "review", "merge"] as const;
@@ -36,7 +36,7 @@ export interface PromptInput {
   contextContent?: string;
   // The command form, e.g. `alignfirst` or `npx -y alignfirst`.
   form: string;
-  harness: CodingAgent;
+  harness: CodingAgentId;
 }
 
 export function buildPrompt(input: PromptInput): string {

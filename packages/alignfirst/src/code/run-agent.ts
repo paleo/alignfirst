@@ -9,8 +9,8 @@ import {
   ROLE_VARIABLES,
 } from "../assistant/harness-variables.js";
 import type { Output } from "../context.js";
+import { CODING_AGENTS } from "../harness/registry.js";
 import { externalProcessBaseline } from "../launcher-env.js";
-import { HARNESS_ENVIRONMENTS } from "./harness-environment.js";
 import type { RunRole } from "./run-role.js";
 import {
   appendTranscript,
@@ -28,16 +28,14 @@ const TERMINATION_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SI
 const DETACH_AGENT = process.platform !== "win32";
 const FORCE_QUIT_NOTE = `Waiting up to ${TERMINATION_GRACE_MS / 1000} s for the agent to stop… Press Ctrl+C again to force quit.\n`;
 
-// Every harness's session identity, and the assistant's harness request: the agent starts its own
-// session, so it inherits none of them.
+// Every coding agent's session identity, and the assistant's harness request: the agent starts its
+// own session, so it inherits none of them. The detection reads the same markers.
 const SESSION_IDENTITY_VARIABLES = [
-  ...Object.values(HARNESS_ENVIRONMENTS).flatMap(
-    ({ markers, sessionIdVariable, sessionVariables }) => [
-      ...markers.map((marker) => marker.name),
-      sessionIdVariable,
-      ...sessionVariables,
-    ],
-  ),
+  ...CODING_AGENTS.flatMap(({ markers, session }) => [
+    ...markers.map((marker) => marker.name),
+    session.idVariable,
+    ...session.variables,
+  ]),
   ASSISTANT_HARNESS_VARIABLE,
   LEGACY_ASSISTANT_HARNESS_VARIABLE, // compat(aligndev): remove in v1
 ];

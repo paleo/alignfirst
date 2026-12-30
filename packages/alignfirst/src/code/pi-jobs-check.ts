@@ -4,17 +4,18 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 import type { CommandContext } from "../context.js";
+import { nativeDirectory, storageVariable } from "../harness/harness.js";
+import { codingAgent } from "../harness/registry.js";
 import type { InspectionLine } from "../inspection.js";
 import { loadAssistantSettings } from "../settings.js";
 import { buildNativeEnv, enabledCodingProfiles, type NamedProfile } from "./code-config.js";
 import type { CodingProfile } from "./code-settings.js";
-import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
 import { quoteShell } from "./login.js";
-import { nativeDirectory } from "./model-lists.js";
 
 const PI_JOBS_PACKAGE = "@alignfirst/pi-jobs";
 const PI_JOBS_INSTALL = `pi install npm:${PI_JOBS_PACKAGE}`;
-const PI_DIRECTORY_VARIABLE = CONFIG_DIRECTORY_VARIABLES.pi;
+const PI = codingAgent("pi");
+const PI_DIRECTORY_VARIABLE = storageVariable(PI);
 const LIST_TIMEOUT_MS = 10_000;
 
 // The profiles whose runs receive the same environment, hence the same `pi`.
@@ -113,7 +114,7 @@ function packageName(path: string): string | undefined {
  */
 function installHint(ctx: CommandContext, { profiles, env }: PiInvocation): string {
   const whose = profiles.length === 1 ? "the profile's" : "the profiles'";
-  const directory = nativeDirectory("pi", { cwd: ctx.cwd, env });
+  const directory = nativeDirectory(PI, { cwd: ctx.cwd, env });
   if (directory !== null) {
     if (profiles.some(({ profile }) => directoryFromEnv(profile)))
       return `install it with ${PI_DIRECTORY_VARIABLE} set as in ${whose} env: ${PI_JOBS_INSTALL}`;
@@ -122,12 +123,17 @@ function installHint(ctx: CommandContext, { profiles, env }: PiInvocation): stri
   // Without a directory, Pi uses its default under HOME.
   if (env.HOME !== ctx.env.HOME)
     return `install it with HOME set as in ${whose} env: ${PI_JOBS_INSTALL}`;
-  if (ctx.env[PI_DIRECTORY_VARIABLE] !== undefined && ctx.env[PI_DIRECTORY_VARIABLE] !== "")
+  const inherited = piDirectory(ctx.env);
+  if (inherited !== undefined && inherited !== "")
     return `install it: env -u ${PI_DIRECTORY_VARIABLE} ${PI_JOBS_INSTALL}`;
   return `install it: ${PI_JOBS_INSTALL}`;
 }
 
 // A string `configDir` replaces the directory a profile `env` sets.
 function directoryFromEnv(profile: CodingProfile): boolean {
-  return profile.configDir === undefined && profile.env?.[PI_DIRECTORY_VARIABLE] !== undefined;
+  return profile.configDir === undefined && piDirectory(profile.env) !== undefined;
+}
+
+function piDirectory(env: Record<string, string | undefined> | undefined): string | undefined {
+  return PI_DIRECTORY_VARIABLE === undefined ? undefined : env?.[PI_DIRECTORY_VARIABLE];
 }

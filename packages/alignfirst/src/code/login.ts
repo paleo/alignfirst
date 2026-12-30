@@ -1,7 +1,7 @@
 import type { CodeConfig } from "./code-config.js";
-import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
+import { storageVariable } from "../harness/harness.js";
+import { type CodingAgentId, codingAgent } from "../harness/registry.js";
 import { escapeControlCharacters } from "../project/format.js";
-import { CODING_AGENT_NAMES, type CodingAgent } from "./coding-agent.js";
 import { describeProfile } from "./native-context.js";
 import type { AuthenticationFailure } from "./run-agent.js";
 
@@ -9,7 +9,7 @@ import type { AuthenticationFailure } from "./run-agent.js";
 const OMITTED_VALUE = `"\${OMITTED:?replace it with the settings value}"`;
 
 export function renderAuthenticationFailure(code: CodeConfig, cwd: string): AuthenticationFailure {
-  const name = CODING_AGENT_NAMES[code.harness];
+  const { name } = codingAgent(code.harness);
   return {
     instructions:
       `Coding agent not authenticated: ${describeProfile(code)}. ` +
@@ -50,7 +50,7 @@ interface NativeEnvironment {
 // What the profile changes in the agent's environment, and the native directory variable the
 // agent ran with, since another shell may hold a different one.
 function nativeEnvironment(code: CodeConfig): NativeEnvironment {
-  const directory = CONFIG_DIRECTORY_VARIABLES[code.harness];
+  const directory = storageVariable(codingAgent(code.harness));
   const profileEnv = Object.keys(code.env ?? {});
   const removals = new Set(code.unset);
   const assignments: string[] = [];
@@ -85,12 +85,12 @@ function escapeAnsiC(character: string): string {
   ).join("");
 }
 
-function loginCommand(harness: CodingAgent): string {
+function loginCommand(harness: CodingAgentId): string {
   return harness === "codex" || harness === "grok" ? `${harness} login` : harness;
 }
 
 // Codex and Grok Build complete sign-in from the login command alone.
-function loginStep(harness: CodingAgent): string[] {
+function loginStep(harness: CodingAgentId): string[] {
   switch (harness) {
     case "claude":
       return ["Then run `/login` in Claude Code."];

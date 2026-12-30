@@ -2,16 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import { resolveAssistantHarness } from "../../src/assistant/harness.js";
 import { resolveCallerIdentity } from "../../src/caller-identity.js";
-import {
-  CODING_AGENTS,
-  type CodingAgent,
-  detectCodingAgents,
-} from "../../src/code/coding-agent.js";
 import { buildAgentEnv } from "../../src/code/run-agent.js";
+import {
+  CODING_AGENT_IDS,
+  type CodingAgentId,
+  detectCodingAgents,
+} from "../../src/harness/registry.js";
 
 // What each harness really gives the commands it runs, observed with the installed CLIs. Written by
 // hand, independently of the strip table, to catch a variable missing from it.
-const EXPORTS: Record<CodingAgent, Record<string, string>> = {
+const EXPORTS: Record<CodingAgentId, Record<string, string>> = {
   claude: {
     CLAUDECODE: "1",
     CLAUDE_CODE_SESSION_ID: "claude-session",
@@ -99,11 +99,11 @@ const BASE = { HOME: "/home/user", LANG: "C.UTF-8" };
 
 describe("harness session isolation", () => {
   it("strips every assistant export and keeps only the child's own session", () => {
-    for (const assistant of [...CODING_AGENTS, undefined]) {
+    for (const assistant of [...CODING_AGENT_IDS, undefined]) {
       const exports = assistant === undefined ? {} : EXPORTS[assistant];
       const built = buildAgentEnv({ ...BASE, ...exports }, []);
       expect(built).toEqual(BASE);
-      for (const child of CODING_AGENTS) {
+      for (const child of CODING_AGENT_IDS) {
         const childEnv = { ...built, ...EXPORTS[child] };
         expect(detectCodingAgents(childEnv)).toEqual([child]);
         expect(resolveAssistantHarness(childEnv).harness).toBe(child);

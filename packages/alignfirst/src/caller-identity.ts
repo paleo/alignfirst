@@ -3,8 +3,7 @@ import {
   ASSISTANT_ID_VARIABLE,
   DISPATCHER_VARIABLE,
 } from "./assistant/harness-variables.js";
-import { detectCodingAgents } from "./code/coding-agent.js";
-import { HARNESS_ENVIRONMENTS } from "./code/harness-environment.js";
+import { codingAgent, detectCodingAgents } from "./harness/registry.js";
 
 // The session that calls the CLI. Watches and the assistant tree belong to it.
 export interface CallerIdentity {
@@ -25,7 +24,7 @@ export function resolveCallerIdentity(env: NodeJS.ProcessEnv): CallerIdentity | 
   const detected = detectCodingAgents(env);
   if (detected.length !== 1) return;
   const [harness] = detected;
-  const sessionId = nonEmpty(env[HARNESS_ENVIRONMENTS[harness].sessionIdVariable]);
+  const sessionId = nonEmpty(env[codingAgent(harness).session.idVariable]);
   if (sessionId === undefined) return;
   return { key: `${harness}:${sessionId}`, kind: "session" };
 }

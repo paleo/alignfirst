@@ -1,15 +1,10 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 
+import { nativeDirectory } from "../harness/harness.js";
+import { type CodingAgentId, codingAgent } from "../harness/registry.js";
 import type { Memory } from "../store/memory.js";
-import type { CodingAgent } from "./coding-agent.js";
 import { resolveEfforts } from "./efforts.js";
-import {
-  isFresh,
-  nativeDirectory,
-  readModelList,
-  type StoredModelList,
-  writeModelList,
-} from "./model-lists.js";
+import { isFresh, readModelList, type StoredModelList, writeModelList } from "./model-lists.js";
 
 export const CLAUDE_DEFAULT_MODELS = ["fable", "opus", "sonnet", "haiku"] as const;
 export const CODEX_DEFAULT_MODELS = ["astra", "sol", "terra", "luna"] as const;
@@ -78,7 +73,7 @@ interface ModelPatternHelp {
 
 // What the model functions read from a profile.
 export interface ModelSettings {
-  harness: CodingAgent;
+  harness: CodingAgentId;
   models?: readonly string[];
   modelAliases?: Readonly<Record<string, string>>;
   modelFamilies?: Readonly<Record<string, string>>;
@@ -107,7 +102,7 @@ export type CliVersionReader = (
 ) => Promise<string>;
 
 export type ExecutableModelResolver = (
-  agent: CodingAgent,
+  agent: CodingAgentId,
   selectedModel: string | undefined,
   context: ModelDiscoveryContext,
 ) => Promise<string | undefined>;
@@ -242,7 +237,7 @@ async function resolveRemembered(
   context: ModelDiscoveryContext,
 ): Promise<string> {
   const cliVersion = await readVersion(agent, context);
-  const configDir = nativeDirectory(agent, context);
+  const configDir = nativeDirectory(codingAgent(agent), context);
   const stored = await readModelList(memory, agent, context);
   // The model of the stored list of the same directory, fresh or not.
   const remembered =
@@ -273,7 +268,7 @@ export function createModelLists(
       const cliVersion = await readVersion(agent, context);
       const entry = entries[agent];
       const models = readCatalog(entry, agent, await entry.run(context));
-      const configDir = nativeDirectory(agent, context);
+      const configDir = nativeDirectory(codingAgent(agent), context);
       const stored = await writeModelList(memory, agent, context, {
         cliVersion,
         configDir,
@@ -347,7 +342,7 @@ function createCatalogEntries(
   };
 }
 
-export function isCatalogAgent(agent: CodingAgent): agent is CatalogAgent {
+export function isCatalogAgent(agent: CodingAgentId): agent is CatalogAgent {
   return Object.hasOwn(MODEL_PATTERN_HELP, agent);
 }
 
@@ -463,7 +458,7 @@ function modelPatternError(agent: CatalogAgent, pattern: string): string {
 
 // The remedy for a selector that the catalog of its harness resolves.
 export function modelPatternRemedy(
-  agent: CodingAgent,
+  agent: CodingAgentId,
   selector: string | undefined,
 ): string | undefined {
   if (selector === undefined || !isCatalogAgent(agent) || !selector.includes(LATEST)) return;

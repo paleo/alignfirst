@@ -1,5 +1,7 @@
 import type { Output } from "../context.js";
 import { errorMessage } from "../errors.js";
+import { nativeDirectory } from "../harness/harness.js";
+import { codingAgent } from "../harness/registry.js";
 import type { AssistantSettings } from "../settings.js";
 import { entryName, GLOBAL_REALM, type Memory, type MemoryRow } from "../store/memory.js";
 import {
@@ -9,7 +11,6 @@ import {
   type QuotaSource,
   resolveQuotaConfig,
 } from "./code-config.js";
-import { nativeDirectory } from "./model-lists.js";
 import type { QuotaLimit, QuotaReader } from "./quota.js";
 
 const FRESHNESS_MINUTES = 15;
@@ -123,7 +124,7 @@ function describeQuotaProfile(
     throw new Error(`Quota is disabled for profile ${JSON.stringify(label)} (quota.source: none).`);
   }
   const { source, env } = quota;
-  const configDir = nativeDirectory(source, { cwd, env });
+  const configDir = nativeDirectory(codingAgent(source), { cwd, env });
   return { label, entry: quotaEntry(code), source, env, configDir };
 }
 

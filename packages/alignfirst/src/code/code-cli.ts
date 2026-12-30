@@ -21,6 +21,7 @@ import { checkEffectivePlans } from "../commands/plans.js";
 import { openTicket, renderTicketCatchup } from "../commands/ticket.js";
 import type { CommandContext, Output } from "../context.js";
 import { errorMessage } from "../errors.js";
+import type { CodingAgentId } from "../harness/registry.js";
 import { readMessageInput } from "../message-input.js";
 import { assertPlansGate } from "../plans/layout.js";
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
@@ -31,7 +32,7 @@ import { type ItemName, layoutOf } from "../project-layout.js";
 import { assistantSettingsOf } from "../settings.js";
 import { createMemory, type Memory } from "../store/memory.js";
 import { type AssistantLaunch, type CodeConfig, resolveCodeConfig } from "./code-config.js";
-import { type CodingAgent, createAgentAdapter } from "./coding-agent.js";
+import { createAgentAdapter } from "./coding-agent.js";
 import { readLinkedGitCommonDir } from "./linked-worktree.js";
 import { readMachineId } from "./machine-id.js";
 import { resolveEfforts } from "./efforts.js";
@@ -1349,7 +1350,7 @@ function writeFailureDiagnostic(ctx: CodeContext, sessionFilePath: string, messa
 }
 
 // Keep arbitrary provider output (which may contain credentials) in the durable file.
-function failureDiagnostic(agent: CodingAgent, result: string): string {
+function failureDiagnostic(agent: CodingAgentId, result: string): string {
   if (result.includes("ENOENT"))
     return `${agent} could not start; check its installation and PATH.`;
   if (result.includes("Could not send prompt:")) {
@@ -1362,7 +1363,7 @@ function failureDiagnostic(agent: CodingAgent, result: string): string {
 // Returns the error to print, or `undefined` when the launch may proceed.
 export function checkLaunchGuards(
   args: SessionArgs,
-  agent: CodingAgent,
+  agent: CodingAgentId,
   realCwd: string,
   ticket: string | undefined,
   records: SessionRecord[],
@@ -1535,7 +1536,7 @@ function selectEffort(
 interface FrontmatterInput {
   args: SessionArgs;
   role: RunRole;
-  agent: CodingAgent;
+  agent: CodingAgentId;
   profile: string | null;
   // The model name chosen by `selectModel`, before alias resolution.
   model: string | undefined;
@@ -1838,7 +1839,7 @@ function describeModelPolicy(models: readonly string[]): string {
   return `One of ${models.join(", ")}, biggest first`;
 }
 
-function permissionMode(agent: CodingAgent): string {
+function permissionMode(agent: CodingAgentId): string {
   switch (agent) {
     case "claude":
       return "--permission-mode auto (dangerous opt-out: --dangerously-skip-permissions)";

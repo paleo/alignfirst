@@ -5,9 +5,9 @@ import { runCode } from "../code/code-cli.js";
 import { runAssistantContext } from "../commands/assistant-context.js";
 import type { CommandContext } from "../context.js";
 import { queueAssistantRun } from "../dispatcher/queue.js";
+import { HARNESS_IDS } from "../harness/registry.js";
 import { runAssistantAwareness } from "./awareness.js";
 import { runAssistantGuide } from "./guide/guide-cli.js";
-import { HARNESSES } from "./harness.js";
 import {
   ASSISTANT_HARNESS_VARIABLE,
   ASSISTANT_ID_VARIABLE,
@@ -107,7 +107,7 @@ dispatcher started: the CLI knows the role of a session from them. Only
 \`${ctx.form} dispatcher run\` starts a dispatcher. new and resume are refused to a coding agent
 launched by \`${ctx.form} code\`, to an assistant started by new, and under OpenClaw.
 
-The assistant's harness (${HARNESSES.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
+The assistant's harness (${HARNESS_IDS.join(", ")}) is ${ASSISTANT_HARNESS_VARIABLE} when set, else the
 detected coding agent, else openclaw under OPENCLAW_SHELL=exec. It selects the playbook.
 
 Settings (optional): ${homeLabel}/settings.json. Each of code.profiles names a harness and its

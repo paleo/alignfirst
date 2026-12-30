@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { type Platform, resolveAssistantHarness } from "../../src/assistant/harness.js";
+import { resolveAssistantHarness } from "../../src/assistant/harness.js";
 import {
   type ActiveBlocks,
   isSurface,
@@ -13,6 +13,7 @@ import {
   sessionFactsOf,
 } from "../../src/assistant/guide/render-template.js";
 import { servedPlaybookTopics } from "../../src/assistant/guide/topics.js";
+import type { Platform } from "../../src/harness/harness.js";
 import { NPX_ENV, writeSettings } from "../helpers.js";
 import {
   type Fixture,

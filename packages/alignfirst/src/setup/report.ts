@@ -9,6 +9,7 @@ import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
 import { gitOutput, gitOutputOrUndefined, linkedMainWorktree } from "../git.js";
+import { CODING_AGENTS } from "../harness/registry.js";
 import { ignoreState } from "../ignore-state.js";
 import {
   type InspectionLine,
@@ -48,7 +49,6 @@ const LOCKFILES = [
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
 ] as const;
-const CODING_AGENT_EXECUTABLES = ["claude", "codex", "pi", "agy", "grok"];
 
 interface LegacySignal {
   signal: string;
@@ -345,7 +345,10 @@ function inspectSkillsState(ctx: CommandContext): string[] {
 /** Without a deprecation warning: the `Legacy` item reports the old settings file. */
 function inspectAssistant(ctx: CommandContext): string[] {
   const { settings, legacy } = loadAssistantSettings(ctx);
-  const agents = findOnPath(ctx.env.PATH, CODING_AGENT_EXECUTABLES);
+  const agents = findOnPath(
+    ctx.env.PATH,
+    CODING_AGENTS.map(({ executable }) => executable),
+  );
   return [
     describeSettingsFile(settings.path, legacy),
     ...(settings.invalidFile === undefined

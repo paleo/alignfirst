@@ -1,6 +1,12 @@
 import { alignfirstHomeLabel } from "../alignfirst-home.js";
-import { HARNESSES } from "../assistant/harness.js";
 import type { CommandFormContext } from "../command-form.js";
+import {
+  CODING_AGENT_IDS,
+  type CodingAgentId,
+  codingAgent,
+  HARNESS_IDS,
+  isHarnessId,
+} from "../harness/registry.js";
 import {
   arrayOf,
   boolean,
@@ -15,9 +21,7 @@ import {
   record,
   rejectField,
 } from "../json-shape.js";
-import { CODING_AGENTS, type CodingAgent } from "./coding-agent.js";
 import { resolveEfforts } from "./efforts.js";
-import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
 import { LATEST, MODEL_FAMILY_NAMES } from "./models.js";
 
 /** The keys of the `code` section. */
@@ -52,7 +56,7 @@ export interface CodeSettings {
 export type Profile = CodingProfile | OpenclawProfile;
 
 export interface CodingProfile {
-  harness: CodingAgent;
+  harness: CodingAgentId;
   defaultAgentProfile?: string;
   disabled?: boolean;
   default?: boolean;
@@ -103,7 +107,7 @@ export function profileShape(warn: UnknownSettingHandler, label: string): Check<
   );
   const codingShape = object<CodingProfile>(
     {
-      harness: literal(...CODING_AGENTS),
+      harness: literal(...CODING_AGENT_IDS),
       defaultAgentProfile: optional(nonblankString),
       disabled: optional(boolean),
       default: optional(boolean),
@@ -145,8 +149,8 @@ export function profileShape(warn: UnknownSettingHandler, label: string): Check<
       }
       return openclawShape(value, path, warningPath);
     }
-    if (!HARNESSES.some((item) => item === harness)) {
-      rejectField(path, legacy ? "agent" : "harness", `be one of ${HARNESSES.join(", ")}`);
+    if (!isHarnessId(harness)) {
+      rejectField(path, legacy ? "agent" : "harness", `be one of ${HARNESS_IDS.join(", ")}`);
     }
     return codingShape(value, path, warningPath);
   };
@@ -222,18 +226,16 @@ export function codingProfileProblem(profile: CodingProfile, field: string): str
 
 function environmentProblem(
   settings: CodingProfile | QuotaSettings,
-  agent: CodingAgent,
+  agent: CodingAgentId,
   field: string,
 ): string | undefined {
   const overlap = settings.unset?.find((name) => Object.hasOwn(settings.env ?? {}, name));
   if (overlap !== undefined) return `${field}.unset overlaps ${field}.env for ${overlap}`;
   if (settings.configDir === undefined) return;
-  const variable = CONFIG_DIRECTORY_VARIABLES[agent];
-  if (variable === undefined)
-    return (
-      `${field}.configDir is not supported for ${agent}: Antigravity has one native store and ` +
-      "one account per OS user; remove it"
-    );
+  const { nativeStorage } = codingAgent(agent);
+  if ("reason" in nativeStorage)
+    return `${field}.configDir is not supported for ${agent}: ${nativeStorage.reason}; remove it`;
+  const { variable } = nativeStorage;
   if (Object.hasOwn(settings.env ?? {}, variable) || settings.unset?.includes(variable))
     return `${field}.configDir conflicts with env/unset for ${variable}`;
   return;

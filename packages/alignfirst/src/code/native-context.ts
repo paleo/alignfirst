@@ -1,9 +1,6 @@
+import { codingAgent } from "../harness/registry.js";
 import type { CodeConfig } from "./code-config.js";
-import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
 import type { ModelDiscoveryContext } from "./models.js";
-
-// The storage of an agent without a native directory variable: Antigravity's.
-const FIXED_NATIVE_STORAGE = "native store: fixed ~/.gemini; account in the OS keyring";
 
 // A launch and `alignfirst code models` address the same remembered model list.
 export function modelDiscoveryContext(code: CodeConfig, cwd: string): ModelDiscoveryContext {
@@ -26,8 +23,9 @@ export function describeNativeStorage(code: CodeConfig): string {
 }
 
 function describeDirectory(code: CodeConfig): string {
-  const variable = CONFIG_DIRECTORY_VARIABLES[code.harness];
-  if (variable === undefined) return FIXED_NATIVE_STORAGE;
+  const { nativeStorage } = codingAgent(code.harness);
+  if ("description" in nativeStorage) return nativeStorage.description;
+  const { variable } = nativeStorage;
   if (code.configDir === null)
     return `${variable}: unset by configDir: null; native defaults apply`;
   if (code.configDir === undefined) return describeVariable(code, variable);

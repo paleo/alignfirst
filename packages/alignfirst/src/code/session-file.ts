@@ -9,16 +9,16 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { type CodingAgentId, isCodingAgentId } from "../harness/registry.js";
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
 import { isProcessGone } from "../process-probe.js";
-import { CODING_AGENTS, type CodingAgent } from "./coding-agent.js";
 import type { RunRole } from "./run-role.js";
 
 export interface SessionFrontmatter {
   status: "running" | "succeeded" | "failed";
   // `alignfirst code` writes `agent` runs, `alignfirst assistant` writes `assistant` runs.
   role: RunRole;
-  agent: CodingAgent | null;
+  agent: CodingAgentId | null;
   profile: string | null;
   protocol: string | null;
   ticket: string | null;
@@ -413,8 +413,8 @@ export function parseFrontmatter(block: string): SessionFrontmatter {
   };
 }
 
-function parseAgent(raw: string | null | undefined): CodingAgent | null {
-  return CODING_AGENTS.find((agent) => agent === raw) ?? null;
+function parseAgent(raw: string | null | undefined): CodingAgentId | null {
+  return isCodingAgentId(raw) ? raw : null;
 }
 
 function parsePid(raw: string | null | undefined): number | null {

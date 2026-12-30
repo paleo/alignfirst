@@ -1,7 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 
+import { CODING_AGENTS, codingAgent } from "../harness/registry.js";
 import type { QuotaSource } from "./code-config.js";
-import { CODING_AGENT_NAMES } from "./coding-agent.js";
 import { runQuotaProcess } from "./quota-process.js";
 
 const QUOTA_TIMEOUT_MS = 30_000;
@@ -86,7 +86,7 @@ export function createQuotaReader(
     } catch (error) {
       if (error instanceof Error && isSourceDiagnostic(error.message)) throw error;
       throw new Error(
-        `${CODING_AGENT_NAMES[source]} quota command failed; ` +
+        `${codingAgent(source).name} quota command failed; ` +
           "check that the native CLI is installed and authenticated in the selected configuration.",
       );
     }
@@ -95,7 +95,7 @@ export function createQuotaReader(
 
 // A source's own diagnostic names the native CLI.
 function isSourceDiagnostic(message: string): boolean {
-  return Object.values(CODING_AGENT_NAMES).some((name) => message.startsWith(`${name} `));
+  return CODING_AGENTS.some(({ name }) => message.startsWith(`${name} `));
 }
 
 function readSourceQuota(
@@ -139,7 +139,7 @@ async function readClaudeQuota(
       cwd: context.cwd,
       env: context.env,
       timeout: timeoutMs,
-      source: CODING_AGENT_NAMES.claude,
+      source: codingAgent("claude").name,
     },
   );
   return parseClaudeQuota(stdout);
@@ -312,7 +312,7 @@ async function readAgyQuota(
     cwd: context.cwd,
     env: context.env,
     timeout: timeoutMs,
-    source: CODING_AGENT_NAMES.agy,
+    source: codingAgent("agy").name,
   });
   return formatAgyQuota(stdout);
 }
@@ -404,7 +404,7 @@ async function readGrokQuota(
     cwd: context.cwd,
     env: context.env,
     timeout: timeoutMs,
-    source: CODING_AGENT_NAMES.grok,
+    source: codingAgent("grok").name,
   });
   return formatGrokQuota(stdout);
 }

@@ -13,7 +13,6 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CODING_AGENTS } from "../../src/code/coding-agent.js";
 import {
   appendTranscript,
   applyCompletion,
@@ -30,6 +29,7 @@ import {
   serializeFrontmatter,
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
+import { CODING_AGENT_IDS } from "../../src/harness/registry.js";
 import { readPidStartTime } from "../../src/process-probe.js";
 
 vi.mock("node:fs", async (original) => {
@@ -146,7 +146,7 @@ describe("frontmatter serialization", () => {
     },
   );
 
-  it.each(CODING_AGENTS)("round-trips %s identity", (agent) => {
+  it.each(CODING_AGENT_IDS)("round-trips %s identity", (agent) => {
     const block = serializeFrontmatter({ ...frontmatter, agent });
     expect(parseFrontmatter(block).agent).toBe(agent);
   });

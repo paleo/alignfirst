@@ -12,7 +12,6 @@ import {
   resolveCallerIdentity,
 } from "../caller-identity.js";
 import { CliError } from "../cli-error.js";
-import { CODING_AGENTS } from "../code/coding-agent.js";
 import {
   currentSessionPath,
   readCompletion,
@@ -28,6 +27,7 @@ import {
 import { supervisorPid } from "../dispatcher/start-place.js";
 import { errorMessage } from "../errors.js";
 import { findMainWorktree } from "../git.js";
+import { CODING_AGENT_IDS } from "../harness/registry.js";
 import { escapeControlCharacters } from "../project/format.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import {
@@ -42,7 +42,7 @@ import {
 const ASSISTANT_PREFIX = assistantIdentityKey("");
 const AGENT_PREFIX = agentIdentityKey("");
 const ADDRESS_PATTERN = new RegExp(
-  `^(?:${ASSISTANT_PREFIX}|${AGENT_PREFIX}|(?:${CODING_AGENTS.join("|")}):)\\S+$`,
+  `^(?:${ASSISTANT_PREFIX}|${AGENT_PREFIX}|(?:${CODING_AGENT_IDS.join("|")}):)\\S+$`,
 );
 
 /** The target option of `message send`, with its value. */
@@ -244,7 +244,7 @@ function assertAddress(address: string): void {
   if (ADDRESS_PATTERN.test(address)) return;
   throw new CliError(
     `Error: "${address}" is no address. An address is assistant:<id>, agent:<id> or ` +
-      `<harness>:<session id>, where the harness is ${CODING_AGENTS.join(", ")}.`,
+      `<harness>:<session id>, where the harness is ${CODING_AGENT_IDS.join(", ")}.`,
   );
 }
 

@@ -1,11 +1,7 @@
 import { resolve } from "node:path";
 
 import { ALIGNFIRST_HOME_VARIABLE, type AlignfirstHome } from "../alignfirst-home.js";
-import {
-  type AssistantHarness,
-  type Harness,
-  resolveAssistantHarness,
-} from "../assistant/harness.js";
+import { type AssistantHarness, resolveAssistantHarness } from "../assistant/harness.js";
 import {
   AGENT_ID_VARIABLE,
   ASSISTANT_ID_VARIABLE,
@@ -14,6 +10,13 @@ import {
   DISPATCHER_VARIABLE,
 } from "../assistant/harness-variables.js";
 import type { CommandContext } from "../context.js";
+import { storageVariable } from "../harness/harness.js";
+import {
+  CODING_AGENT_IDS,
+  type CodingAgentId,
+  codingAgent,
+  type HarnessId,
+} from "../harness/registry.js";
 import type { AssistantProjectSettings } from "../project-layout.js";
 import {
   type AssistantSettings,
@@ -23,8 +26,7 @@ import {
   profileProperty,
 } from "../settings.js";
 import type { CodingProfile, OpenclawProfile, Profile, QuotaSettings } from "./code-settings.js";
-import { CODING_AGENTS, type CodingAgent, createAgentAdapter } from "./coding-agent.js";
-import { CONFIG_DIRECTORY_VARIABLES } from "./harness-environment.js";
+import { createAgentAdapter } from "./coding-agent.js";
 import { NO_DECLARED_MODEL, resolveModels } from "./models.js";
 import { buildAgentEnv } from "./run-agent.js";
 
@@ -63,10 +65,10 @@ export function resolveQuotaConfig(code: CodeConfig, callerEnv: NodeJS.ProcessEn
 export function buildNativeEnv(
   callerEnv: NodeJS.ProcessEnv,
   settings: CodingProfile | QuotaSettings,
-  agent: CodingAgent,
+  agent: CodingAgentId,
   required: Readonly<Record<string, string>> = {},
 ): NodeJS.ProcessEnv {
-  const variable = CONFIG_DIRECTORY_VARIABLES[agent];
+  const variable = storageVariable(codingAgent(agent));
   const overrides = { ...settings.env };
   const unset = settings.unset ?? [];
   if (variable === undefined) return buildAgentEnv(callerEnv, unset, overrides, required);
@@ -134,7 +136,7 @@ export function resolveCodeConfig(
 // The adapter's values, the AlignFirst home of the launcher when it comes from the variable, and the
 // role of the child, over everything else.
 function requiredVariables(
-  harness: CodingAgent,
+  harness: CodingAgentId,
   alignfirstHome: AlignfirstHome,
   { assistant, agentId }: ProfileSelection,
 ): Record<string, string> {
@@ -160,7 +162,7 @@ function requiredVariables(
 function validateReferences(settings: AssistantSettings): void {
   const enabled = enabledProfiles(settings);
   const coding = enabled.filter(isCodingProfile);
-  for (const agent of CODING_AGENTS) {
+  for (const agent of CODING_AGENT_IDS) {
     const defaults = coding.filter(
       ({ profile }) => profile.harness === agent && profile.default === true,
     );
@@ -262,7 +264,7 @@ function selectAssistantProfile(
   return codingAssistantProfile(settings, env, harness) ?? { profile: { harness } };
 }
 
-function callerHarness(assistant: AssistantHarness): CodingAgent {
+function callerHarness(assistant: AssistantHarness): CodingAgentId {
   const { harness } = assistant;
   if (harness !== undefined && harness !== "openclaw") return harness;
   const reason =
@@ -325,7 +327,7 @@ function referenceError(settings: AssistantSettings, origin: string, detail: str
 }
 
 // A session recorded without a profile resumes on the built-ins of the assistant's harness.
-function historicalHarness(assistant: AssistantHarness): CodingAgent {
+function historicalHarness(assistant: AssistantHarness): CodingAgentId {
   const { harness } = assistant;
   if (harness !== undefined && harness !== "openclaw") return harness;
   const reason =
@@ -365,7 +367,7 @@ function automaticProfile(
 function codingAssistantProfile(
   settings: AssistantSettings,
   env: NodeJS.ProcessEnv,
-  harness: CodingAgent,
+  harness: CodingAgentId,
 ): NamedProfile<CodingProfile> | undefined {
   const candidates = codingAssistantCandidates(settings, env, harness);
   if (candidates.length < 2) return candidates[0];
@@ -384,10 +386,10 @@ function codingAssistantProfile(
 function codingAssistantCandidates(
   settings: AssistantSettings,
   env: NodeJS.ProcessEnv,
-  harness: CodingAgent,
+  harness: CodingAgentId,
 ): NamedProfile<CodingProfile>[] {
   const own = enabledCodingProfiles(settings).filter(({ profile }) => profile.harness === harness);
-  const variable = CONFIG_DIRECTORY_VARIABLES[harness];
+  const variable = storageVariable(codingAgent(harness));
   const value = variable === undefined ? undefined : env[variable];
   const directory = value === "" ? undefined : value;
   const exact = own.filter(({ profile }) => matchesDirectory(profile.configDir, directory));
@@ -409,7 +411,7 @@ function matchesDirectory(
 /** The name of the assistant's own profile; none when no profile, or several, describe the session. */
 export function assistantProfileName(
   settings: AssistantSettings,
-  harness: Harness | undefined,
+  harness: HarnessId | undefined,
   env: NodeJS.ProcessEnv,
 ): string | undefined {
   // An ignored profile could be the one that describes the session.

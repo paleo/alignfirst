@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CODING_AGENTS } from "../../src/code/coding-agent.js";
 import { renderLoginInstructions } from "../../src/code/login.js";
 import { type CodeConfig, resolveCodeConfig } from "../../src/code/code-config.js";
+import { CODING_AGENT_IDS } from "../../src/harness/registry.js";
 import { assistantSettingsOf } from "../../src/settings.js";
 import { launchCallerOf, layoutContextOf, writeSettings } from "../helpers.js";
 
@@ -72,7 +72,7 @@ describe("login instructions", () => {
     bin = join(base, "bin");
     cwd = join(base, "it's a\n\u0085project");
     for (const directory of [home, bin, cwd]) mkdirSync(directory);
-    for (const agent of CODING_AGENTS) installFakeAgent(agent);
+    for (const agent of CODING_AGENT_IDS) installFakeAgent(agent);
   });
   afterEach(() => rmSync(base, { recursive: true, force: true }));
 

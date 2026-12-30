@@ -34,7 +34,6 @@ import {
   type SessionArgs,
   validateSessionArgs,
 } from "../../src/code/code-cli.js";
-import type { CodingAgent } from "../../src/code/coding-agent.js";
 import { resolveEfforts } from "../../src/code/efforts.js";
 import type { MainOptions } from "../../src/context.js";
 import { readMachineId } from "../../src/code/machine-id.js";
@@ -59,6 +58,7 @@ import {
 import type { CodeConfig } from "../../src/code/code-config.js";
 import type { QuotaReader, QuotaReport } from "../../src/code/quota.js";
 import type { RunConfig } from "../../src/code/run-agent.js";
+import type { CodingAgentId } from "../../src/harness/registry.js";
 import { listActivity } from "../../src/activity.js";
 import { storePath } from "../../src/store/database.js";
 import { createMemory, type Memory } from "../../src/store/memory.js";
@@ -262,13 +262,13 @@ describe("validateSessionArgs", () => {
 
   function validate(
     tokens: string[],
-    agent: CodingAgent = "claude",
+    agent: CodingAgentId = "claude",
     models: readonly string[] = resolveModels({ harness: agent }),
   ): string | undefined {
     return validateSessionArgs(parse(tokens), models, resolveEfforts(agent, undefined));
   }
 
-  it.each<[string[], CodingAgent?, string[]?]>([
+  it.each<[string[], CodingAgentId?, string[]?]>([
     [["new", "--protocol", "bogus", "--ticket", "1", "-m", "go"]],
     [["new", "--protocol", "catchup", "--ticket", "29"]],
     [["new", "-m", "go", "--model", "not-listed"]],
@@ -313,7 +313,7 @@ describe("validateSessionArgs", () => {
     },
   );
 
-  it.each<[string[], CodingAgent?, string[]?]>([
+  it.each<[string[], CodingAgentId?, string[]?]>([
     [["new", "-m", "go", "--model", "opus"]],
     [["resume", "s", "-m", "m", "--model", "haiku"]],
     [["new", "-m", "go", "--model", "sonnet"], "claude", CUSTOM],
@@ -994,7 +994,7 @@ describe("checkLaunchGuards", () => {
   const RESUME = ["resume", "abc", "-m", "go"];
   const PLAN_31 = ["new", "--protocol", "plan", "--ticket", "31"];
 
-  it.each<[string, string[], CodingAgent, string | undefined, SessionRecord[]]>([
+  it.each<[string, string[], CodingAgentId, string | undefined, SessionRecord[]]>([
     ["an unknown resume id", ["resume", "zzz", "-m", "go"], "claude", undefined, [done({})]],
     ["a resume without records", RESUME, "claude", undefined, []],
     ["a resume of a running session", RESUME, "claude", undefined, [running({})]],

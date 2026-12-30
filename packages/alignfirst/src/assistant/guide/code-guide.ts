@@ -1,16 +1,16 @@
-import type { CodingAgent } from "../../code/coding-agent.js";
 import { resolveEfforts } from "../../code/efforts.js";
 import { resolveModels } from "../../code/models.js";
 import type { NamedProfile } from "../../code/code-config.js";
 import type { CodingProfile } from "../../code/code-settings.js";
 import type { CommandFormContext } from "../../command-form.js";
+import type { CodingAgentId } from "../../harness/registry.js";
 import { escapeControlCharacters } from "../../project/format.js";
 import { type ActiveBlocks, renderGuideTemplate } from "./render-template.js";
 
 export interface CodeGuideOptions {
   active: ActiveBlocks;
   ctx: CommandFormContext;
-  harness: CodingAgent;
+  harness: CodingAgentId;
   models: readonly string[];
   defaultModel?: string;
   efforts: readonly string[];
@@ -46,7 +46,7 @@ export function renderCodeGuide(options: CodeGuideOptions): string {
   });
 }
 
-function permissions(harness: CodingAgent): string {
+function permissions(harness: CodingAgentId): string {
   switch (harness) {
     case "claude":
       return "Normal runs use `--permission-mode auto`, plus `--add-dir <companion>` for a project with a companion directory. `profile.skipPermissions: true` in `{{ALIGNFIRST_HOME}}/settings.json` selects `--dangerously-skip-permissions`";

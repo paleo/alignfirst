@@ -1,11 +1,12 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-import { CONFIG_DIRECTORY_VARIABLES } from "../code/harness-environment.js";
 import type { CommandContext } from "../context.js";
+import { storageVariable } from "../harness/harness.js";
+import { codingAgent } from "../harness/registry.js";
 import { loadAssistantSettings } from "../settings.js";
 
-const CLAUDE_VARIABLE = CONFIG_DIRECTORY_VARIABLES.claude;
+const CLAUDE_VARIABLE = storageVariable(codingAgent("claude"));
 
 /** A Claude configuration directory, which reads the skills through links. */
 export interface ClaudeDirectory {
