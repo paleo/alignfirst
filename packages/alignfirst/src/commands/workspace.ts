@@ -41,6 +41,7 @@ import { resolvePlansMode } from "../plans/mode.js";
 import { resolveProjectConfig } from "../project-config.js";
 import {
   assertCompanionLifecycleAdmission,
+  layoutOf,
   resolveProjectLayout,
   projectRoot,
   type ProjectLayout,
@@ -63,7 +64,7 @@ export async function runWorkspaceCommand(ctx: CommandContext, args: string[]): 
       return 0;
     }
     const root = detectWorktree(ctx.cwd);
-    const config = loadRecipe(ctx, root.currentWorktree, output, controller.signal, ctx.layout);
+    const config = loadRecipe(ctx, root.currentWorktree, layoutOf(ctx), output, controller.signal);
     warnLegacyRuntime(ctx, config.storage);
     const informational = ["help", "guide", "version", "list", "status"].includes(
       parsed.command.kind,
@@ -168,6 +169,8 @@ export async function runDevCommand(ctx: CommandContext, args: string[]): Promis
     const output = workspaceOutput(ctx, false);
     const operation = workspaceOperation(ctx, output, controller.signal);
     const root = detectWorktree(ctx.cwd);
+    // The lifecycle admission reads this layout under the registry lock.
+    layoutOf(ctx);
     const selected = operation.host?.loadWorkspace?.(root.currentWorktree);
     if (selected === undefined) throw new WorkspaceError("Missing workspace configuration host.");
     warnLegacyRuntime(ctx, selected.storage);
@@ -290,7 +293,7 @@ function alignfirstWorkspaceHost(
     return layout;
   };
   return {
-    assertLifecycleAdmission: () => assertCompanionLifecycleAdmission(ctx, layoutFor(callerRoot)),
+    assertLifecycleAdmission: () => assertCompanionLifecycleAdmission(ctx, callerLayout(ctx)),
     loadWorkspace: (worktree) => {
       const layout = layoutFor(worktree);
       const manifest = resolveProjectConfig(layout)?.config;
@@ -302,7 +305,7 @@ function alignfirstWorkspaceHost(
         ].map((entry) => entry.path),
         layout.storage.registryDir,
       );
-      return loadRecipe(ctx, worktree, output, signal, layout);
+      return loadRecipe(ctx, worktree, layout, output, signal);
     },
     validateWorkFiles: (worktree) => {
       const layout = layoutFor(worktree);
@@ -338,6 +341,12 @@ function alignfirstWorkspaceHost(
   };
 }
 
+/** Runs under the registry lock: it reads the layout that the command resolved, and resolves none. */
+function callerLayout({ layout }: CommandContext): ProjectLayout {
+  if (layout === undefined) throw new Error("The layout of the caller is not resolved.");
+  return layout;
+}
+
 function existingProtectionPath(path: string): string[] {
   try {
     return [realpathSync(path)];
@@ -355,9 +364,9 @@ function existingProtectionPath(path: string): string[] {
 function loadRecipe(
   ctx: CommandContext,
   worktree: string,
+  layout: ProjectLayout,
   output: WorkspaceOutput,
   signal?: AbortSignal,
-  layout = resolveProjectLayout(worktree, ctx),
 ): WorkspaceConfig {
   const { mainWorktree } = detectWorktree(worktree);
   const manifest = resolveProjectConfig(layout)?.config;

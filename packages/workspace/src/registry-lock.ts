@@ -31,8 +31,8 @@ export interface LockTimings {
 }
 
 /**
- * Runs `fn` while holding the registry lock, `<registryDir>/workspaces.lock`. The lock covers only a
- * read-modify-write of the registry JSON: never call a callback, git or Docker inside `fn`.
+ * Runs `fn` while holding the registry lock, `<registryDir>/workspaces.lock`. `fn` runs no hook, no
+ * Git command, no child process and no process wait.
  */
 export async function withRegistryLock<T>(
   mainWorktree: string,

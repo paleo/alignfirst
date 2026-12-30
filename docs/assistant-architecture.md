@@ -56,18 +56,18 @@ Paths are relative to `packages/alignfirst`.
 | --- | --- |
 | `src/assistant/assistant-cli.ts` | The `assistant` group: `guide`, `context`, and the routing of `new`, `resume` and `status` to the `code` engine. |
 | `src/assistant/guide/` | `alignfirst assistant guide`: the topics of each context (`topics.ts`), the renderer (`render-template.ts`) and the global section of the entry guide. |
-| `src/harness/` | What depends on a harness: the registries and one directory per harness. See [Harnesses](harnesses.md). |
-| `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation from the registry, and the guide platform of its description. |
+| `src/harness/` | What depends on a harness: the registries and one directory per harness. |
+| `src/assistant/harness.ts` | The assistant's harness, and the guide platform of its description. |
 | `src/assistant/harness-variables.ts` | The names of the harness and role variables. |
 | `src/commands/assistant-context.ts` | `alignfirst assistant context`, with its sections rendered from `alignfirst.json`. |
 | `src/assistant/assistant-settings.ts`, `src/assistant/dispatcher-settings.ts` | The `assistant` and `dispatcher` sections of `alignfirst.json`. |
 | `src/assistant/tree.ts` | `alignfirst assistant tree`. |
 | `src/assistant/awareness.ts`, `src/assistant/caller-awareness.ts` | `alignfirst assistant awareness`, and which caller has awareness. |
-| `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. See [Coding Sessions](assistant-coding-sessions.md). |
-| `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. See [Dispatcher Supervisor](dispatcher-supervisor.md). |
-| `src/message/` | `alignfirst message`: the inbox, the addresses and the render of a message. See [Messages Between Sessions](assistant-messages.md). |
+| `src/code/` | `alignfirst code`, and the engine of `assistant new`, `resume` and `status`. |
+| `src/dispatcher/` | `alignfirst dispatcher`: the supervisor, the queue of a dispatcher session and the read commands. |
+| `src/message/` | `alignfirst message`: the inbox, the addresses and the render of a message. |
 | `src/delegated-agent.ts` | The guards that refuse a command to a session by its role. |
-| `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. See [Assistant Runs](assistant-runs.md). |
+| `src/caller-identity.ts`, `src/activity.ts` | The caller identity and the live registry. |
 | `src/settings.ts` | The `settings.json` of the AlignFirst home. |
 | `src/store/` | The SQLite store of the AlignFirst home. See [The Assistant Store](#the-assistant-store). |
 | `src/feedback/` | `alignfirst feedback`. |
@@ -80,7 +80,7 @@ The assistant commands call the rest of the package in-process: the configuratio
 
 ## The Guide Render
 
-[Assistant Templates](assistant-templates.md) gives the rules of the templates: the contexts, the entry topics, the blocks and the placeholders. A render takes its facts from the invocation:
+[Assistant Templates](assistant-templates.md) gives the rules of the templates. A render takes its facts from the invocation:
 
 | Fact | Source |
 | --- | --- |
@@ -140,6 +140,8 @@ A command reaches the store in one of two ways:
 - A migration may delete the rows of a rebuildable attribute, such as the model lists, instead of converting them.
 
 The feedback, the dispatchers and the messages have tables of their own.
+
+A transaction holds SQLite statements and pure computation. It reaches no file, no process, no network and no other lock. The types of `inTransaction` and `inSnapshot` refuse an asynchronous body.
 
 ## Workspaces
 
