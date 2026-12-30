@@ -8,7 +8,7 @@ read_when:
 
 # AlignFirst Assistant Architecture
 
-The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses: `assistant guide` prints the playbook, `assistant context` the project's assistant instructions, `code` delegates work to a coding agent, `assistant new|resume|status|tree` start and follow non-interactive assistants, `dispatcher` supervises a dispatcher, `message` carries messages between sessions, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
+The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant uses. `assistant guide` prints the playbook, and `assistant context` the project's assistant instructions. `code` delegates work to a coding agent. `assistant new|resume|status|tree` start and follow non-interactive assistants, and `dispatcher` supervises a dispatcher. `message` carries messages between sessions, `feedback` records what surprised the assistants, and `project` inventories the host's projects.
 
 Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and the following ones hold what they leave out:
 
@@ -55,7 +55,8 @@ Paths are relative to `packages/alignfirst`.
 | --- | --- |
 | `src/assistant/assistant-cli.ts` | The `assistant` group: `guide`, `context`, and the routing of `new`, `resume` and `status` to the `code` engine. |
 | `src/assistant/guide/` | `alignfirst assistant guide`: the topics of each context (`topics.ts`), the renderer (`render-template.ts`) and the global section of the entry guide. |
-| `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation, and the guide platform derived from it. |
+| `src/harness/` | What depends on a harness: the registries and one directory per harness. See [Coding Agents](assistant-coding-sessions.md#coding-agents). |
+| `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation from the registry, and the guide platform of its description. |
 | `src/assistant/harness-variables.ts` | The names of the harness and role variables. |
 | `src/commands/assistant-context.ts` | `alignfirst assistant context`, with its sections rendered from `alignfirst.json`. |
 | `src/assistant/assistant-settings.ts`, `src/assistant/dispatcher-settings.ts` | The `assistant` and `dispatcher` sections of `alignfirst.json`. |
@@ -72,6 +73,7 @@ Paths are relative to `packages/alignfirst`.
 | `src/project/` | `alignfirst project`. |
 | `src/legacy-names.ts` | The detector of the former names. |
 | `templates/assistant/` | The entry guide, the playbook and its topics (`playbook/`), and the guides `code.md` and `project.md`. |
+| `templates/harness/` | The partials of each harness. |
 
 The assistant commands call the rest of the package in-process: the configuration report, the work-files gate, the tickets and the companion context. The entry of each group converts their errors with `toCliError` (`src/cli-error.ts`), and `main` reports a `CliError` with exit code 1.
 
@@ -81,15 +83,15 @@ The assistant commands call the rest of the package in-process: the configuratio
 
 | Fact | Source |
 | --- | --- |
-| Platform, `openclaw` or `codingAgent` | The assistant's harness: `openclaw` for the `openclaw` harness, `codingAgent` otherwise. |
+| Platform, `openclaw` or `codingAgent` | The description of the assistant's harness. `codingAgent` when the harness is unrecognized. |
 | Surface, `slack`, `discord` or `app` | `--channel`, under `openclaw`. |
-| Harness | The assistant's harness, under `codingAgent`. Absent when unrecognized: every harness block then holds. |
+| Harness | The assistant's harness, under `codingAgent`. Absent when unrecognized: a slot then takes the partial of every coding agent. |
 | `interactive` or `nonInteractive` | `ALIGNFIRST_ASSISTANT_ID`, under `codingAgent`. Always `interactive` under `openclaw`. |
 | Dispatcher role | `ALIGNFIRST_DISPATCHER=1` on a non-interactive run. It has no block: it serves the `playbook` and `dispatcher` topics, its entry topics. |
 | `dispatched` or `undispatched` | `ALIGNFIRST_DISPATCHED=1`, on a non-interactive run without the dispatcher role. |
 | Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `playbook` and `dispatcher` topics. |
 | `awareness` | The setting `awareness` of the machine settings, or a non-interactive assistant other than a dispatcher. |
-| `handover` | An interactive session under `codingAgent`, outside the `codex` harness. It also serves the `ticket-handover` topic. |
+| `handover` | An interactive session under `codingAgent`, unless the description says that the end of a background command does not wake it. It also serves the `ticket-handover` topic. |
 | `autoHandover` | The value `"auto"` of the setting `ticketHandover`. |
 
 `resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.

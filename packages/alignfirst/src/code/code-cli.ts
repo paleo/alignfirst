@@ -54,6 +54,7 @@ import {
   type ModelLists,
 } from "./model-resolution.js";
 import {
+  describeModelPolicy,
   expandBuiltInAlias,
   expandModelAlias,
   NO_DECLARED_MODEL,
@@ -1744,7 +1745,7 @@ function renderHelp(
 ): string {
   const { harness: agent, profile, defaultModel, defaultEffort } = code;
   const { texts } = codingAgent(agent);
-  const modelPolicy = describeModelPolicy(models);
+  const modelPolicy = describeModelPolicy(models, (name) => name);
   return `${HELP_TITLE}
 
 ${renderCodeUsage(form)}Options (status):
@@ -1852,12 +1853,6 @@ retrieve status --result with the exact session-file path or a unique per-run --
 
 See the \`code\` topic of \`${form} assistant guide\` for the full delegation guide.
 `;
-}
-
-function describeModelPolicy(models: readonly string[]): string {
-  if (models.length === 0) return "Not accepted: the profile declares no model";
-  if (models.length === 1) return `Only ${models[0]}`;
-  return `One of ${models.join(", ")}, biggest first`;
 }
 
 /** The native directory variable of each harness, such as `CODEX_HOME (codex)`. */

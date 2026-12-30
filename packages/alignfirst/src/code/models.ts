@@ -19,6 +19,16 @@ export function resolveModels(profile: ModelSettings): readonly string[] {
   ];
 }
 
+/** What `--model` accepts, for the accepted names of a profile. `write` typesets a name. */
+export function describeModelPolicy(
+  models: readonly string[],
+  write: (name: string) => string,
+): string {
+  if (models.length === 0) return "Not accepted: the profile declares no model";
+  const names = models.map(write).join(", ");
+  return models.length === 1 ? `Only ${names}` : `One of ${names}, biggest first`;
+}
+
 export function expandBuiltInAlias(
   profile: ModelSettings,
   model: string | undefined,

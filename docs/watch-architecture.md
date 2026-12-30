@@ -62,7 +62,7 @@ REST stays the only source of the notes, their IDs and their times. The GraphQL 
 
 A command watch added with `--judge` reports a changed output only when a one-shot coding agent finds that the change meets the condition. The judge runs only when the output differs from the snapshot, so each change costs one run.
 
-The prompt carries untrusted command output. `runOneShot` therefore runs the agent with `RunConfig.restrictTools`: as few tools as each harness reliably allows. It also turns `skipPermissions` off and passes no extra directory, whatever the profile sets for a normal launch. The judge runs in the process of `watch next` or of the dispatcher supervisor, which handles its own termination signals and aborts the run: `callerHandlesSignals` keeps the engine from handling them and exiting the process. Each adapter of `src/code/` sets its own flags. What remains:
+The prompt carries untrusted command output. `runOneShot` therefore runs the agent with `RunConfig.restrictTools`: as few tools as each harness reliably allows. It also turns `skipPermissions` off and passes no extra directory, whatever the profile sets for a normal launch. The judge runs in the process of `watch next` or of the dispatcher supervisor, which handles its own termination signals and aborts the run: `callerHandlesSignals` keeps the engine from handling them and exiting the process. Each adapter, under `src/harness/`, sets its own flags. What remains:
 
 | Harness | What remains |
 | --- | --- |
@@ -107,4 +107,4 @@ The commands and `watch next` write the same records without a shared lock. A wr
 
 ## The Guide
 
-`watch --guide` renders `templates/watch/guide.md` through the block renderer of the assistant guide, with the platform and the harness of the caller. A delegated agent reads it without the delegation guide, so each harness block states its background facility in full. A test bounds each render to 6,000 characters (`test/watch/watch-cli.test.ts`).
+`watch --guide` renders `templates/watch/guide.md` through the block renderer of the assistant guide, with the platform and the harness of the caller. A delegated agent reads it without the delegation guide, so the partial of each harness, `templates/harness/<id>/watch-next.md`, states its background facility in full. A test bounds each render to 6,000 characters (`test/watch/watch-cli.test.ts`).

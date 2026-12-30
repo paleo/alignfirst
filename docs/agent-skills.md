@@ -50,7 +50,7 @@ The CLI renders the default variant again at installation time (`packages/alignf
 
 | Module | Role |
 | --- | --- |
-| `locations.ts` | The canonical root and the Claude directories |
+| `locations.ts` | The canonical root and the native directories that get links |
 | `management.ts` | The management state, the release check, the migration diagnostic |
 | `npx-skills-lock.ts` | Reading the `npx skills` lock |
 | `operations.ts` | Writing, linking and removing the skills |
@@ -69,7 +69,7 @@ The skills follow the release of a global `alignfirst` call: the machine pin `cl
 
 A skill is installed when its canonical folder `~/.agents/skills/<name>/` holds a `SKILL.md`. AlignFirst owns that folder: a write replaces it whole when it differs from the shipped text.
 
-Codex, Pi, Grok Build, and the Antigravity App and CLI read `~/.agents/skills/` without links. Grok Build also reads `~/.claude/skills/`, and deduplicates by name. Each Claude directory (`resolveClaudeDirectories` in `locations.ts`) gets a relative symlink `<dir>/skills/<name>` to the canonical folder. Linking replaces anything else at the link path, such as a copy that `npx skills` made in copy mode.
+Codex, Pi, Grok Build, and the Antigravity App and CLI read `~/.agents/skills/` without links. Grok Build also reads `~/.claude/skills/`, and deduplicates by name. A harness whose description sets `skills.linked`, as Claude Code does, reads links instead. Each of its native directories (`resolveLinkedNativeDirectories` in `locations.ts`) gets a relative symlink `<dir>/skills/<name>` to the canonical folder. Linking replaces anything else at the link path, such as a copy that `npx skills` made in copy mode.
 
 The standalone Antigravity IDE reads `~/.gemini/config/skills/`. The CLI writes nothing there. Removal deletes only the links that `npx skills` left there to the canonical folders.
 

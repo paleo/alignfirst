@@ -1,5 +1,5 @@
 import { resolveEfforts } from "../../code/efforts.js";
-import { resolveModels } from "../../code/models.js";
+import { describeModelPolicy, resolveModels } from "../../code/models.js";
 import type { NamedProfile } from "../../code/code-config.js";
 import type { CodingProfile } from "../../code/code-settings.js";
 import type { CommandFormContext } from "../../command-form.js";
@@ -37,19 +37,13 @@ export function renderCodeGuide(options: CodeGuideOptions): string {
     PROFILE: profile ?? "(built-in)",
     PROFILES: renderProfiles(options.profiles ?? [], profile),
     PERMISSIONS: codingAgent(harness).texts.guidePermissions,
-    MODEL_POLICY: modelPolicy(models),
+    MODEL_POLICY: describeModelPolicy(models, (name) => `\`${name}\``),
     DEFAULT_MODEL:
       defaultModel === undefined ? "the coding agent's default" : `\`${defaultModel}\``,
     EFFORT_POLICY: `One of ${efforts.map((level) => `\`${level}\``).join(", ")}`,
     DEFAULT_EFFORT:
       defaultEffort === undefined ? "the coding agent's default" : `\`${defaultEffort}\``,
   });
-}
-
-function modelPolicy(models: readonly string[]): string {
-  if (models.length === 0) return "Not accepted: the profile declares no model";
-  const names = models.map((model) => `\`${model}\``).join(", ");
-  return models.length === 1 ? `Only ${names}` : `One of ${names}, biggest first`;
 }
 
 // Trusts the settings: no executable, login or environment value is consulted.
