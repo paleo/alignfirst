@@ -52,7 +52,7 @@ The companion-registry lock (`src/companion-registry-lock.ts`) spans reads and w
 A process takes a runtime lock first, then the companion-registry lock, never the reverse:
 
 - `register` nests the registry lock inside the runtime lock of the current storage, only when the new selection moves the workspace storage. It fails while that storage holds workspace resources or incomplete cleanup.
-- `unregister` never holds both.
+- `unregister` never holds both. It inspects the storage of the entry it claimed, and never resolves the caller's directory again.
 - Workspace setup and start check their admission inside their runtime lock (`assertCompanionLifecycleAdmission`), and read the registry without its lock.
 
 `unregister` serializes against the workspace lifecycle through a removal claim written in the registry, outside the removable directory:

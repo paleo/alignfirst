@@ -1035,23 +1035,25 @@ export async function unregisterCompanion(
   const claim = { pid: process.pid, token: randomUUID() };
   const mainWorktree = requireMainWorktree(cwd);
   let original: string | undefined;
-  const key = await withCompanionRegistryLock(path, () => {
+  const { key, storage } = await withCompanionRegistryLock(path, () => {
     const registry = readRegistry(ctx.alignfirstHome);
     const entry = registry && findEntry(registry, mainWorktree, realOrResolved(ctx.home));
     if (!registry || !entry) throw new CliError(`${mainWorktree} is not registered in ${path}.`);
-    if (entry.project.dir === undefined)
-      throw new CliError(`${entry.key} has no companion in ${path}.`);
+    const companion = resolveCompanion(registry, entry, layoutRootsOf(ctx));
+    if (companion === null) throw new CliError(`${entry.key} has no companion in ${path}.`);
     assertNoCompanionRemoval(entry);
     original = readFileSync(path, "utf8");
     writeRegistry(registry, {
       ...registry.raw.projects,
       [entry.key]: { ...registry.raw.projects[entry.key], removalClaim: claim },
     });
-    return entry.key;
+    return {
+      key: entry.key,
+      storage: workspaceStorageOf(mainWorktree, { ...entry, dir: companion.dir }),
+    };
   });
   try {
-    const layout = resolveProjectLayout(cwd, ctx);
-    const state = await withWorkspaceState(layout.storage, (inspected) => inspected);
+    const state = await withWorkspaceState(storage, (inspected) => inspected);
     if (state.requiresCleanup)
       throw new CliError(
         "Companion still owns workspace resources or incomplete cleanup. Complete teardown/removal under the current selection before unregistering, including with --force.",
@@ -1065,7 +1067,7 @@ export async function unregisterCompanion(
         ctx,
         options,
         state.retainedWorktrees.map(
-          (worktree) => resolveWorkspaceStorage(layout.storage, worktree).runtimeDir,
+          (worktree) => resolveWorkspaceStorage(storage, worktree).runtimeDir,
         ),
       );
     });
