@@ -1,5 +1,13 @@
-import { captureNativeSession, isCompacted } from "./run-agent.js";
-import type { AgentAdapter, AgentAssessment, AgentProtocolState, RunConfig } from "./run-agent.js";
+import { asCount, asString, isRecord } from "../../json-value.js";
+import {
+  type AgentAdapter,
+  type AgentAssessment,
+  type AgentProtocolState,
+  captureNativeSession,
+  isCompacted,
+  type RunConfig,
+} from "../agent-adapter.js";
+import { compactJson, truncate } from "../message-stream.js";
 
 // Antigravity has no switch that removes every tool. These session-only rules deny its shell, file,
 // web-fetch and MCP actions; its other tools and its hooks remain.
@@ -24,7 +32,6 @@ interface AgyState extends AgentProtocolState {
 
 export function createAgyAdapter(): AgentAdapter {
   return {
-    executable: "agy",
     buildArgs: buildAgyArgs,
     formatInput: formatAgyInput,
     createState: createAgyState,
@@ -210,28 +217,4 @@ function isAgyAuthenticationError(message: string): boolean {
 function missingAgyOutcome(state: AgentProtocolState): string {
   if (!state.protocolComplete) return "Antigravity stream ended before its result.";
   return "Antigravity completed without a response; a tool permission was probably denied in headless mode.";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function asString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-function asCount(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
-}
-
-function compactJson(value: unknown): string {
-  try {
-    return truncate(JSON.stringify(value) ?? "", 500);
-  } catch {
-    return "";
-  }
-}
-
-function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
 }

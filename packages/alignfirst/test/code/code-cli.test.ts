@@ -57,7 +57,7 @@ import {
 } from "../../src/code/session-file.js";
 import type { CodeConfig } from "../../src/code/code-config.js";
 import type { QuotaReader, QuotaReport } from "../../src/code/quota.js";
-import type { RunConfig } from "../../src/code/run-agent.js";
+import type { RunConfig } from "../../src/harness/agent-adapter.js";
 import type { CodingAgentId } from "../../src/harness/registry.js";
 import { listActivity } from "../../src/activity.js";
 import { storePath } from "../../src/store/database.js";

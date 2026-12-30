@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createPiAdapter } from "../../src/code/pi-agent.js";
-import type { RunConfig } from "../../src/code/run-agent.js";
+import type { RunConfig } from "../../../src/harness/agent-adapter.js";
+import { createPiAdapter } from "../../../src/harness/pi/pi-agent.js";
 
 const BASE: RunConfig = {
   role: "agent",
+  executable: "pi",
   prompt: "literal prompt",
   sessionFilePath: "/tmp/run.md",
   authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },

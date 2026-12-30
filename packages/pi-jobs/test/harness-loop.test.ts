@@ -96,6 +96,8 @@ describe("harness loop", () => {
 
   it("is byte-identical to its copy in alignfirst", () => {
     const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-    expect(read("../../alignfirst/src/code/harness-loop.ts")).toBe(read("../src/harness-loop.ts"));
+    expect(read("../../alignfirst/src/harness/pi/harness-loop.ts")).toBe(
+      read("../src/harness-loop.ts"),
+    );
   });
 });

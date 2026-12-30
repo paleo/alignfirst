@@ -1,12 +1,13 @@
-import { createHarnessLoop, type HarnessAction, type HarnessLoop } from "./harness-loop.js";
+import { limitUntil, type UsageLimit } from "../../code/usage-limit.js";
+import { isPlainObject } from "../../json-shape.js";
 import type {
   AgentAdapter,
   AgentAssessment,
   AgentDrive,
   AgentProtocolState,
   RunConfig,
-} from "./run-agent.js";
-import { limitUntil, type UsageLimit } from "./usage-limit.js";
+} from "../agent-adapter.js";
+import { createHarnessLoop, type HarnessAction, type HarnessLoop } from "./harness-loop.js";
 
 const WAKE_PROMPT = "Background jobs ended; their notices are attached. Continue the task.";
 const SESSION_ID = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/i;
@@ -44,7 +45,6 @@ interface PiState extends AgentProtocolState {
 
 export function createPiAdapter(): AgentAdapter {
   return {
-    executable: "pi",
     buildArgs: buildPiArgs,
     createState: createPiState,
     interpretLine: interpretPiLine,
@@ -111,7 +111,7 @@ function interpretPiLine(line: string, state: PiState): string | undefined {
   } catch {
     return invalidProtocol(state, "invalid JSON record");
   }
-  if (!isRecord(event) || typeof event.type !== "string") {
+  if (!isPlainObject(event) || typeof event.type !== "string") {
     return invalidProtocol(state, "expected an event object with a type");
   }
   const rendered = interpretRecord(event, state);
@@ -136,7 +136,7 @@ function interpretRecord(event: Record<string, unknown>, state: PiState): string
       return;
     case "message_start":
       state.protocolComplete = false;
-      if (isRecord(event.message) && event.message.role === "assistant") {
+      if (isPlainObject(event.message) && event.message.role === "assistant") {
         supersedeCompletedResponse(state);
         state.stopReason = undefined;
         state.result = undefined;
@@ -156,7 +156,7 @@ function interpretRecord(event: Record<string, unknown>, state: PiState): string
     case "tool_execution_end":
       return renderTool(event);
     case "compaction_end":
-      if (event.aborted === false && isRecord(event.result)) state.contextCompacted = true;
+      if (event.aborted === false && isPlainObject(event.result)) state.contextCompacted = true;
       return;
     case "auto_retry_end":
       if (event.success === false && typeof event.finalError === "string") {
@@ -188,10 +188,6 @@ function failProtocol(state: PiState, failure: string): string {
   return `[error] ${failure}`;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function captureResponse(event: Record<string, unknown>, state: PiState): string | undefined {
   if (event.command === "get_state") return captureIdentity(event, state);
   if (event.command !== "prompt") return;
@@ -200,13 +196,13 @@ function captureResponse(event: Record<string, unknown>, state: PiState): string
     state.authEvidence = isPiAuthenticationError(error);
     return failProtocol(state, error);
   }
-  if (isRecord(event.data) && event.data.disposition === "handled") {
+  if (isPlainObject(event.data) && event.data.disposition === "handled") {
     return failProtocol(state, "Pi handled the prompt as a command; no run followed.");
   }
 }
 
 function captureIdentity(event: Record<string, unknown>, state: PiState): string {
-  const id = event.success === true && isRecord(event.data) ? event.data.sessionId : undefined;
+  const id = event.success === true && isPlainObject(event.data) ? event.data.sessionId : undefined;
   if (typeof id !== "string" || !SESSION_ID.test(id)) {
     return invalidProtocol(state, "get_state returned no valid session ID");
   }
@@ -230,7 +226,7 @@ function queue(state: PiState, record: Record<string, unknown>): void {
 function captureMessage(event: Record<string, unknown>, state: PiState): string | undefined {
   state.protocolComplete = false;
   const message = event.message;
-  if (!isRecord(message) || typeof message.role !== "string") {
+  if (!isPlainObject(message) || typeof message.role !== "string") {
     return invalidProtocol(state, "message_end requires a message with a role");
   }
   if (message.role !== "assistant") return;
@@ -241,7 +237,7 @@ function captureMessage(event: Record<string, unknown>, state: PiState): string 
     !STOP_REASONS.has(message.stopReason) ||
     message.content.some(
       (block) =>
-        !isRecord(block) ||
+        !isPlainObject(block) ||
         typeof block.type !== "string" ||
         (block.type === "text" && typeof block.text !== "string"),
     )
@@ -251,7 +247,7 @@ function captureMessage(event: Record<string, unknown>, state: PiState): string 
   state.stopReason = message.stopReason;
   const text = message.content
     .flatMap((block: unknown) =>
-      isRecord(block) && block.type === "text" && typeof block.text === "string"
+      isPlainObject(block) && block.type === "text" && typeof block.text === "string"
         ? [block.text]
         : [],
     )
@@ -282,7 +278,7 @@ function findChatGptLimit(error: string): UsageLimit | undefined {
 function captureUsage(usage: unknown, state: PiState): void {
   state.contextTokens = undefined;
   state.contextTokensError = MISSING_USAGE;
-  if (!isRecord(usage)) return;
+  if (!isPlainObject(usage)) return;
   let total = 0;
   for (const key of ["input", "output", "cacheRead", "cacheWrite"]) {
     const count = usage[key];

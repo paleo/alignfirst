@@ -1,13 +1,18 @@
-import { asString, isRecord, parseEventLine, renderMessageContent } from "./message-stream.js";
-import { captureNativeSession, isCompacted } from "./run-agent.js";
-import type { AgentAdapter, AgentProtocolState, RunConfig } from "./run-agent.js";
-import { limitUntil } from "./usage-limit.js";
+import { limitUntil } from "../../code/usage-limit.js";
+import { asCount, asString, isRecord } from "../../json-value.js";
+import {
+  type AgentAdapter,
+  type AgentProtocolState,
+  captureNativeSession,
+  isCompacted,
+  type RunConfig,
+} from "../agent-adapter.js";
+import { parseEventLine, renderMessageContent } from "../message-stream.js";
 
 const WITHOUT_HOOKS = JSON.stringify({ disableAllHooks: true });
 
 export function createClaudeAdapter(): AgentAdapter {
   return {
-    executable: "claude",
     buildArgs: buildClaudeArgs,
     createState: createClaudeState,
     interpretLine: interpretClaudeLine,
@@ -137,10 +142,6 @@ function captureContextTokens(event: Record<string, unknown>, state: AgentProtoc
   if (total === 0) return;
   state.contextTokens = total;
   state.peakContextTokens = Math.max(state.peakContextTokens ?? 0, total);
-}
-
-function asCount(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 function captureSessionId(event: Record<string, unknown>, state: AgentProtocolState): void {

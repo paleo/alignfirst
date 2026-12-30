@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { createGrokAdapter } from "../../src/code/grok-agent.js";
-import type { RunConfig } from "../../src/code/run-agent.js";
+import type { RunConfig } from "../../../src/harness/agent-adapter.js";
+import { createGrokAdapter } from "../../../src/harness/grok/grok-agent.js";
 
 const adapter = createGrokAdapter();
 const BASE: RunConfig = {
   role: "agent",
+  executable: "grok",
   prompt: "Do the thing.",
   authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },
   cwd: "/project",

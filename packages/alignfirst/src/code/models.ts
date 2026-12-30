@@ -8,6 +8,7 @@ import {
   codingAgent,
   isCatalogAgentId,
 } from "../harness/registry.js";
+import { isRecord } from "../json-value.js";
 import type { Memory } from "../store/memory.js";
 import { resolveEfforts } from "./efforts.js";
 import { isFresh, readModelList, type StoredModelList, writeModelList } from "./model-lists.js";
@@ -411,10 +412,6 @@ function parseBundledModelSlugs(output: string): readonly string[] {
     slugs.push(model.slug);
   }
   return slugs;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 // Pi answers with an empty list when no provider has credentials.

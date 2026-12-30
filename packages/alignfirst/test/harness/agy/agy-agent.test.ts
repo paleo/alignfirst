@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { createAgyAdapter } from "../../src/code/agy-agent.js";
-import type { RunConfig } from "../../src/code/run-agent.js";
+import type { RunConfig } from "../../../src/harness/agent-adapter.js";
+import { createAgyAdapter } from "../../../src/harness/agy/agy-agent.js";
 
 const adapter = createAgyAdapter();
 const BASE: RunConfig = {
   role: "agent",
+  executable: "agy",
   prompt: "do the thing",
   sessionFilePath: "/tmp/x.md",
   authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },

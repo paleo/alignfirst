@@ -1,6 +1,12 @@
-import { asString, isRecord, parseEventLine, renderMessageContent } from "./message-stream.js";
-import { captureNativeSession } from "./run-agent.js";
-import type { AgentAdapter, AgentAssessment, AgentProtocolState, RunConfig } from "./run-agent.js";
+import { asString, isRecord } from "../../json-value.js";
+import {
+  type AgentAdapter,
+  type AgentAssessment,
+  type AgentProtocolState,
+  captureNativeSession,
+  type RunConfig,
+} from "../agent-adapter.js";
+import { parseEventLine, renderMessageContent } from "../message-stream.js";
 
 const DENIED_TOOLS = ["Bash", "Read", "Edit", "Write", "Grep", "WebFetch", "MCPTool"];
 const AUTHENTICATION_PREFIX = /^(?:Error: )?Not signed in\b/;
@@ -9,7 +15,6 @@ const MISSING_IDENTITY =
 
 export function createGrokAdapter(): AgentAdapter {
   return {
-    executable: "grok",
     buildArgs: buildGrokArgs,
     createState: createGrokState,
     interpretLine: interpretGrokLine,

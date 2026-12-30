@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 
+import type { RunConfig } from "../../../src/harness/agent-adapter.js";
 import {
   assessClaudeState,
   buildClaudeArgs,
   createClaudeState,
   interpretClaudeLine,
-} from "../../src/code/claude-agent.js";
-import type { RunConfig } from "../../src/code/run-agent.js";
+} from "../../../src/harness/claude/claude-agent.js";
 
 const BASE: RunConfig = {
   role: "agent",
+  executable: "claude",
   prompt: "do the thing",
   sessionFilePath: "/tmp/x.md",
   authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },

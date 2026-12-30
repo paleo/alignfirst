@@ -1,6 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 
 import { CODING_AGENTS, codingAgent, type QuotaSource } from "../harness/registry.js";
+import { isPlainObject } from "../json-shape.js";
 import { runQuotaProcess } from "./quota-process.js";
 
 const QUOTA_TIMEOUT_MS = 30_000;
@@ -151,7 +152,7 @@ export function parseClaudeQuota(stdout: string): QuotaReport {
   } catch {
     throw new Error("Claude Code returned malformed usage JSON.");
   }
-  if (!isRecord(value)) throw new Error("Claude Code returned an unexpected usage response.");
+  if (!isPlainObject(value)) throw new Error("Claude Code returned an unexpected usage response.");
   const result = value.result;
   if (value.is_error === true || value.subtype !== "success" || typeof result !== "string") {
     throw new Error("Claude Code could not read the current usage limits.");
@@ -211,7 +212,7 @@ function exchangeCodexMessages(
       stdout = drainJsonLines(stdout + chunk, (message) => {
         if (response !== undefined) return;
         if (message.id === 0 && !initialized) {
-          if (!isRecord(message.result) || message.error !== undefined)
+          if (!isPlainObject(message.result) || message.error !== undefined)
             throw new Error(
               "Codex could not initialize quota reading; check native authentication.",
             );
@@ -220,7 +221,7 @@ function exchangeCodexMessages(
           write({ method: "account/rateLimits/read", id: 1 });
         }
         if (message.id !== 1) return;
-        if (!initialized || !isRecord(message.result) || message.error !== undefined)
+        if (!initialized || !isPlainObject(message.result) || message.error !== undefined)
           throw new Error("Codex could not read usage limits; check native authentication.");
         response = message.result;
       });
@@ -243,7 +244,7 @@ function drainJsonLines(
     } catch {
       throw new Error("Codex returned malformed quota JSON; check native CLI usage.");
     }
-    if (!isRecord(value)) throw new Error("Codex returned an unexpected usage response.");
+    if (!isPlainObject(value)) throw new Error("Codex returned an unexpected usage response.");
     onMessage(value);
   }
   return rest;
@@ -342,9 +343,9 @@ function readAgyGroups(stdout: string): unknown[] {
   } catch {
     throw new Error("Antigravity returned malformed usage JSON; check native CLI usage.");
   }
-  const command = isRecord(value) ? value.command : undefined;
-  const data = isRecord(command) ? command.data : undefined;
-  const groups = isRecord(data) ? data.groups : undefined;
+  const command = isPlainObject(value) ? value.command : undefined;
+  const data = isPlainObject(command) ? command.data : undefined;
+  const groups = isPlainObject(data) ? data.groups : undefined;
   if (!Array.isArray(groups)) throw new Error("Antigravity returned an unexpected usage response.");
   return groups;
 }
@@ -354,7 +355,8 @@ function parseAgyGroup(
   group: unknown,
   formatTime: (timestampSeconds: number) => string,
 ): AgyGroup | undefined {
-  if (!isRecord(group) || typeof group.name !== "string" || !Array.isArray(group.buckets)) return;
+  if (!isPlainObject(group) || typeof group.name !== "string" || !Array.isArray(group.buckets))
+    return;
   const limits = group.buckets
     .map((bucket) => parseAgyBucket(bucket, formatTime))
     .filter((limit) => limit !== undefined);
@@ -366,7 +368,7 @@ function parseAgyBucket(
   bucket: unknown,
   formatTime: (timestampSeconds: number) => string,
 ): QuotaLimit | undefined {
-  if (!isRecord(bucket)) return;
+  if (!isPlainObject(bucket)) return;
   const remaining = bucket.remaining_fraction;
   if (!finiteNumber(remaining) || remaining < 0 || remaining > 1) return;
   const window = typeof bucket.window === "string" ? bucket.window : "unknown window";
@@ -415,7 +417,7 @@ function formatGrokQuota(stdout: string): QuotaReport {
   } catch {
     throw new Error("Grok Build returned malformed usage JSON.");
   }
-  if (!isRecord(value)) throw new Error("Grok Build returned an unexpected usage response.");
+  if (!isPlainObject(value)) throw new Error("Grok Build returned an unexpected usage response.");
   const { status, plan, period, usedPercent, resetsAt } = value;
   if (status !== "ok" || !finiteNumber(usedPercent)) {
     throw new Error("Grok Build could not read the current usage limits.");
@@ -442,11 +444,11 @@ export function formatCodexQuota(
 }
 
 function parseCodexBucket(response: unknown): RateLimitBucket {
-  if (!isRecord(response)) throw new Error("Codex returned an unexpected usage response.");
+  if (!isPlainObject(response)) throw new Error("Codex returned an unexpected usage response.");
   const named = response.rateLimitsByLimitId;
-  const authoritative = isRecord(named) && Object.hasOwn(named, "codex");
+  const authoritative = isPlainObject(named) && Object.hasOwn(named, "codex");
   const value = authoritative ? named.codex : response.rateLimits;
-  if (isRecord(value) && value.limitId != null && value.limitId !== "codex") {
+  if (isPlainObject(value) && value.limitId != null && value.limitId !== "codex") {
     throw new Error("Codex returned a different limit bucket; expected the codex bucket.");
   }
   const bucket = parseBucket(value);
@@ -461,7 +463,7 @@ function parseCodexBucket(response: unknown): RateLimitBucket {
 }
 
 function parseBucket(value: unknown): RateLimitBucket | undefined {
-  if (!isRecord(value)) return;
+  if (!isPlainObject(value)) return;
   const windows = [
     parseWindow(value.primary, "Primary"),
     parseWindow(value.secondary, "Secondary"),
@@ -471,7 +473,7 @@ function parseBucket(value: unknown): RateLimitBucket | undefined {
 }
 
 function parseWindow(value: unknown, slot: RateLimitWindow["slot"]): RateLimitWindow | undefined {
-  if (!isRecord(value) || !finiteNumber(value.usedPercent)) return;
+  if (!isPlainObject(value) || !finiteNumber(value.usedPercent)) return;
   if (value.usedPercent < 0 || value.usedPercent > 100) return;
   const duration = value.windowDurationMins;
   if (duration != null && (!finiteNumber(duration) || duration <= 0)) return;
@@ -505,8 +507,4 @@ function formatLocalTime(timestampSeconds: number): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
     new Date(timestampSeconds * 1000),
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

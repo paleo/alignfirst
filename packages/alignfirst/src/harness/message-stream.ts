@@ -1,3 +1,5 @@
+import { asString, isRecord } from "../json-value.js";
+
 export function parseEventLine(line: string): unknown {
   try {
     return JSON.parse(line);
@@ -39,7 +41,7 @@ function renderToolResult(content: unknown): string {
   return compactJson(content);
 }
 
-function compactJson(value: unknown): string {
+export function compactJson(value: unknown): string {
   try {
     return truncate(JSON.stringify(value) ?? "", 500);
   } catch {
@@ -47,14 +49,6 @@ function compactJson(value: unknown): string {
   }
 }
 
-function truncate(text: string, max: number): string {
+export function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-export function asString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
 }

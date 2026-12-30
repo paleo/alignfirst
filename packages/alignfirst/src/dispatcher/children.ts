@@ -13,7 +13,6 @@ import {
   runSupervisedAssistant,
 } from "../code/code-cli.js";
 import { readMachineId } from "../code/machine-id.js";
-import { asString, isRecord } from "../code/message-stream.js";
 import {
   currentSessionPath,
   type ReconciledSession,
@@ -21,6 +20,7 @@ import {
 } from "../code/session-file.js";
 import type { CommandContext } from "../context.js";
 import { installedCliInvocation } from "../installed-cli.js";
+import { asString, isRecord } from "../json-value.js";
 import { withStoreDatabase } from "../store/database.js";
 import type { SqliteDatabase } from "../store/sqlite.js";
 import { readRun, readSession, type SessionRow } from "./dispatcher-store.js";

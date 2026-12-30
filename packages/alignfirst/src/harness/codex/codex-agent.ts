@@ -1,10 +1,12 @@
-import { readCodexContext } from "./codex-rollout.js";
+import { asCount, asString, isRecord } from "../../json-value.js";
 import {
-  captureNativeSession,
   type AgentAdapter,
   type AgentProtocolState,
+  captureNativeSession,
   type RunConfig,
-} from "./run-agent.js";
+} from "../agent-adapter.js";
+import { parseEventLine } from "../message-stream.js";
+import { readCodexContext } from "./codex-rollout.js";
 
 // Codex has no switch that removes every tool. These remove its shell, and the run keeps no
 // session file; its other tools, MCP servers and hooks remain. Without a shell or writes, the
@@ -20,9 +22,16 @@ const RESTRICTED_TOOLS = [
   "--skip-git-repo-check",
 ];
 
+export interface CodexState extends AgentProtocolState {
+  // The cumulative thread total from `turn.completed`, used to pin the rollout file to this run. It
+  // is not an occupancy.
+  streamTotalTokens?: number;
+  // The environment of the child, which locates its native home.
+  nativeEnv: NodeJS.ProcessEnv;
+}
+
 export function createCodexAdapter(): AgentAdapter {
   return {
-    executable: "codex",
     buildArgs: buildCodexArgs,
     createState: createCodexState,
     interpretLine: interpretCodexLine,
@@ -52,7 +61,7 @@ export function buildCodexArgs(config: RunConfig): string[] {
   return args;
 }
 
-export function createCodexState(config?: RunConfig): AgentProtocolState {
+export function createCodexState(config?: RunConfig): CodexState {
   return {
     expectedSessionId: config?.resume,
     earlierResults: [],
@@ -63,8 +72,8 @@ export function createCodexState(config?: RunConfig): AgentProtocolState {
   };
 }
 
-export function interpretCodexLine(line: string, state: AgentProtocolState): string | undefined {
-  const event = parseCodexLine(line);
+export function interpretCodexLine(line: string, state: CodexState): string | undefined {
+  const event = parseEventLine(line);
   if (!isRecord(event)) return;
   switch (event.type) {
     case "thread.started":
@@ -86,7 +95,7 @@ export function interpretCodexLine(line: string, state: AgentProtocolState): str
   }
 }
 
-export function assessCodexState(state: AgentProtocolState) {
+export function assessCodexState(state: CodexState) {
   const succeeded =
     state.sessionId !== undefined &&
     state.identityFailure === undefined &&
@@ -115,22 +124,14 @@ export function assessCodexState(state: AgentProtocolState) {
 // The `turn.completed` usage is the thread's cumulative total, not its context occupancy. It serves
 // only to pin the rollout file to this run; `codex-rollout.ts` reads the occupancy itself. Codex
 // counts cached input inside `input_tokens`, so adding `cached_input_tokens` would double it.
-function captureStreamTotal(event: Record<string, unknown>, state: AgentProtocolState): void {
+function captureStreamTotal(event: Record<string, unknown>, state: CodexState): void {
   const usage = event.usage;
   if (!isRecord(usage)) return;
   const total = asCount(usage.input_tokens) + asCount(usage.output_tokens);
   if (total > 0) state.streamTotalTokens = total;
 }
 
-function parseCodexLine(line: string): unknown {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return { type: "unparsed", raw: line };
-  }
-}
-
-function captureThread(event: Record<string, unknown>, state: AgentProtocolState): string {
+function captureThread(event: Record<string, unknown>, state: CodexState): string {
   const id = asString(event.thread_id);
   captureNativeSession(state, id, "Codex");
   return `[init] session ${id ?? "?"}`;
@@ -138,7 +139,7 @@ function captureThread(event: Record<string, unknown>, state: AgentProtocolState
 
 function captureCompletedItem(
   event: Record<string, unknown>,
-  state: AgentProtocolState,
+  state: CodexState,
 ): string | undefined {
   const item = event.item;
   if (!isRecord(item)) return;
@@ -157,10 +158,7 @@ function captureCompletedItem(
   return `[error] ${message}`;
 }
 
-function captureFailure(
-  event: Record<string, unknown>,
-  state: AgentProtocolState,
-): string | undefined {
+function captureFailure(event: Record<string, unknown>, state: CodexState): string | undefined {
   const message = extractMessage(event);
   state.protocolFailed = true;
   if (message === undefined) return;
@@ -168,7 +166,7 @@ function captureFailure(
   return `[error] ${message}`;
 }
 
-function recordFailure(message: string, state: AgentProtocolState): void {
+function recordFailure(message: string, state: CodexState): void {
   state.protocolFailed = true;
   state.failure = message;
   if (isCodexAuthenticationMessage(message)) state.authEvidence = true;
@@ -192,19 +190,7 @@ function isCodexAuthenticationMessage(message: string): boolean {
   );
 }
 
-function missingCodexOutcome(state: AgentProtocolState): string {
+function missingCodexOutcome(state: CodexState): string {
   if (!state.protocolComplete) return "Codex stream ended before turn.completed.";
   return "Codex turn completed without a final agent message.";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function asString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-function asCount(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }

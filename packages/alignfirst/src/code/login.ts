@@ -1,9 +1,9 @@
 import type { CodeConfig } from "./code-config.js";
+import type { AuthenticationFailure } from "../harness/agent-adapter.js";
 import { storageVariable } from "../harness/harness.js";
 import { codingAgent } from "../harness/registry.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { describeProfile } from "./native-context.js";
-import type { AuthenticationFailure } from "./run-agent.js";
 
 // A word the shell refuses to expand: the command fails until the value replaces it.
 const OMITTED_VALUE = `"\${OMITTED:?replace it with the settings value}"`;

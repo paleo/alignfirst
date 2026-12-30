@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import { asCount, isRecord } from "../../json-value.js";
+
 // Codex writes one rollout per thread under `$CODEX_HOME/sessions/<year>/<month>/<day>/`. The plain
 // file is `rollout-<timestamp>-<threadId>.jsonl`; a compacted thread appends `_<uuid>`.
 const SESSIONS_DIR = "sessions";
@@ -128,12 +130,4 @@ function parseUsageRecord(line: string): UsageRecord | undefined {
 function sumUsage(usage: unknown): number | undefined {
   if (!isRecord(usage)) return;
   return asCount(usage.input_tokens) + asCount(usage.output_tokens);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function asCount(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }

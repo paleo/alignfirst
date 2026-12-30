@@ -1,4 +1,6 @@
-// Apart from `harness.ts`, so that `code/run-agent.ts` imports them without an import cycle.
+// The environment variables that name the harness of an assistant, and those that give a session its
+// role and its caller identity.
+
 export const ASSISTANT_HARNESS_VARIABLE = "ALIGNFIRST_ASSISTANT_HARNESS";
 // compat(aligndev): remove in v1
 export const LEGACY_ASSISTANT_HARNESS_VARIABLE = "ALIGNDEV_ASSISTANT_HARNESS";

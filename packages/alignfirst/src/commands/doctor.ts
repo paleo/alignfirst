@@ -9,6 +9,7 @@ import type { CommandContext } from "../context.js";
 import { resolveDefaultBranch } from "../default-branch.js";
 import { errorMessage } from "../errors.js";
 import { countPendingFeedback } from "../feedback/feedback-store.js";
+import { isRecord } from "../json-value.js";
 import {
   describeLegacyRuntime,
   detectLegacyRuntime,
@@ -149,10 +150,6 @@ function readDocmapVersion(): string {
   if (!isRecord(pkg) || typeof pkg.version !== "string")
     throw new Error("@alignfirst/docmap package.json has no version");
   return pkg.version;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 async function inspectFeedback(ctx: CommandContext): Promise<DoctorLine[]> {

@@ -3,17 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { RunConfig } from "../../../src/harness/agent-adapter.js";
 import {
   assessCodexState,
   buildCodexArgs,
   createCodexAdapter,
   createCodexState as createNativeCodexState,
   interpretCodexLine,
-} from "../../src/code/codex-agent.js";
-import type { RunConfig } from "../../src/code/run-agent.js";
+} from "../../../src/harness/codex/codex-agent.js";
 
 const BASE: RunConfig = {
   role: "agent",
+  executable: "codex",
   prompt: "do the thing",
   sessionFilePath: "/tmp/x.md",
   authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },

@@ -22,6 +22,8 @@ import { openTicket, renderTicketCatchup } from "../commands/ticket.js";
 import type { CommandContext, Output } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { listOf } from "../format.js";
+import { HARNESS_ADAPTERS } from "../harness/adapters.js";
+import type { RunConfig } from "../harness/agent-adapter.js";
 import { storageVariable } from "../harness/harness.js";
 import {
   CODING_AGENT_IDS,
@@ -41,7 +43,6 @@ import { type ItemName, layoutOf } from "../project-layout.js";
 import { assistantSettingsOf } from "../settings.js";
 import { createMemory, type Memory } from "../store/memory.js";
 import { type AssistantLaunch, type CodeConfig, resolveCodeConfig } from "./code-config.js";
-import { createAgentAdapter } from "./coding-agent.js";
 import { readLinkedGitCommonDir } from "./linked-worktree.js";
 import { readMachineId } from "./machine-id.js";
 import { resolveEfforts } from "./efforts.js";
@@ -63,7 +64,7 @@ import { runOneShotAgent } from "./one-shot.js";
 import { buildPrompt, PROTOCOLS } from "./prompt.js";
 import { type QuotaReader, readQuota } from "./quota.js";
 import { showQuota } from "./quota-cli.js";
-import { runAgent, type RunConfig } from "./run-agent.js";
+import { runAgent } from "./run-agent.js";
 import { type RunRole, roleGroup } from "./run-role.js";
 import {
   applyCompletion,
@@ -1272,7 +1273,7 @@ async function runRecordedSession(run: RecordedRun): Promise<number> {
     env: ctx.env,
   });
   createMissingCompanion(run.report);
-  const result = await runAgent(runConfig, createAgentAdapter(agent), ctx.stdout);
+  const result = await runAgent(runConfig, HARNESS_ADAPTERS[agent].agent, ctx.stdout);
   const completedPath = completedSessionPath(sessionFilePath);
 
   if (args.resume === undefined && result.sessionId) {
@@ -1648,6 +1649,7 @@ export function buildRunConfig(input: RunInput): RunConfig {
   const { role, args, code, report } = input;
   return {
     role,
+    executable: codingAgent(code.harness).executable,
     prompt: buildPrompt({
       role,
       protocol: args.protocol,

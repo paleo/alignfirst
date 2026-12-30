@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { buildAgentEnv } from "../../../src/code/run-agent.js";
 import {
   assessCodexState,
   createCodexState,
   interpretCodexLine,
-} from "../../src/code/codex-agent.js";
-import { readCodexContext } from "../../src/code/codex-rollout.js";
-import { buildAgentEnv } from "../../src/code/run-agent.js";
+} from "../../../src/harness/codex/codex-agent.js";
+import { readCodexContext } from "../../../src/harness/codex/codex-rollout.js";
 
 const THREAD = "isolated-home-thread";
 const TOTAL = 1000;
@@ -61,6 +61,7 @@ describe("Codex rollout child HOME isolation", () => {
     });
     const state = createCodexState({
       role: "agent",
+      executable: "codex",
       prompt: "fixture",
       sessionFilePath: join(root, "unused.md"),
       authenticationFailure: { instructions: "login instructions", errorLabel: "Agent error:" },

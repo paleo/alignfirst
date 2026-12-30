@@ -1,9 +1,11 @@
 import { reportDirectory } from "../commands/config.js";
 import type { CommandContext, Output } from "../context.js";
+import { HARNESS_ADAPTERS } from "../harness/adapters.js";
+import type { RunConfig } from "../harness/agent-adapter.js";
+import { codingAgent } from "../harness/registry.js";
 import { createMemory, type Memory } from "../store/memory.js";
 import { assistantSettingsOf, type ProfileChoice } from "../settings.js";
 import { type CodeConfig, resolveCodeConfig } from "./code-config.js";
-import { createAgentAdapter } from "./coding-agent.js";
 import { renderAuthenticationFailure } from "./login.js";
 import {
   createExecutableModelResolver,
@@ -13,7 +15,7 @@ import {
   resolveModels,
 } from "./models.js";
 import { modelDiscoveryContext, nativeContext } from "./native-context.js";
-import { type RunConfig, type RunResult, runAgent } from "./run-agent.js";
+import { type RunResult, runAgent } from "./run-agent.js";
 
 const DISCARDED_OUTPUT: Output = { write: () => {} };
 
@@ -58,6 +60,7 @@ export async function runOneShotAgent(
   try {
     const config: RunConfig = {
       role: "agent",
+      executable: codingAgent(code.harness).executable,
       prompt: request.prompt,
       nativeContext: nativeContext(code),
       authenticationFailure: renderAuthenticationFailure(code, request.cwd),
@@ -72,7 +75,7 @@ export async function runOneShotAgent(
       additionalDirectories: [],
       env: code.childEnv,
     };
-    return await runAgent(config, createAgentAdapter(code.harness), DISCARDED_OUTPUT);
+    return await runAgent(config, HARNESS_ADAPTERS[code.harness].agent, DISCARDED_OUTPUT);
   } finally {
     memory.close();
   }
