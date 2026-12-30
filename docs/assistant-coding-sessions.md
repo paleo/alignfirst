@@ -1,16 +1,16 @@
 ---
 title: Coding Sessions
-summary: How `alignfirst code` launches a coding agent, builds its environment, records its session file and stops it, and what each adapter relies on.
+summary: How `alignfirst code` launches a coding agent, builds its environment, records its session file and stops it.
 read_when:
   - changing how `alignfirst code` launches, tracks or stops a coding agent
-  - adding a coding agent, or changing an adapter or the model resolution
+  - changing the model resolution
 ---
 
 # Coding Sessions
 
 `alignfirst code` runs a coding agent for an assistant. `assistant new`, `resume` and `status` run the same engine with the role `assistant`: see [Assistant Runs](assistant-runs.md).
 
-Two guides address its users. `alignfirst assistant guide code` (`templates/assistant/code.md`) tells an assistant how to launch and read a run on each harness. The setup topic `settings` gives the profiles, the models, the efforts, the quota, the agent environment and the resume rules.
+Two guides address its users. `alignfirst assistant guide code` (`templates/assistant/code.md`, with the `code-launch` partial of each harness) tells an assistant how to launch and read a run. The setup topic `settings` gives the profiles, the models, the efforts, the quota, the agent environment and the resume rules.
 
 ## Source Map
 
@@ -19,7 +19,7 @@ Paths are relative to `packages/alignfirst/src`.
 | Path | Responsibility |
 | --- | --- |
 | `code/code-cli.ts` | The entry: the dispatch of a command. |
-| `code/code-context.ts` | The types and helpers that several modules share. |
+| `code/code-context.ts` | The context of a `code` command, and the dependencies that tests replace. |
 | `code/code-args.ts` | The arguments. |
 | `code/launch.ts` | The launch sequence. |
 | `code/launch-guards.ts` | The launch guards. |
@@ -27,10 +27,7 @@ Paths are relative to `packages/alignfirst/src`.
 | `code/code-status.ts` | `status`. |
 | `code/code-help.ts` | The help. |
 | `code/run-agent.ts` | The runner: the spawn, the child environment (`buildAgentEnv`), the streams and the termination. |
-| `harness/harness.ts`, `harness/registry.ts` | The description port; the descriptions, by id. |
-| `harness/adapter.ts`, `harness/adapters.ts` | The adapter port; the adapters, by id. |
-| `harness/agent-adapter.ts`, `harness/model-catalog.ts`, `harness/quota-reader.ts` | The parts of the adapter port, with their shared helpers. |
-| `harness/<id>/` | One harness: its description `<id>.ts`, then its adapter. |
+| `harness/` | The descriptions and the adapters of the coding agents: see [Harnesses](harnesses.md). |
 | `code/code-settings.ts`, `code/code-config.ts` | The `code` section and its load-time checks; the selection of the profile and the layers of the child environment. |
 | `code/session-file.ts` | The session file. |
 | `code/models.ts`, `code/model-resolution.ts`, `code/model-lists.ts` | The model names of a profile, the resolution of a pattern, and the remembered lists. |
@@ -55,7 +52,7 @@ flowchart LR
   G --> H[Companion created, agent spawned]
 ```
 
-The work-files gate is the check of `alignfirst plans check`. The guards check the session records. A resume reads them before the profile selection, since it keeps the recorded profile. The guards refuse a resume of a running session or on another agent. They also refuse a protocol run beside another one in the same worktree or on the same ticket. The model resolution comes after the session file, so a catalog failure is recorded in it.
+The work-files gate is `checkEffectivePlans`, the check of `alignfirst plans check`. The guards check the session records. A resume reads them before the profile selection, since it keeps the recorded profile. The guards refuse a resume of a running session or on another agent. They also refuse a protocol run beside another one in the same worktree or on the same ticket. The model resolution comes after the session file, so a catalog failure is recorded in it.
 
 The CLI creates a missing companion before the spawn ([Companion Directories](companion-directories.md)). In normal permission mode, `sandboxDirectories` adds it to the agent's sandbox as an extra folder, under the `launch.sandbox` rules of the harness. Pi and a `skipPermissions` launch get no extra folder. The setup topic `coding-agent-assistant` gives the limits of each sandbox.
 
@@ -66,7 +63,7 @@ The CLI creates a missing companion before the spawn ([Companion Directories](co
 Some variables of the caller pass through on purpose:
 
 - `TRACEPARENT` and `TRACESTATE` nest the child's trace under the assistant's tool call that launched it.
-- Host-app identity variables, such as `PASEO_AGENT_ID`, stay because the child acts in the host app as the assistant's hands. Its `paseo run` runs in the assistant's workspace, and its `paseo send` is signed as the assistant. Its `schedule --target self` reaches the assistant, which outlives it.
+- Host-app identity variables, such as Paseo's `PASEO_AGENT_ID`, `PASEO_WORKSPACE_ID` and `PASEO_AGENT_CWD`, stay because the child gets no identity in the host app: it acts there as the assistant's hands. Its `paseo run` runs in the assistant's workspace, and its `paseo send` is signed as the assistant. Its `schedule --target self` reaches the assistant, which outlives it.
 - `OPENCLAW_SHELL` stays, because OpenClaw's own CLI relies on it. An agent launched from OpenClaw inherits it, so the resolution of the assistant's harness detects a coding agent first.
 
 ## The Session File
@@ -83,11 +80,11 @@ stateDiagram-v2
   Ended --> [*]: renamed <stamp>.md
 ```
 
-An ended record has the status `succeeded` or `failed`, and an exit reason that `CompletionUpdate` (`code/session-file.ts`) lists. A status query or a launch seals a stale record as `terminated`. It requires the machine ID of this AlignFirst home and a process conclusively gone (`process-probe.ts`). A record of another machine, a legacy record or an uncertain probe stays `running`, and keeps blocking the launches it collides with.
+An ended record has the status `succeeded` or `failed`, and an exit reason that `CompletionUpdate` (`code/session-file.ts`) lists. A status query or a launch seals a stale record as `terminated`. It requires the machine ID of this AlignFirst home and a process conclusively gone (`isProcessGone`, `process-probe.ts`). A record of another machine, a legacy record or an uncertain probe stays `running`, and keeps blocking the launches it collides with.
 
 `alignfirst sync` leaves `*.running.md` out of its snapshots, so a log reaches the work-files repository only once its run has ended.
 
-The Result block lists every completed response of the run, oldest first. [Coding Agents](#coding-agents) gives what counts as a response.
+The Result block lists every completed response of the run, oldest first. [Coding Agents](harnesses.md#coding-agents) gives what counts as a response.
 
 The error of a failed run goes to this block alone, since raw provider output may hold a credential. The diagnostic of the command points to the file. A reader of the block, such as `assistant status --result`, gets the raw error.
 
@@ -103,7 +100,7 @@ The separate process group has three consequences:
 
 - Ctrl+Z suspends only the CLI. The agent keeps working until its output pipe fills.
 - A `SIGKILL` of the CLI leaves the agent running until a write to its closed output pipe fails. The assistant's harness owns the supervision of the process tree, and nothing promises crash-proof cleanup of the descendants.
-- A process that the agent left in its group survives a Ctrl+C that arrives after the agent's exit.
+- The CLI never signals the group of an agent that has exited, since its ID can be reused. A process that the agent left there survives a Ctrl+C that arrives after the agent's exit.
 
 ## Authentication
 
@@ -131,44 +128,6 @@ Two cases of Claude Code remain open:
 
 - **Extra usage.** The adapter ignores the field `isUsingOverage` of the event. If the status stays `rejected` while requests pass on that usage, any failure seals as `usage_limit`. The supervisor then waits it out as a [false limit](dispatcher-waits.md#false-limit).
 - **Two wordings.** "You're out of extra usage" and "Usage limit reached" escape the pattern. The Anthropic API sends the first (Pi issues [#2943](https://github.com/earendil-works/pi/issues/2943) and [#6888](https://github.com/earendil-works/pi/issues/6888)). The second was read in the binary.
-
-## Coding Agents
-
-Each coding agent has two parts under `harness/<id>/`:
-
-- **Its description** holds its facts, rules and texts. It spawns no process and reads no file, so any module reads it, through `registry.ts`.
-- **Its adapter** runs the native commands and reads their output. Only the modules that drive a coding agent load it, through `adapters.ts`.
-
-A harness imports the ports, and the leaf utilities that the root `biome.json` lists, which load nothing of `harness/`. The lint fails on any other import, on an import cycle, and on a branch on a harness id. OpenClaw runs assistants only: `harness/openclaw/` has no adapter, and any module may import it.
-
-The native CLIs differ where a run depends on them:
-
-| Harness | Background work after the turn | Responses in the Result block | Resume |
-| --- | --- | --- | --- |
-| `claude` | `claude -p` waits for its background subagents and commands, then wakes the agent. | One per turn | — |
-| `codex` | `codex exec` exits when its turn ends, which stops its subagents and background commands. The prompt of a new session tells the agent to wait for them first. | One | — |
-| `pi` | The harness loop keeps Pi running while its jobs run: see [Pi Extensions](pi-extensions.md#harness-protocol). | One per assistant message that ends with `stop` | From the recorded directory only |
-| `agy` | Antigravity waits for a non-daemon background command or a subagent, and wakes the agent. | One for the run | From any directory |
-| `grok` | Grok Build waits for its background commands and subagents, and wakes the agent. | One that joins every turn, from the final `result`: the message events may repeat a text | — |
-
-Grok Build and Antigravity take the prompt as text, even when it starts with a slash command. Pi fails a run whose prompt it handled as a command.
-
-A resume checks the native session ID that the agent reports. The runner stops a child whose ID is missing or differs as soon as it reads it. Most adapters receive the prompt at spawn, so the prompt may have started by then. Pi reports its ID in answer to `get_state`, and the runner sends the prompt only after that check.
-
-On an unknown `--conversation`, Antigravity starts a new conversation instead of failing. Its different ID arrives at `init`, before the model is called, so the same guard stops it early. An unknown Grok Build ID fails without starting a new conversation.
-
-Grok Build 2.0.21 was checked live through `alignfirst code` on 2026-12-15: a new run, a resume, an authentication failure and a background wake. Pi's support is in [Pi Extensions](pi-extensions.md#supported-and-tested-baseline).
-
-## Adding a Harness
-
-Paths are relative to `packages/alignfirst`, except `scripts/`.
-
-1. In `src/harness/<id>/`, write the description, then the adapter.
-2. Add the description to `CODING_AGENTS` (`src/harness/registry.ts`), and the adapter to `HARNESS_ADAPTERS` (`src/harness/adapters.ts`).
-3. In `templates/harness/<id>/`, write a partial for each required [slot](assistant-templates.md#blocks). Add the harness to the variants of `test/assistant/guide-renders-suite.ts`.
-4. Complete the lists written by hand: the setup topics (`templates/setup/topics/`, `src/setup/topics.ts`), the READMEs, these documents, the variables of `scripts/*-live-acceptance.mjs`, and `deployment-profiles.mjs` of the `alignfirst-openclaw-setup` skill.
-
-TypeScript refuses an incomplete description, or one without its adapter. It also refuses an adapter without the model catalog or the quota reader that its description announces. Only the render fails on a missing partial.
 
 ## Models
 

@@ -235,7 +235,7 @@ function renderSlot(
     return [renderLines(text.trimEnd(), open, partial)];
   });
   if (partials.length === 0 && !optional) {
-    const missing = active.harness === undefined ? "" : ` for the harness "${active.harness}"`;
+    const missing = active.harness === undefined ? "" : ` ${partialPath(active.harness, name)}`;
     throw blockError(templateName, line, `slot "${name}" has no partial${missing}`);
   }
   return partials.flatMap((lines, index) => (index === 0 ? lines : ["", ...lines]));

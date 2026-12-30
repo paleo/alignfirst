@@ -27,7 +27,7 @@ The role changes these parts of a run:
 
 A resume restores the ID of the session, assistant or agent, from its latest record. The session thus keeps its address and the watches its ID owns. The supervisor alone gives the dispatcher role, in-process (`SupervisedLaunch`). No argument and no variable of the caller gives it, and `assistant resume` refuses the session of a dispatcher.
 
-A `codex` profile fails for an assistant: `codex exec` exits when its turn ends, which kills the background runs an assistant depends on. The other harnesses keep the session alive while its background work runs: see [Coding Agents](assistant-coding-sessions.md#coding-agents).
+A `codex` profile fails for an assistant: `codex exec` exits when its turn ends, which kills the background runs an assistant depends on. The other harnesses keep the session alive while its background work runs: see [Coding Agents](harnesses.md#coding-agents).
 
 The run context tells a new assistant that it runs non-interactively, that its final message is its report to whoever started it, and to follow `alignfirst assistant guide`. It tells a dispatcher that it works in turns. A resumed assistant has no run context, with one exception: a session that a dispatcher ran, resumed outside its supervisor. It does not read its guide again, so its prompt says that nobody sends it the comments of its ticket.
 

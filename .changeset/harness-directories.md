@@ -2,4 +2,4 @@
 "alignfirst": patch
 ---
 
-Refactored the support of each coding agent.
+A watch judge now says why it failed when a Pi extension opens a dialog at startup.

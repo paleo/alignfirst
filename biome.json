@@ -106,7 +106,7 @@
                       "!../../json-value.js",
                       "!../../shell-quote.js"
                     ],
-                    "message": "A harness imports the ports and the leaf utilities."
+                    "message": "A harness directory imports its own files, the root modules of harness/ except the registries, and the leaf utilities that this rule lists."
                   }
                 ]
               }

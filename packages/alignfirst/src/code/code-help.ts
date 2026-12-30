@@ -1,6 +1,6 @@
 import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { ASSISTANT_HARNESS_VARIABLE } from "../assistant/harness-variables.js";
-import { listOf } from "../format.js";
+import { listOf, wrapHelp } from "../format.js";
 import { storageVariable } from "../harness/harness.js";
 import {
   CODING_AGENT_IDS,
@@ -17,6 +17,7 @@ import { describeNativeStorage } from "./native-context.js";
 import { PROTOCOLS } from "./prompt.js";
 
 const HELP_TITLE = "alignfirst code — run a coding agent through AlignFirst protocols.";
+const OPTION_INDENT = " ".repeat(24);
 
 export function renderSubcommandHelp(subcommand: "status" | "models", form: string): string {
   if (subcommand === "status") {
@@ -131,9 +132,7 @@ Config (${alignfirstHomeLabel(alignfirstHome)}/settings.json):
                         removes it for native-default mode. A string resolves and sets it,
                         even when naming the default path. ~/ uses the configured home;
                         relative paths use the settings directory. String/null conflicts with
-                        the matching native variable in env/unset:
-                        ${describeStorageVariables()}.
-                        ${describeFixedStorages()}
+${wrapHelp(`the matching native variable in env/unset: ${describeStorageVariables()}. ${describeFixedStorages()}`, OPTION_INDENT)}
   profile.quota         source: ${listOf([...QUOTA_SOURCE_IDS, "none"], "or")}. Enabled sources use the same
                         omitted/null/string rules, starting from the original caller env without
                         coding-profile overrides. Omitted native quota uses the coding environment;

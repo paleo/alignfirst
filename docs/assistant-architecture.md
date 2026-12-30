@@ -12,7 +12,8 @@ The AlignFirst Assistant is the part of the `alignfirst` CLI that an assistant u
 
 Its users are agents, so `--help` and the guides are the user reference: the playbook under `packages/alignfirst/templates/assistant/`, and the setup topics `settings`, `coding-agent-assistant` and `assistant-project`. The [README](../packages/alignfirst/README.md#alignfirst-assistant) covers installation. This document and the following ones hold what they leave out:
 
-- [Coding Sessions](assistant-coding-sessions.md) — the engine of `alignfirst code`: the launch, the child environment, the session file, the adapters, the models.
+- [Coding Sessions](assistant-coding-sessions.md) — the engine of `alignfirst code`: the launch, the child environment, the session file, the models.
+- [Harnesses](harnesses.md) — the code of each harness.
 - [Assistant Runs](assistant-runs.md) — non-interactive assistants on that engine, the role of a session, the caller identity and the live registry.
 - [Dispatcher Supervisor](dispatcher-supervisor.md) — `alignfirst dispatcher run`: the turns, the events, the sessions and the log.
 - [Dispatcher Waits](dispatcher-waits.md) — the retries of a failed turn, and the wait for a usage limit.
@@ -55,7 +56,7 @@ Paths are relative to `packages/alignfirst`.
 | --- | --- |
 | `src/assistant/assistant-cli.ts` | The `assistant` group: `guide`, `context`, and the routing of `new`, `resume` and `status` to the `code` engine. |
 | `src/assistant/guide/` | `alignfirst assistant guide`: the topics of each context (`topics.ts`), the renderer (`render-template.ts`) and the global section of the entry guide. |
-| `src/harness/` | What depends on a harness: the registries and one directory per harness. See [Coding Agents](assistant-coding-sessions.md#coding-agents). |
+| `src/harness/` | What depends on a harness: the registries and one directory per harness. See [Harnesses](harnesses.md). |
 | `src/assistant/harness.ts` | The assistant's harness, resolved at each invocation from the registry, and the guide platform of its description. |
 | `src/assistant/harness-variables.ts` | The names of the harness and role variables. |
 | `src/commands/assistant-context.ts` | `alignfirst assistant context`, with its sections rendered from `alignfirst.json`. |
@@ -91,7 +92,7 @@ The assistant commands call the rest of the package in-process: the configuratio
 | `dispatched` or `undispatched` | `ALIGNFIRST_DISPATCHED=1`, on a non-interactive run without the dispatcher role. |
 | Caller outside any harness | No harness requested or detected, and no `ALIGNFIRST_ASSISTANT_ID`. It has no block: it serves the `playbook` and `dispatcher` topics. |
 | `awareness` | The setting `awareness` of the machine settings, or a non-interactive assistant other than a dispatcher. |
-| `handover` | An interactive session under `codingAgent`, unless the description says that the end of a background command does not wake it. It also serves the `ticket-handover` topic. |
+| `handover` | An interactive session under `codingAgent`, whose harness is unrecognized or wakes it at the end of a background command (`session.backgroundWake`). It also serves the `ticket-handover` topic. |
 | `autoHandover` | The value `"auto"` of the setting `ticketHandover`. |
 
 `resolveAssistantHarness` reads the caller environment at each invocation; the setup topic `settings` gives its order ("The assistant's harness"). [The Role of a Session](assistant-runs.md#the-role-of-a-session) gives what each caller gets.

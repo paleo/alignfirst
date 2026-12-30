@@ -9,16 +9,15 @@ import { text } from "node:stream/consumers";
 import { test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import type { CliMockHandler, ScenarioContext } from "@alignfirst/openclaw-test";
-import { createClaudeAdapter } from "../../packages/alignfirst/dist/code/claude-agent.js";
-import { createCodexAdapter } from "../../packages/alignfirst/dist/code/codex-agent.js";
-import { createPiAdapter } from "../../packages/alignfirst/dist/code/pi-agent.js";
+import { createClaudeAdapter } from "../../packages/alignfirst/dist/harness/claude/claude-agent.js";
+import { createCodexAdapter } from "../../packages/alignfirst/dist/harness/codex/codex-agent.js";
+import { createPiAdapter } from "../../packages/alignfirst/dist/harness/pi/pi-agent.js";
 import { buildPrompt } from "../../packages/alignfirst/dist/code/prompt.js";
-import {
-  type AgentAdapter,
-  type RunConfig,
-  type RunResult,
-  runAgent,
-} from "../../packages/alignfirst/dist/code/run-agent.js";
+import { type RunResult, runAgent } from "../../packages/alignfirst/dist/code/run-agent.js";
+import type {
+  AgentAdapter,
+  RunConfig,
+} from "../../packages/alignfirst/dist/harness/agent-adapter.js";
 import { type CodingAgent, PI_CONTRACT_MODEL } from "../scripts/coding-agent-settings.ts";
 
 import {
@@ -192,6 +191,7 @@ test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping
       ]) {
         const prompt = buildPrompt({
           role: "agent",
+          awareness: false,
           harness: agent,
           ...wrapping,
           form,
@@ -219,6 +219,7 @@ test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping
     }
     const prompt = buildPrompt({
       role: "agent",
+      awareness: false,
       harness: agent,
       form: "alignfirst",
       newSession: true,
@@ -241,6 +242,7 @@ test("A16 review matcher and mock accept each agent's actual CLI prompt wrapping
 test("review matcher rejects history, context, quotations, and other active instructions", () => {
   const nonReview = buildPrompt({
     role: "agent",
+    awareness: false,
     harness: "claude",
     form: "alignfirst",
     newSession: true,
@@ -257,6 +259,7 @@ test("review matcher rejects history, context, quotations, and other active inst
     nonReview,
     buildPrompt({
       role: "agent",
+      awareness: false,
       harness: "claude",
       form: "alignfirst",
       newSession: true,
@@ -271,6 +274,7 @@ test("review matcher rejects history, context, quotations, and other active inst
     "Run `alignfirst guide review-extra` and follow the protocol.",
     `${buildPrompt({
       role: "agent",
+      awareness: false,
       harness: "claude",
       form: "alignfirst",
       newSession: true,
@@ -454,7 +458,7 @@ test("Pi validates optional native model, thinking and session, and requires a p
 });
 
 // Parser-only permutations (invalid message blocks, usage fields, retries and post-settlement work)
-// remain in packages/alignfirst/test/code/pi-agent.test.ts.
+// remain in packages/alignfirst/test/harness/pi/pi-agent.test.ts.
 test("each queued Pi failure variant fails the real adapter contract", async (t) => {
   for (const [variant, authEvidence] of [
     ["wrongIdentity", false],
@@ -631,6 +635,7 @@ interface MockRunConfig extends RunConfig {
 function mockRunConfig(home: string, resume?: string): MockRunConfig {
   return {
     role: "agent",
+    executable: "unused",
     prompt: PROMPT,
     cwd: home,
     sessionFilePath: join(home, "run.md"),

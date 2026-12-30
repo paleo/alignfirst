@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
+import { wrapHelp } from "../format.js";
 import { parseCommandArgs } from "../parse-args.js";
 import { LEGACY_SESSIONS_DIR, SESSIONS_DIR } from "../plans/session-dirs.js";
 import {
@@ -12,7 +13,6 @@ import {
 } from "../project-layout.js";
 
 const HELP_OPTION = { help: { type: "boolean", short: "h", default: false } } as const;
-const HELP_WIDTH = 100;
 const OPTION_INDENT = " ".repeat(16);
 
 export async function runCompanion(ctx: CommandContext, args: string[]): Promise<number> {
@@ -201,19 +201,4 @@ Options:
 function printedHelp(ctx: CommandContext, help: boolean, usage: string): boolean {
   if (help) ctx.stdout.write(usage);
   return help;
-}
-
-/** Wraps `text` into lines of at most `HELP_WIDTH` characters, each starting with `indent`. */
-function wrapHelp(text: string, indent: string): string {
-  const lines: string[] = [];
-  let line = indent;
-  for (const word of text.split(" ")) {
-    if (line !== indent && line.length + 1 + word.length > HELP_WIDTH) {
-      lines.push(line);
-      line = indent;
-    }
-    line += line === indent ? word : ` ${word}`;
-  }
-  lines.push(line);
-  return lines.join("\n");
 }

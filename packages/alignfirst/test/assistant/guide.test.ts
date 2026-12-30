@@ -493,7 +493,7 @@ describe("renderBlocks", () => {
     });
 
     it("rejects a harness without the partial of a required slot", () => {
-      expect(() => render(text, "codex")).toThrow('"codex"');
+      expect(() => render(text, "codex")).toThrow("harness/codex/launch.md");
     });
 
     it("drops the line of an optional slot when the harness has no partial", () => {

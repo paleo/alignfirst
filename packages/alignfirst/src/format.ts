@@ -2,6 +2,7 @@ import { isAbsolute, relative, sep } from "node:path";
 
 const KIB = 1024;
 const MIB = KIB * KIB;
+const HELP_WIDTH = 100;
 
 export function formatSize(bytes: number): string {
   if (bytes < KIB) return `${bytes} B`;
@@ -41,4 +42,19 @@ export function displayPath(cwd: string, path: string): string {
 export function listOf(items: readonly string[], conjunction: "and" | "or"): string {
   if (items.length === 1) return items[0];
   return `${items.slice(0, -1).join(", ")} ${conjunction} ${items.at(-1)}`;
+}
+
+/** Wraps `text` into lines of at most `HELP_WIDTH` characters, each starting with `indent`. */
+export function wrapHelp(text: string, indent: string): string {
+  const lines: string[] = [];
+  let line = indent;
+  for (const word of text.split(" ")) {
+    if (line !== indent && line.length + 1 + word.length > HELP_WIDTH) {
+      lines.push(line);
+      line = indent;
+    }
+    line += line === indent ? word : ` ${word}`;
+  }
+  lines.push(line);
+  return lines.join("\n");
 }

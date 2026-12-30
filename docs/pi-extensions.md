@@ -44,7 +44,7 @@ A persistent Pi assistant delegates through `alignfirst code`, started as a `bac
 
 The CLI never checks the extension when it launches Pi: that would cost a `pi list` per run. `alignfirst doctor` checks it instead, through the inspection of the Pi adapter (`packages/alignfirst/src/harness/pi/pi-jobs-check.ts`). The inspection runs `pi list --no-approve` once per distinct environment of the enabled `pi` profiles. It warns unless the `package.json` of an installed user package names `@alignfirst/pi-jobs`. The warning gives the install command for the profile's Pi directory, from the shell that runs doctor. When a profile `env` sets that directory or `HOME`, it names the variable and omits its value.
 
-A Pi coding child runs under the Pi adapter, a harness, so its own subagents and jobs keep it alive. See [Coding Agents](assistant-coding-sessions.md#coding-agents).
+A Pi coding child runs under the Pi adapter, a harness, so its own subagents and jobs keep it alive. See [Coding Agents](harnesses.md#coding-agents).
 
 ## Supported and tested baseline
 
