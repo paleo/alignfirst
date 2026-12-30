@@ -1042,15 +1042,14 @@ export async function unregisterCompanion(
     const companion = resolveCompanion(registry, entry, layoutRootsOf(ctx));
     if (companion === null) throw new CliError(`${entry.key} has no companion in ${path}.`);
     assertNoCompanionRemoval(entry);
+    const selected = workspaceStorageOf(mainWorktree, { ...entry, dir: companion.dir });
     original = readFileSync(path, "utf8");
+    // The claim comes last: a failure after it, inside this hold, would leave it active.
     writeRegistry(registry, {
       ...registry.raw.projects,
       [entry.key]: { ...registry.raw.projects[entry.key], removalClaim: claim },
     });
-    return {
-      key: entry.key,
-      storage: workspaceStorageOf(mainWorktree, { ...entry, dir: companion.dir }),
-    };
+    return { key: entry.key, storage: selected };
   });
   try {
     const state = await withWorkspaceState(storage, (inspected) => inspected);

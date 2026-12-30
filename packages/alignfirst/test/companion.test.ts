@@ -17,7 +17,11 @@ import {
   withRegistryLock,
 } from "@alignfirst/workspace";
 import * as companionLocks from "../src/companion-registry-lock.js";
-import { assertCompanionLifecycleAdmission, resolveProjectLayout } from "../src/project-layout.js";
+import {
+  assertCompanionLifecycleAdmission,
+  resolveProjectLayout,
+  unregisterCompanion,
+} from "../src/project-layout.js";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -420,6 +424,27 @@ describe("companion unregister", () => {
         })
       ).code,
     ).toBe(0);
+  });
+
+  it("leaves no removal claim when the companion directory is unreadable", async () => {
+    const { home, project } = makeHome();
+    const companion = companionOf(home);
+    mkdirSync(companion, { recursive: true });
+    writeRegistry(home, {
+      projects: { "~/projects/app": { dir: "projects_app", defaultLocation: "companion" } },
+    });
+    const bytes = readFileSync(registryOf(home), "utf8");
+    chmodSync(companion, 0);
+    try {
+      const unregister = unregisterCompanion(project, layoutContextOf(home), {
+        removeDir: false,
+        force: false,
+      });
+      await expect(unregister).rejects.toThrow("EACCES");
+    } finally {
+      chmodSync(companion, 0o700);
+    }
+    expect(readFileSync(registryOf(home), "utf8")).toBe(bytes);
   });
 
   it("gates runtime-only prune after unregister inspects clean state", async () => {
