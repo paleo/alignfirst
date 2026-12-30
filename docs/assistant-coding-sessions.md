@@ -100,7 +100,7 @@ The separate process group has three consequences:
 
 - Ctrl+Z suspends only the CLI. The agent keeps working until its output pipe fills.
 - A `SIGKILL` of the CLI leaves the agent running until a write to its closed output pipe fails. The assistant's harness owns the supervision of the process tree, and nothing promises crash-proof cleanup of the descendants.
-- The CLI never signals the group of an agent that has exited, since its ID can be reused. A process that the agent left there survives a Ctrl+C that arrives after the agent's exit.
+- When the agent exits during a stop, the CLI kills its group at once. After any other exit, it never signals the group, whose ID can be reused: a process that the agent left there survives a later Ctrl+C.
 
 ## Authentication
 
