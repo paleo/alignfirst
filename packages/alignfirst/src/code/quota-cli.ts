@@ -1,14 +1,13 @@
 import type { Output } from "../context.js";
 import { errorMessage } from "../errors.js";
 import { nativeDirectory } from "../harness/harness.js";
-import { codingAgent } from "../harness/registry.js";
+import { codingAgent, isQuotaSource, type QuotaSource } from "../harness/registry.js";
 import type { AssistantSettings } from "../settings.js";
 import { entryName, GLOBAL_REALM, type Memory, type MemoryRow } from "../store/memory.js";
 import {
   type CodeConfig,
   coveredProfiles,
   type LaunchCaller,
-  type QuotaSource,
   resolveQuotaConfig,
 } from "./code-config.js";
 import type { QuotaLimit, QuotaReader } from "./quota.js";
@@ -111,7 +110,7 @@ function readableProfiles(
 }
 
 function hasQuotaSource({ harness, quota }: CodeConfig): boolean {
-  return quota === undefined ? harness !== "pi" : quota.source !== "none";
+  return quota === undefined ? isQuotaSource(harness) : quota.source !== "none";
 }
 
 function describeQuotaProfile(

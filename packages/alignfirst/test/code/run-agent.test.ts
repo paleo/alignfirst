@@ -22,6 +22,7 @@ import {
   readCompletion,
   writeInitialSessionFile,
 } from "../../src/code/session-file.js";
+import { claude } from "../../src/harness/claude/claude.js";
 import { makeSink } from "../helpers.js";
 import { CLAUDE_LIMIT_RESETS_AT, piRpcScript, refusedClaudeStream } from "./stand-ins.js";
 
@@ -209,7 +210,7 @@ printf '%s' '{"type":"turn.completed"}'`;
       { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "600000" },
       [],
       {},
-      createClaudeAdapter().env,
+      claude.launch.env,
     );
     expect(env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS).toBe("0");
   });

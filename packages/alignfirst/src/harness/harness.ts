@@ -25,6 +25,13 @@ export interface CodingAgentHarness extends Harness {
   session: SessionEnvironment;
   nativeStorage: NativeStorage;
   efforts: readonly string[];
+  models: ModelRules;
+  /** Its account has a quota that the adapter reads: a profile needs no `quota.source`. */
+  quota: boolean;
+  launch: LaunchRules;
+  login: LoginSteps;
+  texts: HarnessTexts;
+  skills?: SkillLocations;
 }
 
 export interface SessionEnvironment {
@@ -47,6 +54,85 @@ export interface MovableStorage {
 export interface FixedStorage {
   description: string;
   reason: string;
+}
+
+export interface ModelRules {
+  /** The built-in aliases of a profile and their selectors, biggest model first. */
+  builtInAliases(declared: ModelDeclarations): ReadonlyMap<string, string>;
+  /** The remedy of a `{latest}` pattern without a match. Absent: the harness accepts no pattern. */
+  patternRemedy?: string;
+  /** A profile may declare `modelFamilies`. */
+  families?: boolean;
+}
+
+export interface ModelDeclarations {
+  models?: readonly string[];
+  modelAliases?: Readonly<Record<string, string>>;
+  modelFamilies?: Readonly<Record<string, string>>;
+}
+
+export interface LaunchRules {
+  /** Set for every run, over the caller's environment and the profile. */
+  env?: Readonly<Record<string, string>>;
+  /** Absent: ordinary OS permissions. The agent takes no extra folder. */
+  sandbox?: SandboxRules;
+  /** What a run with `restrictTools` keeps. */
+  restrictedTools: "none" | "some";
+  resumesFromRecordedDirectory?: boolean;
+  /** Opens the prompt of every new agent session. */
+  newSessionNotice?: string;
+  /** A line of the introduction of a non-interactive assistant. */
+  assistantNotice?(form: string): string;
+  /** Why the harness runs no non-interactive assistant. Absent: it runs one. */
+  assistantRefusal?: string;
+}
+
+export interface SandboxRules {
+  /** The sandbox hides the Git directory of a linked worktree, which becomes an extra folder. */
+  linkedGitDirectory?: boolean;
+  /** The error of a launch that the sandbox cannot serve. */
+  refuse?(launch: SandboxedLaunch): string | undefined;
+}
+
+export interface SandboxedLaunch {
+  /** The real path of the working directory. */
+  cwd: string;
+  /** The companion directory of the project. */
+  companion?: CompanionPath;
+  newSession: boolean;
+}
+
+export interface CompanionPath {
+  registered: string;
+  canonical: string;
+}
+
+export interface LoginSteps {
+  command: string;
+  /** What completes the sign-in after the command. */
+  step?: string;
+}
+
+export interface HarnessTexts {
+  /** The permission line of `code --help`. */
+  helpPermissions: string;
+  /** A line of `code --help` for a profile of the harness. */
+  helpNote?: string;
+  /** The permission sentence of the `code` guide. */
+  guidePermissions: string;
+}
+
+export interface SkillLocations {
+  /** Where the harness reads its own global skills. */
+  root(ctx: SkillContext): string;
+  /** It reads the shared skills through links in the `skills` directory of each native directory. */
+  linked?: boolean;
+}
+
+export interface SkillContext {
+  home: string;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
 }
 
 /**

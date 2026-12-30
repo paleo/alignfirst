@@ -9,6 +9,8 @@ import { CliError, toCliError } from "../cli-error.js";
 import type { CommandContext } from "../context.js";
 import { formatDuration, parseDuration } from "../duration.js";
 import { errorMessage } from "../errors.js";
+import { listOf } from "../format.js";
+import { CODING_AGENT_IDS, codingAgent } from "../harness/registry.js";
 import { parseCommandArgs } from "../parse-args.js";
 import type { ProfileChoice } from "../settings.js";
 import { readTemplate } from "../templates.js";
@@ -104,8 +106,8 @@ such as a launcher that selects the account or the workspace. It takes no argume
 --judge reports a changed command output only when a one-shot coding agent finds that the change
 meets the condition. Each change costs one run. The judge's profile is --judge-profile, recorded
 with the watch, else watch.judge in ${alignfirstHomeLabel(alignfirstHome)}/settings.json, else the project's profile for a
-new session. Its model is --judge-model or watch.judge.model, else the profile's smallest. Claude
-Code and Pi judge without tools; Codex, Antigravity and Grok Build keep some tools and hooks
+new session. Its model is --judge-model or watch.judge.model, else the profile's smallest.
+${judgesKeeping("none")} judge without tools; ${judgesKeeping("some")} keep some tools and hooks
 and can start configured MCP servers.
 
 A message watch reports one event, then removes itself:
@@ -128,6 +130,14 @@ watch next polls the owner's watches until a poll yields events, prints them and
 refused in a dispatcher session: \`${form} dispatcher run\` polls, and the events open a later turn.
 Read \`${form} watch --guide\` before using watches.
 `;
+}
+
+function judgesKeeping(tools: "none" | "some"): string {
+  const judges = CODING_AGENT_IDS.map((id) => codingAgent(id));
+  const names = judges.flatMap(({ name, launch }) =>
+    launch.restrictedTools === tools ? [name] : [],
+  );
+  return listOf(names, "and");
 }
 
 function assertNoArgument(args: string[], ctx: CommandContext): void {

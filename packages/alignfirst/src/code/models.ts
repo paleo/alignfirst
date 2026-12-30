@@ -1,56 +1,20 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 
-import { nativeDirectory } from "../harness/harness.js";
-import { type CodingAgentId, codingAgent } from "../harness/registry.js";
+import { type ModelDeclarations, nativeDirectory } from "../harness/harness.js";
+import { LATEST } from "../harness/model-families.js";
+import {
+  type CatalogAgentId,
+  type CodingAgentId,
+  codingAgent,
+  isCatalogAgentId,
+} from "../harness/registry.js";
 import type { Memory } from "../store/memory.js";
 import { resolveEfforts } from "./efforts.js";
 import { isFresh, readModelList, type StoredModelList, writeModelList } from "./model-lists.js";
 
-export const CLAUDE_DEFAULT_MODELS = ["fable", "opus", "sonnet", "haiku"] as const;
-export const CODEX_DEFAULT_MODELS = ["astra", "sol", "terra", "luna"] as const;
-// The version placeholder of a model pattern.
-export const LATEST = "{latest}";
 export const NO_DECLARED_MODEL =
   "the profile declares no model. Declare modelFamilies, modelAliases or models in the profile";
 
-// Antigravity serves the `gemini` family without `flash`.
-const AGY_MODEL_ALIASES: readonly string[] = ["carbon", "neon", "hydrogen"];
-// Each family lists its aliases from the biggest model to the smallest.
-const MODEL_FAMILIES: Readonly<Record<string, ModelFamily>> = {
-  gpt: { aliases: CODEX_DEFAULT_MODELS, toPattern: (alias) => `gpt-${LATEST}-${alias}` },
-  claude: { aliases: CLAUDE_DEFAULT_MODELS, toPattern: (alias) => `claude-${alias}-${LATEST}` },
-  gemini: {
-    aliases: [...AGY_MODEL_ALIASES, "flash"],
-    toPattern: (alias) => `gemini-${LATEST}-${alias}`,
-  },
-};
-export const MODEL_FAMILY_NAMES: readonly string[] = Object.keys(MODEL_FAMILIES);
-
-const MODEL_PATTERN_HELP: Readonly<Record<CatalogAgent, ModelPatternHelp>> = {
-  codex: {
-    label: "Codex",
-    remedy: "Update the Codex CLI, or pin a full slug in the profile's `modelAliases`.",
-  },
-  pi: {
-    label: "Pi",
-    remedy:
-      "Check the pattern against `pi --list-models` (a Pi pattern is `provider/model`), update " +
-      "Pi or its model catalogs (`pi update`), check the provider credentials, or pin a full " +
-      "`provider/model` selector in the profile's `modelAliases`.",
-  },
-  agy: {
-    label: "Antigravity",
-    remedy:
-      "Check the pattern against `agy models`, update Antigravity, check its sign-in, or pin a " +
-      "full model name in the profile's `modelAliases`.",
-  },
-  grok: {
-    label: "Grok Build",
-    remedy:
-      "Check the pattern against `grok models`, update Grok Build, check its sign-in, or pin a " +
-      "full model name in the profile's `modelAliases`.",
-  },
-};
 const VERSION_EXPRESSION = "(\\d{1,3})(?:[.-](\\d{1,3}))?";
 const CATALOG_MAX_BUFFER = 8 * 1024 * 1024;
 const CATALOG_TIMEOUT_MS = 30_000;
@@ -59,24 +23,9 @@ const PI_REQUEST_ID = "alignfirst-models";
 const PI_DIALOG_METHODS: ReadonlySet<unknown> = new Set(["select", "confirm", "input", "editor"]);
 const LF = 0x0a;
 
-export type CatalogAgent = "codex" | "pi" | "agy" | "grok";
-
-interface ModelFamily {
-  aliases: readonly string[];
-  toPattern(alias: string): string;
-}
-
-interface ModelPatternHelp {
-  label: string;
-  remedy: string;
-}
-
 // What the model functions read from a profile.
-export interface ModelSettings {
+export interface ModelSettings extends ModelDeclarations {
   harness: CodingAgentId;
-  models?: readonly string[];
-  modelAliases?: Readonly<Record<string, string>>;
-  modelFamilies?: Readonly<Record<string, string>>;
 }
 
 export interface ModelDiscoveryContext {
@@ -97,7 +46,7 @@ export interface CatalogOutput {
 
 // The trimmed first line of `<cli> --version`; empty when the command fails.
 export type CliVersionReader = (
-  agent: CatalogAgent,
+  agent: CatalogAgentId,
   context: ModelDiscoveryContext,
 ) => Promise<string>;
 
@@ -118,15 +67,15 @@ export interface ResolverOptions {
 export interface ModelLists {
   unavailability(): Promise<string | undefined>;
   // The remembered list of the context's profile, whatever its directory. Runs no native command.
-  read(agent: CatalogAgent, context: ModelDiscoveryContext): Promise<StoredModelList | undefined>;
+  read(agent: CatalogAgentId, context: ModelDiscoveryContext): Promise<StoredModelList | undefined>;
   // Runs the version and catalog commands, stores the list and returns it.
-  refresh(agent: CatalogAgent, context: ModelDiscoveryContext): Promise<StoredModelList>;
+  refresh(agent: CatalogAgentId, context: ModelDiscoveryContext): Promise<StoredModelList>;
   // The model a pattern selects in a list; undefined without a single newest match.
-  select(agent: CatalogAgent, list: StoredModelList, pattern: string): string | undefined;
+  select(agent: CatalogAgentId, list: StoredModelList, pattern: string): string | undefined;
 }
 
 interface Catalogs {
-  entries: Readonly<Record<CatalogAgent, CatalogEntry>>;
+  entries: Readonly<Record<CatalogAgentId, CatalogEntry>>;
   cache: CatalogCache;
 }
 
@@ -155,7 +104,7 @@ interface CatalogCommand {
 // `endInput` closes the command's stdin; an error fails the command.
 type CatalogLineAction = "endInput" | Error;
 
-type CatalogCache = WeakMap<NodeJS.ProcessEnv, Map<CatalogAgent, Promise<readonly string[]>>>;
+type CatalogCache = WeakMap<NodeJS.ProcessEnv, Map<CatalogAgentId, Promise<readonly string[]>>>;
 
 // The accepted model names of a profile, biggest model first: its nonempty `models` as written,
 // else its built-in aliases, then its other alias names.
@@ -174,45 +123,21 @@ export function expandBuiltInAlias(
   return builtInAliases(profile).get(model) ?? model;
 }
 
-// Maps each built-in alias of the profile to its selector, biggest model first.
 function builtInAliases(profile: ModelSettings): ReadonlyMap<string, string> {
-  switch (profile.harness) {
-    case "claude":
-      return new Map(CLAUDE_DEFAULT_MODELS.map((alias) => [alias, alias]));
-    case "codex":
-      return new Map(familyAliases("gpt"));
-    case "agy":
-      return new Map(
-        familyAliases("gemini").filter(([alias]) => AGY_MODEL_ALIASES.includes(alias)),
-      );
-    case "grok":
-      return new Map([["grok", `grok-${LATEST}`]]);
-    case "pi":
-      return new Map(
-        Object.entries(profile.modelFamilies ?? {}).flatMap(([family, prefix]) =>
-          familyAliases(family, `${prefix}/`),
-        ),
-      );
-  }
-}
-
-function familyAliases(family: string, prefix = ""): [string, string][] {
-  if (!Object.hasOwn(MODEL_FAMILIES, family)) return [];
-  const { aliases, toPattern } = MODEL_FAMILIES[family];
-  return aliases.map((alias) => [alias, `${prefix}${toPattern(alias)}`]);
+  return codingAgent(profile.harness).models.builtInAliases(profile);
 }
 
 // A `{latest}` selector resolves from the remembered model list while it is fresh. The catalog
 // command runs for a missing or stale list, and once more when a fresh list cannot resolve the
 // pattern. Without an available memory, it runs at each resolution.
 export function createExecutableModelResolver(
-  runners: Partial<Record<CatalogAgent, ModelCatalogRunner>> = {},
+  runners: Partial<Record<CatalogAgentId, ModelCatalogRunner>> = {},
   options: ResolverOptions = {},
 ): ExecutableModelResolver {
   const catalogs = createCatalogs(runners);
   return async (agent, selectedModel, context) => {
     if (selectedModel === undefined) return;
-    if (!isCatalogAgent(agent) || !selectedModel.includes(LATEST)) return selectedModel;
+    if (!isCatalogAgentId(agent) || !selectedModel.includes(LATEST)) return selectedModel;
     const memory = await availableMemory(options.memory);
     if (memory !== undefined) {
       return resolveRemembered({ ...options, memory, catalogs }, agent, selectedModel, context);
@@ -232,7 +157,7 @@ interface RememberedResolution extends ResolverOptions {
 // No transaction stays open while a native command runs: read, run the command, then write.
 async function resolveRemembered(
   { memory, catalogs, readVersion = readCliVersion, now = () => new Date() }: RememberedResolution,
-  agent: CatalogAgent,
+  agent: CatalogAgentId,
   pattern: string,
   context: ModelDiscoveryContext,
 ): Promise<string> {
@@ -257,7 +182,7 @@ async function resolveRemembered(
 
 export function createModelLists(
   memory: Memory,
-  runners: Partial<Record<CatalogAgent, ModelCatalogRunner>> = {},
+  runners: Partial<Record<CatalogAgentId, ModelCatalogRunner>> = {},
   readVersion: CliVersionReader = readCliVersion,
 ): ModelLists {
   const { entries } = createCatalogs(runners);
@@ -287,7 +212,7 @@ async function availableMemory(memory: Memory | undefined): Promise<Memory | und
 }
 
 async function readCliVersion(
-  agent: CatalogAgent,
+  agent: CatalogAgentId,
   context: ModelDiscoveryContext,
 ): Promise<string> {
   try {
@@ -305,13 +230,13 @@ export class ModelSignInRequiredError extends Error {}
 // diagnostic from the type.
 export class PiStartupDialogError extends Error {}
 
-function createCatalogs(runners: Partial<Record<CatalogAgent, ModelCatalogRunner>>): Catalogs {
+function createCatalogs(runners: Partial<Record<CatalogAgentId, ModelCatalogRunner>>): Catalogs {
   return { entries: createCatalogEntries(runners), cache: new WeakMap() };
 }
 
 function createCatalogEntries(
-  runners: Partial<Record<CatalogAgent, ModelCatalogRunner>>,
-): Readonly<Record<CatalogAgent, CatalogEntry>> {
+  runners: Partial<Record<CatalogAgentId, ModelCatalogRunner>>,
+): Readonly<Record<CatalogAgentId, CatalogEntry>> {
   return {
     codex: {
       run:
@@ -342,14 +267,10 @@ function createCatalogEntries(
   };
 }
 
-export function isCatalogAgent(agent: CodingAgentId): agent is CatalogAgent {
-  return Object.hasOwn(MODEL_PATTERN_HELP, agent);
-}
-
 // The parsed catalog of each effective environment and harness, for the process.
 function loadCatalog(
   { entries, cache }: Catalogs,
-  agent: CatalogAgent,
+  agent: CatalogAgentId,
   context: ModelDiscoveryContext,
 ): Promise<readonly string[]> {
   let byAgent = cache.get(context.env);
@@ -368,39 +289,39 @@ function loadCatalog(
 
 function readCatalog(
   entry: CatalogEntry,
-  agent: CatalogAgent,
+  agent: CatalogAgentId,
   output: CatalogOutput,
 ): readonly string[] {
   if (entry.isSignInRequired(output)) {
-    throw new ModelSignInRequiredError(`${MODEL_PATTERN_HELP[agent].label} requires sign-in.`);
+    throw new ModelSignInRequiredError(`${codingAgent(agent).name} requires sign-in.`);
   }
   if (output.exitCode !== 0) throw new Error("The model catalog command failed.");
   return entry.parse(output.stdout);
 }
 
 // Names the pattern, never the catalog's own failure.
-function toResolutionError(agent: CatalogAgent, pattern: string, error: unknown): Error {
+function toResolutionError(agent: CatalogAgentId, pattern: string, error: unknown): Error {
   if (error instanceof ModelSignInRequiredError || error instanceof PiStartupDialogError) {
     return error;
   }
   return new Error(modelPatternError(agent, pattern));
 }
 
-function resolveIn(agent: CatalogAgent, models: readonly string[], pattern: string): string {
+function resolveIn(agent: CatalogAgentId, models: readonly string[], pattern: string): string {
   const model = selectIn(agent, models, pattern);
   if (model === undefined) throw new Error(modelPatternError(agent, pattern));
   return model;
 }
 
 function selectIn(
-  agent: CatalogAgent,
+  agent: CatalogAgentId,
   models: readonly string[],
   pattern: string,
 ): string | undefined {
   return newestModel(catalogModels(agent, models), pattern);
 }
 
-function catalogModels(agent: CatalogAgent, models: readonly string[]): readonly CatalogModel[] {
+function catalogModels(agent: CatalogAgentId, models: readonly string[]): readonly CatalogModel[] {
   return agent === "agy" ? splitAgyEfforts(models) : models.map(toCatalogModel);
 }
 
@@ -448,11 +369,11 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function modelPatternError(agent: CatalogAgent, pattern: string): string {
-  const { label, remedy } = MODEL_PATTERN_HELP[agent];
+function modelPatternError(agent: CatalogAgentId, pattern: string): string {
+  const { name, models } = codingAgent(agent);
   return (
-    `Unable to resolve ${label} model pattern ${JSON.stringify(pattern)} from its model catalog. ` +
-    remedy
+    `Unable to resolve ${name} model pattern ${JSON.stringify(pattern)} from its model catalog. ` +
+    models.patternRemedy
   );
 }
 
@@ -461,8 +382,8 @@ export function modelPatternRemedy(
   agent: CodingAgentId,
   selector: string | undefined,
 ): string | undefined {
-  if (selector === undefined || !isCatalogAgent(agent) || !selector.includes(LATEST)) return;
-  return MODEL_PATTERN_HELP[agent].remedy;
+  if (selector === undefined || !selector.includes(LATEST)) return;
+  return codingAgent(agent).models.patternRemedy;
 }
 
 export function expandModelAlias(

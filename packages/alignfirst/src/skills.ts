@@ -7,9 +7,9 @@ import {
 } from "@alignfirst/docmap/invocation";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { CommandContext } from "./context.js";
+import { CODING_AGENT_IDS, codingAgent } from "./harness/registry.js";
 
 export const ASSISTANT_SKILL = "alassistant";
 
@@ -42,7 +42,6 @@ export const SKILLS_UPDATE_ARGS: readonly string[] = [
   SKILLS_SOURCE,
 ];
 
-const SKILL_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"] as const;
 const PACKAGE_RUNNER_PATTERN = /\b(?:npx|bunx|pnpm dlx|yarn dlx)\b/;
 
 export interface InstalledSkill {
@@ -64,8 +63,8 @@ export function missingCommandSkills(installed: readonly string[]): string[] {
 
 export function resolveSkillRoots(ctx: CommandContext): string[] {
   const roots = [
-    ...SKILL_ROOTS.map((root) => join(ctx.home, root)),
-    join(resolvePiAgentDir(ctx), "skills"),
+    join(ctx.home, ".agents", "skills"),
+    ...CODING_AGENT_IDS.flatMap((id) => codingAgent(id).skills?.root(ctx) ?? []),
   ];
   const seen = new Set<string>();
   return roots.filter((root) => {
@@ -74,16 +73,6 @@ export function resolveSkillRoots(ctx: CommandContext): string[] {
     seen.add(canonical);
     return true;
   });
-}
-
-function resolvePiAgentDir({ home, cwd, env }: CommandContext): string {
-  const value = env.PI_CODING_AGENT_DIR;
-  if (value === undefined || value === "") return join(home, ".pi", "agent");
-  if (value === "~") return home;
-  if (value.startsWith("~/") || (process.platform === "win32" && value.startsWith("~\\")))
-    return join(home, value.slice(2));
-  if (/^file:\/\//.test(value)) return fileURLToPath(value);
-  return resolve(cwd, value);
 }
 
 export function findInstalledSkill(

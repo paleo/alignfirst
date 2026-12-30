@@ -10,12 +10,17 @@ import {
   DISPATCHER_VARIABLE,
 } from "../assistant/harness-variables.js";
 import type { CommandContext } from "../context.js";
+import { listOf } from "../format.js";
 import { storageVariable } from "../harness/harness.js";
 import {
+  ASSISTANT_RUNNER_IDS,
   CODING_AGENT_IDS,
   type CodingAgentId,
   codingAgent,
   type HarnessId,
+  isQuotaSource,
+  QUOTA_SOURCE_IDS,
+  type QuotaSource,
 } from "../harness/registry.js";
 import type { AssistantProjectSettings } from "../project-layout.js";
 import {
@@ -26,7 +31,6 @@ import {
   profileProperty,
 } from "../settings.js";
 import type { CodingProfile, OpenclawProfile, Profile, QuotaSettings } from "./code-settings.js";
-import { createAgentAdapter } from "./coding-agent.js";
 import { NO_DECLARED_MODEL, resolveModels } from "./models.js";
 import { buildAgentEnv } from "./run-agent.js";
 
@@ -39,21 +43,19 @@ export interface CodeConfig extends CodingProfile {
   childEnv: NodeJS.ProcessEnv;
 }
 
-export type QuotaSource = "claude" | "codex" | "agy" | "grok";
-
 export type ResolvedQuota = { source: "none" } | { source: QuotaSource; env: NodeJS.ProcessEnv };
 
 export function resolveQuotaConfig(code: CodeConfig, callerEnv: NodeJS.ProcessEnv): ResolvedQuota {
-  const quota = code.quota;
+  const { harness, quota } = code;
   if (quota?.source === "none") return { source: "none" };
   if (quota === undefined) {
-    if (code.harness === "pi") {
+    if (!isQuotaSource(harness)) {
       throw new Error(
-        "Pi account quota is unsupported without explicit configuration: " +
-          "set quota.source to claude, codex, agy or grok, or none to disable it.",
+        `${codingAgent(harness).name} account quota is unsupported without explicit configuration: ` +
+          `set quota.source to ${listOf(QUOTA_SOURCE_IDS, "or")}, or none to disable it.`,
       );
     }
-    return { source: code.harness, env: code.childEnv };
+    return { source: harness, env: code.childEnv };
   }
   return {
     source: quota.source,
@@ -133,15 +135,15 @@ export function resolveCodeConfig(
   };
 }
 
-// The adapter's values, the AlignFirst home of the launcher when it comes from the variable, and the
-// role of the child, over everything else.
+// The values of the harness, the AlignFirst home of the launcher when it comes from the variable,
+// and the role of the child, over everything else.
 function requiredVariables(
   harness: CodingAgentId,
   alignfirstHome: AlignfirstHome,
   { assistant, agentId }: ProfileSelection,
 ): Record<string, string> {
   const common = {
-    ...createAgentAdapter(harness).env,
+    ...codingAgent(harness).launch.env,
     ...(alignfirstHome.fromVariable ? { [ALIGNFIRST_HOME_VARIABLE]: alignfirstHome.path } : {}),
   };
   if (assistant === undefined) {
@@ -274,15 +276,14 @@ function callerHarness(assistant: AssistantHarness): CodingAgentId {
   );
 }
 
-// `codex exec` exits when its turn ends, which kills the background runs an assistant depends on.
-function checkAssistantHarness(profile: CodingProfile, name: string | undefined): void {
-  if (profile.harness !== "codex") return;
+function checkAssistantHarness({ harness }: CodingProfile, name: string | undefined): void {
+  const { assistantRefusal } = codingAgent(harness).launch;
+  if (assistantRefusal === undefined) return;
   const label =
-    name === undefined ? "the built-in codex profile" : `profile ${JSON.stringify(name)}`;
+    name === undefined ? `the built-in ${harness} profile` : `profile ${JSON.stringify(name)}`;
   throw new Error(
-    `Error: an AlignFirst Assistant cannot run under ${label}: \`codex exec\` exits when its ` +
-      "turn ends, which kills the background runs an assistant depends on. Select a claude, pi, " +
-      "agy or grok profile with --profile.",
+    `Error: an AlignFirst Assistant cannot run under ${label}: ${assistantRefusal}. ` +
+      `Select a ${listOf(ASSISTANT_RUNNER_IDS, "or")} profile with --profile.`,
   );
 }
 

@@ -53,8 +53,7 @@ export interface RunConfig {
   executableModel: string | undefined;
   effort: string | undefined;
   skipPermissions: boolean;
-  // As few tools as the harness reliably allows. Claude Code and Pi run without tools;
-  // Codex, Antigravity and Grok Build keep some.
+  // As few tools as the harness reliably allows: see `launch.restrictedTools` of its description.
   restrictTools?: boolean;
   // Aborting kills the agent's process group; the run then fails.
   signal?: AbortSignal;
@@ -131,8 +130,6 @@ export interface AgentAssessment {
 
 export interface AgentAdapter {
   executable: string;
-  // Set for every run, over the caller's environment.
-  env?: Readonly<Record<string, string>>;
   buildArgs(config: RunConfig): string[];
   createState(config: RunConfig): AgentProtocolState;
   interpretLine(line: string, state: AgentProtocolState): string | undefined;

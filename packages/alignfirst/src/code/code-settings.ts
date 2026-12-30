@@ -1,11 +1,15 @@
 import { alignfirstHomeLabel } from "../alignfirst-home.js";
 import type { CommandFormContext } from "../command-form.js";
+import { listOf } from "../format.js";
+import { LATEST, MODEL_FAMILY_NAMES } from "../harness/model-families.js";
 import {
   CODING_AGENT_IDS,
   type CodingAgentId,
   codingAgent,
   HARNESS_IDS,
   isHarnessId,
+  QUOTA_SOURCE_IDS,
+  type QuotaSource,
 } from "../harness/registry.js";
 import {
   arrayOf,
@@ -22,7 +26,6 @@ import {
   rejectField,
 } from "../json-shape.js";
 import { resolveEfforts } from "./efforts.js";
-import { LATEST, MODEL_FAMILY_NAMES } from "./models.js";
 
 /** The keys of the `code` section. */
 export const CODE_SETTING_KEYS = ["fallbackProfile", "profiles"];
@@ -64,7 +67,7 @@ export interface CodingProfile {
   defaultModel?: string;
   models?: string[];
   modelAliases?: Record<string, string>;
-  // Pi only: maps a model family to the text placed before its model names.
+  // Maps a model family to the text placed before its model names.
   modelFamilies?: Record<string, string>;
   defaultEffort?: string;
   efforts?: string[];
@@ -82,7 +85,7 @@ export interface OpenclawProfile {
 }
 
 export interface QuotaSettings {
-  source: "claude" | "codex" | "agy" | "grok" | "none";
+  source: QuotaSource | "none";
   configDir?: string | null;
   env?: Record<string, string>;
   unset?: string[];
@@ -98,7 +101,7 @@ export type UnknownSettingHandler = (path: string, key: string) => void;
 export function profileShape(warn: UnknownSettingHandler, label: string): Check<Profile> {
   const quotaShape = object<QuotaSettings>(
     {
-      source: literal("claude", "codex", "agy", "grok", "none"),
+      source: literal(...QUOTA_SOURCE_IDS, "none"),
       configDir: optional(directoryValue),
       env: optional(environmentShape),
       unset: optional(arrayOf(environmentName)),
@@ -243,8 +246,10 @@ function environmentProblem(
 
 function modelFamiliesProblem(profile: CodingProfile, field: string): string | undefined {
   if (profile.modelFamilies === undefined) return;
-  if (profile.harness !== "pi")
-    return `${field}.modelFamilies is valid only in a pi profile; remove it`;
+  if (codingAgent(profile.harness).models.families !== true) {
+    const accepting = CODING_AGENT_IDS.filter((id) => codingAgent(id).models.families === true);
+    return `${field}.modelFamilies is valid only in a ${listOf(accepting, "or")} profile; remove it`;
+  }
   for (const [family, prefix] of Object.entries(profile.modelFamilies)) {
     const entry = `${field}.modelFamilies[${JSON.stringify(family)}]`;
     if (!MODEL_FAMILY_NAMES.includes(family))
@@ -254,12 +259,13 @@ function modelFamiliesProblem(profile: CodingProfile, field: string): string | u
   return;
 }
 
-// A model value holding `{latest}` is a pattern. Claude Code lists no models to match one.
+// A model value holding `{latest}` is a pattern, which a harness without a catalog cannot match.
 function modelPatternsProblem(profile: CodingProfile, field: string): string | undefined {
+  const { name: harnessName, models } = codingAgent(profile.harness);
   for (const { name, value } of modelValues(profile, field)) {
     const count = value.split(LATEST).length - 1;
-    if (count > 0 && profile.harness === "claude")
-      return `${name} must not contain ${LATEST}: Claude Code resolves its model names itself`;
+    if (count > 0 && models.patternRemedy === undefined)
+      return `${name} must not contain ${LATEST}: ${harnessName} resolves its model names itself`;
     if (count > 1) return `${name} must contain ${LATEST} at most once`;
   }
   return;

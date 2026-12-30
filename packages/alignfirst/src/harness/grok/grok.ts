@@ -1,4 +1,7 @@
-import type { CodingAgentHarness } from "../harness.js";
+import { dirname } from "node:path";
+
+import type { CodingAgentHarness, SandboxedLaunch } from "../harness.js";
+import { LATEST } from "../model-families.js";
 
 export const grok = {
   id: "grok",
@@ -45,4 +48,35 @@ export const grok = {
   },
   nativeStorage: { variable: "GROK_HOME" },
   efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+  models: {
+    builtInAliases: () => new Map([["grok", `grok-${LATEST}`]]),
+    patternRemedy:
+      "Check the pattern against `grok models`, update Grok Build, check its sign-in, or pin a " +
+      "full model name in the profile's `modelAliases`.",
+  },
+  quota: true,
+  launch: {
+    sandbox: { refuse: refuseSiblingCompanion },
+    restrictedTools: "some",
+  },
+  login: { command: "grok login" },
+  texts: {
+    helpPermissions:
+      "--permission-mode auto (dangerous opt-out: --always-approve). Normal new sessions add the companion with --add-dir; resumes keep their folders. Saved folder trust is honored.",
+    guidePermissions:
+      "Normal runs use `--permission-mode auto`. New sessions in that mode add the companion with `--add-dir`; resumes keep their folders. `profile.skipPermissions: true` in `{{ALIGNFIRST_HOME}}/settings.json` selects `--always-approve`. Saved folder trust is honored",
+  },
 } as const satisfies CodingAgentHarness;
+
+function refuseSiblingCompanion({
+  cwd,
+  companion,
+  newSession,
+}: SandboxedLaunch): string | undefined {
+  if (!newSession || companion === undefined) return;
+  if (dirname(companion.canonical) !== dirname(cwd)) return;
+  return (
+    `Error: Grok Build auto mode cannot add the companion ${companion.registered} beside ${cwd}. ` +
+    "Move the companion under a different parent directory and update its registration."
+  );
+}

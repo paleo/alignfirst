@@ -36,3 +36,9 @@ export function displayPath(cwd: string, path: string): string {
   if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return path;
   return rel;
 }
+
+/** `a, b or c`, for a nonempty list. */
+export function listOf(items: readonly string[], conjunction: "and" | "or"): string {
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join(", ")} ${conjunction} ${items.at(-1)}`;
+}

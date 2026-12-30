@@ -45,7 +45,6 @@ interface PiState extends AgentProtocolState {
 export function createPiAdapter(): AgentAdapter {
   return {
     executable: "pi",
-    env: { PI_JOBS_HARNESS: "1" },
     buildArgs: buildPiArgs,
     createState: createPiState,
     interpretLine: interpretPiLine,

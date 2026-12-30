@@ -1,6 +1,6 @@
 import type { CodeConfig } from "./code-config.js";
 import { storageVariable } from "../harness/harness.js";
-import { type CodingAgentId, codingAgent } from "../harness/registry.js";
+import { codingAgent } from "../harness/registry.js";
 import { escapeControlCharacters } from "../project/format.js";
 import { describeProfile } from "./native-context.js";
 import type { AuthenticationFailure } from "./run-agent.js";
@@ -24,17 +24,18 @@ export function renderAuthenticationFailure(code: CodeConfig, cwd: string): Auth
  * It prints `configDir` and the directory paths the agent inherited, never a profile `env` value.
  */
 export function renderLoginInstructions(code: CodeConfig, cwd: string): string {
+  const { login } = codingAgent(code.harness);
   const { removals, assignments, omitted } = nativeEnvironment(code);
   const command = [
     ...(removals.length + assignments.length === 0 ? [] : ["env"]),
     ...removals.map((name) => `-u ${name}`),
     ...assignments,
-    loginCommand(code.harness),
+    login.command,
   ].join(" ");
   return [
     `  cd ${quoteShell(cwd)} && ${command}`,
     "",
-    ...loginStep(code.harness),
+    ...(login.step === undefined ? [] : [login.step]),
     ...(omitted ? [omittedValuesNote(code)] : []),
     `Run the command as the agent's OS user${inheritedHome(code)}. The agent inherits the rest of its environment from the assistant's session: a login from another account or shell may select another account.`,
   ].join("\n");
@@ -83,27 +84,6 @@ function escapeAnsiC(character: string): string {
     Buffer.from(character),
     (byte) => `\\x${byte.toString(16).padStart(2, "0")}`,
   ).join("");
-}
-
-function loginCommand(harness: CodingAgentId): string {
-  return harness === "codex" || harness === "grok" ? `${harness} login` : harness;
-}
-
-// Codex and Grok Build complete sign-in from the login command alone.
-function loginStep(harness: CodingAgentId): string[] {
-  switch (harness) {
-    case "claude":
-      return ["Then run `/login` in Claude Code."];
-    case "codex":
-    case "grok":
-      return [];
-    case "pi":
-      return [
-        "Then run `/login <provider>` in Pi, or configure the provider's credentials in this environment.",
-      ];
-    case "agy":
-      return ["Then sign in to Antigravity, which keeps one account per OS user."];
-  }
 }
 
 function omittedValuesNote(code: CodeConfig): string {

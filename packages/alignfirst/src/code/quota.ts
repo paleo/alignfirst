@@ -1,7 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 
-import { CODING_AGENTS, codingAgent } from "../harness/registry.js";
-import type { QuotaSource } from "./code-config.js";
+import { CODING_AGENTS, codingAgent, type QuotaSource } from "../harness/registry.js";
 import { runQuotaProcess } from "./quota-process.js";
 
 const QUOTA_TIMEOUT_MS = 30_000;

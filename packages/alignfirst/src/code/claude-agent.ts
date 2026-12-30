@@ -3,15 +3,11 @@ import { captureNativeSession, isCompacted } from "./run-agent.js";
 import type { AgentAdapter, AgentProtocolState, RunConfig } from "./run-agent.js";
 import { limitUntil } from "./usage-limit.js";
 
-// After the agent's turn, `claude -p` waits for its background work, but stops it after 10 minutes
-// of idle waiting by default. `0` waits until the work ends.
-const CLAUDE_ENV = { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "0" };
 const WITHOUT_HOOKS = JSON.stringify({ disableAllHooks: true });
 
 export function createClaudeAdapter(): AgentAdapter {
   return {
     executable: "claude",
-    env: CLAUDE_ENV,
     buildArgs: buildClaudeArgs,
     createState: createClaudeState,
     interpretLine: interpretClaudeLine,

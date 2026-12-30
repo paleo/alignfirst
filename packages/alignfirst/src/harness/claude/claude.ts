@@ -1,4 +1,7 @@
+import { join } from "node:path";
+
 import type { CodingAgentHarness } from "../harness.js";
+import { CLAUDE_DEFAULT_MODELS } from "../model-families.js";
 
 export const claude = {
   id: "claude",
@@ -33,4 +36,22 @@ export const claude = {
   },
   nativeStorage: { variable: "CLAUDE_CONFIG_DIR" },
   efforts: ["low", "medium", "high", "xhigh", "max"],
+  models: {
+    builtInAliases: () => new Map(CLAUDE_DEFAULT_MODELS.map((alias) => [alias, alias])),
+  },
+  quota: true,
+  launch: {
+    // After the agent's turn, `claude -p` waits for its background work, but stops it after 10
+    // minutes of idle waiting by default. `0` waits until the work ends.
+    env: { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "0" },
+    sandbox: {},
+    restrictedTools: "none",
+  },
+  login: { command: "claude", step: "Then run `/login` in Claude Code." },
+  texts: {
+    helpPermissions: "--permission-mode auto (dangerous opt-out: --dangerously-skip-permissions)",
+    guidePermissions:
+      "Normal runs use `--permission-mode auto`, plus `--add-dir <companion>` for a project with a companion directory. `profile.skipPermissions: true` in `{{ALIGNFIRST_HOME}}/settings.json` selects `--dangerously-skip-permissions`",
+  },
+  skills: { root: ({ home }) => join(home, ".claude", "skills"), linked: true },
 } as const satisfies CodingAgentHarness;

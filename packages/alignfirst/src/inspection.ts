@@ -17,10 +17,10 @@ import {
   skillsCommand,
 } from "./skills.js";
 import {
-  type ClaudeDirectory,
   canonicalSkillsRoot,
   isSkillInstalled,
-  resolveClaudeDirectories,
+  type LinkedNativeDirectory,
+  resolveLinkedNativeDirectories,
 } from "./skills/locations.js";
 import {
   describeConflict,
@@ -104,11 +104,11 @@ function describeUnmanaged(
  */
 function inspectManagedSkills(ctx: CommandContext): InspectionLine[] {
   const installed = MANAGED_SKILLS.filter((name) => isSkillInstalled(ctx.home, name));
-  const directories = installed.length === 0 ? [] : resolveClaudeDirectories(ctx);
+  const directories = installed.length === 0 ? [] : resolveLinkedNativeDirectories(ctx);
   return [
     ...OPTIONAL_SKILLS.map((name) => describeManagedSkill(ctx, name)),
     ...describeManagedCommandSkills(ctx, installed),
-    ...directories.map((directory) => describeClaudeDirectory(ctx, directory, installed)),
+    ...directories.map((directory) => describeLinkedDirectory(ctx, directory, installed)),
   ];
 }
 
@@ -140,9 +140,9 @@ function describeManagedCommandSkills(
   ];
 }
 
-function describeClaudeDirectory(
+function describeLinkedDirectory(
   ctx: CommandContext,
-  { path, sources }: ClaudeDirectory,
+  { path, sources }: LinkedNativeDirectory,
   installed: readonly string[],
 ): InspectionLine {
   const unlinked = installed.filter((name) => !isSkillLinked(path, ctx.home, name));

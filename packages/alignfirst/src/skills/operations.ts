@@ -15,11 +15,11 @@ import type { CommandContext } from "../context.js";
 import { isNodeError } from "../errors.js";
 import { COMMAND_SKILLS, MANAGED_SKILLS, RETIRED_SKILLS } from "../skills.js";
 import {
-  type ClaudeDirectory,
   canonicalSkillDir,
   geminiSkillsDir,
   isSkillInstalled,
-  resolveClaudeDirectories,
+  type LinkedNativeDirectory,
+  resolveLinkedNativeDirectories,
 } from "./locations.js";
 import { settingsFilePath } from "../settings.js";
 import {
@@ -72,7 +72,8 @@ function unmanagedReport(
 
 /**
  * Writes the named and the installed managed skills from the text shipped in this release, removes
- * the retired ones, then links every installed one into each Claude directory. Requires the store lock.
+ * the retired ones, then links every installed one into each linked native directory. Requires the
+ * store lock.
  */
 export function applySkills(ctx: CommandContext, names: readonly string[]): SkillsReport {
   const report = emptyReport();
@@ -82,7 +83,7 @@ export function applySkills(ctx: CommandContext, names: readonly string[]): Skil
   for (const name of targets) writeSkill(ctx.home, name, report);
   removeInstalledSkills(ctx, installedAmong(ctx.home, RETIRED_SKILLS), report);
   const installed = installedAmong(ctx.home, MANAGED_SKILLS);
-  for (const directory of resolveClaudeDirectories(ctx))
+  for (const directory of resolveLinkedNativeDirectories(ctx))
     report.linkDirectories.push(linkSkills(ctx.home, skillsDirOf(directory), installed, report));
   return report;
 }
@@ -138,7 +139,7 @@ function recordFailure(report: SkillsReport, path: string, error: unknown): void
   report.failures.push({ path, reason: error.message });
 }
 
-function skillsDirOf(directory: ClaudeDirectory): string {
+function skillsDirOf(directory: LinkedNativeDirectory): string {
   return join(directory.path, "skills");
 }
 
@@ -219,8 +220,8 @@ export function removeSkills(ctx: CommandContext, names?: readonly string[]): Sk
 }
 
 /**
- * Removes the links of the installed skills `names` in the Claude directories and in the Gemini
- * directory of `npx skills`, then their canonical folders.
+ * Removes the links of the installed skills `names` in the linked native directories and in the
+ * Gemini directory of `npx skills`, then their canonical folders.
  */
 function removeInstalledSkills(
   ctx: CommandContext,
@@ -228,8 +229,8 @@ function removeInstalledSkills(
   report: SkillsReport,
 ): void {
   if (names.length === 0) return;
-  const claudeDirs = resolveClaudeDirectories(ctx).map(skillsDirOf);
-  for (const skillsDir of [...claudeDirs, geminiSkillsDir(ctx.home)])
+  const linkedDirs = resolveLinkedNativeDirectories(ctx).map(skillsDirOf);
+  for (const skillsDir of [...linkedDirs, geminiSkillsDir(ctx.home)])
     report.linkDirectories.push(unlinkSkills(ctx.home, skillsDir, names, report));
   for (const name of names) removeFolder(canonicalSkillDir(ctx.home, name), name, report);
 }

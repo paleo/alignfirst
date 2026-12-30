@@ -11,9 +11,29 @@ export const HARNESSES = [...CODING_AGENTS, openclaw] as const;
 
 export const CODING_AGENT_IDS: readonly CodingAgentId[] = CODING_AGENTS.map(({ id }) => id);
 export const HARNESS_IDS: readonly HarnessId[] = HARNESSES.map(({ id }) => id);
+/** The coding agents whose native quota the CLI reads. */
+export const QUOTA_SOURCE_IDS: readonly QuotaSource[] = CODING_AGENT_IDS.filter(isQuotaSource);
+/** The coding agents that run a non-interactive assistant. */
+export const ASSISTANT_RUNNER_IDS: readonly CodingAgentId[] = CODING_AGENT_IDS.filter(
+  (id) => codingAgent(id).launch.assistantRefusal === undefined,
+);
 
 export type CodingAgentId = (typeof CODING_AGENTS)[number]["id"];
 export type HarnessId = (typeof HARNESSES)[number]["id"];
+
+export type DescriptionOf<K extends CodingAgentId> = Extract<
+  (typeof CODING_AGENTS)[number],
+  { id: K }
+>;
+
+export type QuotaSource = {
+  [K in CodingAgentId]: DescriptionOf<K>["quota"] extends true ? K : never;
+}[CodingAgentId];
+
+/** A coding agent whose model catalog resolves the `{latest}` patterns. */
+export type CatalogAgentId = {
+  [K in CodingAgentId]: DescriptionOf<K>["models"] extends { patternRemedy: string } ? K : never;
+}[CodingAgentId];
 
 export function codingAgent(id: CodingAgentId): CodingAgentHarness {
   return findById(CODING_AGENTS, id);
@@ -35,6 +55,14 @@ export function isCodingAgentId(value: unknown): value is CodingAgentId {
 
 export function isHarnessId(value: unknown): value is HarnessId {
   return HARNESS_IDS.some((id) => id === value);
+}
+
+export function isQuotaSource(id: CodingAgentId): id is QuotaSource {
+  return codingAgent(id).quota;
+}
+
+export function isCatalogAgentId(id: CodingAgentId): id is CatalogAgentId {
+  return codingAgent(id).models.patternRemedy !== undefined;
 }
 
 /** The coding agents whose session runs this process; one gives the assistant's harness. */

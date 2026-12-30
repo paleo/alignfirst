@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import { canonicalPath, type GitContext } from "@alignfirst/workspace/git";
@@ -21,7 +21,16 @@ import { checkEffectivePlans } from "../commands/plans.js";
 import { openTicket, renderTicketCatchup } from "../commands/ticket.js";
 import type { CommandContext, Output } from "../context.js";
 import { errorMessage } from "../errors.js";
-import type { CodingAgentId } from "../harness/registry.js";
+import { listOf } from "../format.js";
+import { storageVariable } from "../harness/harness.js";
+import {
+  CODING_AGENT_IDS,
+  type CodingAgentId,
+  codingAgent,
+  HARNESS_IDS,
+  isQuotaSource,
+  QUOTA_SOURCE_IDS,
+} from "../harness/registry.js";
 import { readMessageInput } from "../message-input.js";
 import { assertPlansGate } from "../plans/layout.js";
 import { SESSION_DIR_NAMES, SESSIONS_DIR } from "../plans/session-dirs.js";
@@ -78,8 +87,6 @@ const EXIT_AUTH_REQUIRED = 2;
 // A session recorded without a profile resumes on Pi's built-ins, which declare nothing.
 const NO_DECLARED_RESUME_MODEL =
   "the selected profile declares no model. Pass --profile with a pi profile that declares models.";
-
-const PI_EFFORT_NOTE = "Under Pi, --effort overrides a thinking suffix of a declared selector.";
 
 const SESSION_OPTIONS = {
   protocol: { type: "string" },
@@ -332,7 +339,7 @@ function prepareLaunch(
     ctx.role,
   );
   if (validationError !== undefined) throw new Error(validationError);
-  assertGrokCompanionPlacement(args, code, report, ctx.cwd);
+  assertSandboxServes(args, code, report, ctx.cwd);
   return { code, report, resumed, assistant, agentId };
 }
 
@@ -437,20 +444,23 @@ function launchedAgentId(previous: SessionRecord | undefined): string {
   return previous?.frontmatter.agentId ?? createRunnerId();
 }
 
-function assertGrokCompanionPlacement(
+function assertSandboxServes(
   args: SessionArgs,
   { harness, skipPermissions }: CodeConfig,
   { companion }: ConfigReport,
   cwd: string,
 ): void {
-  if (harness !== "grok" || skipPermissions || args.resume !== undefined || companion === null)
-    return;
-  const realCwd = realpathSync(cwd);
-  if (dirname(canonicalPath(companion.dir)) !== dirname(realCwd)) return;
-  throw new Error(
-    `Error: Grok Build auto mode cannot add the companion ${companion.dir} beside ${realCwd}. ` +
-      "Move the companion under a different parent directory and update its registration.",
-  );
+  const { sandbox } = codingAgent(harness).launch;
+  if (skipPermissions || sandbox?.refuse === undefined) return;
+  const refusal = sandbox.refuse({
+    cwd: realpathSync(cwd),
+    companion:
+      companion === null
+        ? undefined
+        : { registered: companion.dir, canonical: canonicalPath(companion.dir) },
+    newSession: args.resume === undefined,
+  });
+  if (refusal !== undefined) throw new Error(refusal);
 }
 
 /** The first turn of a dispatcher session, with the options of `dispatcher run`. */
@@ -1395,9 +1405,13 @@ export function checkLaunchGuards(
         `selected agent is ${agent}.`
       );
     }
-    if (agent === "pi" && !sameRealDirectory(latest.frontmatter.cwd, realCwd)) {
+    const { resumesFromRecordedDirectory } = codingAgent(agent).launch;
+    if (
+      resumesFromRecordedDirectory === true &&
+      !sameRealDirectory(latest.frontmatter.cwd, realCwd)
+    ) {
       return (
-        `Error: pi session ${args.resume} must resume from its recorded directory ` +
+        `Error: ${agent} session ${args.resume} must resume from its recorded directory ` +
         `${latest.frontmatter.cwd ?? "(missing; start a new session)"}.`
       );
     }
@@ -1663,11 +1677,13 @@ export function buildRunConfig(input: RunInput): RunConfig {
 }
 
 // Additional directories the agent needs to access outside the working directory.
-// Antigravity's sandbox also hides a linked worktree's git directory, which a commit writes to.
+// A commit writes to the git directory of a linked worktree, which some sandboxes hide.
 function sandboxDirectories(code: CodeConfig, report: ConfigReport, ctx: GitContext): string[] {
-  if (code.harness === "pi" || code.skipPermissions) return [];
+  const { sandbox } = codingAgent(code.harness).launch;
+  if (sandbox === undefined || code.skipPermissions) return [];
   const dirs = report.companion === null ? [] : [report.companion.dir];
-  const linkedGitCommonDir = code.harness === "agy" ? readLinkedGitCommonDir(ctx) : undefined;
+  const linkedGitCommonDir =
+    sandbox.linkedGitDirectory === true ? readLinkedGitCommonDir(ctx) : undefined;
   if (linkedGitCommonDir !== undefined) dirs.push(linkedGitCommonDir);
   return dirs;
 }
@@ -1723,6 +1739,7 @@ function renderHelp(
   { form, cwd, alignfirstHome }: CodeContext,
 ): string {
   const { harness: agent, profile, defaultModel, defaultEffort } = code;
+  const { texts } = codingAgent(agent);
   const modelPolicy = describeModelPolicy(models);
   return `${HELP_TITLE}
 
@@ -1763,10 +1780,11 @@ Config (${alignfirstHomeLabel(alignfirstHome)}/settings.json):
   rewritten. Retired keys (platform, code.profile, profile agent, direct launch keys,
   code.defaultProfiles) have no effect.
   Effective profile: ${profile ?? "(built-in)"}; agent's harness: ${agent}.
-  code.profiles         Complete named profiles, without inheritance. harness (required): claude,
-                        codex, pi, agy, grok or openclaw. Other keys: defaultAgentProfile, disabled,
-                        default, configDir, env, unset, defaultModel, models, modelAliases,
-                        modelFamilies, defaultEffort, efforts, skipPermissions, quota.
+  code.profiles         Complete named profiles, without inheritance.
+                        harness (required): ${listOf(HARNESS_IDS, "or")}.
+                        Other keys: defaultAgentProfile, disabled, default, configDir, env, unset,
+                        defaultModel, models, modelAliases, modelFamilies, defaultEffort, efforts,
+                        skipPermissions, quota.
   profile.defaultAgentProfile
                         The profile a session delegates to when this profile is the assistant's
                         profile; omitted means the profile itself. Followed once.
@@ -1780,21 +1798,20 @@ Config (${alignfirstHomeLabel(alignfirstHome)}/settings.json):
                         removes it for native-default mode. A string resolves and sets it,
                         even when naming the default path. ~/ uses the configured home;
                         relative paths use the settings directory. String/null conflicts with
-                        the matching native variable in env/unset: CLAUDE_CONFIG_DIR (claude),
-                        CODEX_HOME (codex), PI_CODING_AGENT_DIR (pi), GROK_HOME (grok).
-                        agy rejects configDir: Antigravity has one native
-                        store and one account per OS user.
-  profile.quota         source: claude, codex, agy, grok or none. Enabled sources use the same
+                        the matching native variable in env/unset:
+                        ${describeStorageVariables()}.
+                        ${describeFixedStorages()}
+  profile.quota         source: ${listOf([...QUOTA_SOURCE_IDS, "none"], "or")}. Enabled sources use the same
                         omitted/null/string rules, starting from the original caller env without
                         coding-profile overrides. Omitted native quota uses the coding environment;
-                        pi requires an explicit source or none. none accepts
+                        ${describeExplicitQuota()} none accepts
                         no other recognized fields, including configDir: null.
   profile.default       Breaks a tie between several profiles matching the assistant's session;
                         at most one true per harness.
   --profile <name>      Override for new, resume, quota, models and help (also guide code).
   Selection             --profile > project registry > recorded named resume > the assistant
                         profile's defaultAgentProfile, or that profile itself > built-ins of a
-                        claude, codex, pi, agy or grok harness > code.fallbackProfile. A named reference
+                        ${listOf(CODING_AGENT_IDS, "or")} harness > code.fallbackProfile. A named reference
                         never falls through. The assistant's profile has the assistant's harness
                         (${ASSISTANT_HARNESS_VARIABLE}, else the detected coding agent, else openclaw
                         under OPENCLAW_SHELL=exec) and a configDir matching the session's native
@@ -1820,8 +1837,8 @@ credentials from an unset CLAUDE_CONFIG_DIR. Confirm the intended mode before ch
 strings; no automatic settings rewrite, login or credential transfer occurs. OpenClaw deployments
 require null/string selections for every coding profile and enabled explicit quota source.
 
-Selected-agent permissions: ${permissionMode(agent)}
-The project's companion directory is prepared before launch; pi uses ordinary OS access.${agent === "pi" ? `\n${PI_EFFORT_NOTE}` : ""}
+Selected-agent permissions: ${texts.helpPermissions}
+The project's companion directory is prepared before launch; pi uses ordinary OS access.${texts.helpNote === undefined ? "" : `\n${texts.helpNote}`}
 
 ${form} code runs a coding agent in the foreground and blocks until it finishes. The transcript
 is durable in a session file under .plans/ or its companion; stdout also streams it unless --quiet.
@@ -1839,17 +1856,25 @@ function describeModelPolicy(models: readonly string[]): string {
   return `One of ${models.join(", ")}, biggest first`;
 }
 
-function permissionMode(agent: CodingAgentId): string {
-  switch (agent) {
-    case "claude":
-      return "--permission-mode auto (dangerous opt-out: --dangerously-skip-permissions)";
-    case "codex":
-      return "--sandbox workspace-write (dangerous opt-out: --dangerously-bypass-approvals-and-sandbox)";
-    case "pi":
-      return "Ordinary OS permissions; profile.skipPermissions has no effect. Saved project trust is honored.";
-    case "agy":
-      return "Antigravity's auto mode with its terminal sandbox (dangerous opt-out: --dangerously-skip-permissions)";
-    case "grok":
-      return "--permission-mode auto (dangerous opt-out: --always-approve). Normal new sessions add the companion with --add-dir; resumes keep their folders. Saved folder trust is honored.";
-  }
+/** The native directory variable of each harness, such as `CODEX_HOME (codex)`. */
+function describeStorageVariables(): string {
+  return CODING_AGENT_IDS.flatMap((id) => {
+    const variable = storageVariable(codingAgent(id));
+    return variable === undefined ? [] : [`${variable} (${id})`];
+  }).join(", ");
+}
+
+/** The harnesses that reject `configDir`, one sentence each. */
+function describeFixedStorages(): string {
+  return CODING_AGENT_IDS.flatMap((id) => {
+    const { nativeStorage } = codingAgent(id);
+    return "reason" in nativeStorage ? [`${id} rejects configDir: ${nativeStorage.reason}.`] : [];
+  }).join(" ");
+}
+
+/** The harnesses without a native quota, one sentence each. */
+function describeExplicitQuota(): string {
+  return CODING_AGENT_IDS.filter((id) => !isQuotaSource(id))
+    .map((id) => `${id} requires an explicit source or none.`)
+    .join(" ");
 }
