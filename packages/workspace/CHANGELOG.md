@@ -1,5 +1,13 @@
 # @alignfirst/workspace
 
+## 0.45.2
+
+### Patch Changes
+
+- 3c75f54: Changed the license to MIT-0. The code adapted from third parties stays under MIT.
+- Updated dependencies [3c75f54]
+  - @alignfirst/docmap@0.16.1
+
 ## 0.45.1
 
 ### Patch Changes

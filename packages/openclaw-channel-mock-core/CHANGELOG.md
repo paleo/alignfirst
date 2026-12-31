@@ -1,5 +1,11 @@
 # @alignfirst/openclaw-channel-mock-core
 
+## 0.13.1
+
+### Patch Changes
+
+- 3c75f54: Changed the license to MIT-0. The code adapted from third parties stays under MIT.
+
 ## 0.13.0
 
 ### Minor Changes

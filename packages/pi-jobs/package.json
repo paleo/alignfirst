@@ -1,6 +1,6 @@
 {
   "name": "@alignfirst/pi-jobs",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Isolated Pi subagents and session-owned background shell jobs, with bounded results and owned process cleanup.",
   "license": "MIT-0 AND MIT",
   "author": "Thomas MUR",
