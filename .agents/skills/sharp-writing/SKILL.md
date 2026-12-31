@@ -1,10 +1,10 @@
 ---
 name: sharp-writing
 description: Conventions for writing sharp, concise prose and Markdown, for human readers and AI agents. Read before writing or editing documentation, READMEs, instructions, agent skills, or any prose text.
-license: CC0 1.0
+license: MIT-0
 metadata:
   author: Paleo
-  version: "0.10.0"
+  version: "0.11.1"
   repository: https://github.com/paleo/paleo-skills
 ---
 
@@ -27,6 +27,10 @@ Before writing anything, find the essence of the idea. State the essence. State 
 ## Weigh every word
 
 Pick the word that says exactly what you mean. Prefer the common word. Use an elaborate or technical one only when it is more precise.
+
+## Prefer plain sentences
+
+For every action, say who does it. Make them the subject. Clear comes before short.
 
 ## Keep a formal register
 

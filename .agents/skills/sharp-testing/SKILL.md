@@ -1,10 +1,10 @@
 ---
 name: sharp-testing
 description: Rules for unit and integration tests. Read before implementing a feature, fixing a bug, refactoring, or writing and changing these tests. E2E test design is outside this skill's scope.
-license: CC0 1.0
+license: MIT-0
 metadata:
   author: Paleo
-  version: "0.4.1"
+  version: "0.4.2"
   repository: https://github.com/paleo/paleo-skills
 ---
 
