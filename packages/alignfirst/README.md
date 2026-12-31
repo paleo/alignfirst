@@ -228,4 +228,4 @@ Run `npx -y alignfirst setup guide`. Upgrade AlignFirst in this project.
 
 ## License
 
-CC0 1.0 Universal.
+MIT-0 (MIT No Attribution).

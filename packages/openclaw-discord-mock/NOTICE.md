@@ -13,4 +13,4 @@ Thin Discord-shaped wrapper around `@alignfirst/openclaw-channel-mock-core`. The
 
 The Discord-specific transport implementation is **not** copied; this package delegates to the channel-mock core with `surface: "discord"` and `autoThread: false`.
 
-See [`LICENSE`](LICENSE) for the combined MIT license text (Paleo + upstream OpenClaw attribution).
+[`LICENSE`](LICENSE) holds MIT-0 for the code of The AlignFirst Contributors, and MIT for the code adapted from OpenClaw.

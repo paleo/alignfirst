@@ -1,7 +1,7 @@
 {
   "name": "@alignfirst/docmap",
   "version": "0.16.0",
-  "license": "CC0-1.0",
+  "license": "MIT-0",
   "author": "Thomas MUR",
   "description": "A lightweight documentation system for AI agents and humans.",
   "keywords": [

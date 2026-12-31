@@ -2,7 +2,7 @@
 name: alspec
 description: "Execute the AlignFirst specification protocol."
 disable-model-invocation: true
-license: CC0 1.0
+license: MIT-0
 compatibility: Requires {{RUNTIME}}.
 metadata:
   author: Paleo

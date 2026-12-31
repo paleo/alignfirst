@@ -2,7 +2,7 @@
 name: alcatchupspec
 description: "Load the current AlignFirst task history, then execute the specification protocol."
 disable-model-invocation: true
-license: CC0 1.0
+license: MIT-0
 compatibility: Requires {{RUNTIME}}.
 metadata:
   author: Paleo

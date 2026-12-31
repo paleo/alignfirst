@@ -1,7 +1,7 @@
 ---
 name: paseo-alignfirst-workspace
 description: Register or archive an AlignFirst workspace or an existing worktree as a Paseo workspace. Read it before creating or removing any workspace or worktree when the session runs inside Paseo.
-license: CC0 1.0
+license: MIT-0
 compatibility: Requires the Paseo CLI and Git.
 metadata:
   author: Paleo
