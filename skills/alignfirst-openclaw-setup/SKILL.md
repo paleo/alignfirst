@@ -2,11 +2,11 @@
 name: alignfirst-openclaw-setup
 description: >-
   Create or operate an AlignFirst Assistant on OpenClaw: render its private admin repository, which holds the runbooks, the OpenClaw seed and the scripts that rebuild the server.
-license: CC0 1.0
+license: MIT-0
 compatibility: Requires Node.js, Git, curl and ripgrep.
 metadata:
   author: Paleo
-  version: "0.7.5"
+  version: "0.7.6"
   repository: https://github.com/paleo/alignfirst
 ---
 

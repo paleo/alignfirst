@@ -11,7 +11,7 @@
     "local",
     "dev-server"
   ],
-  "license": "CC0-1.0",
+  "license": "MIT-0",
   "author": "Thomas MUR",
   "homepage": "https://alignfirst.paroi.tech/workspaces",
   "repository": {

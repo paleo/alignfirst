@@ -27,4 +27,4 @@ This package adapts code from the upstream [OpenClaw](https://github.com/steipet
 - `status.ts` → `src/status.ts`
 - `types.ts` → `src/types.ts`
 
-See [`LICENSE`](LICENSE) for the combined MIT license text (Paleo + upstream OpenClaw attribution).
+[`LICENSE`](LICENSE) holds MIT-0 for the code of The AlignFirst Contributors, and MIT for the code adapted from OpenClaw.

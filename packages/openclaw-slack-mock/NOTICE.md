@@ -13,4 +13,4 @@ Thin Slack-shaped wrapper around `@alignfirst/openclaw-channel-mock-core`. The p
 
 The Slack-specific transport implementation is **not** copied; this package delegates to the channel-mock core with `surface: "slack"` and `autoThread: true`.
 
-See [`LICENSE`](LICENSE) for the combined MIT license text (Paleo + upstream OpenClaw attribution).
+[`LICENSE`](LICENSE) holds MIT-0 for the code of The AlignFirst Contributors, and MIT for the code adapted from OpenClaw.

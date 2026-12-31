@@ -2,7 +2,7 @@
 name: alassistant
 description: "Act as the AlignFirst Assistant: delegate the work on a project to agent sessions."
 disable-model-invocation: true
-license: CC0 1.0
+license: MIT-0
 compatibility: Requires {{RUNTIME}}, and Git.
 metadata:
   author: Paleo

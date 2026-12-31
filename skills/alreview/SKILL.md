@@ -2,7 +2,7 @@
 name: alreview
 description: "Execute the AlignFirst review protocol."
 disable-model-invocation: true
-license: CC0 1.0
+license: MIT-0
 compatibility: Requires the AlignFirst CLI, and Git.
 metadata:
   author: Paleo

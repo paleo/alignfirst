@@ -2,7 +2,7 @@
 name: alcatchup
 description: "Catch up with the current AlignFirst task: load its history, then continue with the user's instructions or summarize it."
 disable-model-invocation: true
-license: CC0 1.0
+license: MIT-0
 compatibility: Requires Node.js or Bun.
 metadata:
   author: Paleo

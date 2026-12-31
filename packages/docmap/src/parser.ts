@@ -1,6 +1,6 @@
-// Line 1 of a file holds the opening `---` of its frontmatter.
-const FRONTMATTER_FIRST_LINE = 2;
 const FENCE = /^\s*(`{3,}|~{3,})/;
+const MARKER = "---";
+const BULLET = "- ";
 
 export interface Metadata {
   title: string | undefined;
@@ -24,10 +24,6 @@ export interface Body {
   firstLine: number;
 }
 
-/**
- * The frontmatter parsing approach is derived from OpenClaw's docs-list script.
- * See https://github.com/openclaw/openclaw/ (MIT, © 2025 Peter Steinberger).
- */
 export function extractMetadata(content: string): Metadata {
   const metadata: Metadata = {
     title: undefined,
@@ -37,45 +33,62 @@ export function extractMetadata(content: string): Metadata {
     lines: { summary: undefined, readWhen: [] },
     error: undefined,
   };
-  if (!content.startsWith("---")) return metadata;
+  const closingMarker = findClosingMarker(content);
+  if (closingMarker !== undefined) {
+    // One character is dropped after the opening marker, normally its LF, so the lines count from 2.
+    // Any other character leaves the rest of line 1 in the text, and shifts the numbers by one.
+    readFrontmatter(content.slice(MARKER.length + 1, closingMarker), 2, metadata);
+  } else if (content.startsWith(MARKER)) {
+    metadata.error = "Unterminated frontmatter";
+  }
+  return metadata;
+}
 
-  const closingIndex = content.indexOf("\n---", 3);
-  if (closingIndex === -1) return { ...metadata, error: "Unterminated frontmatter" };
+/** The index of the closing marker, when the frontmatter is complete. */
+function findClosingMarker(content: string): number | undefined {
+  if (!content.startsWith(MARKER)) return;
+  const lineEnd = content.indexOf(`\n${MARKER}`, MARKER.length);
+  if (lineEnd === -1) return;
+  return lineEnd + 1;
+}
 
-  const block = content.slice(4, closingIndex);
-  let collectingReadWhen = false;
-
-  block.split("\n").forEach((line, index) => {
-    const trimmed = line.trim();
-    const fileLine = FRONTMATTER_FIRST_LINE + index;
-
-    if (trimmed.startsWith("- ") && collectingReadWhen) {
-      metadata.readWhen.push(trimmed.slice(2).trim());
-      metadata.lines.readWhen.push(fileLine);
-      return;
+function readFrontmatter(text: string, firstLine: number, metadata: Metadata): void {
+  let inReadWhen = false;
+  for (const [index, rawLine] of text.split("\n").entries()) {
+    const line = rawLine.trim();
+    const lineNumber = firstLine + index;
+    if (inReadWhen && line.startsWith(BULLET)) {
+      metadata.readWhen.push(line.slice(BULLET.length).trim());
+      metadata.lines.readWhen.push(lineNumber);
+      continue;
     }
+    const colon = line.indexOf(":");
+    if (colon === -1) continue;
+    const key = line.slice(0, colon).trim();
+    inReadWhen = key === "read_when";
+    applyEntry(key, line.slice(colon + 1).trim(), lineNumber, metadata);
+  }
+}
 
-    const colonIndex = trimmed.indexOf(":");
-    if (colonIndex === -1) return;
-    const key = trimmed.slice(0, colonIndex).trim();
-    const value = trimmed.slice(colonIndex + 1).trim();
-
-    collectingReadWhen = key === "read_when";
-    if (collectingReadWhen) return;
-
-    const stripped = value.replace(/^["']|["']$/g, "");
-    if (key === "title") {
-      metadata.title = stripped;
-    } else if (key === "summary") {
-      metadata.summary = stripped;
-      metadata.lines.summary = fileLine;
-    } else if (key === "skip_size_check") {
+function applyEntry(key: string, value: string, lineNumber: number, metadata: Metadata): void {
+  switch (key) {
+    case "title":
+      metadata.title = unquote(value);
+      break;
+    case "summary":
+      metadata.summary = unquote(value);
+      metadata.lines.summary = lineNumber;
+      break;
+    case "skip_size_check":
       metadata.skipSizeCheck = value === "true";
       if (!metadata.skipSizeCheck) metadata.error = "Invalid skip_size_check: expected true";
-    }
-  });
+      break;
+  }
+}
 
-  return metadata;
+/** Removes one quote from each end. The two ends are independent: the quotes may be unpaired. */
+function unquote(value: string): string {
+  return value.replace(/^["']/, "").replace(/["']$/, "");
 }
 
 export function extractFallbackTitle(content: string): string | undefined {
@@ -104,18 +117,16 @@ export function closesFence(line: string, fence: string): boolean {
 }
 
 export function stripFrontmatter(content: string): string {
-  const body = splitBody(content);
-  return body.firstLine === 1 ? content : body.text.replace(/^\n+/, "");
+  if (findClosingMarker(content) === undefined) return content;
+  return splitBody(content).text.replace(/^\n+/, "");
 }
 
 /** The text after the frontmatter, whole when the frontmatter is missing or unterminated. */
 export function splitBody(content: string): Body {
-  const closingIndex = content.startsWith("---") ? content.indexOf("\n---", 3) : -1;
-  if (closingIndex === -1) return { text: content, firstLine: 1 };
-  const end = closingIndex + 4;
-  return { text: content.slice(end), firstLine: countLines(content.slice(0, end)) + 1 };
-}
-
-export function countLines(text: string): number {
-  return text.split("\n").length - 1;
+  const closingMarker = findClosingMarker(content);
+  if (closingMarker === undefined) return { text: content, firstLine: 1 };
+  return {
+    text: content.slice(closingMarker + MARKER.length),
+    firstLine: content.slice(0, closingMarker).split("\n").length,
+  };
 }

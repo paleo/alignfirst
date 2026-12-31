@@ -2,7 +2,7 @@
 name: almerge
 description: "Execute the AlignFirst merge protocol."
 disable-model-invocation: true
-license: CC0 1.0
+license: MIT-0
 compatibility: Requires Node.js or Bun, and Git.
 metadata:
   author: Paleo
