@@ -1,10 +1,10 @@
 ---
 name: top-down-typescript
 description: TypeScript and JavaScript coding style conventions, centered on top-down narrative ordering (caller first, helpers below) and functions over classes. Read before writing or reviewing TypeScript/JavaScript code, including code inside a spec or a plan.
-license: CC0 1.0
+license: MIT-0
 metadata:
   author: Paleo
-  version: "0.4.3"
+  version: "0.4.4"
   repository: https://github.com/paleo/paleo-skills
 ---
 
