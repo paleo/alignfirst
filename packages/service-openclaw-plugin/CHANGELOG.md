@@ -1,5 +1,11 @@
 # @alignfirst/service-openclaw-plugin
 
+## 0.5.10
+
+### Patch Changes
+
+- 3c75f54: Changed the license to MIT-0. The code adapted from third parties stays under MIT.
+
 ## 0.5.9
 
 ### Patch Changes

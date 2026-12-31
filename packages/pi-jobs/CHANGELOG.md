@@ -1,5 +1,11 @@
 # @alignfirst/pi-jobs
 
+## 0.1.3
+
+### Patch Changes
+
+- 3c75f54: Changed the license to MIT-0. The code adapted from third parties stays under MIT.
+
 ## 0.1.2
 
 ### Patch Changes

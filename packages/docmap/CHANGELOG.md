@@ -1,5 +1,11 @@
 # @alignfirst/docmap
 
+## 0.16.1
+
+### Patch Changes
+
+- 3c75f54: Changed the license to MIT-0. The code adapted from third parties stays under MIT.
+
 ## 0.16.0
 
 ### Minor Changes

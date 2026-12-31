@@ -1,5 +1,13 @@
 # @alignfirst/openclaw-discord-mock
 
+## 0.7.1
+
+### Patch Changes
+
+- 3c75f54: Changed the license to MIT-0. The code adapted from third parties stays under MIT.
+- Updated dependencies [3c75f54]
+  - @alignfirst/openclaw-channel-mock-core@0.13.1
+
 ## 0.7.0
 
 ### Minor Changes

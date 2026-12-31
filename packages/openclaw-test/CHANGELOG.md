@@ -1,5 +1,16 @@
 # @alignfirst/openclaw-test
 
+## 0.25.6
+
+### Patch Changes
+
+- 3c75f54: Changed the license to MIT-0. The code adapted from third parties stays under MIT.
+- Updated dependencies [3c75f54]
+  - @alignfirst/docmap@0.16.1
+  - @alignfirst/openclaw-channel-mock-core@0.13.1
+  - @alignfirst/openclaw-discord-mock@0.7.1
+  - @alignfirst/openclaw-slack-mock@0.7.1
+
 ## 0.25.5
 
 ### Patch Changes
