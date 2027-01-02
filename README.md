@@ -18,7 +18,7 @@ Each ticket gets its own assistant, in its own workspace. The dispatcher relays 
 
 ### Assistant
 
-The assistant is the same delegation, in a conversation. Invoke `/alassistant` in your coding agent and say what you want. It hands the coding to agent sessions, reads and tests their work, and brings you the decisions.
+The assistant is the same delegation, in a conversation. Invoke `/alassistant` in your coding agent (`$alassistant` in Codex, `/skill:alassistant` in Pi) and say what you want. It hands the coding to agent sessions, reads and tests their work, and brings you the decisions.
 
 [Presentation](https://alignfirst.paroi.tech/assistant) · [Reference](packages/alignfirst/README.md#alignfirst-assistant)
 
@@ -86,7 +86,7 @@ In your project, ask your agent:
 Run `alignfirst setup guide`. Help me configure a dispatcher, and explain how I can run it.
 ```
 
-Then `alignfirst dispatcher run` starts it.
+Then `alignfirst dispatcher run --profile <name>` starts it, on the agent profile you choose.
 
 ## OpenClaw
 

@@ -135,7 +135,7 @@ In your project, ask your agent:
 Run `alignfirst setup guide`. Help me configure a dispatcher, and explain how I can run it.
 ```
 
-Then, in the project, `alignfirst dispatcher run` starts it, `alignfirst dispatcher status` shows its state, `alignfirst dispatcher logs` prints its log, `alignfirst dispatcher send` gives it a message and `alignfirst dispatcher stop` stops it. Your assistant can also relay a request to the dispatcher, or discuss with it, through `alignfirst message`.
+Then, in the project, `alignfirst dispatcher run --profile <name>` starts it on the agent profile you choose, `alignfirst dispatcher status` shows its state, `alignfirst dispatcher logs` prints its log, `alignfirst dispatcher send` gives it a message and `alignfirst dispatcher stop` stops it. Your assistant can also relay a request to the dispatcher, or discuss with it, through `alignfirst message`.
 
 ## Set up a project (with your agent)
 
