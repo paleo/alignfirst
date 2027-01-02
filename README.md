@@ -2,7 +2,7 @@
 
 Run your coding agents from your issue tracker. The dispatcher picks up tickets from Linear, GitHub or GitLab, delegates them to assistants, and asks its questions in the comments.
 
-[Watch the dispatcher demo on YouTube](https://youtu.be/j-TtsP1tx0k) (2 min 47 s)
+[Watch the dispatcher demo on YouTube](https://youtu.be/fOM-Ftgj_Lw) (2 min 47 s)
 
 Prefer to stay in your terminal? Use the same workflow (spec, plan, code, review) in Claude Code, Codex and other agents.
 
