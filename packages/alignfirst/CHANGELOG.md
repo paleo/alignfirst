@@ -1,5 +1,11 @@
 # alignfirst
 
+## 0.38.3
+
+### Patch Changes
+
+- 37ef1a9: Pointed the README and the package homepage to the home page of the website, and added the profile to the `dispatcher run` command of the README.
+
 ## 0.38.2
 
 ### Patch Changes
