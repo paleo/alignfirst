@@ -2,7 +2,7 @@
 
 The AlignFirst CLI provides collaborative software-development workflows, work files, documentation discovery, and the AlignFirst Assistant.
 
-See the [product page](https://alignfirst.paroi.tech/skills) for a demonstration.
+See the [website](https://alignfirst.paroi.tech/) for a demonstration.
 
 Supported systems: Linux and macOS, and Windows through WSL.
 

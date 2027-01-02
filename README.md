@@ -1,44 +1,46 @@
-# AlignFirst monorepo
+# AlignFirst
 
-Companion products for AI-assisted software work. They can be used independently.
+Run your coding agents from your issue tracker. The dispatcher picks up tickets from Linear, GitHub or GitLab, delegates them to assistants, and asks its questions in the comments.
 
-Home page: **[alignfirst.paroi.tech](https://alignfirst.paroi.tech/)**.
+[Watch the dispatcher demo on YouTube](https://youtu.be/j-TtsP1tx0k) (2 min 47 s)
 
-## How to upgrade
+Prefer to stay in your terminal? Use the same workflow (spec, plan, code, review) in Claude Code, Codex and other agents.
 
-If you installed the AlignFirst skills with `npx skills`, including the former AlignDev, remove them:
+[Website](https://alignfirst.paroi.tech/) · [Install](#install) · [Set up a dispatcher](#set-up-a-dispatcher)
 
-```sh
-npx skills remove --global --yes paleo/alignfirst
-```
+## Delegate the work
 
-Then follow [Install](#install).
+### Dispatcher
 
-If AlignDev had settings, ask your agent: "Run `alignfirst setup guide`. Upgrade AlignFirst in this project."
+Each ticket gets its own assistant, in its own workspace. The dispatcher relays your comments to it and follows the pull request up to the merge.
 
-> AlignDev is renamed _AlignFirst Assistant_, and its CLI is merged into the _AlignFirst_ CLI, now the only CLI. The `/aligndev` skill is renamed `/alassistant`.
+[Presentation](https://alignfirst.paroi.tech/dispatcher) · [Reference](packages/alignfirst/README.md#the-dispatcher)
 
-## Install
+### Assistant
 
-The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on your `PATH`, and updates itself and the skills.
+The assistant is the same delegation, in a conversation. Invoke `/alassistant` in your coding agent and say what you want. It hands the coding to agent sessions, reads and tests their work, and brings you the decisions.
 
-1. Install the CLI and the command skills:
+[Presentation](https://alignfirst.paroi.tech/assistant) · [Reference](packages/alignfirst/README.md#alignfirst-assistant)
 
-   ```sh
-   npx -y alignfirst install --with-command-skills
-   ```
+## Equip your project and your agents
 
-   Or install with Bun: `bunx --bun alignfirst install --with-command-skills`.
+Adopt each tool on its own.
 
-2. Restart your coding agent, then ask it in your project:
+### Docmap
 
-   > Run `alignfirst setup guide`. What can I set up?
+One set of docs serves humans and agents. `alignfirst docmap` gives an agent the table of contents of `docs/`, and it reads the documents relevant to its task.
 
-See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall, pins and the skills.
+[Demo](https://alignfirst.paroi.tech/docmap) · [Reference](packages/docmap/README.md)
 
-Without the installed CLI, such as on native Windows, use [the `npx` variant](packages/alignfirst/README.md#the-npx-variant) of the skills.
+### Workspaces
 
-## Skills
+Several tasks run side by side. `alignfirst workspace` prepares a Git worktree for each task, and `alignfirst dev` starts its dev services on their own ports, for any stack.
+
+[Demo](https://alignfirst.paroi.tech/workspaces) · [Reference](packages/workspace/README.md)
+
+### Spec-First Workflow
+
+You and your agent agree before the code is written: a specification, then plans, then the implementation.
 
 Use `/` in Claude Code, Antigravity and Grok Build, `$` in Codex, or `/skill:` in Pi (for example `/skill:alspec`).
 
@@ -53,27 +55,30 @@ Use `/` in Claude Code, Antigravity and Grok Build, `$` in Codex, or `/skill:` i
 | Catch up | `/alcatchup` | Load the current ticket history and continue. |
 | Catch up and AAD | `/alcatchupaad <request>` | Load ticket history, then start AAD. |
 | Catch up and spec | `/alcatchupspec <request>` | Load ticket history, then start specification. |
-| AlignFirst Assistant | `/alassistant <request>` | Turn your session into an assistant that delegates the coding to agent sessions. |
 
-## `alignfirst` CLI
+[Demo](https://alignfirst.paroi.tech/spec-first) · [Reference](packages/alignfirst/README.md#protocols)
 
-The `alignfirst` CLI provides the AlignFirst workflows. See [the CLI README](packages/alignfirst/README.md) for installation and usage.
+## Install
 
-### Docmap - Agent-discoverable documentation
+1. Install the CLI and the command skills:
 
-`alignfirst docmap` is a lightweight table of contents that lets agents navigate documentation files. This way we have one set of docs, shared by humans and AI agents. See [packages/docmap/README.md](packages/docmap/README.md).
+   ```sh
+   npx -y alignfirst install --with-command-skills
+   ```
 
-### Workspaces - Local environments with worktrees
+   Or install with Bun: `bunx --bun alignfirst install --with-command-skills`.
 
-`alignfirst workspace` and `alignfirst dev`, backed by `@alignfirst/workspace`, prepare and run language-neutral Git-worktree environments without consumer JavaScript wrappers. See [packages/workspace/README.md](packages/workspace/README.md).
+2. Restart your coding agent, then ask it in your project:
 
-## AlignFirst Assistant
+   > Run `alignfirst setup guide`. What can I set up?
 
-The AlignFirst Assistant runs in Claude Code, Codex, Pi, Antigravity, Grok Build or OpenClaw. You talk to the assistant, and it delegates coding to an AI agent through the AlignFirst protocols. It runs through the `alignfirst` CLI. See [the AlignFirst Assistant](packages/alignfirst/README.md#alignfirst-assistant).
+   The guide leads your agent through the setup of the tools you choose.
 
-### Dispatcher
+The CLI installs itself under `~/.alignfirst/install/`, puts `alignfirst` on your `PATH`, and updates itself and the skills. See [the CLI README](packages/alignfirst/README.md#install) for update, uninstall, pins and the skills.
 
-A dispatcher works and communicates through a tracker, such as Linear, GitHub issues or GitLab issues. It delegates the tickets to assistants. The dispatcher is a special, non-interactive assistant, started by the `alignfirst` CLI.
+Without the installed CLI, such as on native Windows, use [the `npx` variant](packages/alignfirst/README.md#the-npx-variant) of the skills.
+
+### Set up a dispatcher
 
 In your project, ask your agent:
 
@@ -81,27 +86,13 @@ In your project, ask your agent:
 Run `alignfirst setup guide`. Help me configure a dispatcher, and explain how I can run it.
 ```
 
-### AlignFirst Assistant for OpenClaw
+Then `alignfirst dispatcher run` starts it.
 
-AlignFirst Assistant for OpenClaw deploys the assistant as an OpenClaw bot. One deployment is a dedicated service account running it under its own name and channel identity. See [As an OpenClaw Bot](packages/alignfirst/README.md#as-an-openclaw-bot).
+## OpenClaw
 
-[`@alignfirst/service-openclaw-plugin`](packages/service-openclaw-plugin/README.md) supplies an assistant's OpenClaw capabilities under plugin ID `alignfirst-service`. Its first capability, thread handoff, durably activates the ordinary thread session after confirmed native starter delivery.
-
-## OpenClaw Test toolkit
-
-`@alignfirst/openclaw-test` and three companion channel packages are a Dockerised regression-test harness that drives OpenClaw through synthetic Discord and Slack channels. See [packages/openclaw-test/README.md](packages/openclaw-test/README.md).
-
----
-
-## Set up your project
-
-The AlignFirst CLI guides your agent through the setup of these tools. In your project, ask your agent:
-
-```text
-Run `npx -y alignfirst setup guide`. What can I set up in this project?
-```
-
----
+- [AlignFirst Assistant for OpenClaw](packages/alignfirst/README.md#as-an-openclaw-bot) — the assistant as a bot, under its own name in Slack or Discord.
+- [`@alignfirst/service-openclaw-plugin`](packages/service-openclaw-plugin/README.md) — the OpenClaw gateway plugin of this assistant.
+- [`@alignfirst/openclaw-test`](packages/openclaw-test/README.md) — a Dockerised regression-test harness that drives OpenClaw through synthetic Slack and Discord channels, with its three channel packages.
 
 ## Contribute
 
